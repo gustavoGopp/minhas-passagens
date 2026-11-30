@@ -6,7 +6,7 @@ Atualizado em 30/11/2026.
 
 ## Onde estamos
 
-- O app está em produção com as três funcionalidades: passagens (com importação do Gmail), monitor de preços e feriados. São 25 passagens e 2 contas; o cadastro de contas novas está fechado.
+- O app está em produção com as três funcionalidades: passagens (com importação do Gmail), monitor de preços e feriados. São 41 reservas (8 delas de ônibus) e 2 contas, as duas do dono (ele usa a mais nova desde 30/11); o cadastro de contas novas está fechado.
 - A base de trabalho com IA está sendo aplicada em 6 etapas (39 mudanças). **Etapas 0 a 4 feitas** (a 4 no PR 65, juntado em 30/11). A lista completa está em https://claude.ai/artifact/DgjhGFEUdzvop9dWE2Q7wU
 - Com a 2b: a migração de produção espera a CI verde e o clique do dono, e o app só é publicado depois dela; a chave de serviço tem lista curta (`scripts/chave-de-servico.mjs`); falhas do servidor vão para o banco e para o e-mail do vigia; há roteiro de emergência (`docs/EMERGENCIA.md`) e tipos do banco gerados.
 - Com a 3: a extração é medida por um gabarito de 31 casos (26 e-mails reais anonimizados e 5 de injeção) em `tests/gabaritos/extracao/`. Mudar prompt, esquema ou modelo exige rodada de verdade (etiqueta `avaliar-extracao`, aprovação no ambiente `avaliacao-ia`); a CI repete as respostas gravadas. Rodada 3 (final): todos os limites atingidos, US$ 0,02. Há teto de 30 leituras com IA por dia, 3 tentativas por e-mail, gasto real à vista e o e-mail vai ao modelo como dado.
@@ -23,6 +23,7 @@ Faxina (uma vez por mês, mais ou menos): sessão nova, colar "Rode a skill faxi
 
 ## Esperando o dono
 
+- Pôr `DONO_EMAIL` na Vercel (Production) com o e-mail da conta nova e publicar de novo. Sem isso, os alertas do vigia seguem para a conta antiga.
 - Colar a lista dos 8 ônibus de janeiro em `/app/passagens/onibus` e buscar os voos da Azul no Gmail (fecha a issue 56).
 - Pôr o check `aprovacao` na regra da main, se ainda não estiver. Sem isso, a checagem de cenários só avisa, não bloqueia.
 - Guardar a `BYOK_MASTER_KEY` num cofre de senhas.
