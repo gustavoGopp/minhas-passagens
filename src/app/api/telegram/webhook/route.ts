@@ -1,8 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { z } from "zod";
+import { envOpcional } from "@/lib/env";
 import { sendTelegram } from "@/lib/notify/channels";
 import { getConfig, safeEqual } from "@/lib/notify/config";
 import { registrarFalha } from "@/lib/falhas";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+/** Só o que o webhook usa de uma atualização do Telegram; o resto é descartado. */
+const atualizacaoSchema = z.object({
+  message: z
+    .object({
+      chat: z.object({ id: z.number().optional() }).optional(),
+      text: z.string().optional(),
+    })
+    .optional(),
+});
 
 /** Recebe mensagens do bot. "/start <token>" vincula o chat à conta; "/parar" desvincula. */
 export async function POST(request: NextRequest) {
@@ -11,10 +23,10 @@ export async function POST(request: NextRequest) {
   if (!cfg.telegram_webhook_secret || !safeEqual(header, cfg.telegram_webhook_secret)) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
-  const token = process.env.TELEGRAM_BOT_TOKEN ?? cfg.telegram_bot_token;
-  const update = (await request.json().catch(() => null)) as {
-    message?: { chat?: { id?: number }; text?: string };
-  } | null;
+  const token = envOpcional().TELEGRAM_BOT_TOKEN ?? cfg.telegram_bot_token;
+  // Corpo fora do formato esperado é tratado como mensagem vazia (responde ok e ignora).
+  const lido = atualizacaoSchema.safeParse(await request.json().catch(() => null));
+  const update = lido.success ? lido.data : null;
   const chatId = update?.message?.chat?.id;
   const text = update?.message?.text?.trim() ?? "";
   if (!chatId || !token) return NextResponse.json({ ok: true });

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { cleanText } from "@/lib/extract/text";
 
 /**
@@ -44,13 +45,18 @@ export class GmailError extends Error {
   }
 }
 
+const objetoSchema = z.record(z.string(), z.unknown());
+
 async function get(path: string, token: string, f: FetchLike) {
   const res = await f(`${GMAIL_API}${path}`, {
     headers: { authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) throw new GmailError(res.status, `Gmail respondeu ${res.status}`);
-  return (await res.json()) as Record<string, unknown>;
+  // Cada leitor abaixo confere os campos que usa; aqui só se exige um objeto.
+  const lido = objetoSchema.safeParse(await res.json());
+  if (!lido.success) throw new Error("Gmail: resposta fora do formato");
+  return lido.data;
 }
 
 /** Uma página de ids (até 500), com spam e lixeira. */

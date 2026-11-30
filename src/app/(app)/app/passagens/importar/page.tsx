@@ -109,9 +109,7 @@ async function ImportState() {
     id: c.id as string,
     receivedAt: (c.received_at as string) ?? "",
     draft: rascunhoGuardado(c.draft),
-    messageId:
-      (c.mail_messages as unknown as { provider_message_id: string } | null)?.provider_message_id ??
-      null,
+    messageId: c.mail_messages?.provider_message_id ?? null,
   }));
 
   if (!googleClient() || !account || account.status !== "active") {

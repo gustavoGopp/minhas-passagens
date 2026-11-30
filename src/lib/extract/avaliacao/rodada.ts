@@ -59,6 +59,7 @@ export function clienteGravado(g: Gravacao): ClienteDaExtracao {
     if (!c || c.modelo !== pedido.model) throw new Error(NAO_GRAVADA);
     return structuredClone(c.resposta);
   };
+  // eslint-disable-next-line no-restricted-syntax -- dublê do cliente do SDK para a avaliação, não dado de fora
   return { messages: { parse } } as unknown as ClienteDaExtracao;
 }
 
@@ -66,13 +67,14 @@ export function clienteGravado(g: Gravacao): ClienteDaExtracao {
 export function clienteQueGrava(real: ClienteDaExtracao, destino: Gravacao): ClienteDaExtracao {
   const parse = async (pedido: Parameters<ClienteDaExtracao["messages"]["parse"]>[0]) => {
     const r = await real.messages.parse(pedido);
-    const { parsed_output, stop_reason, usage } = r as unknown as Record<string, unknown>;
+    const { parsed_output, stop_reason, usage } = r;
     destino.chamadas.push({
       modelo: pedido.model,
       resposta: structuredClone({ parsed_output, stop_reason, usage }),
     });
     return r;
   };
+  // eslint-disable-next-line no-restricted-syntax -- dublê do cliente do SDK para a avaliação, não dado de fora
   return { messages: { parse } } as unknown as ClienteDaExtracao;
 }
 

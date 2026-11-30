@@ -1,12 +1,14 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 import { registrarFalha } from "@/lib/falhas";
 import { MAX_ATTEMPTS, type AttemptState } from "@/lib/notify/delivery";
 import type { NotifyEvent } from "@/lib/notify/events";
 import type { Profile } from "@/lib/profiles/repo";
 import { utcToLocal } from "@/lib/trips/time";
 import { alertMessage, type PriceAlertItem, type Signal } from "./alerts";
-import { performCheck, type MonitorRow } from "./repo";
+import { lerLinhaDoMonitor } from "./linha";
+import { performCheck } from "./repo";
 
 /** Monitores por tick: cada checagem faz ~1 requisição por data-alvo. */
 export const MONITORS_PER_TICK = 5;
@@ -37,7 +39,9 @@ export async function runDueMonitors(
     .order("next_check_at")
     .limit(limit);
   if (error) throw new Error(error.message);
-  const monitors = (data ?? []) as unknown as MonitorRow[];
+  // Linhas ainda sem conferência: cada uma é lida dentro do laço, depois de reservada,
+  // para que uma linha fora do formato não volte a cada tick nem trave as outras.
+  const monitors = data ?? [];
   if (!monitors.length) return { checked: 0, failed: 0, skipped: 0 };
 
   const userIds = [...new Set(monitors.map((m) => m.user_id))];
@@ -53,15 +57,8 @@ export async function runDueMonitors(
       continue; // fica para o próximo tick
     }
     if (!(await claimMonitor(admin, raw.id, now))) continue;
-    const m: MonitorRow = {
-      ...raw,
-      origin: raw.origin.trim(),
-      destination: raw.destination.trim(),
-      target_cents: Number(raw.target_cents),
-      margin_cents: raw.margin_cents == null ? null : Number(raw.margin_cents),
-      margin_pct: raw.margin_pct == null ? null : Number(raw.margin_pct),
-    };
     try {
+      const m = lerLinhaDoMonitor(raw);
       const r = await performCheck(admin, m, byId.get(m.user_id) ?? null, now);
       if (r.ok) checked++;
       else failed++;
@@ -96,22 +93,26 @@ export interface PendingPriceEvent {
   event: NotifyEvent;
 }
 
+const trechoDoMonitorSchema = z.object({ origin: z.string(), destination: z.string() }).nullable();
+
 /** Avisos de preço ainda não enviados, agrupados num aviso por monitor. */
 export async function pendingPriceEvents(
   admin: SupabaseClient,
   now: string,
   timeZoneOf: (userId: string) => string,
 ): Promise<PendingPriceEvent[]> {
-  const cols =
-    "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, booking_url, price_monitors(origin, destination)";
-  const read = (c: string) =>
-    admin.from("price_alerts").select(c).is("sent_at", null).order("flight_date").limit(200);
-  let { data, error } = await read(cols);
-  // Deploy antes da migração do link: lê sem a coluna (o aviso usa a busca do Google Flights).
-  if (error && /booking_url/.test(error.message))
-    ({ data, error } = await read(cols.replace(" booking_url,", "")));
+  // A leitura de reserva sem booking_url (app publicado antes da migração) saiu:
+  // desde a etapa 2b a migração sempre roda antes da publicação.
+  const { data, error } = await admin
+    .from("price_alerts")
+    .select(
+      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, booking_url, price_monitors(origin, destination)",
+    )
+    .is("sent_at", null)
+    .order("flight_date")
+    .limit(200);
   if (error) throw new Error(error.message);
-  const alertRows = (data ?? []) as unknown as Record<string, unknown>[];
+  const alertRows: Record<string, unknown>[] = data ?? [];
 
   const groups = new Map<string, typeof alertRows>();
   for (const a of alertRows) {
@@ -123,7 +124,9 @@ export async function pendingPriceEvents(
   for (const [monitorId, rows] of groups) {
     const userId = rows[0].user_id as string;
     const today = utcToLocal(now, timeZoneOf(userId)).slice(0, 10);
-    const mon = rows[0].price_monitors as unknown as { origin: string; destination: string } | null;
+    // Monitor apagado ou fora do formato: o aviso é encerrado sem envio, como antes.
+    const lido = trechoDoMonitorSchema.safeParse(rows[0].price_monitors);
+    const mon = lido.success ? lido.data : null;
     // Só o aviso mais recente de cada data vale.
     const latest = new Map<string, (typeof rows)[number]>();
     for (const r of rows) latest.set(r.flight_date as string, r);

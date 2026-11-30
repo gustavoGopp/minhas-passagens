@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { utcToLocal } from "@/lib/trips/time";
 import { aviasalesUrl } from "../buy-link";
 import type { Offer } from "../types";
@@ -87,6 +88,12 @@ export function parseTravelpayouts(json: unknown, q: PriceSearch): Offer[] {
   return offers;
 }
 
+/** Envelope da resposta; os dados seguem para os leitores de cada rota (loose). */
+const respostaSchema = z.looseObject({
+  success: z.unknown().optional(),
+  error: z.string().nullish(),
+});
+
 async function get(url: string, token: string, f: FetchLike, retryAfterMs = 1_000) {
   const once = () =>
     f(url, {
@@ -101,7 +108,9 @@ async function get(url: string, token: string, f: FetchLike, retryAfterMs = 1_00
   }
   if (res.status === 401 || res.status === 403) throw new ProviderAuthError("Token inválido");
   if (!res.ok) throw new Error(`Travelpayouts respondeu ${res.status}`);
-  const json = (await res.json()) as { success?: boolean; error?: string };
+  const lido = respostaSchema.safeParse(await res.json());
+  if (!lido.success) throw new Error("Travelpayouts: resposta fora do formato");
+  const json = lido.data;
   if (json.success === false) {
     if (/token|auth/i.test(json.error ?? "")) throw new ProviderAuthError("Token inválido");
     // Qualquer outro erro é falha da data, não "sem preço" (não distorce a cobertura).

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { safeBuyUrl } from "../buy-link";
 import type { Offer } from "../types";
 import {
@@ -119,6 +120,11 @@ export function serpapi(): PriceProvider {
  * Saldo da conta na SerpApi (account.json não consome busca). Devolve null se a
  * resposta não trouxer o saldo; aí vale só a contagem local.
  */
+const saldoSchema = z.object({
+  total_searches_left: z.unknown().optional(),
+  plan_searches_left: z.unknown().optional(),
+});
+
 export async function serpapiSearchesLeft(
   key: string,
   f: FetchLike = fetch,
@@ -128,8 +134,9 @@ export async function serpapiSearchesLeft(
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) return null;
-    const j = (await res.json()) as { total_searches_left?: unknown; plan_searches_left?: unknown };
-    const v = j.total_searches_left ?? j.plan_searches_left;
+    const lido = saldoSchema.safeParse(await res.json());
+    if (!lido.success) return null;
+    const v = lido.data.total_searches_left ?? lido.data.plan_searches_left;
     return typeof v === "number" && Number.isFinite(v) ? v : null;
   } catch {
     return null;

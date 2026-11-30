@@ -18,6 +18,7 @@ import { getDecryptedKeyWith } from "@/lib/integrations/repo";
 import { sendEmailDetailed } from "@/lib/notify/email";
 import { claimInterval, getConfig, safeEqual, setConfig } from "@/lib/notify/config";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { envOpcional } from "@/lib/env";
 
 export const maxDuration = 60;
 
@@ -31,7 +32,7 @@ export const maxDuration = 60;
  * sem ele, ninguém de fora consegue disparar ticks pelo vigia.
  */
 export async function GET(request: NextRequest) {
-  const secret = process.env.CRON_SECRET;
+  const secret = envOpcional().CRON_SECRET;
   if (!secret) {
     return NextResponse.json(
       { error: "Defina CRON_SECRET nas variáveis da Vercel para ligar o vigia." },
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
 
   const now = new Date().toISOString();
   const cfg = await getConfig(["last_tick_at", "app_url"]);
-  const appUrl = (cfg.app_url ?? process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
+  const appUrl = (cfg.app_url ?? envOpcional().NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
   const minutes = minutesSince(cfg.last_tick_at, now);
   if (!isTickStale(cfg.last_tick_at, now)) {
     const backup = await checkBackup(now);
@@ -130,9 +131,10 @@ async function alertOwner(
  */
 async function checkBackup(now: string) {
   try {
-    const owner = process.env.VERCEL_GIT_REPO_OWNER;
-    const slug = process.env.VERCEL_GIT_REPO_SLUG;
-    const repo = process.env.BACKUP_GITHUB_REPO || (owner && slug ? `${owner}/${slug}` : "");
+    const env = envOpcional();
+    const owner = env.VERCEL_GIT_REPO_OWNER;
+    const slug = env.VERCEL_GIT_REPO_SLUG;
+    const repo = env.BACKUP_GITHUB_REPO || (owner && slug ? `${owner}/${slug}` : "");
     if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { status: "sem repositório" as const };
     let body: unknown = null;
     try {

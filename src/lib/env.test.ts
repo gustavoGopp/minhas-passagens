@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePublicEnv, parseServerEnv } from "./env";
+import { envOpcional, parsePublicEnv, parseServerEnv } from "./env";
 
 const key32 = Buffer.alloc(32, 7).toString("base64");
 
@@ -22,5 +22,18 @@ describe("env", () => {
     ).toThrow(/32 bytes/);
     const env = parseServerEnv({ SUPABASE_SERVICE_ROLE_KEY: "x", BYOK_MASTER_KEY: key32 });
     expect(env.EXTRACTION_MODEL_DEFAULT).toBe("claude-haiku-5-5");
+  });
+
+  it("lê as opcionais a cada chamada, sem guardar o valor anterior", () => {
+    const antes = process.env.EMAIL_FROM;
+    try {
+      process.env.EMAIL_FROM = "um@exemplo.test";
+      expect(envOpcional().EMAIL_FROM).toBe("um@exemplo.test");
+      delete process.env.EMAIL_FROM;
+      expect(envOpcional().EMAIL_FROM).toBeUndefined();
+    } finally {
+      if (antes === undefined) delete process.env.EMAIL_FROM;
+      else process.env.EMAIL_FROM = antes;
+    }
   });
 });

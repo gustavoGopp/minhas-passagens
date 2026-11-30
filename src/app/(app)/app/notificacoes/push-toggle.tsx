@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
+import { z } from "zod";
 import { removePushSubscriptionAction, savePushSubscriptionAction } from "./actions";
+
+const chaveSchema = z.object({ key: z.string().min(1) });
 
 function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -40,7 +43,7 @@ export function PushToggle() {
     try {
       const res = await fetch("/api/push/key");
       if (!res.ok) throw new Error("sem chave");
-      const { key } = (await res.json()) as { key: string };
+      const { key } = chaveSchema.parse(await res.json());
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,

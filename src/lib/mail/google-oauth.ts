@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
 
 /**
  * OAuth do Google para ler o Gmail (escopo só de leitura), separado do login.
@@ -52,12 +53,21 @@ export function authUrl(c: OAuthClient, state: string, challenge: string, loginH
  * Cookie de estado assinado (HMAC): liga o retorno do Google ao usuário que
  * começou o fluxo e guarda o verificador PKCE. Validade curta.
  */
-export interface OAuthState {
-  userId: string;
-  state: string;
-  verifier: string;
-  exp: number;
-}
+const oauthStateSchema = z.object({
+  userId: z.string(),
+  state: z.string(),
+  verifier: z.string(),
+  exp: z.number(),
+});
+
+export type OAuthState = z.infer<typeof oauthStateSchema>;
+
+const objetoSchema = z.record(z.string(), z.unknown());
+
+const perfilSchema = z.object({
+  emailAddress: z.string().optional(),
+  historyId: z.union([z.string(), z.number()]).optional(),
+});
 
 export function signState(s: OAuthState, secret: string): string {
   const body = b64url(Buffer.from(JSON.stringify(s)));
@@ -77,8 +87,11 @@ export function verifyState(
   const got = Buffer.from(mac, "base64url");
   if (got.length !== expected.length || !timingSafeEqual(got, expected)) return null;
   try {
-    const s = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as OAuthState;
-    return s.exp > nowMs ? s : null;
+    const lido = oauthStateSchema.safeParse(
+      JSON.parse(Buffer.from(body, "base64url").toString("utf8")),
+    );
+    if (!lido.success) return null;
+    return lido.data.exp > nowMs ? lido.data : null;
   } catch {
     return null;
   }
@@ -104,7 +117,8 @@ async function postForm(url: string, form: Record<string, string>, f: FetchLike)
     body: new URLSearchParams(form),
     signal: AbortSignal.timeout(15_000),
   });
-  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  const lido = objetoSchema.safeParse(await res.json().catch(() => ({})));
+  const json = lido.success ? lido.data : {};
   if (!res.ok) {
     const code = String(json.error ?? `http_${res.status}`);
     throw new OAuthError(code, `Google OAuth: ${code}`);
@@ -190,7 +204,9 @@ export async function gmailProfile(
     signal: AbortSignal.timeout(15_000),
   });
   if (!res.ok) throw new OAuthError(`http_${res.status}`, `Gmail respondeu ${res.status}`);
-  const j = (await res.json()) as { emailAddress?: string; historyId?: string };
+  const lido = perfilSchema.safeParse(await res.json());
+  if (!lido.success) throw new OAuthError("formato", "Gmail: perfil fora do formato");
+  const j = lido.data;
   return { email: String(j.emailAddress ?? ""), historyId: String(j.historyId ?? "") };
 }
 

@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { envOpcional } from "@/lib/env";
 
 type HeaderGetter = { get(name: string): string | null };
 
@@ -22,9 +23,10 @@ export function originFromHeaders(h: HeaderGetter): string | null {
 export async function getRequestOrigin(): Promise<string> {
   const fromRequest = originFromHeaders(await headers());
   if (fromRequest) return fromRequest;
-  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  const env = envOpcional();
+  if (env.NEXT_PUBLIC_APP_URL) return env.NEXT_PUBLIC_APP_URL.replace(/\/$/, "");
+  if (env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`;
   }
   return "http://localhost:3000";
 }

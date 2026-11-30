@@ -12,9 +12,10 @@ import { runCheck, type CheckResult } from "./check";
 import { monthStart, serpapiAllowance } from "./hybrid";
 import { getProvider, ProviderAuthError, type PriceProvider } from "./providers";
 import { serpapiSearchesLeft } from "./providers/serpapi";
+import { lerLinhaDoMonitor } from "./linha";
 import { nextCheckAt } from "./schedule";
 import type { MonitorInput } from "./schema";
-import type { MonitorConfig, MonitorKind, MonitorRule } from "./types";
+import type { MonitorConfig, MonitorKind } from "./types";
 
 export interface MonitorRow extends MonitorConfig {
   user_id: string;
@@ -64,18 +65,8 @@ const MONITOR_COLS =
 const CHECK_COLS =
   "id, monitor_id, provider, checked_at, target_dates, dates_with_data, dates_in_window, dates_matched, requests, failed, min_price_cents, min_near_holiday, error";
 
-function toRow(r: Record<string, unknown>): MonitorRow {
-  return {
-    ...(r as unknown as MonitorRow),
-    origin: String(r.origin).trim(),
-    destination: String(r.destination).trim(),
-    rule: r.rule as MonitorRule,
-    target_cents: Number(r.target_cents),
-    margin_cents: r.margin_cents == null ? null : Number(r.margin_cents),
-    margin_pct: r.margin_pct == null ? null : Number(r.margin_pct),
-    airlines: (r.airlines as string[]) ?? [],
-    long_weekend: (r.long_weekend as string | null) ?? null,
-  };
+function toRow(r: unknown): MonitorRow {
+  return lerLinhaDoMonitor(r);
 }
 
 export async function listMonitors(userId: string): Promise<MonitorRow[]> {
@@ -131,27 +122,20 @@ export async function listObservations(
   checkId: string,
 ): Promise<ObservationView[]> {
   const supabase = await createSupabaseServerClient();
-  const cols =
-    "check_id, flight_date, departs_local, airline, flight_number, price_cents, transfers, duration_min, near_holiday, observed_at, booking_url";
-  const read = (c: string) =>
-    supabase
-      .from("price_observations")
-      .select(c)
-      .eq("user_id", userId)
-      .eq("monitor_id", monitorId)
-      .eq("check_id", checkId)
-      .order("flight_date")
-      .order("price_cents");
-  let { data, error } = await read(cols);
-  // Deploy antes da migração do link: lê sem a coluna.
-  if (error && /booking_url/.test(error.message))
-    ({ data, error } = await read(cols.replace(", booking_url", "")));
+  // A leitura de reserva sem booking_url (app publicado antes da migração) saiu:
+  // desde a etapa 2b a migração sempre roda antes da publicação.
+  const { data, error } = await supabase
+    .from("price_observations")
+    .select(
+      "check_id, flight_date, departs_local, airline, flight_number, price_cents, transfers, duration_min, near_holiday, observed_at, booking_url",
+    )
+    .eq("user_id", userId)
+    .eq("monitor_id", monitorId)
+    .eq("check_id", checkId)
+    .order("flight_date")
+    .order("price_cents");
   if (error) throw new Error(`Falha ao ler observações: ${error.message}`);
-  return ((data ?? []) as unknown as ObservationView[]).map((o) => ({
-    ...o,
-    price_cents: Number(o.price_cents),
-    booking_url: o.booking_url ?? null,
-  }));
+  return (data ?? []).map((o) => ({ ...o, price_cents: Number(o.price_cents) }));
 }
 
 function numOrNull(v: unknown): number | null {

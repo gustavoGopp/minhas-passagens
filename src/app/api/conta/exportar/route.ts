@@ -16,7 +16,7 @@ export async function GET() {
 
   // As tabelas extras variam no laço abaixo; o cliente sem tipos por tabela aceita
   // o nome dinâmico. As colunas vêm de uma lista fixa (export-tables.ts).
-  const supabase = (await createSupabaseServerClient()) as unknown as SupabaseClient;
+  const supabase: SupabaseClient = await createSupabaseServerClient();
   const [profile, integrations, holidayOverrides, trips, credits, ...extra] = await Promise.all([
     getProfile(user.id),
     listIntegrationsPublic(user.id),

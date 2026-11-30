@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { envOpcional } from "@/lib/env";
 import { getConfig } from "@/lib/notify/config";
 import { MAX_ATTEMPTS } from "@/lib/notify/delivery";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -52,7 +53,7 @@ async function Settings() {
     .eq("user_id", user.id)
     .eq("provider", "resend")
     .maybeSingle();
-  const emailReady = Boolean(process.env.RESEND_API_KEY) || Boolean(resend);
+  const emailReady = Boolean(envOpcional().RESEND_API_KEY) || Boolean(resend);
 
   return (
     <>
