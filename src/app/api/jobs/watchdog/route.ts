@@ -117,7 +117,12 @@ async function contaDoDono(
     return null;
   }
   if (cfg.tipo === "email" && data.length !== 1) {
-    await registrarFalha("vigia:dono", "DONO_EMAIL não corresponde a nenhuma conta");
+    await registrarFalha(
+      "vigia:dono",
+      data.length
+        ? "DONO_EMAIL corresponde a mais de uma conta"
+        : "DONO_EMAIL não corresponde a nenhuma conta",
+    );
     return null;
   }
   return data[0] ?? null;
@@ -137,10 +142,14 @@ async function alertOwner(
   let emailed = false;
   const admin = createSupabaseAdminClient();
   const owner = await contaDoDono(admin);
+  if (owner && !owner.email) await registrarFalha("vigia:dono", "conta do dono sem e-mail");
   if (owner?.email) {
     const key = await getDecryptedKeyWith(admin, owner.id as string, "resend").catch(() => null);
     const res = await sendEmailDetailed(owner.email as string, mail.subject, mail.text, key);
     emailed = res.ok;
+    // Só o código do motivo: o texto do Resend pode trazer o e-mail do dono.
+    if (!res.ok)
+      await registrarFalha("vigia:envio", `Alerta ${claimKey} não enviado: ${res.reason}`);
   }
   // Sem e-mail enviado, libera a reserva para tentar no próximo dia de vigia.
   if (!emailed) await setConfig({ [claimKey]: alert.previous ?? "1970-01-01T00:00:00.000Z" });

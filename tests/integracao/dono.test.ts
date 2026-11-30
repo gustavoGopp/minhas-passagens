@@ -34,6 +34,11 @@ async function prepararAlerta() {
   await registrarFalha(ORIGEM, new Error("falha de teste"));
 }
 
+async function falhasDe(origem: string) {
+  const { data } = await admin().from("registro_falhas").select("mensagem").eq("origem", origem);
+  return (data ?? []).map((l) => l.mensagem as string);
+}
+
 async function contaMaisAntiga() {
   const { data } = await admin()
     .from("profiles")
@@ -62,6 +67,7 @@ afterAll(async () => {
   vi.unstubAllEnvs();
   await admin().from("registro_falhas").delete().like("origem", "teste-dono:%");
   await admin().from("registro_falhas").delete().eq("origem", "vigia:dono");
+  await admin().from("registro_falhas").delete().eq("origem", "vigia:envio");
   await admin().from("app_config").delete().eq("key", "falhas_alert_at");
 });
 
@@ -102,5 +108,31 @@ describe("dono da instância por configuração", () => {
       .select("mensagem")
       .eq("origem", "vigia:dono");
     expect(data?.map((l) => l.mensagem)).toContain("DONO_EMAIL não corresponde a nenhuma conta");
+  });
+
+  // Achado da revisão em sessão limpa: a chave do Resend pode estar só na conta antiga.
+  it("sem chave do Resend para a conta do dono: nada sai e a falha de envio fica no registro", async () => {
+    vi.stubEnv("DONO_EMAIL", nova.email);
+    vi.stubEnv("RESEND_API_KEY", "");
+    await prepararAlerta();
+    await chamarVigia();
+    vi.stubEnv("RESEND_API_KEY", "chave-resend-ficticia");
+    expect(destinatarios()).toEqual([]);
+    const falhas = await falhasDe("vigia:envio");
+    expect(falhas).toContain("Alerta falhas_alert_at não enviado: unavailable");
+    expect(falhas.join(" ")).not.toContain("@");
+  });
+
+  it("Resend só entrega ao e-mail da própria conta: a recusa fica no registro, sem o e-mail", async () => {
+    vi.stubEnv("DONO_EMAIL", nova.email);
+    instalarRedeFalsa({
+      "api.resend.com": () =>
+        json({ message: "You can only send testing emails to your own email address" }, 403),
+    });
+    await prepararAlerta();
+    await chamarVigia();
+    const falhas = await falhasDe("vigia:envio");
+    expect(falhas).toContain("Alerta falhas_alert_at não enviado: own_email_only");
+    expect(falhas.join(" ")).not.toContain("@");
   });
 });
