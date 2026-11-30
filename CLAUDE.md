@@ -74,4 +74,4 @@ Ler qualquer arquivo, rodar a verificação, criar e alterar código e testes de
 | Pendências                             | issues do GitHub                           |
 | Histórico do que mudou                 | Git e pull requests                        |
 
-Regra nova neste arquivo só depois de um erro repetido, com o motivo em uma frase. A cada troca de modelo, tire o que deixou de ser necessário.
+Regra nova neste arquivo, e skill nova, só depois de um erro repetido, com o motivo em uma frase. A cada troca de modelo, tire o que deixou de ser necessário (skill `rever-arreio`).
