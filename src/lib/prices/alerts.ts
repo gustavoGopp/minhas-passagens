@@ -4,7 +4,7 @@ import { weekday } from "@/lib/holidays/dates";
 import { holidaysNear, type HolidayEvent } from "@/lib/holidays";
 import { buyUrlFor } from "./buy-link";
 import { normalizeAirline } from "./filter";
-import { AVISO_DE_ONIBUS } from "./onibus-no-dia";
+import { avisoDeOnibus } from "./onibus-no-dia";
 import type { MonitorConfig, Offer } from "./types";
 
 export type Signal = "at_target" | "near_target" | "lowest_seen" | "below_avg30";
@@ -136,7 +136,7 @@ export function alertMessage(
     const flight = [airlineName(normalizeAirline(o.airline)), o.flightNumber]
       .filter(Boolean)
       .join(" ");
-    const troca = onibus.has(i.date) ? ` · ${AVISO_DE_ONIBUS}` : "";
+    const troca = onibus.has(i.date) ? ` · ${avisoDeOnibus(i.signals.includes("at_target"))}` : "";
     return `${formatFlightDate(i.date, o.time)} · ${flight} · ${formatBRL(o.priceCents)} · ${i.signals.map((s) => SIGNAL_LABEL[s]).join(", ")}${troca}`;
   });
   if (items.length > 5) lines.push(`+${items.length - 5} datas`);

@@ -143,7 +143,10 @@ export async function colarOnibusAction(
   let gravadas = 0;
   let jaExistiam = 0;
   try {
-    const { flights } = await listTrips(user.id);
+    // Só a passagem ativa conta como "já cadastrada": a cancelada pode ser comprada de novo.
+    const trips = await listTrips(user.id);
+    const ativas = new Set(trips.bookings.filter((b) => b.status === "active").map((b) => b.id));
+    const flights = trips.flights.filter((f) => ativas.has(f.booking_id));
     for (const d of rascunhos) {
       if (jaCadastrada(d, flights)) {
         jaExistiam++;

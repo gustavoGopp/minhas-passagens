@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alertMessage, type PriceAlertItem } from "./alerts";
-import { datasComOnibus, type TrechoDeOnibus } from "./onibus-no-dia";
+import { avisoDeOnibus, datasComOnibus, type TrechoDeOnibus } from "./onibus-no-dia";
 import type { Offer } from "./types";
 
 /**
@@ -84,5 +84,40 @@ describe("voo barato em dia de ônibus", () => {
     expect(l1).toContain("você tem ônibus nesse dia: vale trocar");
     expect(l2).not.toContain("ônibus");
     expect(alertMessage(monitor, itens).body).not.toContain("ônibus");
+  });
+
+  // "Vale trocar" só com o voo no preço-alvo. Fora do alvo, o aviso só lembra do ônibus.
+  it.each([
+    [["at_target"], "você tem ônibus nesse dia: vale trocar"],
+    [["at_target", "lowest_seen"], "você tem ônibus nesse dia: vale trocar"],
+    [["near_target"], "você tem ônibus nesse dia"],
+    [["lowest_seen"], "você tem ônibus nesse dia"],
+    [["below_avg30"], "você tem ônibus nesse dia"],
+  ] as const)('sinais %j: termina com "%s"', (signals, fim) => {
+    const offer = {
+      date: "2027-01-14",
+      time: "19:05",
+      origin: "CGH",
+      destination: "SDU",
+      airline: "AD",
+      flightNumber: "4001",
+      priceCents: 90000,
+      currency: "BRL",
+      transfers: 0,
+      durationMin: 65,
+      foundAt: null,
+      bookingUrl: null,
+    };
+    const { body } = alertMessage(
+      { id: "m1", ...CGH_SDU },
+      [{ date: "2027-01-14", offer, signals: [...signals] }],
+      new Set(["2027-01-14"]),
+    );
+    expect(body.endsWith(fim)).toBe(true);
+  });
+
+  it("a etiqueta da tela segue a mesma regra", () => {
+    expect(avisoDeOnibus(true)).toBe("você tem ônibus nesse dia: vale trocar");
+    expect(avisoDeOnibus(false)).toBe("você tem ônibus nesse dia");
   });
 });

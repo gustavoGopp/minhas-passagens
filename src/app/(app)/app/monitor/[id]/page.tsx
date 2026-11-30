@@ -7,7 +7,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { formatFlightDate, SIGNAL_LABEL, type Signal } from "@/lib/prices/alerts";
 import { buyUrlFor } from "@/lib/prices/buy-link";
 import { normalizeAirline } from "@/lib/prices/filter";
-import { AVISO_DE_ONIBUS, datasComOnibus } from "@/lib/prices/onibus-no-dia";
+import { avisoDeOnibus, datasComOnibus } from "@/lib/prices/onibus-no-dia";
 import { getMonitor, listChecks, listObservations } from "@/lib/prices/repo";
 import { describeRule } from "@/lib/prices/rule";
 import { estimateQuota, FREQUENCY_LABEL, PROVIDER_QUOTA } from "@/lib/prices/schedule";
@@ -200,7 +200,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                     ) : null}
                     {comOnibus.has(o.flight_date) ? (
                       <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">
-                        {AVISO_DE_ONIBUS}
+                        {avisoDeOnibus(o.price_cents <= m.target_cents)}
                       </span>
                     ) : null}
                     <a

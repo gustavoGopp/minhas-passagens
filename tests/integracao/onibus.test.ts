@@ -136,4 +136,18 @@ describe("colar lista de ônibus", () => {
     expect(await trechosDe(bruno)).toHaveLength(2);
     expect(await trechosDe(ana)).toHaveLength(3);
   });
+
+  it("ônibus cancelado não impede gravar de novo a mesma viagem", async () => {
+    const db = admin();
+    const cancelada = await db
+      .from("bookings")
+      .update({ status: "cancelled" })
+      .eq("user_id", ana.id)
+      .eq("locator", "TESTE1");
+    expect(cancelada.error).toBeNull();
+    entrarComo(ana);
+    const r = await colarOnibusAction({}, formulario(LISTA));
+    expect(r).toEqual({ gravadas: 1, jaExistiam: 1 });
+    expect(await trechosDe(ana)).toHaveLength(4);
+  });
 });

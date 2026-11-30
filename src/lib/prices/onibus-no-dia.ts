@@ -10,6 +10,11 @@ import { utcToLocal } from "@/lib/trips/time";
  */
 export const AVISO_DE_ONIBUS = "você tem ônibus nesse dia: vale trocar";
 
+/** "Vale trocar" só com o voo no preço-alvo; fora dele, só o lembrete do ônibus. */
+export function avisoDeOnibus(noAlvo: boolean): string {
+  return noAlvo ? AVISO_DE_ONIBUS : "você tem ônibus nesse dia";
+}
+
 export interface TrechoDeOnibus {
   airline: string;
   origin: string;
