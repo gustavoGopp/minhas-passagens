@@ -8,6 +8,7 @@ import type { Profile } from "@/lib/profiles/repo";
 import { utcToLocal } from "@/lib/trips/time";
 import { alertMessage, type PriceAlertItem, type Signal } from "./alerts";
 import { lerLinhaDoMonitor } from "./linha";
+import { datasComOnibus, type TrechoDeOnibus } from "./onibus-no-dia";
 import { performCheck } from "./repo";
 
 /** Monitores por tick: cada checagem faz ~1 requisição por data-alvo. */
@@ -100,6 +101,8 @@ export async function pendingPriceEvents(
   admin: SupabaseClient,
   now: string,
   timeZoneOf: (userId: string) => string,
+  /** Trechos da própria pessoa (nunca de outra), para o destaque "você tem ônibus nesse dia". */
+  trechosDe: (userId: string) => TrechoDeOnibus[] = () => [],
 ): Promise<PendingPriceEvent[]> {
   // A leitura de reserva sem booking_url (app publicado antes da migração) saiu:
   // desde a etapa 2b a migração sempre roda antes da publicação.
@@ -163,10 +166,8 @@ export async function pendingPriceEvents(
       out.push({ userId, alertIds: ids, expired: true, event: emptyEvent(monitorId) });
       continue;
     }
-    const msg = alertMessage(
-      { id: monitorId, origin: mon.origin.trim(), destination: mon.destination.trim() },
-      items,
-    );
+    const rota = { id: monitorId, origin: mon.origin.trim(), destination: mon.destination.trim() };
+    const msg = alertMessage(rota, items, datasComOnibus(trechosDe(userId), rota, now));
     out.push({
       userId,
       alertIds: ids,

@@ -7,7 +7,18 @@ export const AIRLINES = [
 
 export type AirlineCode = (typeof AIRLINES)[number]["code"];
 
+/**
+ * Passagem de ônibus: o trecho leva este código no lugar da companhia aérea.
+ * Um código só, para o tipo nunca discordar da companhia.
+ */
+export const BUS = "BUS";
+
+export function isBus(code: string): boolean {
+  return code === BUS;
+}
+
 export function airlineName(code: string): string {
+  if (isBus(code)) return "Ônibus";
   return AIRLINES.find((a) => a.code === code)?.name ?? code;
 }
 

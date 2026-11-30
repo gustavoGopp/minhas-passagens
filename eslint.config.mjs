@@ -18,15 +18,16 @@ export const TETO_DE_FUNCAO = 150;
  * P27: funções que já passavam do limite quando a trava entrou (30/11/2026). O teto
  * de cada arquivo é o tamanho da maior função de hoje: ela pode diminuir, não crescer.
  * Quando diminuir, baixe o número (o teste da catraca avisa). Saia da lista ao ficar
- * abaixo de TETO_DE_FUNCAO.
+ * abaixo de TETO_DE_FUNCAO. Medidos de novo depois do merge do PR 66 (ônibus), que
+ * entrou antes da trava e fez crescer o detalhe do monitor, o formulário e o agendador.
  */
 export const TETOS_HERDADOS = {
   "src/app/(app)/app/calendario/page.tsx": 257,
-  "src/app/(app)/app/monitor/[id]/page.tsx": 203,
+  "src/app/(app)/app/monitor/[id]/page.tsx": 215,
   "src/app/(app)/app/monitor/monitor-form.tsx": 437,
-  "src/app/(app)/app/passagens/booking-form.tsx": 325,
+  "src/app/(app)/app/passagens/booking-form.tsx": 361,
   "src/lib/holidays/hebrew.ts": 157,
-  "src/lib/jobs/tick.ts": 228,
+  "src/lib/jobs/tick.ts": 238,
   "src/lib/mail/scan.ts": 160,
   "src/lib/prices/repo.ts": 156,
   "src/lib/trips/rules.ts": 153,

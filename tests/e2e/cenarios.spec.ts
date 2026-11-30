@@ -224,3 +224,83 @@ test("C7 — Cada um vê o seu", async ({ page, context, baseURL }, info) => {
   await expect(page.getByText("TESTE7")).toHaveCount(0);
   await conferirTela(page, info, "c7-passagem-de-outra-pessoa");
 });
+
+test("C11 — Passagem de ônibus", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/passagens/nova");
+  await page.getByLabel("Localizador").fill("TESTE11");
+  // O primeiro campo "Companhia" é o da passagem (o outro é o de cada trecho).
+  await page
+    .locator("label", { hasText: /^Companhia/ })
+    .first()
+    .locator("select")
+    .selectOption({ label: "Ônibus" });
+  // Ônibus não tem número de voo nem companhia por trecho.
+  await expect(page.getByLabel("Voo", { exact: true })).toHaveCount(0);
+  await page.getByLabel("De", { exact: true }).fill("CGH");
+  await page.getByLabel("Para", { exact: true }).fill("SDU");
+  await page.getByLabel("Partida (hora local)").fill(localDaqui(30, "22:50"));
+  await page.getByLabel("Ponto de embarque").fill("Barra Funda");
+  await page.getByLabel("Ponto de desembarque").fill("Leblon");
+  await page.getByRole("button", { name: "Salvar passagem" }).click();
+  await expect(page).toHaveURL(/\/app\/passagens\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: /Ônibus/ })).toBeVisible();
+
+  const salvos = await admin()
+    .from("flights")
+    .select("airline, origin, destination, origin_place, destination_place")
+    .eq("user_id", ana.id);
+  expect(salvos.data).toEqual([
+    {
+      airline: "BUS",
+      origin: "CGH",
+      destination: "SDU",
+      origin_place: "Barra Funda",
+      destination_place: "Leblon",
+    },
+  ]);
+
+  await page.goto("/app");
+  const cartao = page.getByLabel("Próximo ônibus: CGH para SDU");
+  await expect(cartao).toBeVisible();
+  await expect(cartao).toContainText("22:50");
+  await expect(cartao).toContainText("Barra Funda");
+  await expect(cartao).toContainText("Leblon");
+  await expect(cartao).toContainText("Sem check-in");
+  await expect(page.getByRole("button", { name: /check-in/i })).toHaveCount(0);
+  await conferirTela(page, info, "c11-proximo-onibus");
+});
+
+// Apoio ao C11: várias passagens de ônibus coladas de uma vez (sem IA).
+test("Lista de ônibus colada", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/passagens/onibus");
+  const dia = (dias: number) => {
+    const [a, m, d] = localDaqui(dias, "00:00").slice(0, 10).split("-");
+    return `${d}/${m}/${a}`;
+  };
+  const lista = page.getByLabel("Passagens de ônibus (uma por linha)");
+  await lista.fill(`${dia(20)} 22:50 | CGH > SDU | Barra Funda\n`);
+  await page.getByRole("button", { name: "Gravar passagens" }).click();
+  await expect(page.locator("form").getByRole("alert")).toContainText(
+    "Linha 1: Escreva os pontos como embarque",
+  );
+  expect((await admin().from("bookings").select("id").eq("user_id", ana.id)).data).toEqual([]);
+
+  await lista.fill(
+    [
+      `${dia(20)} 22:50 | CGH > SDU | Barra Funda > Leblon | TESTE12 | Viação Fictícia`,
+      `${dia(23)} 22:50 | SDU > CGH | Leblon > Monumento às Bandeiras | TESTE13 | Viação Fictícia`,
+    ].join("\n"),
+  );
+  await page.getByRole("button", { name: "Gravar passagens" }).click();
+  await expect(page.getByRole("status")).toContainText("2 passagens gravadas");
+  await conferirTela(page, info, "lista-de-onibus-gravada");
+
+  await page.goto("/app");
+  await expect(page.getByLabel("Próximo ônibus: CGH para SDU")).toBeVisible();
+  await expect(page.getByText("Leblon → Monumento às Bandeiras")).toBeVisible();
+  await conferirTela(page, info, "lista-de-onibus-no-inicio");
+});

@@ -11,6 +11,7 @@ Atualizado em 30/11/2026.
 - Com a 2b: a migração de produção espera a CI verde e o clique do dono, e o app só é publicado depois dela; a chave de serviço tem lista curta (`scripts/chave-de-servico.mjs`); falhas do servidor vão para o banco e para o e-mail do vigia; há roteiro de emergência (`docs/EMERGENCIA.md`) e tipos do banco gerados.
 - Com a 3: a extração é medida por um gabarito de 31 casos (26 e-mails reais anonimizados e 5 de injeção) em `tests/gabaritos/extracao/`. Mudar prompt, esquema ou modelo exige rodada de verdade (etiqueta `avaliar-extracao`, aprovação no ambiente `avaliacao-ia`); a CI repete as respostas gravadas. Rodada 3 (final): todos os limites atingidos, US$ 0,02. Há teto de 30 leituras com IA por dia, 3 tentativas por e-mail, gasto real à vista e o e-mail vai ao modelo como dado.
 - Com a 4: travas de lint que dizem o que fazer (variável de ambiente num lugar só, dado de fora validado, camadas, função até 150 linhas); mutação semanal (`docs/piloto-mutacao.md`) e testes de propriedade; cores com nome (`docs/DESIGN.md`); skills `faxina`, `conferir-no-app` (piloto) e `rever-arreio`.
+- **Ônibus (PR 66, juntado em 30/11):** passagem de ônibus com ponto de embarque, lista colada em `/app/passagens/onibus`, destaque "vale trocar" no monitor e os remetentes da Azul e da Trip.com na busca do Gmail (issue 56). Depois do merge, o dono cola a lista dos 8 ônibus de janeiro e busca os voos da Azul no Gmail.
 
 ## Próximo passo: etapa 5 (modelo reutilizável)
 

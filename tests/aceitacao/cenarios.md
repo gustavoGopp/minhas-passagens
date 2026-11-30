@@ -1,6 +1,6 @@
 # Cenários de aceitação
 
-Aprovados pelo dono em 27/11/2026. Cada cenário tem um teste com o código no título (C1 a C7 em `tests/e2e/`, C8 em `tests/integracao/agendador.test.ts`, C9 e C10 em `tests/integracao/extracao-limites.test.ts`); `scripts/cenarios.test.mjs` confere a ligação. Mudar este arquivo pede a etiqueta `aprovado-pelo-dono` no pull request.
+C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026, à espera da etiqueta. Cada cenário tem um teste com o código no título (C1 a C7 e C11 em `tests/e2e/`, C8 em `tests/integracao/agendador.test.ts`, C9 e C10 em `tests/integracao/extracao-limites.test.ts`, C12 em `tests/integracao/preco-onibus.test.ts`); `scripts/cenarios.test.mjs` confere a ligação. Mudar este arquivo pede a etiqueta `aprovado-pelo-dono` no pull request.
 
 ## C1 — Entrar só pelo Google
 
@@ -68,3 +68,17 @@ Aprovados pelo dono em 27/11/2026. Cada cenário tem um teste com o código no t
 - **E** no dia seguinte a leitura continua, sem perder nenhum e-mail
 - **E** enviar print, PDF ou texto também respeita o teto
 - **E** a busca completa que eu confirmo vendo o custo não entra no teto
+
+## C11 — Passagem de ônibus
+
+- **Dado** que entrei no app
+- **Quando** cadastro um ônibus de São Paulo para o Rio, com embarque na Barra Funda e desembarque no Leblon
+- **Então** ele aparece no início como ônibus, com os pontos de embarque e desembarque
+- **E** não há check-in para ele
+
+## C12 — Voo barato em dia de ônibus
+
+- **Dado** que tenho um ônibus numa rota que o monitor de preços acompanha
+- **Quando** aparece um voo no preço-alvo no dia do ônibus ou no dia seguinte
+- **Então** o aviso de preço diz "você tem ônibus nesse dia: vale trocar"
+- **E** quem não tem ônibus nessa rota recebe o aviso sem essa frase

@@ -4,6 +4,7 @@ import { weekday } from "@/lib/holidays/dates";
 import { holidaysNear, type HolidayEvent } from "@/lib/holidays";
 import { buyUrlFor } from "./buy-link";
 import { normalizeAirline } from "./filter";
+import { avisoDeOnibus } from "./onibus-no-dia";
 import type { MonitorConfig, Offer } from "./types";
 
 export type Signal = "at_target" | "near_target" | "lowest_seen" | "below_avg30";
@@ -125,6 +126,8 @@ export function formatFlightDate(date: string, time?: string): string {
 export function alertMessage(
   monitor: { id: string; origin: string; destination: string },
   items: PriceAlertItem[],
+  /** Datas em que a pessoa já tem ônibus nesta rota (`datasComOnibus`). */
+  onibus: ReadonlySet<string> = new Set(),
 ): { title: string; body: string; path: string; buyUrl: string } {
   const best = items.reduce((a, b) => (b.offer.priceCents < a.offer.priceCents ? b : a));
   const title = `Preço ${monitor.origin} → ${monitor.destination}: ${formatBRL(best.offer.priceCents)} (${SIGNAL_LABEL[best.signals[0]]})`;
@@ -133,7 +136,8 @@ export function alertMessage(
     const flight = [airlineName(normalizeAirline(o.airline)), o.flightNumber]
       .filter(Boolean)
       .join(" ");
-    return `${formatFlightDate(i.date, o.time)} · ${flight} · ${formatBRL(o.priceCents)} · ${i.signals.map((s) => SIGNAL_LABEL[s]).join(", ")}`;
+    const troca = onibus.has(i.date) ? ` · ${avisoDeOnibus(i.signals.includes("at_target"))}` : "";
+    return `${formatFlightDate(i.date, o.time)} · ${flight} · ${formatBRL(o.priceCents)} · ${i.signals.map((s) => SIGNAL_LABEL[s]).join(", ")}${troca}`;
   });
   if (items.length > 5) lines.push(`+${items.length - 5} datas`);
   // Link da melhor oferta: o da fonte ou, sem ele, a busca do Google Flights.
