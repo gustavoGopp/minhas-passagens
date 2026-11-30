@@ -45,6 +45,12 @@ const opcionalSchema = z.object({
   EMAIL_FROM: z.string().optional(),
   GOOGLE_OAUTH_CLIENT_ID: z.string().optional(),
   GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional(),
+  /**
+   * E-mail da conta do dono da instância, que recebe os alertas do vigia. Sem ele,
+   * vale a conta mais antiga. Conferido em src/lib/dono.ts, não aqui: valor errado
+   * não pode derrubar as outras leituras de envOpcional().
+   */
+  DONO_EMAIL: z.string().optional(),
 });
 
 export type PublicEnv = z.infer<typeof publicSchema>;

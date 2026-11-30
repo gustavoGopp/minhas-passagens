@@ -1,12 +1,13 @@
 -- Item 3a: por que passagens antigas (ex.: Azul) não entraram pela varredura do
--- Gmail. Só a conta do dono (usuário mais antigo) e só contagens: domínio do
+-- Gmail. Todas as contas (o cadastro está fechado e as contas do app são do dono,
+-- que trocou de conta em 30/11) e só contagens: domínio do
 -- remetente × ano × etapa do pré-filtro, candidatos da importação, passagens por
 -- companhia e ano, e a situação das varreduras.
 -- Privacidade (os logs do Actions são públicos): só aparece o nome de empresas de
 -- uma lista fechada (companhias, agências grandes, programas de milhas); webmail
 -- vira "webmail" e todo o resto "outros". Sem assunto, corpo, localizador, ids ou texto de erro.
 with dono as (
-  select id from auth.users order by created_at limit 1
+  select id from auth.users
 ),
 msgs as (
   select
@@ -16,8 +17,8 @@ msgs as (
         then 'webmail'
       -- Lista fechada: só o nome da empresa conhecida aparece, nunca o domínio. Um
       -- agente de viagens pequeno ou qualquer outro remetente vira "outros".
-      when lower(m.sender_domain) ~ '(^|\.)(azul|voeazul|tudoazul|voegol|gol|smiles|latam|latamairlines|latampass|decolar|zupper|viajanet|submarinoviagens|123milhas|maxmilhas|livelo|esfera|iupp|cvc|booking|expedia|hurb|kayak|skyscanner|copaair|aerolineas|avianca|flytap|tap)\.(com|com\.br|net|aero|pt)$'
-        then (regexp_match(lower(m.sender_domain), '(^|\.)(azul|voeazul|tudoazul|voegol|gol|smiles|latam|latamairlines|latampass|decolar|zupper|viajanet|submarinoviagens|123milhas|maxmilhas|livelo|esfera|iupp|cvc|booking|expedia|hurb|kayak|skyscanner|copaair|aerolineas|avianca|flytap|tap)\.(com|com\.br|net|aero|pt)$'))[2]
+      when lower(m.sender_domain) ~ '(^|\.)(azul|voeazul|voeazul-news|tudoazul|voegol|gol|smiles|latam|latamairlines|latampass|decolar|zupper|viajanet|submarinoviagens|123milhas|maxmilhas|livelo|esfera|iupp|cvc|booking|expedia|hurb|kayak|skyscanner|copaair|aerolineas|avianca|flytap|tap|trip)\.(com|com\.br|net|aero|pt)$'
+        then (regexp_match(lower(m.sender_domain), '(^|\.)(azul|voeazul|voeazul-news|tudoazul|voegol|gol|smiles|latam|latamairlines|latampass|decolar|zupper|viajanet|submarinoviagens|123milhas|maxmilhas|livelo|esfera|iupp|cvc|booking|expedia|hurb|kayak|skyscanner|copaair|aerolineas|avianca|flytap|tap|trip)\.(com|com\.br|net|aero|pt)$'))[2]
       else 'outros'
     end as dominio,
     coalesce(extract(year from m.received_at at time zone 'America/Sao_Paulo')::int::text, '(sem data)') as ano,
@@ -32,7 +33,7 @@ msgs as (
     end as etapa,
     m.id
   from public.mail_messages m
-  where m.user_id = (select id from dono)
+  where m.user_id in (select id from dono)
 )
 select json_build_object(
   'total_emails', (select count(*) from msgs),
@@ -73,7 +74,7 @@ select json_build_object(
       left join lateral (
         select min(departs_at) as primeiro from public.flights where booking_id = b.id
       ) f on true
-      where b.user_id = (select id from dono)
+      where b.user_id in (select id from dono)
       group by 1, 2, 3, 4
     ) r
   ),
@@ -86,7 +87,7 @@ select json_build_object(
         min(created_at)::date as primeira,
         max(created_at)::date as ultima
       from public.mail_scans
-      where user_id = (select id from dono)
+      where user_id in (select id from dono)
       group by kind, status
     ) r
   )

@@ -19,6 +19,7 @@ import { sendEmailDetailed } from "@/lib/notify/email";
 import { claimInterval, getConfig, safeEqual, setConfig } from "@/lib/notify/config";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { envOpcional } from "@/lib/env";
+import { donoConfigurado, semCuringas } from "@/lib/dono";
 
 export const maxDuration = 60;
 
@@ -95,8 +96,41 @@ async function checkFalhas(now: string, appUrl: string) {
 }
 
 /**
- * E-mail ao dono da instância (o usuário mais antigo, mesma regra da semente da
- * ponte aérea), no máximo um por tipo de alerta a cada ALERT_EVERY_HOURS.
+ * Conta do dono da instância (src/lib/dono.ts): a de DONO_EMAIL ou, sem a variável,
+ * a mais antiga. Variável errada (não é e-mail ou não acha conta) devolve null e vai
+ * para o registro de falhas: o alerta não sai para outra pessoa.
+ */
+async function contaDoDono(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+): Promise<{ id: string; email: string | null } | null> {
+  const cfg = donoConfigurado(envOpcional().DONO_EMAIL);
+  if (cfg.tipo === "invalido") {
+    await registrarFalha("vigia:dono", "DONO_EMAIL não é um e-mail válido");
+    return null;
+  }
+  const consulta = admin.from("profiles").select("id, email");
+  const { data, error } = await (cfg.tipo === "email"
+    ? consulta.ilike("email", semCuringas(cfg.email)).limit(2)
+    : consulta.order("created_at").limit(1));
+  if (error) {
+    await registrarFalha("vigia:dono", error);
+    return null;
+  }
+  if (cfg.tipo === "email" && data.length !== 1) {
+    await registrarFalha(
+      "vigia:dono",
+      data.length
+        ? "DONO_EMAIL corresponde a mais de uma conta"
+        : "DONO_EMAIL não corresponde a nenhuma conta",
+    );
+    return null;
+  }
+  return data[0] ?? null;
+}
+
+/**
+ * E-mail ao dono da instância (contaDoDono), no máximo um por tipo de alerta a cada
+ * ALERT_EVERY_HOURS.
  */
 async function alertOwner(
   claimKey: "watchdog_alert_at" | "backup_alert_at" | "falhas_alert_at",
@@ -107,16 +141,15 @@ async function alertOwner(
   if (!alert.claimed) return false;
   let emailed = false;
   const admin = createSupabaseAdminClient();
-  const { data: owner } = await admin
-    .from("profiles")
-    .select("id, email")
-    .order("created_at")
-    .limit(1)
-    .maybeSingle();
+  const owner = await contaDoDono(admin);
+  if (owner && !owner.email) await registrarFalha("vigia:dono", "conta do dono sem e-mail");
   if (owner?.email) {
     const key = await getDecryptedKeyWith(admin, owner.id as string, "resend").catch(() => null);
     const res = await sendEmailDetailed(owner.email as string, mail.subject, mail.text, key);
     emailed = res.ok;
+    // Só o código do motivo: o texto do Resend pode trazer o e-mail do dono.
+    if (!res.ok)
+      await registrarFalha("vigia:envio", `Alerta ${claimKey} não enviado: ${res.reason}`);
   }
   // Sem e-mail enviado, libera a reserva para tentar no próximo dia de vigia.
   if (!emailed) await setConfig({ [claimKey]: alert.previous ?? "1970-01-01T00:00:00.000Z" });
