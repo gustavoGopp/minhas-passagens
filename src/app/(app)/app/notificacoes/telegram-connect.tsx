@@ -19,18 +19,18 @@ export function TelegramConnect() {
         <form action={action}>
           <button
             disabled={pending}
-            className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-3 py-2 text-sm text-white disabled:opacity-60 dark:text-zinc-950"
+            className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-3 py-2 text-sm disabled:opacity-60"
           >
             {pending ? "Gerando link…" : "Conectar Telegram"}
           </button>
         </form>
       )}
       {state.url ? (
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-xs">
           O link vale por 15 minutos. Depois de tocar em Iniciar, recarregue esta página.
         </p>
       ) : null}
-      {state.error ? <p className="text-sm text-red-700 dark:text-red-300">{state.error}</p> : null}
+      {state.error ? <p className="text-erro text-sm">{state.error}</p> : null}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { serverEnv } from "@/lib/env";
+import { envOpcional, serverEnv } from "@/lib/env";
 import { getDecryptedKeyWith, saveSecretWith } from "@/lib/integrations/repo";
 import { registrarFalha } from "@/lib/falhas";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -26,8 +26,8 @@ export interface MailAccount {
 
 /** Credenciais do cliente OAuth do Google (variáveis da Vercel). Null se faltarem. */
 export function googleClient(): { clientId: string; clientSecret: string } | null {
-  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET;
+  const { GOOGLE_OAUTH_CLIENT_ID: clientId, GOOGLE_OAUTH_CLIENT_SECRET: clientSecret } =
+    envOpcional();
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 

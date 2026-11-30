@@ -1,5 +1,11 @@
 /** Envio de e-mail pelo Resend (sem dependências de servidor, testável). */
 
+import { z } from "zod";
+import { envOpcional } from "@/lib/env";
+
+/** Do corpo de erro do Resend, só a mensagem interessa. */
+const erroResendSchema = z.object({ message: z.string().optional() });
+
 export type EmailResult =
   | { ok: true }
   | { ok: false; reason: "invalid" | "own_email_only" | "unavailable"; message: string };
@@ -16,7 +22,8 @@ export async function sendEmailDetailed(
   userKey?: string | null,
   fetchImpl: typeof fetch = fetch,
 ): Promise<EmailResult> {
-  const key = userKey || process.env.RESEND_API_KEY;
+  const env = envOpcional();
+  const key = userKey || env.RESEND_API_KEY;
   if (!key) return { ok: false, reason: "unavailable", message: "E-mail não configurado." };
   let res: Response;
   try {
@@ -24,7 +31,7 @@ export async function sendEmailDetailed(
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({
-        from: process.env.EMAIL_FROM ?? "Minhas Passagens <onboarding@resend.dev>",
+        from: env.EMAIL_FROM ?? "Minhas Passagens <onboarding@resend.dev>",
         to: [to],
         subject,
         text,
@@ -35,8 +42,8 @@ export async function sendEmailDetailed(
     return { ok: false, reason: "unavailable", message: "Não foi possível falar com o Resend." };
   }
   if (res.ok) return { ok: true };
-  const body = (await res.json().catch(() => ({}))) as { message?: string };
-  const msg = body.message ?? "";
+  const lido = erroResendSchema.safeParse(await res.json().catch(() => ({})));
+  const msg = (lido.success ? lido.data.message : undefined) ?? "";
   if (res.status === 403 && /own email|testing emails/i.test(msg)) {
     return {
       ok: false,

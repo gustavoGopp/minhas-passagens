@@ -3,8 +3,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { getMailAccount, googleClient } from "@/lib/mail/accounts";
 import { disconnectGmailAction, toggleAutoSyncAction } from "./actions";
 
-const card =
-  "flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800 bg-white dark:bg-zinc-900";
+const card = "flex flex-col gap-3 rounded-xl border border-linha p-4 bg-superficie";
 
 /** Mensagens da volta do consentimento do Google (?gmail=...). */
 const RESULT: Record<string, { ok: boolean; text: string }> = {
@@ -48,12 +47,12 @@ export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmai
           <h2 id="gmail-title" className="font-semibold">
             Gmail (encontrar passagens)
           </h2>
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">
+          <p className="text-texto-medio text-sm">
             O app procura no seu Gmail (inclusive arquivados, spam e lixeira) só e-mails de
             companhias aéreas e agências.
           </p>
         </div>
-        <span className="text-xs text-zinc-600 dark:text-zinc-400">
+        <span className="text-apagado text-xs">
           {account?.status === "active"
             ? "Conectado"
             : account?.status === "expired"
@@ -65,13 +64,13 @@ export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmai
       {result ? (
         <p
           role={result.ok ? "status" : "alert"}
-          className={`text-sm ${result.ok ? "text-green-700 dark:text-green-300" : "text-red-700 dark:text-red-300"}`}
+          className={`text-sm ${result.ok ? "text-sucesso" : "text-erro"}`}
         >
           {result.text}
         </p>
       ) : null}
 
-      <ul className="list-disc pl-5 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+      <ul className="text-apagado list-disc pl-5 text-xs leading-5">
         <li>Permissão só de leitura: o app não envia, apaga nem altera nada.</li>
         <li>
           O conteúdo só é lido quando parece uma passagem, e é extraído com a sua chave da
@@ -81,7 +80,7 @@ export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmai
       </ul>
 
       {account ? (
-        <p className="text-sm text-zinc-700 dark:text-zinc-300">
+        <p className="text-texto-medio text-sm">
           {account.email ? <strong>{account.email}</strong> : null} · conectado em{" "}
           {fmt(account.connected_at)}
           {account.last_refresh_ok_at
@@ -93,7 +92,7 @@ export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmai
       {account?.status === "active" ? (
         <form action={toggleAutoSyncAction} className="flex flex-wrap items-center gap-2 text-sm">
           <input type="hidden" name="value" value={account.auto_sync ? "off" : "on"} />
-          <span className="text-zinc-700 dark:text-zinc-300">
+          <span className="text-texto-medio">
             Leitura automática dos e-mails novos:{" "}
             <strong>{account.auto_sync ? "ligada (a cada 30 min)" : "desligada"}</strong>
             {account.auto_sync && account.last_sync_at
@@ -112,13 +111,13 @@ export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmai
             // Link comum (não prefetch): a rota redireciona para o Google.
             <a
               href="/api/gmail/start"
-              className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-2 text-sm font-medium text-white dark:text-zinc-950"
+              className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium"
             >
               {account ? "Reconectar o Gmail" : "Conectar o Gmail"}
             </a>
           ) : null
         ) : (
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">
+          <p className="text-texto-medio text-sm">
             Para ligar, o dono da instalação configura o cliente OAuth do Google (veja o README).
           </p>
         )}
@@ -138,7 +137,7 @@ export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmai
           </form>
         ) : null}
       </div>
-      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+      <p className="text-apagado text-xs">
         Também dá para revogar em myaccount.google.com → Segurança → Apps com acesso à sua conta.
       </p>
     </section>

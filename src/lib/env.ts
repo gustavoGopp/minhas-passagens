@@ -25,8 +25,31 @@ const serverSchema = z.object({
   EXTRACTION_MODEL_RETRY: z.string().default(MODELOS_PADRAO.reforco),
 });
 
+/**
+ * Variáveis opcionais do servidor: cada uma tem um valor alternativo no código
+ * (configuração gravada no banco, padrão do provedor). Ausência não é erro.
+ */
+const opcionalSchema = z.object({
+  /** Segredo que o agendador e o vigia enviam (Vercel Cron e pg_cron). */
+  CRON_SECRET: z.string().optional(),
+  NEXT_PUBLIC_APP_URL: z.string().optional(),
+  /** Preenchidas pela Vercel. */
+  VERCEL_PROJECT_PRODUCTION_URL: z.string().optional(),
+  VERCEL_GIT_REPO_OWNER: z.string().optional(),
+  VERCEL_GIT_REPO_SLUG: z.string().optional(),
+  /** "dono/repositorio" onde o vigia confere o último backup. */
+  BACKUP_GITHUB_REPO: z.string().optional(),
+  TELEGRAM_BOT_TOKEN: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+  GOOGLE_OAUTH_CLIENT_ID: z.string().optional(),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().optional(),
+});
+
 export type PublicEnv = z.infer<typeof publicSchema>;
 export type ServerEnv = z.infer<typeof serverSchema>;
+export type EnvOpcional = z.infer<typeof opcionalSchema>;
 
 function formatIssues(prefix: string, error: z.ZodError): string {
   const lines = error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`);
@@ -68,4 +91,12 @@ export function publicEnv(): PublicEnv {
 export function serverEnv(): ServerEnv {
   serverCache ??= parseServerEnv(process.env);
   return serverCache;
+}
+
+/**
+ * Variáveis opcionais do servidor. Lidas a cada chamada, sem cache: os testes
+ * trocam esses valores entre um caso e outro. Só recusa valor que não seja texto.
+ */
+export function envOpcional(): EnvOpcional {
+  return opcionalSchema.parse(process.env);
 }

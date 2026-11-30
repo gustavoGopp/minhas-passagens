@@ -9,12 +9,12 @@ export default function ListaDeOnibusPage() {
     <main className="flex flex-col gap-4">
       <Link
         href="/app/passagens/nova"
-        className="text-sm text-zinc-600 underline underline-offset-4 dark:text-zinc-400"
+        className="text-apagado text-sm underline underline-offset-4"
       >
         ← Nova passagem
       </Link>
       <h1 className="text-2xl font-semibold tracking-tight">Lista de ônibus</h1>
-      <div className="flex flex-col gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+      <div className="text-texto-medio flex flex-col gap-2 text-sm">
         <p>
           Cole várias passagens de ônibus de uma vez, uma por linha (até {MAX_LINHAS}). Cada linha
           tem data e hora, aeroportos de referência, pontos de embarque e desembarque e, se quiser,

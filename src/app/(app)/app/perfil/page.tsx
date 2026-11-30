@@ -11,7 +11,7 @@ export default function PerfilPage() {
   return (
     <main className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Perfil</h1>
-      <Suspense fallback={<p className="text-sm text-zinc-600 dark:text-zinc-400">Carregando…</p>}>
+      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <ProfileLoader />
       </Suspense>
     </main>
@@ -23,7 +23,7 @@ async function ProfileLoader() {
   const profile = await getProfile(user.id);
   if (!profile) {
     return (
-      <p className="text-sm text-red-700 dark:text-red-300">
+      <p className="text-erro text-sm">
         Perfil não encontrado. Verifique se a migração inicial foi aplicada no Supabase.
       </p>
     );

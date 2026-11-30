@@ -15,9 +15,7 @@ export function PriceChart({
 }) {
   if (points.length < 2) {
     return (
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        O gráfico aparece depois de duas checagens com preço.
-      </p>
+      <p className="text-apagado text-sm">O gráfico aparece depois de duas checagens com preço.</p>
     );
   }
   // Largura parecida com a do celular: o texto do SVG fica com ~12 px de verdade.
@@ -62,14 +60,14 @@ export function PriceChart({
               x2={W - pad.r}
               y1={y(v)}
               y2={y(v)}
-              className="stroke-zinc-200 dark:stroke-zinc-800"
+              className="stroke-linha"
               strokeWidth={1}
             />
             <text
               x={pad.l - 6}
               y={y(v) + 4}
               textAnchor="end"
-              className="fill-zinc-600 text-[12px] tabular-nums dark:fill-zinc-400"
+              className="fill-apagado text-[12px] tabular-nums"
             >
               {formatBRL(v).replace(/,00$/, "")}
             </text>
@@ -92,13 +90,7 @@ export function PriceChart({
         >
           alvo {formatBRL(targetCents)}
         </text>
-        <path
-          d={d}
-          fill="none"
-          className="stroke-brand dark:stroke-brand-dark"
-          strokeWidth={2.5}
-          strokeLinejoin="round"
-        />
+        <path d={d} fill="none" className="stroke-marca" strokeWidth={2.5} strokeLinejoin="round" />
         {points.map((p) => (
           <g key={p.at}>
             <circle
@@ -107,8 +99,8 @@ export function PriceChart({
               r={p.nearHoliday ? 5 : 3.5}
               className={
                 p.nearHoliday
-                  ? "fill-amber-500 stroke-white dark:fill-amber-400 dark:stroke-zinc-950"
-                  : "fill-brand dark:fill-brand-dark stroke-white dark:stroke-zinc-950"
+                  ? "stroke-sobre-marca fill-amber-500 dark:fill-amber-400"
+                  : "fill-marca stroke-sobre-marca"
               }
               strokeWidth={2}
             />
@@ -118,24 +110,20 @@ export function PriceChart({
             </circle>
           </g>
         ))}
-        <text
-          x={pad.l}
-          y={H - 6}
-          className="fill-zinc-600 text-[12px] tabular-nums dark:fill-zinc-400"
-        >
+        <text x={pad.l} y={H - 6} className="fill-apagado text-[12px] tabular-nums">
           {fmtDay(points[0].at)}
         </text>
         <text
           x={W - pad.r}
           y={H - 6}
           textAnchor="end"
-          className="fill-zinc-600 text-[12px] tabular-nums dark:fill-zinc-400"
+          className="fill-apagado text-[12px] tabular-nums"
         >
           {fmtDay(points[points.length - 1].at)}
         </text>
       </svg>
       {anyHoliday ? (
-        <figcaption className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400">
+        <figcaption className="text-apagado flex items-center gap-1.5 text-xs">
           <svg width="12" height="12" aria-hidden="true">
             <circle cx="6" cy="6" r="5" className="fill-amber-500 dark:fill-amber-400" />
           </svg>

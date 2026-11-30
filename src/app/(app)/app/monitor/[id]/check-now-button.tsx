@@ -9,18 +9,16 @@ export function CheckNowButton({ id }: { id: string }) {
       <input type="hidden" name="id" value={id} />
       <button
         disabled={pending}
-        className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-3 py-2 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-3 py-2 text-sm font-medium disabled:opacity-60"
       >
         {pending ? "Verificando…" : "Verificar agora"}
       </button>
       {state.error ? (
-        <p role="alert" className="max-w-xs text-xs text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro max-w-xs text-xs">
           {state.error}
         </p>
       ) : null}
-      {state.ok ? (
-        <p className="max-w-xs text-xs text-green-700 dark:text-green-300">{state.message}</p>
-      ) : null}
+      {state.ok ? <p className="text-sucesso max-w-xs text-xs">{state.message}</p> : null}
     </form>
   );
 }

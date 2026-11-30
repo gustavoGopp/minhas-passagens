@@ -19,7 +19,7 @@ import {
   MONITORS_PER_TICK,
   runDueMonitors,
 } from "@/lib/prices/jobs";
-import type { MonitorRule } from "@/lib/prices/types";
+import { lerRegraGravada } from "@/lib/prices/linha";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { exigir } from "@/lib/supabase/exigir";
@@ -101,9 +101,7 @@ export async function runTick(
     admin.from("holiday_overrides").select("user_id, action, date, event_key, name, kind"),
     admin.from("mail_accounts").select("user_id, status, connected_at").eq("status", "expired"),
   ]);
-  // mail_accounts fica de fora: se a tabela ainda não existir (deploy antes da migração),
-  // o tick segue sem o aviso do Gmail.
-  for (const r of [profiles, links, subs, flights, credits, monitors, overrides]) {
+  for (const r of [profiles, links, subs, flights, credits, monitors, overrides, mail]) {
     if (r.error) throw new Error(r.error.message);
   }
 
@@ -126,14 +124,7 @@ export async function runTick(
   const flightsBy = group(flights.data as (FlightRow & { user_id: string })[]);
   const bookingsBy = group(bookingsRes.data as (BookingRow & { user_id: string })[]);
   const creditsBy = group(credits.data as (CreditRow & { user_id: string })[]);
-  const monitorsBy = group(
-    (monitors.data ?? []).map((m) => ({
-      ...(m as unknown as HolidayMonitor & { user_id: string }),
-      origin: String(m.origin).trim(),
-      destination: String(m.destination).trim(),
-      rule: m.rule as unknown as MonitorRule,
-    })),
-  );
+  const monitorsBy = group(await monitoresDosAvisos(monitors.data ?? []));
   const overridesBy = group(
     overrides.data as {
       user_id: string;
@@ -151,10 +142,7 @@ export async function runTick(
     () => new Map<string, NotifyEvent[]>(),
   );
   const expiredMailBy = new Map(
-    (mail.error ? [] : (mail.data ?? [])).map((m) => [
-      m.user_id as string,
-      { connected_at: m.connected_at as string },
-    ]),
+    (mail.data ?? []).map((m) => [m.user_id as string, { connected_at: m.connected_at as string }]),
   );
   const chatBy = new Map((links.data ?? []).map((l) => [l.user_id as string, Number(l.chat_id)]));
 
@@ -515,6 +503,25 @@ async function syncFoundEvents(admin: SupabaseClient, now: string) {
 }
 
 /** Para `.catch(...)`: grava a falha no registro e devolve o `{ error }` do resultado do ciclo. */
+/**
+ * Monitores para os avisos de feriado, com a regra conferida (P27). Regra fora do
+ * formato: o monitor fica de fora dos avisos e a falha vai para o registro.
+ */
+async function monitoresDosAvisos(
+  linhas: (Omit<HolidayMonitor, "rule"> & { rule: unknown; user_id: string })[],
+): Promise<(HolidayMonitor & { user_id: string })[]> {
+  const lidos: (HolidayMonitor & { user_id: string })[] = [];
+  for (const m of linhas) {
+    try {
+      const rule = lerRegraGravada(m.rule, m.id);
+      lidos.push({ ...m, origin: m.origin.trim(), destination: m.destination.trim(), rule });
+    } catch (e) {
+      await registrarFalha("agendador:regra-do-monitor", e);
+    }
+  }
+  return lidos;
+}
+
 function falhou(origem: string) {
   return async (e: unknown): Promise<{ error: string }> => {
     await registrarFalha(origem, e);

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Identidade visual "cartão de embarque" (revisão 2026-11, seção 8).
+ * Identidade visual "cartão de embarque" (docs/DESIGN.md).
  * A escala zinc do Tailwind é redefinida com neutros próprios (frios, levemente
  * azulados): todas as telas mudam juntas e o contraste AA foi conferido par a par
  * (texto secundário zinc-600 no claro e zinc-400 no escuro ≥ 5,5:1).
@@ -29,9 +29,70 @@
   --color-on-brand-muted: #dde5fb;
 }
 
+/*
+ * Cores com nome (P32; docs/DESIGN.md). Cada uma vale um tom no tema claro e outro
+ * no escuro: use `text-apagado`, não `text-zinc-600 dark:text-zinc-400`. Os pares
+ * vieram das telas como estavam em 30/11/2026, sem mudar nenhum pixel.
+ */
 :root {
   --background: #f6f5f1;
   --foreground: #14161a;
+
+  /* Neutros */
+  --superficie: --theme(--color-white inline);
+  --fundo-sutil: --theme(--color-zinc-50 inline);
+  --linha: --theme(--color-zinc-200 inline);
+  --linha-forte: --theme(--color-zinc-300 inline);
+  --apagado: --theme(--color-zinc-600 inline);
+  --texto-medio: --theme(--color-zinc-700 inline);
+  --texto-forte: --theme(--color-zinc-900 inline);
+  /* Marca */
+  --marca: --theme(--color-brand inline);
+  --sobre-marca: --theme(--color-white inline);
+  --sobre-marca-apagado: --theme(--color-on-brand-muted inline);
+  /* Erro */
+  --erro: --theme(--color-red-700 inline);
+  --erro-forte: --theme(--color-red-800 inline);
+  --erro-linha: --theme(--color-red-300 inline);
+  --erro-fundo: --theme(--color-red-50 inline);
+  /* Sucesso */
+  --sucesso: --theme(--color-green-700 inline);
+  /* Alerta */
+  --alerta: --theme(--color-amber-700 inline);
+  --alerta-forte: --theme(--color-amber-800 inline);
+  --alerta-texto: --theme(--color-amber-900 inline);
+  --alerta-linha: --theme(--color-amber-300 inline);
+  --alerta-fundo: --theme(--color-amber-50 inline);
+  --alerta-destaque: --theme(--color-amber-100 inline);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0e1116;
+    --foreground: #ecedef;
+
+    --superficie: --theme(--color-zinc-900 inline);
+    --fundo-sutil: --theme(--color-zinc-900 inline);
+    --linha: --theme(--color-zinc-800 inline);
+    --linha-forte: --theme(--color-zinc-700 inline);
+    --apagado: --theme(--color-zinc-400 inline);
+    --texto-medio: --theme(--color-zinc-300 inline);
+    --texto-forte: --theme(--color-zinc-100 inline);
+    --marca: --theme(--color-brand-dark inline);
+    --sobre-marca: --theme(--color-zinc-950 inline);
+    --sobre-marca-apagado: --theme(--color-zinc-300 inline);
+    --erro: --theme(--color-red-300 inline);
+    --erro-forte: --theme(--color-red-200 inline);
+    --erro-linha: --theme(--color-red-900 inline);
+    --erro-fundo: --theme(--color-red-950 inline);
+    --sucesso: --theme(--color-green-300 inline);
+    --alerta: --theme(--color-amber-300 inline);
+    --alerta-forte: --theme(--color-amber-200 inline);
+    --alerta-texto: --theme(--color-amber-200 inline);
+    --alerta-linha: --theme(--color-amber-800 inline);
+    --alerta-fundo: --theme(--color-amber-950 inline);
+    --alerta-destaque: --theme(--color-amber-950 inline);
+  }
 }
 
 @theme inline {
@@ -39,13 +100,28 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0e1116;
-    --foreground: #ecedef;
-  }
+  --color-superficie: var(--superficie);
+  --color-fundo-sutil: var(--fundo-sutil);
+  --color-linha: var(--linha);
+  --color-linha-forte: var(--linha-forte);
+  --color-apagado: var(--apagado);
+  --color-texto-medio: var(--texto-medio);
+  --color-texto-forte: var(--texto-forte);
+  --color-marca: var(--marca);
+  --color-sobre-marca: var(--sobre-marca);
+  --color-sobre-marca-apagado: var(--sobre-marca-apagado);
+  --color-erro: var(--erro);
+  --color-erro-forte: var(--erro-forte);
+  --color-erro-linha: var(--erro-linha);
+  --color-erro-fundo: var(--erro-fundo);
+  --color-sucesso: var(--sucesso);
+  --color-alerta: var(--alerta);
+  --color-alerta-forte: var(--alerta-forte);
+  --color-alerta-texto: var(--alerta-texto);
+  --color-alerta-linha: var(--alerta-linha);
+  --color-alerta-fundo: var(--alerta-fundo);
+  --color-alerta-destaque: var(--alerta-destaque);
 }
 
 body {

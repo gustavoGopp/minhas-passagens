@@ -3,7 +3,7 @@ import { useActionState } from "react";
 import { createPonteAereaAction, type MonitorFormState } from "./actions";
 
 const input =
-  "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-900";
+  "w-full rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-base sm:text-sm";
 
 export function PonteAereaForm() {
   const [state, action, pending] = useActionState<MonitorFormState, FormData>(
@@ -23,16 +23,14 @@ export function PonteAereaForm() {
         </label>
       </div>
       {state.error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
-      {state.ok ? (
-        <p className="text-sm text-green-700 dark:text-green-300">{state.message}</p>
-      ) : null}
+      {state.ok ? <p className="text-sucesso text-sm">{state.message}</p> : null}
       <button
         disabled={pending}
-        className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium disabled:opacity-60 dark:border-zinc-700"
+        className="border-linha-forte rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-60"
       >
         {pending ? "Criando…" : "Criar ponte aérea semanal"}
       </button>

@@ -65,6 +65,7 @@ Ler qualquer arquivo, rodar a verificação, criar e alterar código e testes de
 | Estado atual e próximo passo           | `docs/ESTADO.md` (uma tela)                |
 | Decisões e seus motivos                | `docs/DECISOES.md`                         |
 | Pesquisa de fornecedores (retrato)     | `docs/PESQUISA.md`                         |
+| Cores, fontes e layout (antes de tela) | `docs/DESIGN.md`                           |
 | Procedimentos (migração, diagnóstico…) | `.claude/skills/`                          |
 | Travas do agente e seus testes         | `.claude/hooks/`, `scripts/hooks.test.mjs` |
 | Credenciais dos workflows              | `supabase/README.md`                       |
@@ -73,4 +74,4 @@ Ler qualquer arquivo, rodar a verificação, criar e alterar código e testes de
 | Pendências                             | issues do GitHub                           |
 | Histórico do que mudou                 | Git e pull requests                        |
 
-Regra nova neste arquivo só depois de um erro repetido, com o motivo em uma frase. A cada troca de modelo, tire o que deixou de ser necessário.
+Regra nova neste arquivo, e skill nova, só depois de um erro repetido, com o motivo em uma frase. A cada troca de modelo, tire o que deixou de ser necessário (skill `rever-arreio`).

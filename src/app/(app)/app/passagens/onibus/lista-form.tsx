@@ -15,11 +15,11 @@ export function ListaDeOnibusForm() {
           name="lista"
           rows={10}
           required
-          className="rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-900"
+          className="border-linha-forte bg-superficie rounded-lg border px-3 py-2 font-mono text-base sm:text-sm"
         />
       </label>
       {state.erros?.length ? (
-        <div role="alert" className="flex flex-col gap-1 text-sm text-red-700 dark:text-red-300">
+        <div role="alert" className="text-erro flex flex-col gap-1 text-sm">
           <p className="font-medium">Nada foi gravado. Corrija e cole de novo:</p>
           <ul className="list-disc pl-5">
             {state.erros.map((e) => (
@@ -32,7 +32,7 @@ export function ListaDeOnibusForm() {
         </div>
       ) : null}
       {state.error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
@@ -51,7 +51,7 @@ export function ListaDeOnibusForm() {
       <button
         type="submit"
         disabled={pending}
-        className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-3 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-3 text-sm font-medium disabled:opacity-60"
       >
         {pending ? "Gravando…" : "Gravar passagens"}
       </button>

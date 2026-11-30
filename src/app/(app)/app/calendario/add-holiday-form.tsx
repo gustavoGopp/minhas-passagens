@@ -2,8 +2,7 @@
 import { useActionState } from "react";
 import { addCustomHolidayAction, type AddHolidayState } from "./actions";
 
-const inputClass =
-  "rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
+const inputClass = "rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-sm";
 
 export function AddHolidayForm({ defaultDate }: { defaultDate: string }) {
   const [state, action, pending] = useActionState<AddHolidayState, FormData>(
@@ -43,19 +42,17 @@ export function AddHolidayForm({ defaultDate }: { defaultDate: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+          className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
         >
           {pending ? "Salvando…" : "Adicionar"}
         </button>
       </div>
       {state.error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
-      {state.ok ? (
-        <p className="text-sm text-green-700 dark:text-green-300">Feriado adicionado.</p>
-      ) : null}
+      {state.ok ? <p className="text-sucesso text-sm">Feriado adicionado.</p> : null}
     </form>
   );
 }

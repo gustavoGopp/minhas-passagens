@@ -7,7 +7,7 @@ import { emptyLeg, unknownAirports, type BookingDraft, type LegDraft } from "@/l
 import { saveBookingAction, type SaveState } from "./actions";
 
 const input =
-  "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-900";
+  "w-full rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-base sm:text-sm";
 const label = "flex flex-col gap-1 text-sm font-medium";
 // Moedas mais comuns; a que já veio na passagem entra na lista mesmo se não estiver aqui.
 const CURRENCIES = ["BRL", "USD", "EUR", "ARS", "CLP", "GBP"];
@@ -195,7 +195,7 @@ export function BookingForm({
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-semibold">Trechos</legend>
         {bus ? (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          <p className="text-apagado text-sm">
             Em “De” e “Para”, use o aeroporto que você usaria nessa viagem (ex.: SDU e CGH). É por
             ele que o monitor de preços compara o ônibus com os voos.
           </p>
@@ -203,7 +203,7 @@ export function BookingForm({
         {d.legs.map((l, i) => (
           <div
             key={i}
-            className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"
+            className="border-linha bg-superficie flex flex-col gap-3 rounded-xl border p-3"
           >
             <div className="grid grid-cols-2 gap-3">
               <label className={label}>
@@ -300,7 +300,7 @@ export function BookingForm({
             {d.legs.length > 1 ? (
               <button
                 type="button"
-                className="self-start text-xs text-zinc-600 underline underline-offset-2 dark:text-zinc-400"
+                className="text-apagado self-start text-xs underline underline-offset-2"
                 onClick={() => setD((p) => ({ ...p, legs: p.legs.filter((_, j) => j !== i) }))}
               >
                 Remover trecho
@@ -310,7 +310,7 @@ export function BookingForm({
         ))}
         <button
           type="button"
-          className="self-start rounded-lg border border-zinc-300 px-3 py-2 text-sm dark:border-zinc-700"
+          className="border-linha-forte self-start rounded-lg border px-3 py-2 text-sm"
           onClick={() =>
             setD((p) => {
               const last = p.legs[p.legs.length - 1];
@@ -344,16 +344,16 @@ export function BookingForm({
       </label>
 
       {currency === "" ? (
-        <p className="text-sm text-amber-800 dark:text-amber-200">
+        <p className="text-alerta-forte text-sm">
           Não consegui identificar a moeda do valor. Escolha a moeda ao lado dele.
         </p>
       ) : currency !== "BRL" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-sm">
           Valor em {currency}: fica guardado nessa moeda e não entra na soma de gastos em reais.
         </p>
       ) : null}
       {unknown.length ? (
-        <div className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+        <div className="bg-alerta-fundo flex flex-col gap-2 rounded-lg border border-amber-300 p-3 text-sm text-amber-900 dark:border-amber-700 dark:text-amber-100">
           <p>
             Não conheço o aeroporto {unknown.join(", ")}. Informe os horários de{" "}
             {unknown.join(", ")} no horário de Brasília. Os demais aeroportos continuam no horário
@@ -371,14 +371,14 @@ export function BookingForm({
       ) : null}
 
       {state.error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-3 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-3 text-sm font-medium disabled:opacity-60"
       >
         {pending ? "Salvando…" : d.id ? "Salvar alterações" : "Salvar passagem"}
       </button>

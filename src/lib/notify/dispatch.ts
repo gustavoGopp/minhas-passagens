@@ -1,4 +1,5 @@
 import "server-only";
+import { envOpcional } from "@/lib/env";
 import { registrarFalha } from "@/lib/falhas";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendEmailDetailed, sendPush, sendTelegram, type PushSub } from "./channels";
@@ -25,19 +26,20 @@ export async function loadChannelConfig() {
     "vapid_private_key",
     "app_url",
   ]);
-  const telegramToken = process.env.TELEGRAM_BOT_TOKEN ?? cfg.telegram_bot_token ?? null;
+  const env = envOpcional();
+  const telegramToken = env.TELEGRAM_BOT_TOKEN ?? cfg.telegram_bot_token ?? null;
   const vapid =
     cfg.vapid_public_key && cfg.vapid_private_key
       ? {
           publicKey: cfg.vapid_public_key,
           privateKey: cfg.vapid_private_key,
-          subject: process.env.VAPID_SUBJECT ?? "mailto:avisos@minhas-passagens.app",
+          subject: env.VAPID_SUBJECT ?? "mailto:avisos@minhas-passagens.app",
         }
       : null;
   return {
     telegramToken,
     vapid,
-    appUrl: (cfg.app_url ?? process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, ""),
+    appUrl: (cfg.app_url ?? env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, ""),
   };
 }
 
@@ -54,7 +56,7 @@ export function channelsFor(r: Recipient, cfg: ChannelConfig): Channel[] {
     vapid: Boolean(cfg.vapid),
     notifyEmail: r.notifyEmail,
     email: r.email,
-    emailKey: Boolean(r.resendKey || process.env.RESEND_API_KEY),
+    emailKey: Boolean(r.resendKey || envOpcional().RESEND_API_KEY),
   });
 }
 

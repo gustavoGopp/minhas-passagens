@@ -3,7 +3,7 @@ import { useActionState, useState } from "react";
 import { addCreditAction, type CreditFormState } from "./actions";
 
 const input =
-  "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-900";
+  "w-full rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-base sm:text-sm";
 const label = "flex flex-col gap-1 text-sm font-medium";
 
 /** Registra reembolso em dinheiro ou crédito/voucher, opcionalmente ligado a uma passagem. */
@@ -69,14 +69,14 @@ export function CreditForm({
         </label>
       </div>
       {state.error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
-      {state.ok ? <p className="text-sm text-green-700 dark:text-green-300">Registrado.</p> : null}
+      {state.ok ? <p className="text-sucesso text-sm">Registrado.</p> : null}
       <button
         disabled={pending}
-        className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
       >
         {pending ? "Salvando…" : "Registrar"}
       </button>

@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
+import { z } from "zod";
 import { removePushSubscriptionAction, savePushSubscriptionAction } from "./actions";
+
+const chaveSchema = z.object({ key: z.string().min(1) });
 
 function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -40,7 +43,7 @@ export function PushToggle() {
     try {
       const res = await fetch("/api/push/key");
       if (!res.ok) throw new Error("sem chave");
-      const { key } = (await res.json()) as { key: string };
+      const { key } = chaveSchema.parse(await res.json());
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
@@ -80,12 +83,12 @@ export function PushToggle() {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">{text[status]}</p>
+      <p className="text-apagado text-sm">{text[status]}</p>
       {status === "off" || status === "error" ? (
         <button
           onClick={enable}
           disabled={busy}
-          className="bg-brand hover:bg-brand-strong dark:bg-brand-dark self-start rounded-xl px-3 py-2 text-sm text-white disabled:opacity-60 dark:text-zinc-950"
+          className="bg-marca hover:bg-brand-strong text-sobre-marca self-start rounded-xl px-3 py-2 text-sm disabled:opacity-60"
         >
           {busy ? "Ativando…" : "Ativar neste aparelho"}
         </button>

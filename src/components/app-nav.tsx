@@ -69,7 +69,7 @@ export function NavList({ pathname }: { pathname: string | null }) {
   return (
     <nav
       aria-label="Principal"
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-zinc-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:static sm:border-t-0 sm:border-b sm:pb-0 dark:border-zinc-800 dark:bg-zinc-950/95"
+      className="border-linha fixed inset-x-0 bottom-0 z-10 border-t bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:static sm:border-t-0 sm:border-b sm:pb-0 dark:bg-zinc-950/95"
     >
       <ul className="mx-auto flex w-full max-w-3xl justify-around sm:justify-start sm:gap-2 sm:px-4 sm:py-2">
         {items.map((item) => {
@@ -81,8 +81,8 @@ export function NavList({ pathname }: { pathname: string | null }) {
                 aria-current={active ? "page" : undefined}
                 className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-2 py-1.5 text-xs font-medium sm:min-h-0 sm:flex-row sm:gap-2 sm:rounded-xl sm:px-3 sm:py-2 sm:text-sm ${
                   active
-                    ? "text-brand dark:text-brand-dark sm:bg-brand-soft sm:dark:bg-brand-dark-soft"
-                    : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    ? "text-marca sm:bg-brand-soft sm:dark:bg-brand-dark-soft"
+                    : "text-apagado hover:text-texto-forte"
                 }`}
               >
                 <span
