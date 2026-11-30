@@ -72,6 +72,18 @@ describe("workflows do GitHub", () => {
     }
   });
 
+  // P28: o piloto passou no critério (docs/piloto-mutacao.md). Roda por semana, nunca
+  // em todo PR, sem credencial e só lendo o repositório.
+  it("a mutação roda por semana ou à mão, só lendo o repositório e sem segredo", () => {
+    const w = workflows.find((x) => x.arquivo === "mutacao.yml");
+    expect(w, "falta .github/workflows/mutacao.yml").toBeTruthy();
+    expect(Object.keys(w.yaml.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
+    expect(w.yaml.permissions).toEqual({ contents: "read" });
+    expect(w.texto).not.toMatch(/secrets\./);
+    expect(w.texto).toContain("npm run mutacao");
+    for (const job of Object.values(w.yaml.jobs)) expect(job.environment).toBeUndefined();
+  });
+
   it("o diagnóstico não altera a configuração de login", () => {
     const w = workflows.find((x) => x.arquivo === "supabase-diagnostico.yml");
     expect(w.texto).not.toMatch(/supabase-auth-(urls|signup)\.mjs/);

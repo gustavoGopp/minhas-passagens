@@ -1,0 +1,43 @@
+name: Mutação semanal
+
+# P28: teste de mutação nas regras de valores, datas e feriados. Planta pequenos
+# defeitos e confere se algum teste percebe (docs/piloto-mutacao.md). Roda uma vez
+# por semana e à mão, nunca em pull request: leva cerca de 2 minutos.
+# Falha quando a nota cai abaixo do piso de stryker.config.mjs (um teste ficou mais
+# fraco ou um código novo entrou sem teste). Não usa credencial nem toca produção.
+on:
+  schedule:
+    - cron: "37 7 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutacao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: npm que entende o .npmrc
+        run: npm install -g npm@11.21.2
+      - run: npm ci
+      - run: npm run mutacao
+      - name: Resumo
+        if: ${{ always() }}
+        run: |
+          node -e '
+            const r = require("./.stryker-tmp/relatorio.json");
+            const linhas = ["| Arquivo | Defeitos pegos | Sobreviveram | Nota |", "|---|---|---|---|"];
+            for (const [f, d] of Object.entries(r.files)) {
+              const n = (s) => d.mutants.filter((m) => m.status === s).length;
+              const pegos = n("Killed") + n("Timeout");
+              const total = pegos + n("Survived") + n("NoCoverage");
+              linhas.push(`| ${f} | ${pegos} | ${n("Survived") + n("NoCoverage")} | ${Math.round((100 * pegos) / total)}% |`);
+            }
+            console.log(linhas.join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY" || echo "Sem relatório." >> "$GITHUB_STEP_SUMMARY"

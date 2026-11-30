@@ -16,6 +16,7 @@
     "verify:rapido": "bash scripts/verificar.sh rapido",
     "test:banco": "vitest run --config vitest.banco.config.mts",
     "test:e2e": "playwright test",
+    "mutacao": "stryker run",
     "tipos:banco": "bash scripts/gerar-tipos.sh",
     "avaliacao:extracao": "vitest run --config vitest.avaliacao.config.mts"
   },
@@ -33,6 +34,8 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
     "@playwright/test": "1.65.1",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^22.20.5",
     "@types/react": "^19",
@@ -42,6 +45,7 @@
     "date-holidays": "^3.39.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "fast-check": "^4.11.0",
     "pg": "8.23.1",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",

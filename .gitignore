@@ -164,3 +164,4 @@ supabase/.temp/
 
 # Capturas dos testes de ponta a ponta (geradas a cada execução)
 capturas/
+.stryker-tmp/
