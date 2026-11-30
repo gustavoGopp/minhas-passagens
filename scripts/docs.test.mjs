@@ -69,6 +69,7 @@ describe("skills e travas", () => {
     const versoes = [
       ".github/workflows/ci.yml",
       ".github/workflows/supabase-setup-jobs.yml",
+      ".github/workflows/mutacao.yml",
       ".claude/hooks/instalar-pacotes.sh",
     ].map((f) => /npm@(\d+\.\d+\.\d+)/.exec(ler(f))?.[1]);
     expect(new Set(versoes).size).toBe(1);
