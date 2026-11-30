@@ -23,14 +23,13 @@ Faxina (uma vez por mês, mais ou menos): sessão nova, colar "Rode a skill faxi
 
 ## Esperando o dono
 
-- Pôr `DONO_EMAIL` na Vercel (Production) com o e-mail da conta nova e publicar de novo. Sem isso, os alertas do vigia seguem para a conta antiga.
-- Colar a lista dos 8 ônibus de janeiro em `/app/passagens/onibus` e buscar os voos da Azul no Gmail (fecha a issue 56).
 - Pôr o check `aprovacao` na regra da main, se ainda não estiver. Sem isso, a checagem de cenários só avisa, não bloqueia.
 - Guardar a `BYOK_MASTER_KEY` num cofre de senhas.
 - Escolher onde fica a segunda cópia do backup, fora do GitHub.
 
 ## Em aberto
 
+- Alertas do vigia agora vão para a conta de `DONO_EMAIL` (posto na Vercel em 30/11). Conferir em 01/12, depois do vigia das 8h17, com o diagnóstico `falhas.sql`, que não há `vigia:envio` nem `vigia:dono`. Linha de base de 30/11: nenhuma falha no registro.
 - PR 37 (calendário assinado com link secreto) pode agora ganhar testes de banco e de ponta a ponta antes de ser revisado.
 - M7, e-mail de entrada: depende de comprar um domínio `.com.br`.
 - Extração: valor da Zupper fica vazio (issue 58); remetentes da Azul e da Trip.com já entram na busca do Gmail (PR 66), falta conferir com e-mail real (issue 56); gabarito sem remarcação e cancelamento (issue 57).
