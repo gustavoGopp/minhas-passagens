@@ -7,7 +7,7 @@ type Rows = ReturnType<typeof rowsFromDraft>;
 const BOOKING_COLS =
   "id, locator, airline, seller, channel, amount_cents, currency, miles, taxes_cents, purchased_on, tag, status, source, notes";
 const FLIGHT_COLS =
-  "id, booking_id, airline, flight_number, origin, destination, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return";
+  "id, booking_id, airline, flight_number, origin, destination, origin_place, destination_place, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return";
 
 export async function listTrips(
   userId: string,

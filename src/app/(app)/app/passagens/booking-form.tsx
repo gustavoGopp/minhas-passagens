@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { listAirports } from "@/lib/airports";
-import { AIRLINES, CHANNELS } from "@/lib/trips/airlines";
+import { AIRLINES, BUS, CHANNELS, isBus } from "@/lib/trips/airlines";
 import { emptyLeg, unknownAirports, type BookingDraft, type LegDraft } from "@/lib/trips/draft";
 import { saveBookingAction, type SaveState } from "./actions";
 
@@ -42,6 +42,7 @@ export function BookingForm({
       confirm_unknown_airports: false,
     }));
   const isMiles = d.channel === "miles";
+  const bus = isBus(d.airline);
   const currency = d.currency ?? "BRL";
   const unknown = unknownAirports(d);
   const currencySelect = (
@@ -87,12 +88,14 @@ export function BookingForm({
             value={d.airline}
             onChange={(e) => {
               const v = e.target.value;
+              // Ônibus vale para a passagem inteira: entrar ou sair dele troca todos os trechos.
+              const todos = isBus(v) || isBus(d.airline);
               setD((p) => ({
                 ...p,
                 airline: v,
                 legs: p.legs.map((l) => ({
                   ...l,
-                  airline: l.airline === p.airline ? v : l.airline,
+                  airline: todos || l.airline === p.airline ? v : l.airline,
                 })),
               }));
             }}
@@ -102,6 +105,7 @@ export function BookingForm({
                 {a.name}
               </option>
             ))}
+            <option value={BUS}>Ônibus</option>
           </select>
         </label>
         <label className={label}>
@@ -119,10 +123,10 @@ export function BookingForm({
           </select>
         </label>
         <label className={label}>
-          Vendedor
+          {bus ? "Empresa de ônibus" : "Vendedor"}
           <input
             className={input}
-            placeholder="Ex.: 123milhas, Smiles"
+            placeholder={bus ? "Ex.: nome da viação" : "Ex.: 123milhas, Smiles"}
             value={d.seller}
             onChange={(e) => set("seller", e.target.value)}
           />
@@ -190,6 +194,12 @@ export function BookingForm({
 
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-semibold">Trechos</legend>
+        {bus ? (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Em “De” e “Para”, use o aeroporto que você usaria nessa viagem (ex.: SDU e CGH). É por
+            ele que o monitor de preços compara o ônibus com os voos.
+          </p>
+        ) : null}
         {d.legs.map((l, i) => (
           <div
             key={i}
@@ -236,29 +246,56 @@ export function BookingForm({
                   onChange={(e) => setLeg(i, { arrival_local: e.target.value })}
                 />
               </label>
-              <label className={label}>
-                Voo
-                <input
-                  className={input}
-                  placeholder="AD 4512"
-                  value={l.flight_number}
-                  onChange={(e) => setLeg(i, { flight_number: e.target.value.toUpperCase() })}
-                />
-              </label>
-              <label className={label}>
-                Companhia do trecho
-                <select
-                  className={input}
-                  value={l.airline}
-                  onChange={(e) => setLeg(i, { airline: e.target.value })}
-                >
-                  {AIRLINES.map((a) => (
-                    <option key={a.code} value={a.code}>
-                      {a.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {bus ? (
+                <>
+                  <label className={label}>
+                    Ponto de embarque
+                    <input
+                      className={input}
+                      placeholder="Ex.: Barra Funda"
+                      maxLength={80}
+                      value={l.origin_place ?? ""}
+                      onChange={(e) => setLeg(i, { origin_place: e.target.value })}
+                    />
+                  </label>
+                  <label className={label}>
+                    Ponto de desembarque
+                    <input
+                      className={input}
+                      placeholder="Ex.: Leblon"
+                      maxLength={80}
+                      value={l.destination_place ?? ""}
+                      onChange={(e) => setLeg(i, { destination_place: e.target.value })}
+                    />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label className={label}>
+                    Voo
+                    <input
+                      className={input}
+                      placeholder="AD 4512"
+                      value={l.flight_number}
+                      onChange={(e) => setLeg(i, { flight_number: e.target.value.toUpperCase() })}
+                    />
+                  </label>
+                  <label className={label}>
+                    Companhia do trecho
+                    <select
+                      className={input}
+                      value={l.airline}
+                      onChange={(e) => setLeg(i, { airline: e.target.value })}
+                    >
+                      {AIRLINES.map((a) => (
+                        <option key={a.code} value={a.code}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
             </div>
             {d.legs.length > 1 ? (
               <button

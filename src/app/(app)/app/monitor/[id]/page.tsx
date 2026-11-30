@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { formatFlightDate, SIGNAL_LABEL, type Signal } from "@/lib/prices/alerts";
 import { buyUrlFor } from "@/lib/prices/buy-link";
 import { normalizeAirline } from "@/lib/prices/filter";
+import { AVISO_DE_ONIBUS, datasComOnibus } from "@/lib/prices/onibus-no-dia";
 import { getMonitor, listChecks, listObservations } from "@/lib/prices/repo";
 import { describeRule } from "@/lib/prices/rule";
 import { estimateQuota, FREQUENCY_LABEL, PROVIDER_QUOTA } from "@/lib/prices/schedule";
@@ -14,6 +15,7 @@ import { chartSeries, trendOf } from "@/lib/prices/trend";
 import { getProfile } from "@/lib/profiles/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { airlineName } from "@/lib/trips/airlines";
+import { listTrips } from "@/lib/trips/repo";
 import { formatBRL } from "@/lib/trips/summary";
 import { formatInZone } from "@/lib/trips/time";
 import { deleteMonitorAction, toggleMonitorAction } from "../actions";
@@ -49,7 +51,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
   const checks = await listChecks(user.id, [id], 90);
   const lastOk = checks.find((c) => !c.error);
   const supabase = await createSupabaseServerClient();
-  const [obs, alertsRes] = await Promise.all([
+  const [obs, alertsRes, trips] = await Promise.all([
     lastOk ? listObservations(user.id, id, lastOk.id) : Promise.resolve([]),
     supabase
       .from("price_alerts")
@@ -57,7 +59,15 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
       .eq("monitor_id", id)
       .order("created_at", { ascending: false })
       .limit(10),
+    listTrips(user.id),
   ]);
+  // Datas em que a pessoa já tem ônibus nesta rota: o preço do voo ganha destaque.
+  const situacao = new Map(trips.bookings.map((b) => [b.id, b.status]));
+  const comOnibus = datasComOnibus(
+    trips.flights.map((f) => ({ ...f, status: situacao.get(f.booking_id) ?? "" })),
+    m,
+    new Date().toISOString(),
+  );
   const t = trendOf(checks);
   const bestByDate = new Map<string, (typeof obs)[number]>();
   for (const o of obs) if (!bestByDate.has(o.flight_date)) bestByDate.set(o.flight_date, o);
@@ -186,6 +196,11 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
                     {o.near_holiday ? (
                       <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
                         feriado perto
+                      </span>
+                    ) : null}
+                    {comOnibus.has(o.flight_date) ? (
+                      <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                        {AVISO_DE_ONIBUS}
                       </span>
                     ) : null}
                     <a

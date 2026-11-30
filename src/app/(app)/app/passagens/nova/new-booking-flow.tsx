@@ -58,6 +58,14 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
         ))}
       </div>
 
+      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        Ônibus: escolha “Ônibus” em Companhia no modo Manual, ou{" "}
+        <Link className="underline underline-offset-4" href="/app/passagens/onibus">
+          cole uma lista de passagens de ônibus
+        </Link>
+        .
+      </p>
+
       {mode !== "manual" && !hasKey ? (
         <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
           A leitura automática usa sua chave da Anthropic (custa centavos).{" "}

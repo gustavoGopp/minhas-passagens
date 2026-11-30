@@ -11,11 +11,14 @@ import {
   draftSchema,
   purchaseAfterFlight,
   rowsFromDraft,
+  todayInBrazil,
   type BookingDraft,
 } from "@/lib/trips/draft";
+import { jaCadastrada, lerListaDeOnibus, type ErroDeLinha } from "@/lib/trips/colar";
 import {
   createTrip,
   deleteTrip,
+  listTrips,
   setCheckin,
   setIgnoreMissingLeg,
   setIgnoreMissingReturn,
@@ -114,6 +117,50 @@ export async function saveBookingAction(_prev: SaveState, formData: FormData): P
   revalidatePath("/app");
   revalidatePath(`/app/passagens/${id}`);
   return { savedId: id };
+}
+
+export interface ColarState {
+  gravadas?: number;
+  jaExistiam?: number;
+  erros?: ErroDeLinha[];
+  error?: string;
+}
+
+/**
+ * Lista colada de passagens de ônibus (uma por linha, sem IA). Um erro em
+ * qualquer linha recusa a lista inteira; o que já está cadastrado é pulado,
+ * então colar de novo depois de uma falha não duplica.
+ */
+export async function colarOnibusAction(
+  _prev: ColarState,
+  formData: FormData,
+): Promise<ColarState> {
+  const user = await getCurrentUser();
+  const texto = String(formData.get("lista") ?? "");
+  if (texto.length > 10_000) return { error: "Lista grande demais. Cole até 30 linhas." };
+  const { rascunhos, erros } = lerListaDeOnibus(texto, todayInBrazil());
+  if (erros.length) return { erros };
+  let gravadas = 0;
+  let jaExistiam = 0;
+  try {
+    const { flights } = await listTrips(user.id);
+    for (const d of rascunhos) {
+      if (jaCadastrada(d, flights)) {
+        jaExistiam++;
+        continue;
+      }
+      await createTrip(user.id, rowsFromDraft(draftSchema.parse(d)));
+      gravadas++;
+    }
+  } catch (e) {
+    const motivo = e instanceof Error ? e.message : "Falha ao salvar.";
+    return {
+      error: `${motivo} ${gravadas} de ${rascunhos.length} foram gravadas. Cole a lista de novo: as já gravadas são puladas.`,
+    };
+  } finally {
+    if (gravadas) revalidatePath("/app");
+  }
+  return { gravadas, jaExistiam };
 }
 
 const idSchema = z.uuid();
