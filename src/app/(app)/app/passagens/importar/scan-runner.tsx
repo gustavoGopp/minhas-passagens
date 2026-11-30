@@ -43,13 +43,13 @@ export function ScanRunner({ initial }: { initial: string }) {
       {p.total ? (
         <>
           <progress className="w-full" max={p.total} value={p.done} />
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-apagado text-xs">
             {p.done} de {p.total} e-mails
           </p>
         </>
       ) : null}
-      {p.error ? <p className="text-xs text-red-700 dark:text-red-300">{p.error}</p> : null}
-      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+      {p.error ? <p className="text-erro text-xs">{p.error}</p> : null}
+      <p className="text-apagado text-xs">
         Pode fechar esta tela: a varredura continua sozinha a cada 5 minutos.
       </p>
     </div>

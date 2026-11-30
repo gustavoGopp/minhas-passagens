@@ -19,11 +19,9 @@ export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-10 px-4 py-12 sm:py-20">
       <header className="flex flex-col gap-3">
-        <p className="text-sm font-medium tracking-wide text-zinc-600 uppercase dark:text-zinc-400">
-          Em construção
-        </p>
+        <p className="text-apagado text-sm font-medium tracking-wide uppercase">Em construção</p>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Minhas Passagens</h1>
-        <p className="text-lg leading-7 text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-lg leading-7">
           Suas passagens, preços e feriados em um só lugar. Código aberto, planos gratuitos e chaves
           de API próprias de cada pessoa.
         </p>
@@ -31,12 +29,9 @@ export default function Home() {
 
       <section className="grid gap-4 sm:grid-cols-1">
         {features.map((f) => (
-          <article
-            key={f.title}
-            className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"
-          >
+          <article key={f.title} className="border-linha bg-superficie rounded-xl border p-5">
             <h2 className="text-base font-semibold">{f.title}</h2>
-            <p className="mt-1 text-sm leading-6 text-zinc-600 dark:text-zinc-400">{f.text}</p>
+            <p className="text-apagado mt-1 text-sm leading-6">{f.text}</p>
           </article>
         ))}
       </section>
@@ -44,16 +39,16 @@ export default function Home() {
       <p>
         <Link
           href="/login"
-          className="bg-brand hover:bg-brand-strong dark:bg-brand-dark inline-block rounded-xl px-4 py-3 text-sm font-medium text-white dark:text-zinc-950"
+          className="bg-marca hover:bg-brand-strong text-sobre-marca inline-block rounded-xl px-4 py-3 text-sm font-medium"
         >
           Entrar com Google
         </Link>
       </p>
 
-      <footer className="text-sm text-zinc-600 dark:text-zinc-400">
+      <footer className="text-apagado text-sm">
         Acompanhe o andamento no{" "}
         <a
-          className="font-medium text-zinc-900 underline underline-offset-4 dark:text-zinc-100"
+          className="text-texto-forte font-medium underline underline-offset-4"
           href="https://github.com/gustavoGopp/minhas-passagens"
         >
           repositório no GitHub

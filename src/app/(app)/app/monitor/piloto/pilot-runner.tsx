@@ -19,18 +19,18 @@ export function PilotRunner() {
             min={1}
             max={12}
             defaultValue={8}
-            className="w-24 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-900"
+            className="border-linha-forte bg-superficie w-24 rounded-lg border px-3 py-2 text-base sm:text-sm"
           />
         </label>
         <button
           disabled={pending}
-          className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+          className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
         >
           {pending ? "Consultando…" : "Rodar piloto"}
         </button>
       </form>
       {state.error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
@@ -40,7 +40,7 @@ export function PilotRunner() {
             className={`rounded-xl border p-3 text-sm ${
               r.ok
                 ? "border-green-300 bg-green-50 dark:border-green-800 dark:bg-green-950/40"
-                : "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40"
+                : "border-alerta-linha bg-amber-50 dark:bg-amber-950/40"
             }`}
           >
             {r.ok ? "✓ Cobertura suficiente" : "⚠ Cobertura insuficiente"}:{" "}
@@ -49,7 +49,7 @@ export function PilotRunner() {
           </p>
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs text-zinc-600 dark:text-zinc-400">
+              <tr className="text-apagado text-left text-xs">
                 <th className="py-1 font-medium">Trecho</th>
                 <th className="py-1 font-medium">Mercado</th>
                 <th className="py-1 text-right font-medium">Com preço</th>
@@ -78,7 +78,7 @@ export function PilotRunner() {
               ))}
             </tbody>
           </table>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-apagado text-xs">
             {r.legs
               .map(
                 (l) =>

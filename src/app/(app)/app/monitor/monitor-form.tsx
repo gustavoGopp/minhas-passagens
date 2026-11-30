@@ -14,9 +14,9 @@ import type {
 import { saveMonitorAction, type MonitorFormState } from "./actions";
 
 const input =
-  "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-900";
+  "w-full rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-base sm:text-sm";
 const label = "flex flex-col gap-1 text-sm font-medium";
-const small = "rounded-lg border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700";
+const small = "rounded-lg border border-linha-forte px-2 py-1 text-xs";
 
 const AIRLINE_OPTIONS = [
   { code: "AD", name: "Azul" },
@@ -138,7 +138,7 @@ export function MonitorForm({
 
       {!id ? (
         <div className="flex flex-wrap gap-2 text-xs">
-          <span className="text-zinc-600 dark:text-zinc-400">Preencher com a ponte aérea:</span>
+          <span className="text-apagado">Preencher com a ponte aérea:</span>
           <button type="button" className={small} onClick={() => fillPonte("rioSp")}>
             SDU → CGH
           </button>
@@ -192,7 +192,7 @@ export function MonitorForm({
         </label>
       </div>
 
-      <fieldset className="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+      <fieldset className="border-linha bg-superficie flex flex-col gap-2 rounded-xl border p-3">
         <legend className="px-1 text-sm font-medium">Quando (horário local da origem)</legend>
         {kind === "weekly" ? (
           <>
@@ -451,7 +451,7 @@ export function MonitorForm({
         </label>
       </div>
 
-      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+      <p className="text-apagado text-xs">
         {quota
           ? `${quota.n} datas no horizonte · ${quota.perCheck} requisições por checagem · ≈ ${quota.perMonth} por mês. `
           : "As datas dependem dos feriados do seu calendário. "}
@@ -462,7 +462,7 @@ export function MonitorForm({
         {quota?.usdPerMonth ? ` · ≈ US$ ${quota.usdPerMonth.toFixed(2)}/mês na sua conta.` : ""}
       </p>
       {!configuredProviders.includes(provider) ? (
-        <p className="text-xs text-amber-700 dark:text-amber-300">
+        <p className="text-alerta text-xs">
           Sem chave deste provedor: o monitor fica salvo, mas só checa depois de configurar em Mais
           → Integrações.
         </p>
@@ -474,13 +474,13 @@ export function MonitorForm({
       </label>
 
       {state.error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
       <button
         disabled={pending}
-        className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
       >
         {pending ? "Salvando…" : id ? "Salvar" : "Criar monitor"}
       </button>

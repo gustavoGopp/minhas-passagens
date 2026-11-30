@@ -17,15 +17,15 @@ export default function IntegracoesPage({
     <main className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Integrações</h1>
-        <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-sm leading-6">
           Cada pessoa usa as próprias chaves. Elas ficam cifradas no banco, nunca chegam ao
           navegador e o custo de uso é cobrado só na sua conta do provedor.
         </p>
       </header>
-      <Suspense fallback={<p className="text-sm text-zinc-600 dark:text-zinc-400">Carregando…</p>}>
+      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <GmailCard searchParams={searchParams} />
       </Suspense>
-      <Suspense fallback={<p className="text-sm text-zinc-600 dark:text-zinc-400">Carregando…</p>}>
+      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <IntegrationsList />
       </Suspense>
       <Suspense fallback={null}>

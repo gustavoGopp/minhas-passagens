@@ -43,7 +43,7 @@ export default function AppHome() {
           </Link>
           <Link
             href="/app/passagens/nova"
-            className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-2 text-sm font-medium text-white dark:text-zinc-950"
+            className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium"
           >
             + Nova
           </Link>
@@ -52,9 +52,7 @@ export default function AppHome() {
       <Suspense fallback={null}>
         <StartHere />
       </Suspense>
-      <Suspense
-        fallback={<p className="text-sm text-zinc-600 dark:text-zinc-400">Carregando passagens…</p>}
-      >
+      <Suspense fallback={<p className="text-apagado text-sm">Carregando passagens…</p>}>
         <Trips />
       </Suspense>
     </main>
@@ -94,7 +92,7 @@ async function Trips() {
     return (
       <>
         <OfflineSync snapshot={offline} />
-        <section className="flex flex-col gap-3 rounded-xl border border-dashed border-zinc-300 p-5 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400">
+        <section className="border-linha-forte text-apagado flex flex-col gap-3 rounded-xl border border-dashed p-5 text-sm">
           <p>Nenhuma passagem ainda.</p>
           <p>
             Toque em <strong>+ Nova</strong> e cole o e-mail de confirmação, envie um print ou
@@ -136,17 +134,15 @@ async function Trips() {
           near={nearNext.map((h) => h.name)}
         />
       ) : (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Nenhum voo futuro.</p>
+        <p className="text-apagado text-sm">Nenhum voo futuro.</p>
       )}
 
       {upcoming.length > 1 ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400">
-            Próximos
-          </h2>
+          <h2 className="text-apagado text-sm font-semibold tracking-wide uppercase">Próximos</h2>
           {groupByLocalYear(upcoming.slice(1)).map((g, gi, all) => (
             <YearGroup key={g.year} year={g.year} show={all.length > 1 || g.year !== currentYear}>
-              <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+              <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border">
                 {g.items.map((f) => (
                   <li key={f.id}>
                     <Link
@@ -154,7 +150,7 @@ async function Trips() {
                       className="flex items-center justify-between gap-3 px-4 py-3"
                     >
                       <FlightLine f={f} />
-                      <span className="flex shrink-0 flex-col items-end gap-1 text-xs text-zinc-600 dark:text-zinc-400">
+                      <span className="text-apagado flex shrink-0 flex-col items-end gap-1 text-xs">
                         {relativeTime(f.departs_at, now)}
                         <NearHolidayBadge names={nearNames(f)} />
                       </span>
@@ -170,35 +166,33 @@ async function Trips() {
       <LongWeekends items={ctx.longWeekends} />
 
       <section className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">Gasto neste mês</p>
+        <div className="border-linha bg-superficie rounded-xl border p-4">
+          <p className="text-apagado text-xs">Gasto neste mês</p>
           <p className="text-lg font-semibold">{formatBRL(thisMonth?.netCents ?? 0)}</p>
           {thisMonth?.miles ? (
-            <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            <p className="text-apagado text-xs">
               + {thisMonth.miles.toLocaleString("pt-BR")} milhas
             </p>
           ) : null}
         </div>
-        <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">Voos futuros</p>
+        <div className="border-linha bg-superficie rounded-xl border p-4">
+          <p className="text-apagado text-xs">Voos futuros</p>
           <p className="text-lg font-semibold">{upcoming.length}</p>
         </div>
       </section>
 
       {past.length ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400">
-            Anteriores
-          </h2>
+          <h2 className="text-apagado text-sm font-semibold tracking-wide uppercase">Anteriores</h2>
           {groupByLocalYear(past).map((g, gi, all) => (
             <YearGroup key={g.year} year={g.year} show={all.length > 1 || g.year !== currentYear}>
-              <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+              <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border">
                 {g.items.map((f) => (
                   <li key={f.id}>
                     <Link href={`/app/passagens/${f.booking_id}`} className="block px-4 py-3">
                       <FlightLine f={f} />
                       {byId.get(f.booking_id)?.status === "cancelled" ? (
-                        <span className="text-xs text-red-700 dark:text-red-300">Cancelada</span>
+                        <span className="text-erro text-xs">Cancelada</span>
                       ) : null}
                     </Link>
                   </li>
@@ -225,7 +219,7 @@ function CheckinLine({
   if (st.state === "done" || st.state === "closed") return null;
   if (st.state === "not_open")
     return (
-      <p className="text-on-brand-muted text-sm dark:text-zinc-300">
+      <p className="text-sobre-marca-apagado text-sm">
         Check-in abre {formatInZone(st.opensAt, tz)}
       </p>
     );
@@ -245,10 +239,10 @@ function CheckinLine({
 }
 
 const ALERT_STYLE: Record<TripAlert["severity"], string> = {
-  high: "border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-100",
+  high: "border-erro-linha bg-erro-fundo text-red-900 dark:text-red-100",
   medium:
-    "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100",
-  low: "border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900",
+    "border-amber-300 bg-alerta-fundo text-amber-900 dark:border-amber-900 dark:text-amber-100",
+  low: "border-linha bg-fundo-sutil",
 };
 
 function Alerts({ alerts }: { alerts: TripAlert[] }) {
@@ -370,7 +364,7 @@ function BoardingPass({
     >
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="flex items-center justify-between text-xs font-semibold tracking-wider uppercase">
-          <span className="text-on-brand-muted dark:text-zinc-300">Próximo voo</span>
+          <span className="text-sobre-marca-apagado">Próximo voo</span>
           <span className="rounded-full bg-white/15 px-2.5 py-1 normal-case">
             {relativeTime(f.departs_at, now)}
           </span>
@@ -378,7 +372,7 @@ function BoardingPass({
         <div className="flex items-end justify-between gap-3">
           <div className="flex flex-col">
             <span className="font-mono text-4xl font-semibold tracking-tight">{f.origin}</span>
-            <span className="text-on-brand-muted text-xs dark:text-zinc-300">{city(f.origin)}</span>
+            <span className="text-sobre-marca-apagado text-xs">{city(f.origin)}</span>
           </div>
           <svg
             viewBox="0 0 24 24"
@@ -390,20 +384,18 @@ function BoardingPass({
           </svg>
           <div className="flex flex-col items-end">
             <span className="font-mono text-4xl font-semibold tracking-tight">{f.destination}</span>
-            <span className="text-on-brand-muted text-xs dark:text-zinc-300">
-              {city(f.destination)}
-            </span>
+            <span className="text-sobre-marca-apagado text-xs">{city(f.destination)}</span>
           </div>
         </div>
         <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
           <span className="font-medium">{formatInZone(f.departs_at, tz)}</span>
           {f.arrives_at ? (
-            <span className="text-on-brand-muted tabular-nums dark:text-zinc-300">
+            <span className="text-sobre-marca-apagado tabular-nums">
               chega {time(f.arrives_at, arrTz)}
             </span>
           ) : null}
         </div>
-        <p className="text-on-brand-muted text-xs dark:text-zinc-300">
+        <p className="text-sobre-marca-apagado text-xs">
           {[airlineName(f.airline), f.flight_number, findAirport(f.origin)?.name]
             .filter(Boolean)
             .join(" · ")}
@@ -429,7 +421,7 @@ function BoardingPass({
       >
         {locator ? (
           <div className="flex flex-col">
-            <span className="text-on-brand-muted text-xs font-semibold tracking-wider uppercase dark:text-zinc-300">
+            <span className="text-sobre-marca-apagado text-xs font-semibold tracking-wider uppercase">
               Localizador
             </span>
             <span className="font-mono text-2xl font-semibold tracking-[0.2em]">{locator}</span>
@@ -485,7 +477,7 @@ async function StartHere() {
         <h2 id="comece" className="font-semibold">
           Comece por aqui
         </h2>
-        <span className="text-xs font-medium text-zinc-600 tabular-nums dark:text-zinc-400">
+        <span className="text-apagado text-xs font-medium tabular-nums">
           {done} de {steps.length}
         </span>
       </div>
@@ -513,7 +505,7 @@ async function StartHere() {
                   {s.title}
                   <span className="sr-only">{s.done ? " (feito)" : " (falta)"}</span>
                 </span>
-                <span className="text-xs text-zinc-600 dark:text-zinc-400">{s.why}</span>
+                <span className="text-apagado text-xs">{s.why}</span>
               </span>
             </Link>
           </li>

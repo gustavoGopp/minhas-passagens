@@ -83,12 +83,12 @@ export function PushToggle() {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">{text[status]}</p>
+      <p className="text-apagado text-sm">{text[status]}</p>
       {status === "off" || status === "error" ? (
         <button
           onClick={enable}
           disabled={busy}
-          className="bg-brand hover:bg-brand-strong dark:bg-brand-dark self-start rounded-xl px-3 py-2 text-sm text-white disabled:opacity-60 dark:text-zinc-950"
+          className="bg-marca hover:bg-brand-strong text-sobre-marca self-start rounded-xl px-3 py-2 text-sm disabled:opacity-60"
         >
           {busy ? "Ativando…" : "Ativar neste aparelho"}
         </button>

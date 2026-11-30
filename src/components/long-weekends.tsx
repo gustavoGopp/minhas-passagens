@@ -7,14 +7,11 @@ import { bridgeSuggestion, describeLongWeekend, longWeekendDays } from "@/lib/pr
 export function LongWeekends({ items }: { items: LongWeekendItem[] }) {
   return (
     <section className="flex flex-col gap-2" aria-labelledby="feriadoes">
-      <h2
-        id="feriadoes"
-        className="text-sm font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400"
-      >
+      <h2 id="feriadoes" className="text-apagado text-sm font-semibold tracking-wide uppercase">
         Próximos feriadões
       </h2>
       {items.length ? (
-        <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+        <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border">
           {items.map(({ lw, monitors }) => {
             const bridge = bridgeSuggestion(lw);
             return (
@@ -22,7 +19,7 @@ export function LongWeekends({ items }: { items: LongWeekendItem[] }) {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex flex-col gap-0.5">
                     <span className="text-sm font-medium">{describeLongWeekend(lw)}</span>
-                    <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                    <span className="text-apagado text-xs">
                       {longWeekendDays(lw)} dias · {lw.names.join(", ")}
                     </span>
                     {bridge ? (
@@ -32,7 +29,7 @@ export function LongWeekends({ items }: { items: LongWeekendItem[] }) {
                   {monitors.length ? (
                     <Link
                       href={`/app/monitor/${monitors[0].id}`}
-                      className="shrink-0 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs dark:border-zinc-700"
+                      className="border-linha-forte shrink-0 rounded-lg border px-3 py-1.5 text-xs"
                     >
                       ✓ Monitorando
                     </Link>
@@ -41,7 +38,7 @@ export function LongWeekends({ items }: { items: LongWeekendItem[] }) {
                       <input type="hidden" name="start" value={lw.start} />
                       <button
                         type="submit"
-                        className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-3 py-1.5 text-xs font-medium text-white dark:text-zinc-950"
+                        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-3 py-1.5 text-xs font-medium"
                       >
                         Monitorar este feriadão
                       </button>
@@ -53,11 +50,9 @@ export function LongWeekends({ items }: { items: LongWeekendItem[] }) {
           })}
         </ul>
       ) : (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Nenhum feriadão nas próximas 8 semanas.
-        </p>
+        <p className="text-apagado text-sm">Nenhum feriadão nas próximas 8 semanas.</p>
       )}
-      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+      <p className="text-apagado text-xs">
         O monitor cria ida (SP → RJ na véspera à noite ou no 1º dia de manhã) e volta (RJ → SP no
         último dia à tarde ou no dia seguinte cedo), com as janelas da ponte aérea.
       </p>
@@ -71,7 +66,7 @@ export function NearHolidayBadge({ names }: { names: string[] }) {
   return (
     <span
       title={`Perto de ${names.join(", ")}`}
-      className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+      className="bg-alerta-destaque text-alerta-texto rounded px-1.5 py-0.5 text-xs font-medium"
     >
       feriado perto
     </span>

@@ -28,7 +28,7 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
   );
   return (
     <form action={action} className="flex flex-col gap-3">
-      <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+      <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border">
         {items.map((c) => (
           <li key={c.id} className="flex items-start gap-3 px-4 py-3">
             <input
@@ -41,14 +41,12 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
             />
             <label htmlFor={`c-${c.id}`} className="flex flex-1 flex-col gap-0.5 text-sm">
               <span className="font-medium">{c.title}</span>
-              <span className="text-xs text-zinc-600 dark:text-zinc-400">{c.detail}</span>
-              <span className="text-xs text-zinc-600 dark:text-zinc-400">
+              <span className="text-apagado text-xs">{c.detail}</span>
+              <span className="text-apagado text-xs">
                 <span className="font-medium">{KIND[c.kind]}</span> · e-mail de {c.receivedOn}
               </span>
               {c.warning ? (
-                <span className="text-xs font-medium text-amber-800 dark:text-amber-200">
-                  ⚠ {c.warning}
-                </span>
+                <span className="text-alerta-forte text-xs font-medium">⚠ {c.warning}</span>
               ) : null}
             </label>
             {c.gmailUrl ? (
@@ -65,12 +63,12 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
         ))}
       </ul>
       {state.errors?.length ? (
-        <div role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <div role="alert" className="text-erro text-sm">
           Não deu para importar: {state.errors.join("; ")}. Cadastre essas à mão em + Nova.
         </div>
       ) : null}
       {state.imported != null ? (
-        <p role="status" className="text-sm text-green-700 dark:text-green-300">
+        <p role="status" className="text-sucesso text-sm">
           {state.imported} nova(s), {state.updated} remarcação(ões) e {state.cancelled}{" "}
           cancelamento(s) importados.
         </p>
@@ -78,7 +76,7 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
       <button
         type="submit"
         disabled={pending}
-        className="bg-brand hover:bg-brand-strong dark:bg-brand-dark self-start rounded-xl px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+        className="bg-marca hover:bg-brand-strong text-sobre-marca self-start rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
       >
         {pending ? "Importando…" : "Importar marcadas"}
       </button>

@@ -21,8 +21,8 @@ export const TETO_DE_FUNCAO = 150;
  * abaixo de TETO_DE_FUNCAO.
  */
 export const TETOS_HERDADOS = {
-  "src/app/(app)/app/calendario/page.tsx": 268,
-  "src/app/(app)/app/monitor/[id]/page.tsx": 205,
+  "src/app/(app)/app/calendario/page.tsx": 257,
+  "src/app/(app)/app/monitor/[id]/page.tsx": 203,
   "src/app/(app)/app/monitor/monitor-form.tsx": 437,
   "src/app/(app)/app/passagens/booking-form.tsx": 325,
   "src/lib/holidays/hebrew.ts": 157,

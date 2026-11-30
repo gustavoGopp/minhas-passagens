@@ -42,7 +42,7 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
     <div className="flex flex-col gap-5">
       <div
         role="tablist"
-        className="grid grid-cols-3 rounded-lg border border-zinc-300 p-1 text-sm dark:border-zinc-700"
+        className="border-linha-forte grid grid-cols-3 rounded-lg border p-1 text-sm"
       >
         {(["texto", "print", "manual"] as Mode[]).map((m) => (
           <button
@@ -51,7 +51,7 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
             type="button"
             aria-selected={mode === m}
             onClick={() => setMode(m)}
-            className={`rounded-md px-2 py-2 ${mode === m ? "bg-brand hover:bg-brand-strong dark:bg-brand-dark text-white dark:text-zinc-950" : ""}`}
+            className={`rounded-md px-2 py-2 ${mode === m ? "bg-marca hover:bg-brand-strong text-sobre-marca" : ""}`}
           >
             {m === "texto" ? "Colar texto" : m === "print" ? "Print/PDF" : "Manual"}
           </button>
@@ -59,7 +59,7 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
       </div>
 
       {mode !== "manual" && !hasKey ? (
-        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+        <p className="bg-alerta-fundo rounded-lg border border-amber-300 p-3 text-sm text-amber-900 dark:border-amber-900 dark:text-amber-100">
           A leitura automática usa sua chave da Anthropic (custa centavos).{" "}
           <Link className="underline underline-offset-2" href="/app/integracoes">
             Cadastrar chave
@@ -75,11 +75,11 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
             rows={8}
             required
             placeholder="Cole aqui o e-mail de confirmação da companhia ou da agência."
-            className="rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-900"
+            className="border-linha-forte bg-superficie rounded-lg border px-3 py-2 text-base sm:text-sm"
           />
           <button
             disabled={busy}
-            className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-3 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+            className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-3 text-sm font-medium disabled:opacity-60"
           >
             {busy ? "Lendo…" : "Ler com IA"}
           </button>
@@ -104,11 +104,11 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
             type="file"
             accept="image/*,application/pdf"
             required
-            className="text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-200 file:px-3 file:py-2 dark:file:bg-zinc-800"
+            className="file:bg-linha text-sm file:mr-3 file:rounded-lg file:border-0 file:px-3 file:py-2"
           />
           <button
             disabled={busy}
-            className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-3 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+            className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-3 text-sm font-medium disabled:opacity-60"
           >
             {busy ? "Lendo…" : "Ler com IA"}
           </button>
@@ -116,12 +116,12 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
       ) : null}
 
       {mode !== "manual" && state.error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
       {mode !== "manual" && state.warnings?.length ? (
-        <ul className="list-disc rounded-lg bg-zinc-50 p-3 pl-6 text-sm text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+        <ul className="bg-fundo-sutil text-texto-medio list-disc rounded-lg p-3 pl-6 text-sm">
           {state.warnings.map((w, i) => (
             <li key={i}>{w}</li>
           ))}
@@ -129,7 +129,7 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
       ) : null}
 
       {drafts.length > 0 && mode !== "manual" ? (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-sm">
           Confira os dados antes de salvar
           {drafts.length > 1 ? ` (${drafts.length} reservas encontradas)` : ""}.
         </p>
@@ -137,7 +137,7 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
 
       {drafts.map((d, i) =>
         saved.includes(i) ? (
-          <p key={i} className="text-sm text-green-700 dark:text-green-300">
+          <p key={i} className="text-sucesso text-sm">
             Reserva {d.locator || i + 1} salva.
           </p>
         ) : (

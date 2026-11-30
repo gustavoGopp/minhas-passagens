@@ -18,7 +18,7 @@ export function DeleteAccountForm() {
         name="confirmacao"
         placeholder="Digite APAGAR"
         autoComplete="off"
-        className="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+        className="border-linha-forte bg-superficie flex-1 rounded-lg border px-3 py-2 text-sm"
         required
       />
       <button
@@ -29,7 +29,7 @@ export function DeleteAccountForm() {
         {pending ? "Apagando…" : "Apagar conta"}
       </button>
       {state.error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}

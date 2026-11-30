@@ -31,7 +31,7 @@ export function HashError() {
   return (
     <p
       role="alert"
-      className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+      className="border-erro-linha bg-erro-fundo text-erro-forte rounded-lg border p-3 text-sm"
     >
       Detalhe do erro: {message}
     </p>

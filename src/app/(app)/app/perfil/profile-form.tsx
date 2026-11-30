@@ -3,8 +3,7 @@ import { useActionState, useState } from "react";
 import type { Profile } from "@/lib/profiles/repo";
 import { saveProfileAction, type ProfileFormState } from "./actions";
 
-const inputClass =
-  "w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900";
+const inputClass = "w-full rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-sm";
 const labelClass = "flex flex-col gap-1 text-sm font-medium";
 
 export interface CityOption {
@@ -58,7 +57,7 @@ export function ProfileForm({
             </option>
           ))}
         </select>
-        <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">
+        <span className="text-apagado text-xs font-normal">
           Usada para avisar quando a volta para casa ainda não foi comprada.
         </span>
       </label>
@@ -91,11 +90,11 @@ export function ProfileForm({
             </option>
           ))}
         </select>
-        <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">
+        <span className="text-apagado text-xs font-normal">
           Sua cidade não está na lista? Cadastre os feriados dela no Calendário.
         </span>
       </label>
-      <fieldset className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+      <fieldset className="border-linha flex flex-col gap-2 rounded-lg border p-3">
         <legend className="px-1 text-sm font-medium">Feriados no calendário</legend>
         <Check name="show_optional_holidays" defaultChecked={profile.show_optional_holidays}>
           Pontos facultativos (Carnaval, Corpus Christi)
@@ -130,22 +129,20 @@ export function ProfileForm({
           />
         </label>
       </div>
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="text-apagado text-sm">
         O texto, print ou PDF que você envia para ler com IA não fica guardado: vai só para a
         extração, com a sua chave da Anthropic, e é descartado. Ficam só os dados da passagem.
       </p>
       {state.error ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+        <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
-      {state.ok ? (
-        <p className="text-sm text-green-700 dark:text-green-300">Perfil salvo.</p>
-      ) : null}
+      {state.ok ? <p className="text-sucesso text-sm">Perfil salvo.</p> : null}
       <button
         type="submit"
         disabled={pending}
-        className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-2 text-sm font-medium text-white disabled:opacity-60 dark:text-zinc-950"
+        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
       >
         {pending ? "Salvando…" : "Salvar"}
       </button>

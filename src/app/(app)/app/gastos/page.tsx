@@ -22,7 +22,7 @@ export default function GastosPage() {
   return (
     <main className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Gastos</h1>
-      <Suspense fallback={<p className="text-sm text-zinc-600 dark:text-zinc-400">Carregando…</p>}>
+      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <Reports />
       </Suspense>
     </main>
@@ -33,20 +33,17 @@ function Table({ title, lines, note }: { title: string; lines: SpendLine[]; note
   if (!lines.length) return null;
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400">
-        {title}
-      </h2>
-      <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white text-sm dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+      <h2 className="text-apagado text-sm font-semibold tracking-wide uppercase">{title}</h2>
+      <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border text-sm">
         {lines.map((l) => (
           <li key={l.label} className="flex items-center justify-between gap-3 px-4 py-2">
             <span>
-              {l.label}{" "}
-              <span className="text-xs text-zinc-600 dark:text-zinc-400">({l.count})</span>
+              {l.label} <span className="text-apagado text-xs">({l.count})</span>
             </span>
             <span className="text-right tabular-nums">
               {formatBRL(l.cents)}
               {l.miles ? (
-                <span className="block text-xs text-zinc-600 dark:text-zinc-400">
+                <span className="text-apagado block text-xs">
                   {l.miles.toLocaleString("pt-BR")} milhas
                 </span>
               ) : null}
@@ -54,7 +51,7 @@ function Table({ title, lines, note }: { title: string; lines: SpendLine[]; note
           </li>
         ))}
       </ul>
-      {note ? <p className="text-xs text-zinc-600 dark:text-zinc-400">{note}</p> : null}
+      {note ? <p className="text-apagado text-xs">{note}</p> : null}
     </section>
   );
 }
@@ -66,11 +63,7 @@ async function Reports() {
     listCredits(user.id),
   ]);
   if (!bookings.length)
-    return (
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        Cadastre passagens para ver os gastos.
-      </p>
-    );
+    return <p className="text-apagado text-sm">Cadastre passagens para ver os gastos.</p>;
   const months = spendByMonth(bookings, credits).slice(0, 12);
   const routes = averageByRoute(bookings, flights);
   const otherCurrencies = otherCurrencyTotals(bookings);
@@ -78,18 +71,18 @@ async function Reports() {
   return (
     <>
       {otherCount ? (
-        <p className="rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm dark:border-zinc-800 dark:bg-zinc-900">
+        <p className="border-linha bg-superficie rounded-xl border px-4 py-3 text-sm">
           Fora da soma: {otherCount} {otherCount === 1 ? "passagem" : "passagens"} em outra moeda (
           {otherCurrencies.map((c) => formatMoney(c.cents, c.currency)).join("; ")}). Os totais
           abaixo são só em reais.
         </p>
       ) : null}
       <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400">
+        <h2 className="text-apagado text-sm font-semibold tracking-wide uppercase">
           Por mês da compra
         </h2>
         <table className="w-full text-sm">
-          <thead className="text-xs text-zinc-600 dark:text-zinc-400">
+          <thead className="text-apagado text-xs">
             <tr>
               <th className="py-1 text-left font-normal">Mês</th>
               <th className="py-1 text-right font-normal">Pago</th>
@@ -99,12 +92,12 @@ async function Reports() {
           </thead>
           <tbody className="tabular-nums">
             {months.map((m) => (
-              <tr key={m.month} className="border-t border-zinc-200 dark:border-zinc-800">
+              <tr key={m.month} className="border-linha border-t">
                 <td className="py-2">{monthLabel(m.month)}</td>
                 <td className="py-2 text-right">
                   {formatBRL(m.cents)}
                   {m.miles ? (
-                    <span className="block text-xs text-zinc-600 dark:text-zinc-400">
+                    <span className="text-apagado block text-xs">
                       {m.miles.toLocaleString("pt-BR")} mi
                     </span>
                   ) : null}
@@ -117,7 +110,7 @@ async function Reports() {
             ))}
           </tbody>
         </table>
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-xs">
           Inclui passagens canceladas (o dinheiro saiu); reembolsos entram no mês em que foram
           recebidos.
         </p>
@@ -127,21 +120,20 @@ async function Reports() {
       <Table title="Pessoal x trabalho" lines={spendByTag(bookings)} />
       {routes.length ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400">
+          <h2 className="text-apagado text-sm font-semibold tracking-wide uppercase">
             Preço médio por trecho
           </h2>
-          <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white text-sm dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+          <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border text-sm">
             {routes.map((r) => (
               <li key={r.route} className="flex justify-between px-4 py-2">
                 <span>
-                  {r.route}{" "}
-                  <span className="text-xs text-zinc-600 dark:text-zinc-400">({r.legs})</span>
+                  {r.route} <span className="text-apagado text-xs">({r.legs})</span>
                 </span>
                 <span className="tabular-nums">{formatBRL(r.avgCents)}</span>
               </li>
             ))}
           </ul>
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+          <p className="text-apagado text-xs">
             Valor da reserva dividido igualmente entre os trechos; emissões com milhas ficam de
             fora.
           </p>

@@ -26,29 +26,25 @@ export const metadata = { title: "Importar do Gmail" };
 // As ações desta tela avançam a varredura por até ~40 s por chamada.
 export const maxDuration = 60;
 
-const card =
-  "flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800 bg-white dark:bg-zinc-900";
+const card = "flex flex-col gap-3 rounded-xl border border-linha p-4 bg-superficie";
 const primary =
-  "self-start rounded-xl bg-brand hover:bg-brand-strong px-4 py-2 text-sm font-medium text-white dark:bg-brand-dark dark:text-zinc-950";
+  "self-start rounded-xl bg-marca hover:bg-brand-strong px-4 py-2 text-sm font-medium text-sobre-marca";
 
 export default function ImportarPage() {
   return (
     <main className="flex flex-col gap-6">
-      <Link
-        href="/app"
-        className="text-sm text-zinc-600 underline underline-offset-4 dark:text-zinc-400"
-      >
+      <Link href="/app" className="text-apagado text-sm underline underline-offset-4">
         ← Passagens
       </Link>
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Importar do Gmail</h1>
-        <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-sm leading-6">
           Procura no seu Gmail (inclusive arquivados, spam e lixeira) os e-mails de companhias e
           agências, lê só os que parecem passagens e mostra tudo aqui para você conferir antes de
           importar. O e-mail em si não fica guardado.
         </p>
       </header>
-      <Suspense fallback={<p className="text-sm text-zinc-600 dark:text-zinc-400">Carregando…</p>}>
+      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <ImportState />
       </Suspense>
       <Suspense fallback={null}>
@@ -118,7 +114,7 @@ async function ImportState() {
         <h2 className="font-semibold">
           {account?.status === "expired" ? "O acesso ao Gmail expirou" : "Conecte o Gmail primeiro"}
         </h2>
-        <p className="text-sm text-zinc-700 dark:text-zinc-300">
+        <p className="text-texto-medio text-sm">
           A conexão é só de leitura e você pode desconectar quando quiser.
         </p>
         <Link className={primary} href="/app/integracoes">
@@ -134,7 +130,7 @@ async function ImportState() {
   return (
     <>
       {!hasAnthropic ? (
-        <p role="alert" className="text-sm text-amber-800 dark:text-amber-200">
+        <p role="alert" className="text-alerta-forte text-sm">
           Para ler as passagens com IA, cadastre sua chave da Anthropic em{" "}
           <Link className="underline underline-offset-4" href="/app/integracoes">
             Integrações
@@ -147,7 +143,7 @@ async function ImportState() {
         <section className={card}>
           <ScanRunner initial={scan.status} />
           {scan.last_error === MENSAGEM_DO_TETO ? (
-            <p role="status" className="text-sm text-amber-800 dark:text-amber-200">
+            <p role="status" className="text-alerta-forte text-sm">
               {MENSAGEM_DO_TETO} Os e-mails que faltam ficam na fila.
             </p>
           ) : null}
@@ -169,14 +165,14 @@ async function ImportState() {
           <h2 className="font-semibold">
             {counts?.candidate ?? 0} e-mail(s) parecem passagens (de {counts?.total ?? 0} de viagem)
           </h2>
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">
+          <p className="text-texto-medio text-sm">
             Ler esses e-mails com IA custa até cerca de{" "}
             <strong>{formatUsd(estimateUsd(counts?.candidate ?? 0))}</strong>, cobrados na sua chave
             da Anthropic. Propaganda e newsletters já ficaram de fora, sem custo.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <form action={confirmScanAction} className="flex flex-col gap-3">
-              <label className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+              <label className="text-texto-medio flex items-start gap-2 text-sm">
                 <input type="checkbox" name="auto_sync" defaultChecked className="mt-1" />
                 <span>
                   Depois, ler sozinho os e-mails novos de viagem (a cada 30 min, centavos por mês na
@@ -197,15 +193,15 @@ async function ImportState() {
       ) : candidates.length === 0 ? (
         <section className={card}>
           {scan?.status === "review" ? (
-            <p className="text-sm text-zinc-700 dark:text-zinc-300">
+            <p className="text-texto-medio text-sm">
               Última varredura concluída em {ddmmyyyy(scan.finished_at)}: nada novo para importar.
             </p>
           ) : scan?.status === "error" ? (
-            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            <p role="alert" className="text-erro text-sm">
               A última varredura parou: {scan.last_error}
             </p>
           ) : null}
-          <p className="text-sm text-zinc-700 dark:text-zinc-300">
+          <p className="text-texto-medio text-sm">
             Primeiro o app só procura e separa (grátis). Antes de ler com IA, mostra quantos e-mails
             são e quanto custa, e espera você confirmar.
           </p>
@@ -240,7 +236,7 @@ async function Review({
         Encontramos {items.length} passagem(ns): {count("new")} nova(s), {count("update")}{" "}
         remarcação(ões), {count("cancel")} cancelamento(s) e {count("duplicate")} já cadastrada(s)
       </h2>
-      <p className="text-sm text-zinc-700 dark:text-zinc-300">
+      <p className="text-texto-medio text-sm">
         Confira e desmarque o que não quiser. As já cadastradas vêm desmarcadas.
       </p>
       <ImportForm items={items} />

@@ -19,29 +19,26 @@ import {
 
 export const metadata = { title: "Conferir passagens" };
 
-const card = "flex flex-col gap-3 rounded-xl border border-amber-300 p-4 dark:border-amber-800";
+const card = "flex flex-col gap-3 rounded-xl border border-alerta-linha p-4";
 const primary =
-  "rounded-xl bg-brand hover:bg-brand-strong px-4 py-2 text-sm font-medium text-white dark:bg-brand-dark dark:text-zinc-950";
-const secondary = "rounded-lg border border-zinc-300 px-4 py-2 text-sm dark:border-zinc-700";
+  "rounded-xl bg-marca hover:bg-brand-strong px-4 py-2 text-sm font-medium text-sobre-marca";
+const secondary = "rounded-lg border border-linha-forte px-4 py-2 text-sm";
 const br = (iso: string) => iso.split("-").reverse().join("/");
 
 export default function ConferirPage() {
   return (
     <main className="flex flex-col gap-6">
-      <Link
-        href="/app"
-        className="text-sm text-zinc-600 underline underline-offset-4 dark:text-zinc-400"
-      >
+      <Link href="/app" className="text-apagado text-sm underline underline-offset-4">
         ← Passagens
       </Link>
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Conferir passagens</h1>
-        <p className="text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-sm leading-6">
           Só o que parece errado depois da importação. Cada item tem a sugestão e um botão: um
           clique e pronto.
         </p>
       </header>
-      <Suspense fallback={<p className="text-sm text-zinc-600 dark:text-zinc-400">Carregando…</p>}>
+      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <Items />
       </Suspense>
       <Suspense fallback={null}>
@@ -53,11 +50,11 @@ export default function ConferirPage() {
 
 function Summary({ b, flights }: { b: BookingRow; flights: FlightRow[] }) {
   return (
-    <div className="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-900">
+    <div className="bg-fundo-sutil flex flex-col gap-2 rounded-lg p-3">
       {flights.map((f) => (
         <FlightLine key={f.id} f={f} />
       ))}
-      <p className="text-xs text-zinc-700 dark:text-zinc-300">
+      <p className="text-texto-medio text-xs">
         {[
           airlineName(b.airline),
           b.locator ? `localizador ${b.locator}` : null,
@@ -84,9 +81,9 @@ async function Items() {
 
   if (!items.length) {
     return (
-      <section className="flex flex-col gap-2 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="border-linha bg-superficie flex flex-col gap-2 rounded-xl border p-4">
         <h2 className="font-semibold">Tudo certo ✓</h2>
-        <p className="text-sm text-zinc-700 dark:text-zinc-300">Nada para conferir agora.</p>
+        <p className="text-texto-medio text-sm">Nada para conferir agora.</p>
       </section>
     );
   }
@@ -102,7 +99,7 @@ async function Items() {
               <h2 className="font-semibold">
                 {i + 1}. Voo em {br(item.flightDay)}, mas a compra foi em {br(item.purchasedOn)}
               </h2>
-              <p className="text-sm text-zinc-700 dark:text-zinc-300">
+              <p className="text-texto-medio text-sm">
                 {item.suggestedYear
                   ? `O voo está bem antes da compra: quase certamente é de ${item.suggestedYear}, e o ano foi lido errado no e-mail.`
                   : "O voo está poucos dias antes da compra. Confira qual das duas datas está errada."}
@@ -129,7 +126,7 @@ async function Items() {
                 <form action={deleteRepeatedAction}>
                   <input type="hidden" name="booking" value={b.id} />
                   <PendingButton
-                    className={`${secondary} text-red-700 dark:text-red-300`}
+                    className={`${secondary} text-erro`}
                     pendingLabel="Apagando…"
                     confirm="Apagar esta passagem? Dá para restaurar depois aqui mesmo."
                   >
@@ -146,7 +143,7 @@ async function Items() {
               {i + 1}. A mesma viagem aparece {item.bookingIds.length} vezes (
               {item.route.replace("→", " → ")} em {br(item.day)})
             </h2>
-            <p className="text-sm text-zinc-700 dark:text-zinc-300">
+            <p className="text-texto-medio text-sm">
               Normalmente é o mesmo voo vindo de dois e-mails (agência e companhia). Apague a que
               sobrar.
             </p>
@@ -155,14 +152,12 @@ async function Items() {
               if (!b) return null;
               return (
                 <div key={id} className="flex flex-col gap-2">
-                  <p className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                    Cópia {n + 1}
-                  </p>
+                  <p className="text-apagado text-xs font-medium">Cópia {n + 1}</p>
                   <Summary b={b} flights={flightsOf(id)} />
                   <form action={deleteRepeatedAction}>
                     <input type="hidden" name="booking" value={id} />
                     <PendingButton
-                      className={`${secondary} text-red-700 dark:text-red-300`}
+                      className={`${secondary} text-erro`}
                       pendingLabel="Apagando…"
                       confirm={`Apagar a cópia ${n + 1}? A outra continua.`}
                     >
@@ -196,7 +191,7 @@ async function Deleted() {
       <h2 id="apagadas" className="text-lg font-semibold">
         Apagadas ({data.length})
       </h2>
-      <p className="text-sm text-zinc-700 dark:text-zinc-300">
+      <p className="text-texto-medio text-sm">
         Passagens importadas do Gmail que foram apagadas. Restaure as que eram suas.
       </p>
       <form action={restoreAllDeletedAction}>
@@ -204,7 +199,7 @@ async function Deleted() {
           Restaurar todas ({data.length})
         </PendingButton>
       </form>
-      <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+      <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border">
         {data.map((c) => {
           const d = rascunhoGuardado(c.draft);
           const first = d.legs[0];
@@ -215,7 +210,7 @@ async function Deleted() {
                   {d.legs.map((l) => `${l.origin} → ${l.destination}`).join(" · ")} ·{" "}
                   {airlineName(d.airline)}
                 </span>
-                <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                <span className="text-apagado text-xs">
                   {first
                     ? `${br(first.departure_local.slice(0, 10))} ${first.departure_local.slice(11, 16)}`
                     : ""}

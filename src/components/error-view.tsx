@@ -17,14 +17,14 @@ export function ErrorView({ error, retry }: { error: unknown; retry: () => void 
   return (
     <main className="flex flex-col gap-3 py-8" role="alert">
       <h1 className="text-xl font-semibold">Não conseguimos carregar esta tela</h1>
-      <p className="text-sm text-zinc-700 dark:text-zinc-300">
+      <p className="text-texto-medio text-sm">
         Isso costuma passar em alguns segundos. Seus dados estão salvos.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={() => retry()}
-          className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-4 py-2 text-sm font-medium text-white dark:text-zinc-950"
+          className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium"
         >
           Tentar de novo
         </button>
@@ -32,9 +32,7 @@ export function ErrorView({ error, retry }: { error: unknown; retry: () => void 
           Ir para Passagens
         </Link>
       </div>
-      {digest ? (
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">Código do erro: {digest}</p>
-      ) : null}
+      {digest ? <p className="text-apagado text-xs">Código do erro: {digest}</p> : null}
     </main>
   );
 }

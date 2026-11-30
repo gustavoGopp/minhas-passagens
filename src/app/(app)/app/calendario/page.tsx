@@ -24,14 +24,14 @@ import {
 export const metadata = { title: "Calendário" };
 
 const KIND_LABEL: Record<HolidayEvent["kind"], { text: string; cls: string }> = {
-  holiday: { text: "Feriado", cls: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200" },
+  holiday: { text: "Feriado", cls: "bg-red-100 text-erro-forte dark:bg-red-950" },
   optional: {
     text: "Facultativo",
-    cls: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
+    cls: "bg-alerta-destaque text-alerta-forte",
   },
   observance: {
     text: "Data",
-    cls: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+    cls: "bg-zinc-100 text-texto-medio dark:bg-zinc-800",
   },
 };
 
@@ -42,11 +42,7 @@ export default function CalendarioPage({
 }) {
   return (
     <main className="flex flex-col gap-6">
-      <Suspense
-        fallback={
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">Carregando calendário…</p>
-        }
-      >
+      <Suspense fallback={<p className="text-apagado text-sm">Carregando calendário…</p>}>
         <Calendar searchParams={searchParams} />
       </Suspense>
     </main>
@@ -136,7 +132,7 @@ async function Calendar({
         </div>
         <nav aria-label="Ano" className="flex items-center gap-2">
           <Link
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
+            className="border-linha-forte rounded-lg border px-3 py-1.5 text-sm"
             href={href(year - 1, 1)}
             aria-label={`Ano ${year - 1}`}
           >
@@ -149,7 +145,7 @@ async function Calendar({
             {year}
           </span>
           <Link
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
+            className="border-linha-forte rounded-lg border px-3 py-1.5 text-sm"
             href={href(year + 1, 1)}
             aria-label={`Ano ${year + 1}`}
           >
@@ -171,15 +167,13 @@ async function Calendar({
                   aria-label={`${name} de ${year}${c.flights ? `, ${c.flights} voo(s)` : ""}`}
                   className={`flex flex-col items-center rounded-lg px-1 py-1.5 ${
                     active
-                      ? "bg-brand hover:bg-brand-strong dark:bg-brand-dark text-white dark:text-zinc-950"
-                      : "border border-zinc-200 dark:border-zinc-800"
+                      ? "bg-marca hover:bg-brand-strong text-sobre-marca"
+                      : "border-linha border"
                   }`}
                 >
                   <span className="font-medium">{name.slice(0, 3)}</span>
                   <span className="flex h-2 items-center gap-0.5" aria-hidden>
-                    {c.flights ? (
-                      <span className="bg-brand dark:bg-brand-dark h-1.5 w-1.5 rounded-full" />
-                    ) : null}
+                    {c.flights ? <span className="bg-marca h-1.5 w-1.5 rounded-full" /> : null}
                     {c.holidays ? <span className="h-1.5 w-1.5 rounded-full bg-red-600" /> : null}
                   </span>
                 </Link>
@@ -192,7 +186,7 @@ async function Calendar({
       <section aria-labelledby="mes-titulo" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <Link
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
+            className="border-linha-forte rounded-lg border px-3 py-1.5 text-sm"
             href={href(prev.year, prev.month)}
             aria-label={`Mês anterior: ${MONTH_NAMES[prev.month - 1]} de ${prev.year}`}
           >
@@ -202,7 +196,7 @@ async function Calendar({
             {monthTitle}
           </h2>
           <Link
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
+            className="border-linha-forte rounded-lg border px-3 py-1.5 text-sm"
             href={href(next.year, next.month)}
             aria-label={`Próximo mês: ${MONTH_NAMES[next.month - 1]} de ${next.year}`}
           >
@@ -211,15 +205,11 @@ async function Calendar({
         </div>
         <MonthGrid year={year} month={month} today={today} marks={marks} />
         <ul
-          className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-700 dark:text-zinc-300"
+          className="text-texto-medio flex flex-wrap gap-x-4 gap-y-1 text-xs"
           aria-label="Legenda"
         >
           <li className="flex items-center gap-1">
-            <span
-              className="bg-brand dark:bg-brand-dark inline-block h-3 w-3 rounded-full"
-              aria-hidden
-            />{" "}
-            Seu voo
+            <span className="bg-marca inline-block h-3 w-3 rounded-full" aria-hidden /> Seu voo
           </li>
           <li className="flex items-center gap-1">
             <span className="inline-block h-3 w-3 rounded-full bg-red-600" aria-hidden /> Feriado
@@ -230,7 +220,7 @@ async function Calendar({
           </li>
           <li className="flex items-center gap-1">
             <span
-              className="inline-block h-3 w-3 rounded-full ring-2 ring-zinc-900 dark:ring-zinc-100"
+              className="ring-texto-forte inline-block h-3 w-3 rounded-full ring-2"
               aria-hidden
             />{" "}
             Hoje
@@ -239,14 +229,11 @@ async function Calendar({
       </section>
 
       <section className="flex flex-col gap-2" aria-labelledby="voos-mes">
-        <h2
-          id="voos-mes"
-          className="text-sm font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400"
-        >
+        <h2 id="voos-mes" className="text-apagado text-sm font-semibold tracking-wide uppercase">
           Seus voos em {monthTitle}
         </h2>
         {monthFlights.length ? (
-          <ul className="border-brand/20 bg-brand-soft/60 dark:border-brand-dark/30 dark:bg-brand-dark-soft flex flex-col divide-y divide-zinc-200 rounded-xl border dark:divide-zinc-800">
+          <ul className="border-brand/20 bg-brand-soft/60 dark:border-brand-dark/30 dark:bg-brand-dark-soft divide-linha flex flex-col divide-y rounded-xl border">
             {monthFlights.map((f) => (
               <li key={f.id}>
                 <Link
@@ -262,18 +249,18 @@ async function Calendar({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">Nenhum voo neste mês.</p>
+          <p className="text-apagado text-sm">Nenhum voo neste mês.</p>
         )}
       </section>
 
       <section className="flex flex-col gap-2" aria-labelledby="feriados-mes">
         <h2
           id="feriados-mes"
-          className="text-sm font-semibold tracking-wide text-zinc-600 uppercase dark:text-zinc-400"
+          className="text-apagado text-sm font-semibold tracking-wide uppercase"
         >
           Feriados e datas em {monthTitle}
         </h2>
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-xs">
           {profile?.uf ? `Nacionais + ${profile.uf}` : "Só nacionais"}
           {profile?.holiday_city ? " + sua cidade" : ""}
           {profile?.show_jewish_holidays ? " + judaicos" : ""}
@@ -283,7 +270,7 @@ async function Calendar({
           </Link>
         </p>
         {monthEvents.length ? (
-          <ul className="flex flex-col divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
+          <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border">
             {monthEvents.map((e) => (
               <HolidayRow
                 key={`${e.key}-${e.date}`}
@@ -294,15 +281,15 @@ async function Calendar({
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">Nenhum feriado neste mês.</p>
+          <p className="text-apagado text-sm">Nenhum feriado neste mês.</p>
         )}
       </section>
 
       {year === currentYear ? <LongWeekends items={ctx.longWeekends} /> : null}
 
-      <section className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="border-linha bg-superficie flex flex-col gap-3 rounded-xl border p-4">
         <h2 className="font-semibold">Adicionar feriado</h2>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-sm">
           Para feriados da sua cidade que não estão na lista, ou datas que importam para você.
         </p>
         <AddHolidayForm defaultDate={`${ym}-01`} />
@@ -310,9 +297,7 @@ async function Calendar({
 
       {hidden.length ? (
         <section className="flex flex-col gap-2">
-          <h2 className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">
-            Ocultados em {year}
-          </h2>
+          <h2 className="text-apagado text-sm font-semibold">Ocultados em {year}</h2>
           <ul className="flex flex-col gap-1 text-sm">
             {hidden.map((h) => (
               <li key={h.id} className="flex items-center justify-between gap-2">
@@ -331,7 +316,7 @@ async function Calendar({
         </section>
       ) : null}
 
-      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+      <p className="text-apagado text-xs">
         Feriados estaduais e municipais: {REGIONAL_SOURCE}. Pontos facultativos federais mudam por
         portaria a cada ano; confira com seu empregador.
       </p>
@@ -363,7 +348,7 @@ function MonthGrid({
               key={i}
               scope="col"
               abbr={WEEKDAYS_LONG[i]}
-              className="pb-1 text-xs font-medium text-zinc-600 dark:text-zinc-400"
+              className="text-apagado pb-1 text-xs font-medium"
             >
               {d}
             </th>
@@ -392,13 +377,13 @@ function MonthGrid({
                     aria-label={label}
                     className={`mx-auto flex h-11 w-full max-w-12 flex-col items-center justify-center rounded-lg text-sm tabular-nums ${
                       m?.flight
-                        ? "bg-brand dark:bg-brand-dark font-semibold text-white dark:text-zinc-950"
+                        ? "bg-marca text-sobre-marca font-semibold"
                         : m?.holiday
-                          ? "bg-red-50 font-semibold text-red-800 dark:bg-red-950 dark:text-red-200"
+                          ? "bg-erro-fundo text-erro-forte font-semibold"
                           : m?.optional
-                            ? "bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200"
+                            ? "bg-alerta-fundo text-alerta-texto"
                             : ""
-                    } ${isToday ? "ring-2 ring-zinc-900 dark:ring-zinc-100" : ""}`}
+                    } ${isToday ? "ring-texto-forte ring-2" : ""}`}
                   >
                     {Number(day.slice(8, 10))}
                     <span className="flex h-1.5 gap-0.5" aria-hidden>
@@ -433,24 +418,20 @@ function HolidayRow({
   const multi = e.endDate !== e.date;
   return (
     <li
-      className={`flex items-start justify-between gap-3 px-4 py-3 ${isNext ? "bg-zinc-50 dark:bg-zinc-900" : ""}`}
+      className={`flex items-start justify-between gap-3 px-4 py-3 ${isNext ? "bg-fundo-sutil" : ""}`}
     >
       <div className="flex flex-col gap-1">
         <span className="text-sm font-medium">
           {e.name}
-          {isNext ? (
-            <span className="ml-2 text-xs font-normal text-zinc-600 dark:text-zinc-400">
-              próximo
-            </span>
-          ) : null}
+          {isNext ? <span className="text-apagado ml-2 text-xs font-normal">próximo</span> : null}
         </span>
-        <span className="text-xs text-zinc-600 dark:text-zinc-400">
+        <span className="text-apagado text-xs">
           {formatDate(e.date)}
           {multi ? ` a ${formatDate(e.endDate)}` : ""} · {sourceLabel(e)}
           {e.startsAtSunset ? " · começa ao pôr do sol da véspera" : ""}
           {e.fast ? " · jejum" : ""}
         </span>
-        {e.note ? <span className="text-xs text-zinc-600 dark:text-zinc-400">{e.note}</span> : null}
+        {e.note ? <span className="text-apagado text-xs">{e.note}</span> : null}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${kind.cls}`}>
@@ -459,10 +440,7 @@ function HolidayRow({
         {customId ? (
           <form action={removeOverrideAction}>
             <input type="hidden" name="id" value={customId} />
-            <button
-              className="text-xs text-zinc-600 underline underline-offset-2 dark:text-zinc-400"
-              type="submit"
-            >
+            <button className="text-apagado text-xs underline underline-offset-2" type="submit">
               Remover
             </button>
           </form>
@@ -470,10 +448,7 @@ function HolidayRow({
           <form action={hideHolidayAction}>
             <input type="hidden" name="date" value={e.date} />
             <input type="hidden" name="key" value={e.key} />
-            <button
-              className="text-xs text-zinc-600 underline underline-offset-2 dark:text-zinc-400"
-              type="submit"
-            >
+            <button className="text-apagado text-xs underline underline-offset-2" type="submit">
               Ocultar
             </button>
           </form>

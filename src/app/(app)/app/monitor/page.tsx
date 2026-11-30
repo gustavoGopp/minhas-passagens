@@ -22,12 +22,12 @@ export default function MonitorPage() {
         <h1 className="text-2xl font-semibold tracking-tight">Monitor de preços</h1>
         <Link
           href="/app/monitor/novo"
-          className="bg-brand hover:bg-brand-strong dark:bg-brand-dark rounded-xl px-3 py-2 text-sm font-medium text-white dark:text-zinc-950"
+          className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-3 py-2 text-sm font-medium"
         >
           Novo
         </Link>
       </header>
-      <Suspense fallback={<p className="text-sm text-zinc-600 dark:text-zinc-400">Carregando…</p>}>
+      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <Monitors />
       </Suspense>
     </main>
@@ -58,9 +58,9 @@ async function Monitors() {
   return (
     <>
       {!hasKey.has("travelpayouts") ? (
-        <section className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-800 dark:bg-amber-950/40">
+        <section className="border-alerta-linha flex flex-col gap-2 rounded-xl border bg-amber-50 p-4 text-sm dark:bg-amber-950/40">
           <h2 className="font-semibold">Configure a fonte de preços</h2>
-          <p className="text-zinc-700 dark:text-zinc-300">
+          <p className="text-texto-medio">
             O monitor usa o {tp.name}, gratuito. {tp.help}
           </p>
           <p>
@@ -97,7 +97,7 @@ async function Monitors() {
               <li key={m.id}>
                 <Link
                   href={`/app/monitor/${m.id}`}
-                  className="flex flex-col gap-1 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"
+                  className="border-linha bg-superficie flex flex-col gap-1 rounded-xl border p-4"
                 >
                   <div className="flex items-baseline justify-between gap-3">
                     <span className="font-semibold">
@@ -107,7 +107,7 @@ async function Monitors() {
                       {t.last != null ? formatBRL(t.last) : "—"}
                       {t.direction ? (
                         <span
-                          className="ml-1 text-sm text-zinc-600 dark:text-zinc-400"
+                          className="text-apagado ml-1 text-sm"
                           aria-label={
                             t.direction === "down"
                               ? "caiu"
@@ -121,28 +121,26 @@ async function Monitors() {
                       ) : null}
                     </span>
                   </div>
-                  <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                  <span className="text-apagado text-xs">
                     {m.origin} → {m.destination} · {describeRule(m.rule)}
                   </span>
-                  <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                  <span className="text-apagado text-xs">
                     Alvo {formatBRL(m.target_cents)} · {FREQUENCY_LABEL[m.frequency]} ·{" "}
                     {targets.length} datas · ≈ {q.perMonth} req/mês
                   </span>
-                  {status ? (
-                    <span className="text-xs text-amber-700 dark:text-amber-300">{status}</span>
-                  ) : null}
+                  {status ? <span className="text-alerta text-xs">{status}</span> : null}
                 </Link>
               </li>
             );
           })}
         </ul>
       ) : (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Nenhum monitor ainda.</p>
+        <p className="text-apagado text-sm">Nenhum monitor ainda.</p>
       )}
 
-      <section className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="border-linha bg-superficie flex flex-col gap-3 rounded-xl border p-4">
         <h2 className="font-semibold">Atalho: ponte aérea semanal</h2>
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        <p className="text-apagado text-xs">
           Cria dois monitores: SDU → CGH (segunda até 8h ou domingo a partir de 12h) e CGH → SDU
           (quinta a partir de 18h ou sexta até 13h), Azul, Gol e LATAM, só voos diretos, 8 semanas,
           checagem diária às 7h.
@@ -150,7 +148,7 @@ async function Monitors() {
         <PonteAereaForm />
       </section>
 
-      <p className="text-xs text-zinc-600 dark:text-zinc-400">
+      <p className="text-apagado text-xs">
         <Link href="/app/monitor/piloto" className="underline underline-offset-4">
           Piloto de cobertura do Travelpayouts
         </Link>
