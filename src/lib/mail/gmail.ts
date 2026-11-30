@@ -11,6 +11,7 @@ type FetchLike = typeof fetch;
 /** Remetentes de companhias, agências e programas de milhas (conferir com e-mails reais). */
 export const TRAVEL_SENDERS = [
   "voeazul.com.br",
+  "voeazul-news.com.br",
   "voegol.com.br",
   "latam.com",
   "latamairlines.com",
@@ -25,6 +26,7 @@ export const TRAVEL_SENDERS = [
   "viajanet.com.br",
   "submarinoviagens.com.br",
   "livelo.com.br",
+  "trip.com",
 ];
 
 /** Duas consultas: por remetente e por termos (pega agências fora da lista). Spam e lixeira inclusos. */

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { airportTimeZone, isKnownAirport } from "@/lib/airports";
 import type { ExtractedBooking } from "@/lib/extract/schema";
+import { isBus } from "./airlines";
 import { currencyCode, parseMoney } from "./money";
 import { existsInZone, isRealDate, localDateTimeProblem, localToUtc, utcToLocal } from "./time";
 
@@ -12,6 +13,9 @@ export interface LegDraft {
   flight_number: string;
   origin: string;
   destination: string;
+  /** Só ônibus: ponto de embarque e de desembarque (ex.: "Barra Funda"). */
+  origin_place?: string;
+  destination_place?: string;
   departure_local: string;
   arrival_local: string;
   passenger: string;
@@ -150,6 +154,9 @@ export interface FlightRow {
   arrives_at: string | null;
   passenger: string | null;
   checkin_done: boolean;
+  /** Só ônibus: ponto de embarque e de desembarque. */
+  origin_place?: string | null;
+  destination_place?: string | null;
   ignore_missing_leg?: boolean;
   /** "Volto por outro meio": silencia o aviso de volta não comprada depois deste voo. */
   ignore_missing_return?: boolean;
@@ -180,6 +187,8 @@ export function draftFromRows(b: BookingRow, flights: FlightRow[]): BookingDraft
         flight_number: f.flight_number ?? "",
         origin: f.origin,
         destination: f.destination,
+        origin_place: f.origin_place ?? "",
+        destination_place: f.destination_place ?? "",
         departure_local: utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ),
         arrival_local: f.arrives_at
           ? utcToLocal(f.arrives_at, airportTimeZone(f.destination) ?? DEFAULT_TZ)
@@ -218,6 +227,8 @@ const legSchema = z.object({
   flight_number: z.string().trim().max(10),
   origin: iata,
   destination: iata,
+  origin_place: z.string().trim().max(80, "Ponto de embarque: até 80 letras").default(""),
+  destination_place: z.string().trim().max(80, "Ponto de desembarque: até 80 letras").default(""),
   departure_local: localField("Informe data e hora de partida"),
   arrival_local: localField("Hora de chegada inválida", true),
   passenger: z.string().trim().max(120),
@@ -261,6 +272,15 @@ const draftFields = z.object({
  * no fuso de cada aeroporto).
  */
 export const draftSchema = draftFields.superRefine((d, ctx) => {
+  // O tipo vale para a passagem inteira: ou todos os trechos são de ônibus, ou nenhum.
+  if (d.legs.some((l) => isBus(l.airline) !== isBus(d.airline))) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["airline"],
+      message: "Ônibus e voo ficam em passagens separadas. Cadastre uma passagem para cada.",
+    });
+    return;
+  }
   const unknown = unknownAirports(d);
   if (unknown.length && !d.confirm_unknown_airports) {
     const codes = unknown.join(", ");
@@ -354,6 +374,8 @@ export function rowsFromDraft(d: z.infer<typeof draftSchema>) {
     flight_number: l.flight_number || null,
     origin: l.origin,
     destination: l.destination,
+    origin_place: isBus(l.airline) ? l.origin_place || null : null,
+    destination_place: isBus(l.airline) ? l.destination_place || null : null,
     departs_at: localToUtc(l.departure_local, tzOf(l.origin)),
     arrives_at: l.arrival_local ? localToUtc(l.arrival_local, tzOf(l.destination)) : null,
     passenger: l.passenger || null,
@@ -361,7 +383,10 @@ export function rowsFromDraft(d: z.infer<typeof draftSchema>) {
   return { booking, flights };
 }
 
-type FlightInput = ReturnType<typeof rowsFromDraft>["flights"][number];
+type FlightRowInput = ReturnType<typeof rowsFromDraft>["flights"][number];
+/** Os pontos de ônibus são opcionais: quem não os informa não mexe neles. */
+type FlightInput = Omit<FlightRowInput, "origin_place" | "destination_place"> &
+  Partial<Pick<FlightRowInput, "origin_place" | "destination_place">>;
 type FlightFields = Omit<FlightInput, "id">;
 
 export interface LegPlan {

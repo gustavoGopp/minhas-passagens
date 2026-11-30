@@ -14,6 +14,18 @@ describe("Gmail: consulta e leitura", () => {
     expect(byTerm).toContain('"código de reserva"');
   });
 
+  // Issue 56: a Azul manda a confirmação por voeazul-news.com.br; a Trip.com, por trip.com.
+  it.each(["voeazul-news.com.br", "trip.com"])("a busca por remetente inclui %s", (dominio) => {
+    expect(scanQueries()[0]).toContain(` ${dominio}`);
+    expect(
+      headerDecision({
+        from: `Reservas <no-reply@${dominio}>`,
+        subject: "Tudo pronto para a sua viagem",
+        listUnsubscribe: false,
+      }),
+    ).not.toBe("skip");
+  });
+
   it("lista ids com spam e lixeira e segue a paginação", async () => {
     let url = "";
     const r = await listMessageIds("tok", "q", "p2", async (u, init) => {

@@ -25,7 +25,7 @@ import { reviewItems } from "@/lib/trips/review";
 import { computeAlerts, type TripAlert } from "@/lib/trips/rules";
 import { formatInZone } from "@/lib/trips/time";
 import { airportTimeZone, findAirport } from "@/lib/airports";
-import { airlineName } from "@/lib/trips/airlines";
+import { airlineName, isBus } from "@/lib/trips/airlines";
 import type { FlightRow } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
 import { formatBRL, groupByLocalYear, pastFlights, upcomingFlights } from "@/lib/trips/summary";
@@ -132,11 +132,12 @@ async function Trips() {
         <BoardingPass
           flight={next}
           locator={byId.get(next.booking_id)?.locator ?? null}
+          seller={byId.get(next.booking_id)?.seller ?? null}
           now={now}
           near={nearNext.map((h) => h.name)}
         />
       ) : (
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">Nenhum voo futuro.</p>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">Nenhuma viagem futura.</p>
       )}
 
       {upcoming.length > 1 ? (
@@ -180,7 +181,7 @@ async function Trips() {
           ) : null}
         </div>
         <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-          <p className="text-xs text-zinc-600 dark:text-zinc-400">Voos futuros</p>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">Viagens futuras</p>
           <p className="text-lg font-semibold">{upcoming.length}</p>
         </div>
       </section>
@@ -222,7 +223,7 @@ function CheckinLine({
   const st = checkinState(flight, now);
   const tz = airportTimeZone(flight.origin) ?? "America/Sao_Paulo";
   const url = checkinRule(flight.airline).url;
-  if (st.state === "done" || st.state === "closed") return null;
+  if (st.state === "none" || st.state === "done" || st.state === "closed") return null;
   if (st.state === "not_open")
     return (
       <p className="text-on-brand-muted text-sm dark:text-zinc-300">
@@ -344,17 +345,22 @@ function YearGroup({
 function BoardingPass({
   flight: f,
   locator,
+  seller,
   now,
   near,
 }: {
   flight: FlightRow;
   locator: string | null;
+  /** Empresa de ônibus (campo "Vendedor" da passagem). */
+  seller: string | null;
   now: string;
   near: string[];
 }) {
   const tz = airportTimeZone(f.origin) ?? "America/Sao_Paulo";
   const arrTz = airportTimeZone(f.destination) ?? "America/Sao_Paulo";
   const open = checkinState(f, now).state === "open";
+  const bus = isBus(f.airline);
+  const titulo = bus ? "Próximo ônibus" : "Próximo voo";
   const time = (iso: string, zone: string) =>
     new Intl.DateTimeFormat("pt-BR", {
       hour: "2-digit",
@@ -365,12 +371,12 @@ function BoardingPass({
   const city = (iata: string) => findAirport(iata)?.city ?? iata;
   return (
     <section
-      aria-label={`Próximo voo: ${f.origin} para ${f.destination}`}
+      aria-label={`${titulo}: ${f.origin} para ${f.destination}`}
       className="bg-brand dark:bg-brand-dark-soft relative overflow-hidden rounded-3xl text-white shadow-md sm:flex dark:text-zinc-100"
     >
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="flex items-center justify-between text-xs font-semibold tracking-wider uppercase">
-          <span className="text-on-brand-muted dark:text-zinc-300">Próximo voo</span>
+          <span className="text-on-brand-muted dark:text-zinc-300">{titulo}</span>
           <span className="rounded-full bg-white/15 px-2.5 py-1 normal-case">
             {relativeTime(f.departs_at, now)}
           </span>
@@ -378,7 +384,9 @@ function BoardingPass({
         <div className="flex items-end justify-between gap-3">
           <div className="flex flex-col">
             <span className="font-mono text-4xl font-semibold tracking-tight">{f.origin}</span>
-            <span className="text-on-brand-muted text-xs dark:text-zinc-300">{city(f.origin)}</span>
+            <span className="text-on-brand-muted text-xs dark:text-zinc-300">
+              {(bus && f.origin_place) || city(f.origin)}
+            </span>
           </div>
           <svg
             viewBox="0 0 24 24"
@@ -386,12 +394,16 @@ function BoardingPass({
             fill="currentColor"
             aria-hidden
           >
-            <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z" />
+            {bus ? (
+              <path d="M4 16c0 .9.4 1.7 1 2.2V20a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h8v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1.8c.6-.5 1-1.3 1-2.2V6c0-3.5-3.6-4-8-4s-8 .5-8 4v10Zm3.5 1a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3Zm9 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3ZM18 11H6V6h12v5Z" />
+            ) : (
+              <path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5Z" />
+            )}
           </svg>
           <div className="flex flex-col items-end">
             <span className="font-mono text-4xl font-semibold tracking-tight">{f.destination}</span>
             <span className="text-on-brand-muted text-xs dark:text-zinc-300">
-              {city(f.destination)}
+              {(bus && f.destination_place) || city(f.destination)}
             </span>
           </div>
         </div>
@@ -404,7 +416,10 @@ function BoardingPass({
           ) : null}
         </div>
         <p className="text-on-brand-muted text-xs dark:text-zinc-300">
-          {[airlineName(f.airline), f.flight_number, findAirport(f.origin)?.name]
+          {(bus
+            ? [airlineName(f.airline), seller]
+            : [airlineName(f.airline), f.flight_number, findAirport(f.origin)?.name]
+          )
             .filter(Boolean)
             .join(" · ")}
         </p>
@@ -430,23 +445,27 @@ function BoardingPass({
         {locator ? (
           <div className="flex flex-col">
             <span className="text-on-brand-muted text-xs font-semibold tracking-wider uppercase dark:text-zinc-300">
-              Localizador
+              {bus ? "Reserva" : "Localizador"}
             </span>
             <span className="font-mono text-2xl font-semibold tracking-[0.2em]">{locator}</span>
           </div>
         ) : null}
         <CheckinLine flight={f} now={now} />
         <div className="flex items-center justify-between gap-2">
-          <form action={toggleCheckinAction}>
-            <input type="hidden" name="flight_id" value={f.id} />
-            <input type="hidden" name="done" value={String(!f.checkin_done)} />
-            <button
-              className="rounded-xl bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25"
-              type="submit"
-            >
-              {f.checkin_done ? "✓ Check-in feito" : "Marcar check-in feito"}
-            </button>
-          </form>
+          {bus ? (
+            <span className="text-on-brand-muted text-sm dark:text-zinc-300">Sem check-in</span>
+          ) : (
+            <form action={toggleCheckinAction}>
+              <input type="hidden" name="flight_id" value={f.id} />
+              <input type="hidden" name="done" value={String(!f.checkin_done)} />
+              <button
+                className="rounded-xl bg-white/15 px-3 py-2 text-sm font-medium hover:bg-white/25"
+                type="submit"
+              >
+                {f.checkin_done ? "✓ Check-in feito" : "Marcar check-in feito"}
+              </button>
+            </form>
+          )}
           <Link
             className="text-sm font-medium underline underline-offset-4"
             href={`/app/passagens/${f.booking_id}`}

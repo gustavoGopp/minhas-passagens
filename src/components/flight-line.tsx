@@ -1,7 +1,7 @@
 import { airportTimeZone, findAirport } from "@/lib/airports";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
 import { formatInZone } from "@/lib/trips/time";
-import { airlineName } from "@/lib/trips/airlines";
+import { airlineName, isBus } from "@/lib/trips/airlines";
 
 /** Linha de um trecho: rota, horário local de partida e voo. */
 export function FlightLine({ f, big = false }: { f: FlightRow; big?: boolean }) {
@@ -29,9 +29,16 @@ export function FlightLine({ f, big = false }: { f: FlightRow; big?: boolean }) 
         {arrTime ? ` · chega ${arrTime}` : ""}
       </span>
       <span className={big ? "text-xs opacity-80" : "text-xs text-zinc-600 dark:text-zinc-400"}>
-        {[airlineName(f.airline), f.flight_number, findAirport(f.origin)?.name]
-          .filter(Boolean)
-          .join(" · ")}
+        {isBus(f.airline)
+          ? [
+              airlineName(f.airline),
+              [f.origin_place, f.destination_place].filter(Boolean).join(" → "),
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : [airlineName(f.airline), f.flight_number, findAirport(f.origin)?.name]
+              .filter(Boolean)
+              .join(" · ")}
       </span>
     </div>
   );

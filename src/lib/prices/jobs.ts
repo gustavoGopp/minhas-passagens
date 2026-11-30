@@ -6,6 +6,7 @@ import type { NotifyEvent } from "@/lib/notify/events";
 import type { Profile } from "@/lib/profiles/repo";
 import { utcToLocal } from "@/lib/trips/time";
 import { alertMessage, type PriceAlertItem, type Signal } from "./alerts";
+import { datasComOnibus, type TrechoDeOnibus } from "./onibus-no-dia";
 import { performCheck, type MonitorRow } from "./repo";
 
 /** Monitores por tick: cada checagem faz ~1 requisição por data-alvo. */
@@ -101,6 +102,8 @@ export async function pendingPriceEvents(
   admin: SupabaseClient,
   now: string,
   timeZoneOf: (userId: string) => string,
+  /** Trechos da própria pessoa (nunca de outra), para o destaque "você tem ônibus nesse dia". */
+  trechosDe: (userId: string) => TrechoDeOnibus[] = () => [],
 ): Promise<PendingPriceEvent[]> {
   const cols =
     "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, booking_url, price_monitors(origin, destination)";
@@ -160,10 +163,8 @@ export async function pendingPriceEvents(
       out.push({ userId, alertIds: ids, expired: true, event: emptyEvent(monitorId) });
       continue;
     }
-    const msg = alertMessage(
-      { id: monitorId, origin: mon.origin.trim(), destination: mon.destination.trim() },
-      items,
-    );
+    const rota = { id: monitorId, origin: mon.origin.trim(), destination: mon.destination.trim() };
+    const msg = alertMessage(rota, items, datasComOnibus(trechosDe(userId), rota, now));
     out.push({
       userId,
       alertIds: ids,

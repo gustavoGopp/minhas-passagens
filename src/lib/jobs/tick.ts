@@ -250,6 +250,16 @@ export async function runTick(
       admin,
       now,
       (id) => profileBy.get(id)?.timezone ?? "America/Sao_Paulo",
+      (id) => {
+        const status = new Map((bookingsBy.get(id) ?? []).map((b) => [b.id, b.status]));
+        return (flightsBy.get(id) ?? []).map((f) => ({
+          airline: f.airline,
+          origin: f.origin,
+          destination: f.destination,
+          departs_at: f.departs_at,
+          status: status.get(f.booking_id) ?? "",
+        }));
+      },
     );
     for (const pe of pending) {
       try {

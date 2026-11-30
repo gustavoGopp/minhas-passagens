@@ -1,4 +1,5 @@
 import { airportTimeZone, findAirport } from "@/lib/airports";
+import { isBus } from "./airlines";
 import { checkinState } from "./checkin";
 import type { BookingRow, FlightRow } from "./draft";
 import { utcToLocal } from "./time";
@@ -44,8 +45,13 @@ const MISSING_LEG_WINDOW_DAYS = 30;
 /** Avisa da volta não comprada para idas que saem nos próximos 45 dias. */
 const MISSING_RETURN_WINDOW_DAYS = 45;
 
+/** Ônibus sem chegada informada: 6h30 (Rio–São Paulo). */
+const DEFAULT_BUS_DURATION = 390 * 60_000;
+
 const arrival = (f: FlightRow) =>
-  f.arrives_at ? Date.parse(f.arrives_at) : Date.parse(f.departs_at) + DEFAULT_DURATION;
+  f.arrives_at
+    ? Date.parse(f.arrives_at)
+    : Date.parse(f.departs_at) + (isBus(f.airline) ? DEFAULT_BUS_DURATION : DEFAULT_DURATION);
 const route = (f: FlightRow) => `${f.origin}→${f.destination}`;
 const localDay = (f: FlightRow) =>
   utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? "America/Sao_Paulo").slice(0, 10);

@@ -2,6 +2,8 @@
  * Janelas de check-in online por companhia (doméstico). Valores públicos das
  * companhias em 2026; podem mudar, por isso ficam numa tabela única.
  */
+import { isBus } from "./airlines";
+
 export interface CheckinRule {
   opensHoursBefore: number;
   closesMinutesBefore: number;
@@ -28,6 +30,8 @@ export function checkinRule(airline: string): CheckinRule {
 }
 
 export type CheckinState =
+  /** Ônibus: não existe check-in. */
+  | { state: "none" }
   | { state: "done" }
   | { state: "not_open"; opensAt: string }
   | { state: "open"; closesAt: string; urgent: boolean }
@@ -41,6 +45,7 @@ export function checkinState(
   f: { airline: string; departs_at: string; checkin_done: boolean },
   nowIso: string,
 ): CheckinState {
+  if (isBus(f.airline)) return { state: "none" };
   if (f.checkin_done) return { state: "done" };
   const rule = checkinRule(f.airline);
   const dep = Date.parse(f.departs_at);
