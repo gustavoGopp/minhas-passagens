@@ -7,15 +7,15 @@ Atualizado em 30/11/2026.
 ## Onde estamos
 
 - O app está em produção com as três funcionalidades: passagens (com importação do Gmail), monitor de preços e feriados. São 25 passagens e 2 contas; o cadastro de contas novas está fechado.
-- A base de trabalho com IA está sendo aplicada em 6 etapas (39 mudanças). **Etapas 0 a 4 feitas** (a 4 no PR desta sessão, à espera do merge). A lista completa está em https://claude.ai/artifact/DgjhGFEUdzvop9dWE2Q7wU
+- A base de trabalho com IA está sendo aplicada em 6 etapas (39 mudanças). **Etapas 0 a 4 feitas** (a 4 no PR 65, juntado em 30/11). A lista completa está em https://claude.ai/artifact/DgjhGFEUdzvop9dWE2Q7wU
 - Com a 2b: a migração de produção espera a CI verde e o clique do dono, e o app só é publicado depois dela; a chave de serviço tem lista curta (`scripts/chave-de-servico.mjs`); falhas do servidor vão para o banco e para o e-mail do vigia; há roteiro de emergência (`docs/EMERGENCIA.md`) e tipos do banco gerados.
 - Com a 3: a extração é medida por um gabarito de 31 casos (26 e-mails reais anonimizados e 5 de injeção) em `tests/gabaritos/extracao/`. Mudar prompt, esquema ou modelo exige rodada de verdade (etiqueta `avaliar-extracao`, aprovação no ambiente `avaliacao-ia`); a CI repete as respostas gravadas. Rodada 3 (final): todos os limites atingidos, US$ 0,02. Há teto de 30 leituras com IA por dia, 3 tentativas por e-mail, gasto real à vista e o e-mail vai ao modelo como dado.
 - Com a 4: travas de lint que dizem o que fazer (variável de ambiente num lugar só, dado de fora validado, camadas, função até 150 linhas); mutação semanal (`docs/piloto-mutacao.md`) e testes de propriedade; cores com nome (`docs/DESIGN.md`); skills `faxina`, `conferir-no-app` (piloto) e `rever-arreio`.
-- **Ônibus (PR 66, juntado em 30/11):** passagem de ônibus com ponto de embarque, lista colada em `/app/passagens/onibus`, destaque "vale trocar" no monitor e os remetentes da Azul e da Trip.com na busca do Gmail (issue 56). Depois do merge, o dono cola a lista dos 8 ônibus de janeiro e busca os voos da Azul no Gmail.
+- **Ônibus (PR 66, juntado em 30/11):** passagem de ônibus com ponto de embarque, lista colada em `/app/passagens/onibus`, destaque "vale trocar" no monitor e os remetentes da Azul e da Trip.com na busca do Gmail (issue 56).
 
 ## Próximo passo: etapa 5 (modelo reutilizável)
 
-A página de achados pede duas semanas de uso da base antes de extrair o modelo (P34). Depois do merge da etapa 4 e desse uso, abrir uma sessão nova e colar:
+A página de achados pede duas semanas de uso da base antes de extrair o modelo (P34): a partir de 14/12, abrir uma sessão nova e colar:
 
 > Leia `docs/ESTADO.md` e `docs/DECISOES.md`. Faça a etapa 5 da base de IA (modelo reutilizável), um pull request no branch da sessão. Use a página de achados (endereço acima) para os detalhes. Antes de começar, me mostre o plano e o que depende de decisão minha.
 
@@ -23,6 +23,7 @@ Faxina (uma vez por mês, mais ou menos): sessão nova, colar "Rode a skill faxi
 
 ## Esperando o dono
 
+- Colar a lista dos 8 ônibus de janeiro em `/app/passagens/onibus` e buscar os voos da Azul no Gmail (fecha a issue 56).
 - Pôr o check `aprovacao` na regra da main, se ainda não estiver. Sem isso, a checagem de cenários só avisa, não bloqueia.
 - Guardar a `BYOK_MASTER_KEY` num cofre de senhas.
 - Escolher onde fica a segunda cópia do backup, fora do GitHub.
@@ -31,7 +32,7 @@ Faxina (uma vez por mês, mais ou menos): sessão nova, colar "Rode a skill faxi
 
 - PR 37 (calendário assinado com link secreto) pode agora ganhar testes de banco e de ponta a ponta antes de ser revisado.
 - M7, e-mail de entrada: depende de comprar um domínio `.com.br`.
-- Extração: valor da Zupper fica vazio (issue 58); remetentes da Azul e da Trip.com fora da busca do Gmail (issue 56); gabarito sem remarcação e cancelamento (issue 57).
+- Extração: valor da Zupper fica vazio (issue 58); remetentes da Azul e da Trip.com já entram na busca do Gmail (PR 66), falta conferir com e-mail real (issue 56); gabarito sem remarcação e cancelamento (issue 57).
 - 11 avisos de gravidade moderada em ferramentas de desenvolvimento (não vão para produção), 4 deles trazidos pelo Stryker da mutação: o Dependabot deve propor a correção.
 - Funções acima de 150 linhas, a começar pelo agendador (issue 63); testes fracos nas regras de feriado achados pela mutação (issue 64).
 - Remendos para "app publicado antes da migração": os de leitura saíram na etapa 4; faltam os dois de gravação em `src/lib/prices/repo.ts`.
