@@ -26,6 +26,13 @@ describe("aprovação do dono", () => {
     "scripts/cenarios.test.mjs",
     ".github/workflows/aprovacao.yml",
     ".claude/hooks/etiqueta-do-dono.mjs",
+    "src/lib/extract/limites.ts",
+    "tests/avaliacao-extracao/resultado.json",
+    // Quem dá a nota da extração (achado da revisão limpa da etapa 3).
+    "src/lib/extract/avaliacao/corretor.ts",
+    "src/lib/extract/avaliacao/rodada.ts",
+    "src/lib/extract/avaliacao/rodar.avaliacao.ts",
+    "src/lib/extract/avaliacao/gabarito.ts",
   ])("mexer em %s sem a etiqueta reprova", (f) => {
     const r = decidir({ arquivos: [arq(f)], etiquetas: [], evento: "opened" });
     expect(r.ok).toBe(false);
