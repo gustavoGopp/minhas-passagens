@@ -88,6 +88,31 @@ const MSG_CONVERSAO =
 const MSG_CLIENTE =
   'Arquivo do navegador ("use client") importando módulo do servidor (marcado com server-only). Chame uma ação de servidor (actions.ts) ou importe só o tipo: `import type { … }`.';
 
+// P23: o supabase-js devolve o erro em vez de lançar. Gravação (insert, update,
+// upsert, delete) com o resultado descartado faz falha parecer sucesso.
+const TRAVA_GRAVACAO = [
+  "ExpressionStatement > AwaitExpression > CallExpression",
+  "ExpressionStatement > CallExpression:not([callee.name='exigir'])",
+  "VariableDeclarator[id.type='ObjectPattern']:not(:has(ObjectPattern > Property[key.name='error'])) > AwaitExpression > CallExpression",
+].map((onde) => ({
+  selector: `${onde}:has(MemberExpression[property.name='from']):has(MemberExpression[property.name=/^(insert|update|upsert|delete)$/])`,
+  message: MSG_GRAVACAO,
+}));
+
+// P27: resposta de API, JSON e linha do banco não viram tipo por decreto.
+const TRAVA_CONVERSAO = [
+  "TSAsExpression > AwaitExpression > CallExpression[callee.property.name='json']",
+  "TSAsExpression > AwaitExpression > CallExpression[callee.property.name='catch'] > MemberExpression > CallExpression[callee.property.name='json']",
+  "TSAsExpression > CallExpression[callee.object.name='JSON'][callee.property.name='parse']",
+  "TSAsExpression > TSAsExpression[typeAnnotation.type='TSUnknownKeyword']",
+].map((selector) => ({ selector, message: MSG_CONVERSAO }));
+
+// P27: o navegador não importa código do servidor (só o tipo).
+const TRAVA_CLIENTE = {
+  selector: `Program:has(> ExpressionStatement[directive='use client']) ImportDeclaration[importKind='value'][source.value=${SERVIDOR}]:has(ImportSpecifier[importKind='value'], ImportDefaultSpecifier, ImportNamespaceSpecifier)`,
+  message: MSG_CLIENTE,
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -117,31 +142,16 @@ const eslintConfig = defineConfig([
     files: ["src/**/*.{ts,tsx}"],
     ignores: TESTES,
     rules: {
-      "no-restricted-syntax": [
-        "error",
-        // P23: o supabase-js devolve o erro em vez de lançar. Gravação (insert, update,
-        // upsert, delete) com o resultado descartado faz falha parecer sucesso.
-        ...[
-          "ExpressionStatement > AwaitExpression > CallExpression",
-          "ExpressionStatement > CallExpression:not([callee.name='exigir'])",
-          "VariableDeclarator[id.type='ObjectPattern']:not(:has(ObjectPattern > Property[key.name='error'])) > AwaitExpression > CallExpression",
-        ].map((onde) => ({
-          selector: `${onde}:has(MemberExpression[property.name='from']):has(MemberExpression[property.name=/^(insert|update|upsert|delete)$/])`,
-          message: MSG_GRAVACAO,
-        })),
-        // P27: resposta de API, JSON e linha do banco não viram tipo por decreto.
-        ...[
-          "TSAsExpression > AwaitExpression > CallExpression[callee.property.name='json']",
-          "TSAsExpression > AwaitExpression > CallExpression[callee.property.name='catch'] > MemberExpression > CallExpression[callee.property.name='json']",
-          "TSAsExpression > CallExpression[callee.object.name='JSON'][callee.property.name='parse']",
-          "TSAsExpression > TSAsExpression[typeAnnotation.type='TSUnknownKeyword']",
-        ].map((selector) => ({ selector, message: MSG_CONVERSAO })),
-        // P27: o navegador não importa código do servidor (só o tipo).
-        {
-          selector: `Program:has(> ExpressionStatement[directive='use client']) ImportDeclaration[importKind='value'][source.value=${SERVIDOR}]:has(ImportSpecifier[importKind='value'], ImportDefaultSpecifier, ImportNamespaceSpecifier)`,
-          message: MSG_CLIENTE,
-        },
-      ],
+      "no-restricted-syntax": ["error", ...TRAVA_GRAVACAO, ...TRAVA_CONVERSAO, TRAVA_CLIENTE],
+    },
+  },
+  // Exceção: arquivo protegido da avaliação da extração (só muda com a etiqueta do
+  // dono). Monta dublês do cliente da API, não lê dado de fora: a conversão forçada
+  // é liberada só nele; as outras travas continuam.
+  {
+    files: ["src/lib/extract/avaliacao/rodada.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", ...TRAVA_GRAVACAO, TRAVA_CLIENTE],
     },
   },
   // P27: variáveis de ambiente lidas e validadas num só lugar. Exceções: o próprio
@@ -191,7 +201,7 @@ const eslintConfig = defineConfig([
   },
   ...Object.entries(TETOS_HERDADOS).map(([arquivo, teto]) => ({
     // Colchetes de rota ([id]) são literais, não classe de caracteres do glob.
-    files: [arquivo.replace(/[[\]]/g, "\\$&")],
+    files: [arquivo.replace(/[[\]\\]/g, "\\$&")],
     rules: { "travas/tamanho-de-funcao": tamanhoDeFuncao(teto) },
   })),
   globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),

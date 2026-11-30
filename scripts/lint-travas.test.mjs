@@ -132,6 +132,22 @@ describe("trava: dado de fora validado, não convertido à força (P27)", () => 
   });
 });
 
+describe("exceção: dublês do cliente da API na avaliação da extração (P27)", () => {
+  // Arquivo protegido (só muda com a etiqueta do dono): monta clientes falsos do SDK,
+  // não lê dado de fora. A conversão forçada é liberada só nele; a P23 continua.
+  const arquivo = "src/lib/extract/avaliacao/rodada.ts";
+
+  it("aceita as unknown as", async () => {
+    const c = `type A = { a: string };\nexport function f(x: { b: number }) { return x as unknown as A; }`;
+    expect(await regras(c, arquivo)).not.toContain("no-restricted-syntax");
+  });
+
+  it("continua recusando gravação com o erro ignorado", async () => {
+    const c = `export async function f(db: any) { await db.from("t").insert({ a: 1 }); }`;
+    expect(await regras(c, arquivo)).toContain("no-restricted-syntax");
+  });
+});
+
 describe("trava: fronteiras entre camadas (P27)", () => {
   it("recusa src/lib importando de src/app, com mensagem do que fazer", async () => {
     const c = `import { algo } from "@/app/(app)/app/passagens/actions";\nexport const x = algo;\n`;
