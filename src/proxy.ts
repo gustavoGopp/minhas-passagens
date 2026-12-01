@@ -7,7 +7,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Tudo, exceto estáticos, imagens e webhooks autenticados por segredo próprio.
-    "/((?!_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest|sw.js|api/jobs|api/inbound|api/telegram|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    // Tudo, exceto estáticos, imagens e rotas autenticadas por segredo próprio
+    // (webhooks e o calendário no celular, lido pelo link secreto; liberado pelo dono em 01/12).
+    "/((?!_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest|sw.js|api/jobs|api/inbound|api/telegram|api/calendario/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

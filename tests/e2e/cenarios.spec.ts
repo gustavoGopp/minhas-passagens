@@ -1,5 +1,6 @@
 // Cenários de aceitação C1 a C7 (tests/aceitacao/cenarios.md), no app de verdade.
 // O título de cada teste começa com o código e o título do cenário aprovado.
+import { createHash, randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import {
   admin,
@@ -1039,4 +1040,33 @@ test("Tela Mais", async ({ page, context, baseURL }, info) => {
   );
   expect((await admin().auth.admin.getUserById(ana.id)).data.user).not.toBeNull();
   if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+});
+
+// Apoio (não é cenário de aceitação): o endereço do calendário no celular responde
+// sem login. Com o link certo, o calendário; com outro, "não encontrado".
+test("Endereço do calendário", async ({ request }) => {
+  const ana = await pessoa("Ana");
+  await semearVoo(ana, {
+    localizador: "TESTECAL",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(6, 9),
+  });
+  const token = randomBytes(32).toString("base64url");
+  const linha = await admin()
+    .from("calendar_feeds")
+    .insert({ user_id: ana.id, token_hash: createHash("sha256").update(token).digest("hex") });
+  if (linha.error) throw linha.error;
+
+  const ok = await request.get(`/api/calendario/${token}.ics`, { maxRedirects: 0 });
+  expect(ok.status()).toBe(200);
+  expect(ok.headers()["content-type"]).toContain("text/calendar");
+  expect(ok.headers()["cache-control"]).toContain("no-store");
+  const corpo = await ok.text();
+  expect(corpo).toContain("SUMMARY:SDU → CGH");
+  expect(corpo).not.toContain("TESTECAL");
+
+  const outro = randomBytes(32).toString("base64url");
+  const nada = await request.get(`/api/calendario/${outro}.ics`, { maxRedirects: 0 });
+  expect(nada.status()).toBe(404);
 });
