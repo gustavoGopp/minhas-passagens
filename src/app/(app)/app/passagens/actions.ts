@@ -190,6 +190,8 @@ export async function toggleCheckinAction(formData: FormData) {
   const flightId = idSchema.parse(formData.get("flight_id"));
   await setCheckin(user.id, flightId, formData.get("done") === "true");
   revalidatePath("/app");
+  // A tela da passagem também mostra o check-in (o formulário só tem o trecho).
+  revalidatePath("/(app)/app/passagens/[id]", "page");
 }
 
 export async function ignoreMissingReturnAction(formData: FormData) {

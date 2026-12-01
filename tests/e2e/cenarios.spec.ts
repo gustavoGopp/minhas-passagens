@@ -110,14 +110,9 @@ test("C2 — Passagem em reais", async ({ page, context, baseURL }, info) => {
   await page.getByRole("button", { name: "Salvar passagem" }).click();
   await expect(page).toHaveURL(/\/app\/passagens\/[0-9a-f-]{36}$/);
   await expect(page.getByText("R$ 1.000,00").first()).toBeVisible();
-  // A passagem salva abre no formulário: os dois trechos aparecem preenchidos.
-  const de = page.getByRole("combobox", { name: "De", exact: true });
-  const para = page.getByRole("combobox", { name: "Para", exact: true });
-  await expect(de).toHaveCount(2);
-  await expect(de.nth(0)).toHaveValue("SDU");
-  await expect(para.nth(0)).toHaveValue("CGH");
-  await expect(de.nth(1)).toHaveValue("CGH");
-  await expect(para.nth(1)).toHaveValue("SDU");
+  // A passagem salva abre para olhar: os dois trechos aparecem, na ordem.
+  await expect(page.getByRole("region", { name: /^Ida/ })).toContainText("SDU → CGH");
+  await expect(page.getByRole("region", { name: /^Volta/ })).toContainText("CGH → SDU");
   const salvas = await admin()
     .from("bookings")
     .select("amount_cents, flights(origin, destination)")
@@ -603,4 +598,32 @@ test("Início", async ({ page, context, baseURL }, info) => {
   await expect(proximo.getByRole("link", { name: /Fazer check-in/ })).toHaveCount(0);
   await proximo.getByRole("button", { name: "Desfazer" }).click();
   await expect(proximo.getByRole("link", { name: "Fazer check-in na Gol" })).toBeVisible();
+});
+
+// Apoio à repaginação (não é cenário de aceitação): a passagem abre para olhar, e o
+// formulário fica em "Editar".
+test("Passagem para olhar", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const id = await semearVoo(ana, {
+    localizador: "TESTEV1",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(1, 7),
+  });
+  await entrar(context, ana, baseURL!);
+
+  await page.goto(`/app/passagens/${id}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Passagem" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gol, só ida" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /^Ida, amanhã/ })).toContainText("SDU → CGH");
+  await expect(page.getByRole("link", { name: "Fazer check-in na Gol" })).toBeVisible();
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await conferirTela(page, info, "passagem-para-olhar");
+
+  await page.getByRole("link", { name: "Editar" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/passagens/${id}/editar$`));
+  await expect(page.getByLabel("Localizador").filter({ visible: true })).toHaveValue("TESTEV1");
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/passagens/${id}$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Passagem" })).toBeVisible();
 });
