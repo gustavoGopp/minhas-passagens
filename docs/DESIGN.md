@@ -127,6 +127,15 @@ Peças em `monitor/_lista/`; textos de `src/lib/prices/lista.ts` e `src/lib/pric
 - **Monitorar todos:** cria "Feriadões: ida SP → RJ" e "Feriadões: volta RJ → SP" (tipo feriado prolongado, 52 semanas, horários da ponte aérea), com alvo e companhias do monitor semanal da mesma rota, se houver. Nunca gera custo: com fonte de cota grátis passa a checar toda segunda; se nem assim couber, ou se a fonte cobra, usa a fonte grátis. Depois, uma confirmação com "Desfazer". A sugestão some enquanto existir monitor de feriadão, mesmo pausado; no Calendário, os feriadões cobertos dizem "Monitorando".
 - **Cada monitor:** nome; situação com ícone e palavra ("No alvo de R$ 250" em verde, "Perto do alvo", "Acima do alvo", "Sem checagem ainda", "Pausado", "Sem datas para checar", "Falta a chave da fonte de preços", "A última checagem falhou" em vermelho); o preço grande à direita quando há; uma linha de apoio ("seg 07/12 às 06:10, Gol. Caiu de R$ 264."; sem preço, a rota e o alvo; no feriadão, os próximos feriadões).
 
+### Monitor por dentro
+
+`monitor/[id]/page.tsx`, com peças em `monitor/[id]/_partes/`; textos de `src/lib/prices/detalhe.ts`.
+
+- **Topo:** "‹ Preços", o nome, a rota com os dias, a situação (a mesma peça da lista, com o preço grande) e três linhas em palavras: o alvo e até onde avisa "perto do alvo"; quando checa e a próxima checagem; quantas datas e consultas por mês.
+- **Ações de contorno:** "Verificar agora", "Editar", "Pausar" (ou "Retomar").
+- **Preços agora:** quando foi a última checagem e o bloco "Mais barato" (o único com fundo próprio), com o único botão cheio, "Ver onde comprar". Embaixo, "Preço por data" em linhas: a linha inteira abre a compra numa aba nova; "Feriado perto" e o ônibus do dia viram notas em palavras, sem âmbar nem azul.
+- **Depois:** o gráfico do menor preço a cada checagem, os avisos em linhas e, no fim, "Apagar" discreto, que pergunta antes.
+
 ### Formulário de monitor
 
 `monitor/monitor-form.tsx` (o mesmo em Novo e em Editar), em peças em `monitor/_formulario/`; textos de `src/lib/prices/formulario.ts`.

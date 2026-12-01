@@ -1,273 +1,162 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
-import { PendingButton } from "@/components/pending-button";
+import { Suspense } from "react";
 import { PriceChart } from "@/components/price-chart";
-import { button } from "@/components/ui";
+import { SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { formatFlightDate, SIGNAL_LABEL, type Signal } from "@/lib/prices/alerts";
+import { loadHolidayContext } from "@/lib/holidays/context";
+import { listIntegrationsPublic } from "@/lib/integrations/repo";
+import type { Signal } from "@/lib/prices/alerts";
 import { buyUrlFor } from "@/lib/prices/buy-link";
-import { normalizeAirline } from "@/lib/prices/filter";
-import { avisoDeOnibus, datasComOnibus } from "@/lib/prices/onibus-no-dia";
-import { getMonitor, listChecks, listObservations } from "@/lib/prices/repo";
+import {
+  alvoEmPalavras,
+  frequenciaEmPalavras,
+  ultimaChecagemEmPalavras,
+} from "@/lib/prices/detalhe";
+import { datasParaChecar } from "@/lib/prices/formulario";
+import { linhaDoMonitor } from "@/lib/prices/lista";
+import { datasComOnibus } from "@/lib/prices/onibus-no-dia";
+import { getMonitor, listChecks, listObservations, type MonitorRow } from "@/lib/prices/repo";
 import { describeRule } from "@/lib/prices/rule";
-import { estimateQuota, FREQUENCY_LABEL, PROVIDER_QUOTA } from "@/lib/prices/schedule";
-import { chartSeries, trendOf } from "@/lib/prices/trend";
-import { getProfile } from "@/lib/profiles/repo";
+import { chartSeries } from "@/lib/prices/trend";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { airlineName } from "@/lib/trips/airlines";
 import { listTrips } from "@/lib/trips/repo";
-import { formatBRL } from "@/lib/trips/summary";
-import { formatInZone } from "@/lib/trips/time";
-import { deleteMonitorAction, toggleMonitorAction } from "../actions";
-import { CheckNowButton } from "./check-now-button";
+import { Acoes, Apagar } from "./_partes/acoes";
+import { Avisos, type Aviso } from "./_partes/avisos";
+import { MaisBarato, PrecosPorData, type PrecoDoDia } from "./_partes/precos";
+import { Situacao } from "./_partes/situacao";
 
 export const metadata = { title: "Monitor" };
 
 export default function MonitorDetailPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <main className="flex flex-col gap-6">
-      <Link href="/app/monitor" className="text-apagado text-sm underline underline-offset-4">
-        ← Preços
-      </Link>
+      <Voltar href="/app/monitor">Preços</Voltar>
       <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
-        <Detail params={params} />
+        <Detalhe params={params} />
       </Suspense>
     </main>
   );
 }
 
-const h2 = "text-sm font-semibold tracking-wide text-apagado uppercase";
-
-async function Detail({ params }: { params: Promise<{ id: string }> }) {
-  const user = await getCurrentUser();
-  const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [m, profile] = await Promise.all([getMonitor(user.id, id), getProfile(user.id)]);
-  if (!m) notFound();
-  const tz = profile?.timezone ?? "America/Sao_Paulo";
-  const checks = await listChecks(user.id, [id], 90);
-  const lastOk = checks.find((c) => !c.error);
+/** Os últimos avisos de preço do monitor. */
+async function avisosDo(id: string): Promise<Aviso[]> {
   const supabase = await createSupabaseServerClient();
-  const [obs, alertsRes, trips] = await Promise.all([
-    lastOk ? listObservations(user.id, id, lastOk.id) : Promise.resolve([]),
-    supabase
-      .from("price_alerts")
-      .select("id, flight_date, departs_local, price_cents, signals, created_at, sent_at")
-      .eq("monitor_id", id)
-      .order("created_at", { ascending: false })
-      .limit(10),
-    listTrips(user.id),
+  const { data, error } = await supabase
+    .from("price_alerts")
+    .select("id, flight_date, departs_local, price_cents, signals, sent_at")
+    .eq("monitor_id", id)
+    .order("created_at", { ascending: false })
+    .limit(10);
+  if (error) throw new Error(`Falha ao ler avisos: ${error.message}`);
+  return (data ?? []).map((a) => ({
+    id: String(a.id),
+    flight_date: String(a.flight_date),
+    departs_local: String(a.departs_local),
+    price_cents: Number(a.price_cents),
+    signals: (a.signals ?? []) as Signal[],
+    sent_at: a.sent_at ? String(a.sent_at) : null,
+  }));
+}
+
+/** Um preço por data (o menor de cada uma), com o link de compra e o ônibus do dia. */
+async function precosPorData(userId: string, m: MonitorRow, checkId: string | undefined) {
+  if (!checkId) return [];
+  const [obs, trips] = await Promise.all([
+    listObservations(userId, m.id, checkId),
+    listTrips(userId),
   ]);
-  // Datas em que a pessoa já tem ônibus nesta rota: o preço do voo ganha destaque.
   const situacao = new Map(trips.bookings.map((b) => [b.id, b.status]));
-  const comOnibus = datasComOnibus(
+  const onibus = datasComOnibus(
     trips.flights.map((f) => ({ ...f, status: situacao.get(f.booking_id) ?? "" })),
     m,
     new Date().toISOString(),
   );
-  const t = trendOf(checks);
-  const bestByDate = new Map<string, (typeof obs)[number]>();
-  for (const o of obs) if (!bestByDate.has(o.flight_date)) bestByDate.set(o.flight_date, o);
-  const q = estimateQuota(lastOk?.target_dates ?? 0, m.frequency, m.provider);
-  const buyUrl = (o: (typeof obs)[number]) =>
-    buyUrlFor({
+  const porData = new Map<string, PrecoDoDia>();
+  for (const o of obs) {
+    if (porData.has(o.flight_date)) continue;
+    const url = buyUrlFor({
       bookingUrl: o.booking_url,
       origin: m.origin,
       destination: m.destination,
       date: o.flight_date,
     });
-  const cheapest = [...bestByDate.values()].sort((a, b) => a.price_cents - b.price_cents)[0];
+    porData.set(o.flight_date, { o, url, onibus: onibus.has(o.flight_date) });
+  }
+  return [...porData.values()];
+}
+
+async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
+  const user = await getCurrentUser();
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  const [m, ctx, integrations] = await Promise.all([
+    getMonitor(user.id, id),
+    loadHolidayContext(user.id, 52),
+    listIntegrationsPublic(user.id),
+  ]);
+  if (!m) notFound();
+  const tz = ctx.profile?.timezone ?? "America/Sao_Paulo";
+  const checks = await listChecks(user.id, [id], 90);
+  const ok = checks.filter((c) => !c.error);
+  const [precos, avisos] = await Promise.all([precosPorData(user.id, m, ok[0]?.id), avisosDo(id)]);
+  const barato = [...precos].sort((a, b) => a.o.price_cents - b.o.price_cents)[0];
+  const datas = datasParaChecar({
+    rule: m.rule,
+    horizonWeeks: m.horizon_weeks,
+    frequency: m.frequency,
+    provider: m.provider,
+    today: ctx.today,
+    holidays: ctx.holidays,
+  });
+  const linha = linhaDoMonitor({
+    monitor: m,
+    temChave: integrations.some((i) => i.provider === m.provider),
+    datas: datas.n,
+    ultima: ok[0]
+      ? { preco: ok[0].min_price_cents, anterior: ok[1]?.min_price_cents ?? null }
+      : null,
+    maisBarato: barato
+      ? {
+          data: barato.o.flight_date,
+          hora: barato.o.departs_local.slice(11, 16),
+          companhia: barato.o.airline,
+        }
+      : null,
+  });
 
   return (
     <>
-      <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {m.name || `${m.origin} → ${m.destination}`}
-        </h1>
-        <p className="text-apagado text-sm">
-          {m.origin} → {m.destination} · {describeRule(m.rule)}
-        </p>
-        <p className="text-apagado text-sm">
-          Alvo {formatBRL(m.target_cents)}
-          {m.margin_cents
-            ? ` (± ${formatBRL(m.margin_cents)})`
-            : m.margin_pct
-              ? ` (± ${m.margin_pct}%)`
-              : ""}{" "}
-          · {m.airlines.length ? m.airlines.map(airlineName).join(", ") : "todas as companhias"} ·{" "}
-          {m.allow_connections ? "aceita conexão" : "só direto"}
-          {m.max_duration_min ? ` · até ${m.max_duration_min} min` : ""}
-        </p>
-        <p className="text-apagado text-xs">
-          {FREQUENCY_LABEL[m.frequency]} · {m.horizon_weeks} semanas ·{" "}
-          {m.active ? "ativo" : "pausado"}
-          {m.next_check_at && m.active ? ` · próxima ${formatInZone(m.next_check_at, tz)}` : ""}
-        </p>
-        {m.last_error ? <p className="text-alerta text-sm">{m.last_error}</p> : null}
-      </header>
-
-      <div className="flex flex-wrap items-start gap-2">
-        <CheckNowButton id={id} />
-        <Link
-          href={`/app/monitor/${id}/editar`}
-          className="border-linha-forte rounded-lg border px-3 py-2 text-sm"
-        >
-          Editar
-        </Link>
-        <form action={toggleMonitorAction}>
-          <input type="hidden" name="id" value={id} />
-          <input type="hidden" name="active" value={String(!m.active)} />
-          <button className="border-linha-forte rounded-lg border px-3 py-2 text-sm">
-            {m.active ? "Pausar" : "Retomar"}
-          </button>
-        </form>
-        <form action={deleteMonitorAction}>
-          <input type="hidden" name="id" value={id} />
-          <ApagarMonitor>Apagar</ApagarMonitor>
-        </form>
-      </div>
-
-      <section className="flex flex-col gap-2">
-        <h2 className={h2}>Menor preço por checagem</h2>
-        {t.last != null ? (
-          <p className="text-sm">
-            Agora <strong className="tabular-nums">{formatBRL(t.last)}</strong>
-            {t.prev != null ? ` · antes ${formatBRL(t.prev)}` : ""}
+      <header className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-2xl font-semibold tracking-tight">{linha.titulo}</h1>
+          <p className="text-apagado text-sm">
+            {m.origin} → {m.destination} · {describeRule(m.rule)}
           </p>
-        ) : null}
+        </div>
+        <Situacao linha={linha} />
+        <div className="text-texto-medio flex flex-col gap-1 text-sm">
+          <p>{alvoEmPalavras(m)}</p>
+          <p>{frequenciaEmPalavras(m, tz)}</p>
+          <p>{datas.texto}</p>
+        </div>
+      </header>
+      <Acoes id={id} ativo={m.active} />
+
+      <section aria-labelledby="ultima" className="flex flex-col gap-2">
+        <SectionTitle id="ultima">Preços agora</SectionTitle>
+        <p className="text-apagado text-sm">
+          {ok[0] ? ultimaChecagemEmPalavras(ok[0], tz) : "Ainda não houve checagem."}
+        </p>
+        {barato ? <MaisBarato p={barato} /> : null}
+      </section>
+      {precos.length ? <PrecosPorData precos={precos} alvo={m.target_cents} /> : null}
+
+      <section aria-labelledby="historico" className="flex flex-col gap-2">
+        <SectionTitle id="historico">Menor preço a cada checagem</SectionTitle>
         <PriceChart points={chartSeries(checks)} targetCents={m.target_cents} />
       </section>
-
-      <section className="flex flex-col gap-2">
-        <h2 className={h2}>Preços da última checagem</h2>
-        {lastOk ? (
-          <p className="text-apagado text-xs">
-            {formatInZone(lastOk.checked_at, tz)} · {lastOk.dates_matched} de {lastOk.target_dates}{" "}
-            datas com preço nas janelas ({lastOk.dates_with_data} com algum dado do provedor) ·{" "}
-            {lastOk.requests} requisições
-          </p>
-        ) : (
-          <p className="text-apagado text-sm">Ainda não houve checagem.</p>
-        )}
-        {cheapest ? (
-          <div className="border-linha bg-superficie flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm">
-            <p className="text-sm">
-              Mais barato:{" "}
-              <strong>
-                {formatFlightDate(cheapest.flight_date, cheapest.departs_local.slice(11, 16))}
-              </strong>{" "}
-              · <strong className="tabular-nums">{formatBRL(cheapest.price_cents)}</strong>
-            </p>
-            <a
-              href={buyUrl(cheapest)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={button.primary}
-            >
-              Ver onde comprar <span aria-hidden="true">↗</span>
-              <span className="sr-only"> (abre em nova aba)</span>
-            </a>
-          </div>
-        ) : null}
-        {bestByDate.size ? (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-apagado text-left text-xs">
-                <th className="py-1 font-medium">Voo</th>
-                <th className="py-1 font-medium">Companhia</th>
-                <th className="py-1 text-right font-medium">Preço</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...bestByDate.values()].map((o) => (
-                <tr
-                  key={o.flight_date}
-                  className={`border-t border-zinc-100 dark:border-zinc-900 ${o.near_holiday ? "bg-amber-50 dark:bg-amber-950/40" : ""}`}
-                >
-                  <td className="py-2">
-                    {formatFlightDate(o.flight_date, o.departs_local.slice(11, 16))}
-                    {o.near_holiday ? (
-                      <span className="bg-alerta-destaque text-alerta-texto ml-2 rounded px-1.5 py-0.5 text-xs font-medium">
-                        feriado perto
-                      </span>
-                    ) : null}
-                    {comOnibus.has(o.flight_date) ? (
-                      <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900 dark:bg-sky-950 dark:text-sky-200">
-                        {avisoDeOnibus(o.price_cents <= m.target_cents)}
-                      </span>
-                    ) : null}
-                    <a
-                      href={buyUrl(o)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-marca mt-0.5 block w-fit text-xs font-medium underline underline-offset-4"
-                    >
-                      Comprar <span aria-hidden="true">↗</span>
-                      <span className="sr-only">
-                        {" "}
-                        o voo de {formatFlightDate(
-                          o.flight_date,
-                          o.departs_local.slice(11, 16),
-                        )}{" "}
-                        (abre em nova aba)
-                      </span>
-                    </a>
-                  </td>
-                  <td className="text-apagado py-2">
-                    {airlineName(normalizeAirline(o.airline))}{" "}
-                    {o.flight_number?.split(" ")[1] ?? ""}
-                    {o.transfers ? ` · ${o.transfers} conexão` : ""}
-                  </td>
-                  <td
-                    className={`py-2 text-right tabular-nums ${o.price_cents <= m.target_cents ? "font-semibold" : ""}`}
-                  >
-                    {formatBRL(o.price_cents)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : null}
-        <p className="text-apagado text-xs">
-          Preços com “feriado perto” (destacados) tendem a subir e ficam fora da média de 30 dias. ≈{" "}
-          {q.perMonth} requisições por mês · {PROVIDER_QUOTA[m.provider].note}.
-        </p>
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h2 className={h2}>Avisos</h2>
-        {alertsRes.data?.length ? (
-          <ul className="flex flex-col gap-1 text-sm">
-            {alertsRes.data.map((a) => (
-              <li key={a.id as string} className="flex justify-between gap-3">
-                <span>
-                  {formatFlightDate(a.flight_date as string, String(a.departs_local).slice(11, 16))}{" "}
-                  · {(a.signals as Signal[]).map((s) => SIGNAL_LABEL[s]).join(", ")}
-                </span>
-                <span className="text-apagado tabular-nums">
-                  {formatBRL(Number(a.price_cents))} · {a.sent_at ? "enviado" : "na fila"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-apagado text-sm">Nenhum aviso ainda.</p>
-        )}
-      </section>
+      <Avisos avisos={avisos} />
+      <Apagar id={id} />
     </>
-  );
-}
-
-/** "Apagar" do monitor: pergunta antes, porque o histórico de preços vai junto. */
-function ApagarMonitor({ children }: { children: ReactNode }) {
-  return (
-    <PendingButton
-      className="text-erro rounded-lg border border-red-300 px-3 py-2 text-sm dark:border-red-800"
-      pendingLabel="Apagando…"
-      confirm="Apagar este monitor e o histórico de preços dele? Não dá para desfazer."
-    >
-      {children}
-    </PendingButton>
   );
 }
