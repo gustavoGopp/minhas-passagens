@@ -1,7 +1,7 @@
 // Service worker do Minhas Passagens: recebe push, abre o app ao tocar e, sem
 // internet, mostra a página /offline (os próximos voos guardados no aparelho).
 // Não guarda páginas com dados no cache: só a página offline e os ícones.
-const CACHE = "mp-offline-v1";
+const CACHE = "mp-offline-v2";
 const OFFLINE_URL = "/offline";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png"];
 

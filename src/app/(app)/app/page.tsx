@@ -433,9 +433,7 @@ function BoardingPass({
         <span className="bg-background absolute -top-3 -right-3 h-6 w-6 rounded-full sm:top-auto sm:-bottom-3 sm:-left-3" />
       </div>
 
-      <div
-        className={`flex flex-col gap-3 p-5 sm:w-60 ${open ? "bg-green-700 dark:bg-green-900" : ""}`}
-      >
+      <div className={`flex flex-col gap-3 p-5 sm:w-60 ${open ? "bg-sucesso-fundo" : ""}`}>
         {locator ? (
           <div className="flex flex-col">
             <span className="text-sobre-marca-apagado text-xs font-semibold tracking-wider uppercase">

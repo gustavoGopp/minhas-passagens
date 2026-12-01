@@ -2,18 +2,24 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 /**
- * Peças base da interface (mesmo visual em todas as telas). As cores vêm dos
- * tokens de `globals.css`; contraste AA conferido nos dois temas.
+ * Peças base da interface (visual "Painel de embarque", docs/DESIGN.md). As cores
+ * vêm dos nomes de `globals.css`; o contraste AA é conferido por
+ * scripts/contraste.test.mjs. Um só botão cheio por tela: `primary` (tinta) ou,
+ * quando há prazo (fazer check-in), `sinal` (amarelo). Todos com 44 px de altura.
  */
+const botaoBase =
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-placa text-base font-semibold";
+
 export const button = {
-  primary:
-    "inline-flex items-center justify-center gap-2 rounded-xl bg-marca px-4 py-2.5 text-sm font-semibold text-sobre-marca shadow-sm hover:bg-brand-strong dark:hover:bg-brand-dark/90",
-  secondary:
-    "inline-flex items-center justify-center gap-2 rounded-xl border border-linha-forte bg-superficie px-4 py-2.5 text-sm font-medium text-texto-forte hover:bg-zinc-50 dark:hover:bg-zinc-800",
-  danger:
-    "inline-flex items-center justify-center gap-2 rounded-xl border border-erro-linha bg-superficie px-4 py-2.5 text-sm font-medium text-erro hover:bg-erro-fundo",
+  primary: `${botaoBase} bg-marca text-sobre-marca hover:bg-marca-forte`,
+  sinal: `${botaoBase} bg-sinal text-sobre-sinal hover:ring-2 hover:ring-sobre-sinal`,
+  secondary: `${botaoBase} border border-linha-forte text-texto-forte hover:border-texto-forte`,
+  danger: `${botaoBase} border border-erro text-erro hover:bg-erro-fundo`,
   link: "text-sm font-medium text-marca underline underline-offset-4",
 } as const;
+
+/** Largura de leitura das telas de lista e de formulário no computador. */
+export const colunaLeitura = "mx-auto w-full max-w-[800px]";
 
 export function Card({
   children,
@@ -31,7 +37,7 @@ export function Card({
       : "border-linha bg-superficie";
   return (
     <section
-      className={`flex flex-col gap-3 rounded-2xl border p-4 shadow-sm ${base} ${className}`}
+      className={`flex flex-col gap-3 rounded-2xl border p-4 ${base} ${className}`}
       {...rest}
     >
       {children}
@@ -39,10 +45,10 @@ export function Card({
   );
 }
 
-/** Título de seção em caixa alta discreta (listas: Próximos, Anteriores…). */
+/** Título de seção, na letra de placa, em caixa normal. */
 export function SectionTitle({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <h2 id={id} className="text-apagado text-xs font-semibold tracking-wider uppercase">
+    <h2 id={id} className="font-placa text-texto-forte text-lg font-semibold">
       {children}
     </h2>
   );
@@ -56,10 +62,10 @@ export function Badge({
   tone?: "neutral" | "brand" | "warn" | "danger" | "ok";
 }) {
   const t = {
-    neutral: "bg-zinc-100 text-texto-medio dark:bg-zinc-800",
-    brand: "bg-brand-soft text-marca dark:bg-brand-dark-soft",
+    neutral: "bg-fundo-sutil text-texto-medio",
+    brand: "bg-marcado text-texto-forte",
     warn: "bg-alerta-destaque text-alerta-texto",
-    danger: "bg-red-100 text-erro-forte dark:bg-red-950",
+    danger: "bg-erro-fundo text-erro-forte",
     ok: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200",
   }[tone];
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${t}`}>{children}</span>;
@@ -78,6 +84,19 @@ export function LinkButton({
 }) {
   return (
     <Link href={href} className={`${button[variant]} ${className}`}>
+      {children}
+    </Link>
+  );
+}
+
+/** Caminho de volta das telas de segundo nível, acima do título. */
+export function Voltar({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="text-apagado hover:text-texto-forte inline-flex min-h-11 items-center gap-1.5 text-sm hover:underline hover:underline-offset-4"
+    >
+      <span aria-hidden>‹</span>
       {children}
     </Link>
   );
