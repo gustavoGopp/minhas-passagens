@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { PendingButton } from "@/components/pending-button";
 import { airlineName, CHANNELS } from "@/lib/trips/airlines";
 import { draftFromRows } from "@/lib/trips/draft";
 import { getTrip } from "@/lib/trips/repo";
@@ -93,12 +94,17 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         </form>
         <form action={deleteBookingAction}>
           <input type="hidden" name="id" value={b.id} />
-          <button
+          <PendingButton
             className="border-erro-linha text-erro rounded-lg border px-3 py-2 text-sm"
-            type="submit"
+            pendingLabel="Apagando…"
+            confirm={
+              b.source === "email"
+                ? "Apagar esta passagem? Ela veio do Gmail: dá para restaurar em Conferir por 30 dias."
+                : "Apagar esta passagem e os trechos dela? Não dá para desfazer."
+            }
           >
             Apagar
-          </button>
+          </PendingButton>
         </form>
       </section>
     </>

@@ -1,6 +1,6 @@
 # Cenários de aceitação
 
-C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026, à espera da etiqueta. Cada cenário tem um teste com o código no título (C1 a C7 e C11 em `tests/e2e/`, C8 em `tests/integracao/agendador.test.ts`, C9 e C10 em `tests/integracao/extracao-limites.test.ts`, C12 em `tests/integracao/preco-onibus.test.ts`); `scripts/cenarios.test.mjs` confere a ligação. Mudar este arquivo pede a etiqueta `aprovado-pelo-dono` no pull request.
+C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026 e C13 em 01/12/2026, à espera da etiqueta. Cada cenário tem um teste com o código no título (C1 a C7, C11 e C13 em `tests/e2e/`, C8 em `tests/integracao/agendador.test.ts`, C9 e C10 em `tests/integracao/extracao-limites.test.ts`, C12 em `tests/integracao/preco-onibus.test.ts`); `scripts/cenarios.test.mjs` confere a ligação. Mudar este arquivo pede a etiqueta `aprovado-pelo-dono` no pull request.
 
 ## C1 — Entrar só pelo Google
 
@@ -82,3 +82,10 @@ C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026, �
 - **Quando** aparece um voo no preço-alvo no dia do ônibus ou no dia seguinte
 - **Então** o aviso de preço diz "você tem ônibus nesse dia: vale trocar"
 - **E** quem não tem ônibus nessa rota recebe o aviso sem essa frase
+
+## C13 — Apagar pede confirmação
+
+- **Dado** que abri uma passagem, um monitor, um crédito ou uma chave
+- **Quando** toco em "Apagar" ou "Remover chave"
+- **Então** o app pergunta antes
+- **E** se eu desisto, nada é apagado
