@@ -10,6 +10,7 @@ export const USOS_DA_CHAVE_DE_SERVICO = {
   "src/lib/jobs/tick.ts": "agendador: percorre todas as contas",
   "src/app/api/jobs/watchdog/route.ts": "vigia diário: avisa o dono",
   "src/app/api/telegram/webhook/route.ts": "webhook do Telegram: vincula pelo código",
+  "src/lib/calendar/feed.ts": "calendário no celular: lido pelo link secreto, sem sessão",
   "src/lib/notify/config.ts": "configuração do servidor (app_config), sem dono",
   "src/lib/notify/dispatch.ts": "entrega de avisos pelo agendador",
   "src/lib/falhas.ts": "registro de falhas: tabela só do servidor",

@@ -25,6 +25,7 @@ A e B são duas pessoas com conta. "Visitante" é quem usa só a chave pública,
 - `profiles`: A vê e altera só o próprio perfil. Ninguém cria perfil à mão (nasce no primeiro login) nem apaga pelo app.
 - `holiday_overrides` (feriados ajustados): A vê, cria e apaga os próprios. Ninguém altera.
 - `telegram_links`: A vê e desfaz o próprio vínculo. Ninguém cria vínculo pelo navegador.
+- `calendar_feeds` (link do calendário no celular, aprovado pelo dono em 01/12): A vê quando criou o próprio link e quando ele foi lido, e desliga o link. Ninguém cria, troca nem altera link pelo navegador. O link em si não fica guardado, só a impressão digital dele.
 
 ## A só lê; só o servidor grava
 

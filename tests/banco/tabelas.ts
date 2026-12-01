@@ -3,6 +3,8 @@
 // como montar uma linha fictícia. O que B e o visitante não podem é igual para
 // todas: não ver, não criar em nome de A, não alterar e não apagar.
 
+import { createHash } from "node:crypto";
+
 export interface Contexto {
   user: string;
   booking: string;
@@ -103,6 +105,18 @@ export const TABELAS: Tabela[] = [
     pk: "user_id",
     linha: (c, n) => ({ user_id: c.user, link_token: `tok-${c.user}-${n}`, chat_id: 1 }),
     alterar: { coluna: "chat_id", valor: 2 },
+    dono: { ler: true, criar: false, alterar: false, apagar: true },
+    umaPorUsuario: true,
+  },
+  {
+    // Calendário no celular: só a impressão digital (sha256) do link secreto.
+    nome: "calendar_feeds",
+    pk: "user_id",
+    linha: (c, n) => ({
+      user_id: c.user,
+      token_hash: createHash("sha256").update(`${c.user}-${n}`).digest("hex"),
+    }),
+    alterar: { coluna: "last_fetched_at", valor: "2026-12-01T12:00:00Z" },
     dono: { ler: true, criar: false, alterar: false, apagar: true },
     umaPorUsuario: true,
   },

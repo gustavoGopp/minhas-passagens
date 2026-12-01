@@ -26,8 +26,9 @@ describe("exportação de dados", () => {
     expect(tables.filter((t) => !exported.has(t))).toEqual([]);
   });
 
-  it("não exporta segredos do push nem o token do Telegram", () => {
+  it("não exporta segredos do push, o token do Telegram nem o link do calendário", () => {
     expect(EXTRA_EXPORT_COLUMNS.push_subscriptions).not.toMatch(/endpoint|p256dh|auth/);
     expect(EXTRA_EXPORT_COLUMNS.telegram_links).not.toMatch(/link_token/);
+    expect(EXTRA_EXPORT_COLUMNS.calendar_feeds).not.toMatch(/token_hash|\*/);
   });
 });
