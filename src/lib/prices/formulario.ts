@@ -22,7 +22,7 @@ export function diaComSemana(iso: string): string {
   return `${WEEKDAYS_PT[d.getUTCDay()]}, ${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 }
 
-const FREQUENCIA: Record<Frequency, string> = {
+export const FREQUENCIA: Record<Frequency, string> = {
   daily: "todo dia às 7h",
   twice_daily: "2 vezes por dia (7h e 19h)",
   weekly: "toda segunda às 7h",
@@ -35,7 +35,7 @@ const FONTE: Record<PriceProviderId, string> = {
 };
 
 /** "Azul, Gol e LATAM" */
-function emLista(nomes: string[]): string {
+export function emLista(nomes: string[]): string {
   return nomes.length < 2 ? nomes.join("") : `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}`;
 }
 

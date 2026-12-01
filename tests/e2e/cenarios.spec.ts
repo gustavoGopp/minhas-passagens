@@ -921,3 +921,83 @@ test("Lista de Preços", async ({ page, context, baseURL }, info) => {
   const feriadoes = page.getByRole("region", { name: "Próximos feriadões" });
   await expect(feriadoes.getByRole("button", { name: "Monitorar este feriadão" })).toHaveCount(0);
 });
+
+// Apoio à repaginação (não é cenário de aceitação): a tela de um monitor.
+test("Monitor por dentro", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const dia = new Date(Date.now() + 6 * 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 10);
+  const monitor = await db
+    .from("price_monitors")
+    .insert({
+      user_id: ana.id,
+      name: "Ponte aérea RJ → SP",
+      kind: "weekly",
+      origin: "SDU",
+      destination: "CGH",
+      rule: { kind: "weekly", slots: [{ weekday: 1, from: "00:00", to: "08:00" }] },
+      target_cents: 25000,
+      margin_cents: 5000,
+    })
+    .select("id")
+    .single();
+  if (monitor.error) throw monitor.error;
+  const id = monitor.data.id as string;
+  for (const [horas, preco] of [
+    [30, 26400],
+    [2, 23900],
+  ] as const) {
+    const c = await db
+      .from("price_checks")
+      .insert({
+        user_id: ana.id,
+        monitor_id: id,
+        provider: "travelpayouts",
+        checked_at: new Date(Date.now() - horas * 3_600_000).toISOString(),
+        target_dates: 8,
+        dates_matched: 1,
+        min_price_cents: preco,
+      })
+      .select("id")
+      .single();
+    if (c.error) throw c.error;
+    const o = await db.from("price_observations").insert({
+      user_id: ana.id,
+      monitor_id: id,
+      check_id: c.data.id,
+      provider: "travelpayouts",
+      flight_date: dia,
+      departs_local: `${dia}T06:10:00`,
+      airline: "G3",
+      flight_number: "G3 1020",
+      price_cents: preco,
+      near_holiday: true,
+    });
+    if (o.error) throw o.error;
+  }
+  const chave = await db.from("user_integrations").insert({
+    user_id: ana.id,
+    provider: "travelpayouts",
+    encrypted_key: "ficticia",
+    key_hint: "…test",
+    status: "active",
+  });
+  if (chave.error) throw chave.error;
+  await entrar(context, ana, baseURL!);
+
+  await page.goto(`/app/monitor/${id}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ponte aérea RJ → SP");
+  await expect(page.getByText(/No alvo/).first()).toBeVisible();
+  await expect(page.getByText("avisa “perto do alvo” até")).toBeVisible();
+  await expect(page.getByText(/1 de 8 datas com preço nos seus horários/)).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ver onde comprar/ })).toBeVisible();
+  const linha = page.getByRole("region", { name: "Preço por data" }).getByRole("link");
+  await expect(linha).toHaveCount(1);
+  await expect(linha).toContainText("às 06:10");
+  await expect(linha).toContainText("Feriado perto: o preço tende a subir");
+  for (const jargao of ["requisições", "provedor", "±"]) {
+    await expect(page.getByText(jargao)).toHaveCount(0);
+  }
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "monitor-por-dentro");
+});
