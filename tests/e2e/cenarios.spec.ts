@@ -664,3 +664,63 @@ test("Nova passagem mais curta", async ({ page, context, baseURL }, info) => {
   await expect(page.getByRole("region", { name: "Próximo voo: SDU para CGH" })).toBeVisible();
   await expect(principal.getByRole("link", { name: "Importar do Gmail" })).toHaveCount(0);
 });
+
+test("C16 — Achar uma passagem", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  for (let i = 0; i < 12; i++)
+    await semearVoo(ana, {
+      localizador: `TESTEA${String(i).padStart(2, "0")}`,
+      origem: i % 2 ? "CGH" : "SDU",
+      destino: i % 2 ? "SDU" : "CGH",
+      partidaUtc: emDias(-3 - i * 4, 9),
+    });
+  await semearVoo(ana, {
+    localizador: "TESTEF9",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(6, 7),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTES1",
+    origem: "GIG",
+    destino: "SSA",
+    partidaUtc: emDias(20, 9),
+  });
+  await entrar(context, ana, baseURL!);
+  const busca = page.getByRole("searchbox", {
+    name: "Buscar por localizador, aeroporto ou companhia",
+  });
+  const proximas = page.getByRole("region", { name: "Próximas" });
+  const anteriores = page.getByRole("region", { name: /^Anteriores/ });
+
+  // Sem busca: todas as antigas, não só as 10 últimas.
+  await page.goto("/app/passagens");
+  await expect(anteriores.getByRole("link")).toHaveCount(12);
+
+  // Pelo localizador.
+  await busca.fill("testea03");
+  await busca.press("Enter");
+  await expect(page).toHaveURL(/\?q=testea03$/);
+  await expect(anteriores.getByRole("link")).toHaveCount(1);
+  await expect(proximas).toHaveCount(0);
+
+  // Pelo aeroporto: código ou cidade.
+  await page.goto("/app/passagens?q=SSA");
+  await expect(page.getByRole("link", { name: /GIG → SSA/ })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: /SDU → CGH|CGH → SDU/ })).toHaveCount(0);
+  await page.goto("/app/passagens?q=salvador");
+  await expect(page.getByRole("link", { name: /GIG → SSA/ })).toHaveCount(1);
+
+  // Pela companhia: as 14 são da Gol.
+  await page.goto("/app/passagens?q=gol");
+  await expect(page.getByRole("link", { name: /→/ }).filter({ hasText: "Gol" })).toHaveCount(14);
+  await conferirTela(page, info, "c16-busca");
+
+  // Nada combina: a tela diz isso e oferece limpar.
+  await page.goto("/app/passagens?q=azul");
+  await expect(page.getByText("Nada encontrado para “azul”.")).toBeVisible();
+  await page.getByRole("link", { name: "Limpar busca" }).click();
+  await expect(page).toHaveURL(/\/app\/passagens$/);
+  await expect(anteriores.getByRole("link")).toHaveCount(12);
+  await expect(proximas.getByRole("link")).toHaveCount(2);
+});
