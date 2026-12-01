@@ -85,6 +85,7 @@ const PARES = [
   ["alerta-texto", "alerta-destaque", TEXTO],
   ["sobre-marca-apagado", "sucesso-fundo", TEXTO],
   ["#ffffff", "sucesso-fundo", TEXTO, ["claro"]],
+  ["superficie", "sucesso", TEXTO],
   ...FUNDOS.flatMap((f) => [
     ["linha-forte", f, BORDA],
     ["foco", f, BORDA],

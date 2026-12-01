@@ -1,0 +1,185 @@
+import { airportTimeZone } from "@/lib/airports";
+import { DEFAULT_TZ, type FlightRow } from "./draft";
+import type { CreditRow, TripAlert } from "./rules";
+import { formatBRL, formatMoney } from "./summary";
+import { utcToLocal } from "./time";
+
+/**
+ * Apresentação do Início (visual A3): transforma os avisos de `computeAlerts` nas
+ * linhas curtas de "Precisa de você" e diz quando sai o próximo voo. Não muda nenhuma
+ * regra: os avisos por e-mail e celular continuam lendo `computeAlerts` direto.
+ */
+export interface LinhaPendencia {
+  key: string;
+  /** problema: algo errado; prazo: algo que vence; boa: notícia boa (preço no alvo). */
+  tipo: "problema" | "prazo" | "boa";
+  texto: string;
+  /** Palavra da ação, à direita (no preço no alvo, o próprio preço). */
+  acao: string;
+  href: string;
+  /** Segundo caminho, discreto: "Cheguei por outro meio" ou "Volto por outro meio". */
+  outroMeio?: { qual: "trecho" | "volta"; flightId: string; rotulo: string };
+}
+
+type Voo = Pick<FlightRow, "id" | "booking_id" | "origin" | "destination" | "departs_at">;
+
+const SEMANA_CURTA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+const ORDEM = { problema: 0, prazo: 1, boa: 2 };
+
+const diaLocal = (f: Pick<Voo, "origin" | "departs_at">) =>
+  utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ).slice(0, 10);
+const diaDaSemana = (dia: string) => new Date(`${dia}T12:00:00Z`).getUTCDay();
+const ddmm = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+/** "2026-12-21" → "seg 21/12". */
+const diaCurto = (dia: string) => `${SEMANA_CURTA[diaDaSemana(dia)]} ${ddmm(dia)}`;
+const rota = (f: Voo) => `${f.origin} → ${f.destination}`;
+
+export function pendencias(input: {
+  alerts: TripAlert[];
+  flights: Voo[];
+  credits: CreditRow[];
+  /** O próximo voo já mostra o check-in no alto: o aviso dele não repete. */
+  proximoId: string | null;
+  /** Monitores cujo último preço está no alvo ou abaixo. */
+  alvos: { id: string; nome: string; cents: number }[];
+}): LinhaPendencia[] {
+  const voo = new Map(input.flights.map((f) => [f.id, f]));
+  const out: LinhaPendencia[] = [];
+
+  // Compra repetida, conflito e data a conferir do mesmo dia viram uma linha só.
+  const dias = new Map<string, TripAlert[]>();
+  const datas: TripAlert[] = [];
+  for (const a of input.alerts) {
+    if (a.type !== "duplicate" && a.type !== "conflict" && a.type !== "check_date") continue;
+    const f = voo.get(a.flightIds[0]);
+    const dia = a.type === "duplicate" ? a.key.split("|")[1] : f ? diaLocal(f) : null;
+    if (!dia) continue;
+    dias.set(dia, [...(dias.get(dia) ?? []), a]);
+  }
+  for (const [dia, lista] of [...dias].sort(([x], [y]) => x.localeCompare(y))) {
+    const repetida = lista.some((a) => a.type === "duplicate");
+    const conflito = lista.find((a) => a.type === "conflict");
+    if (!repetida && !conflito) {
+      datas.push(...lista);
+      continue;
+    }
+    const reservas = new Set(lista.flatMap((a) => a.bookingIds)).size;
+    out.push({
+      key: `dia:${dia}`,
+      tipo: "problema",
+      texto: repetida
+        ? `${reservas} reservas em ${diaCurto(dia)}`
+        : `Horários se cruzam em ${diaCurto(dia)}`,
+      acao: repetida ? "Conferir" : "Ver",
+      href: repetida ? "/app/conferir" : `/app/passagens/${conflito!.bookingIds[0]}`,
+    });
+  }
+  if (datas.length) {
+    const f = voo.get(datas[0].flightIds[0]);
+    const passagens = new Set(datas.flatMap((a) => a.bookingIds)).size;
+    out.push({
+      key: "data",
+      tipo: "problema",
+      texto:
+        passagens === 1 && f
+          ? `Confira a data de ${rota(f)}`
+          : `Confira a data de ${passagens} passagens`,
+      acao: "Conferir",
+      href: "/app/conferir",
+    });
+  }
+
+  for (const a of input.alerts) {
+    const linha = linhaDoAviso(a, voo, input);
+    if (linha) out.push(linha);
+  }
+  for (const m of input.alvos)
+    out.push({
+      key: `alvo:${m.id}`,
+      tipo: "boa",
+      texto: `Preço no alvo: ${m.nome}`,
+      acao: formatBRL(m.cents),
+      href: `/app/monitor/${m.id}`,
+    });
+
+  return out.sort((x, y) => ORDEM[x.tipo] - ORDEM[y.tipo]);
+}
+
+function linhaDoAviso(
+  a: TripAlert,
+  voo: Map<string, Voo>,
+  input: { credits: CreditRow[]; proximoId: string | null },
+): LinhaPendencia | null {
+  switch (a.type) {
+    case "tight_connection":
+      return {
+        key: a.key,
+        tipo: "problema",
+        texto: `${a.title}: ${a.detail.replace(/^Só /, "").replace(/ entre.*$/, "")}`,
+        acao: "Ver",
+        href: `/app/passagens/${a.bookingIds[0]}`,
+      };
+    case "missing_leg":
+      return {
+        key: a.key,
+        tipo: "problema",
+        texto: `Falta trecho ${a.title.replace(/^.*: /, "")}`,
+        acao: "Adicionar trecho",
+        href: "/app/passagens/nova",
+        outroMeio: { qual: "trecho", flightId: a.flightIds[1], rotulo: "Cheguei por outro meio" },
+      };
+    case "missing_return":
+      return {
+        key: a.key,
+        tipo: "problema",
+        texto: `Falta a volta para ${a.title.replace(/^.* → /, "")}`,
+        acao: "Adicionar trecho",
+        href: "/app/passagens/nova",
+        outroMeio: { qual: "volta", flightId: a.flightIds[0], rotulo: "Volto por outro meio" },
+      };
+    case "credit_expiring": {
+      const c = input.credits.find((x) => `credit:${x.id}` === a.key);
+      if (!c?.expires_on) return null;
+      const valor = formatMoney(c.remaining_cents ?? c.amount_cents, c.currency);
+      return {
+        key: a.key,
+        tipo: "prazo",
+        texto: `Crédito ${c.provider ? `${c.provider} ` : ""}de ${valor} vence ${ddmm(c.expires_on)}`,
+        acao: "Ver",
+        href: "/app/creditos",
+      };
+    }
+    case "checkin": {
+      const f = voo.get(a.flightIds[0]);
+      if (!f || f.id === input.proximoId) return null;
+      return {
+        key: a.key,
+        tipo: "prazo",
+        texto: `Check-in aberto: ${rota(f)}, ${diaCurto(diaLocal(f))}`,
+        acao: "Ver",
+        href: `/app/passagens/${f.booking_id}`,
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Quando sai o próximo voo, no horário local do aeroporto: "Hoje, terça 01/12",
+ * "Amanhã, quarta 02/12" ou, mais longe, "segunda 07/12" com "Daqui a 6 dias".
+ */
+export function quandoSai(
+  f: Pick<Voo, "origin" | "departs_at">,
+  nowIso: string,
+): { quando: string; falta: string | null } {
+  const tz = airportTimeZone(f.origin) ?? DEFAULT_TZ;
+  const dia = diaLocal(f);
+  const hoje = utcToLocal(nowIso, tz).slice(0, 10);
+  const dias = Math.round((Date.parse(dia) - Date.parse(hoje)) / 86_400_000);
+  const nome = `${SEMANA[diaDaSemana(dia)]} ${ddmm(dia)}`;
+  if (dias <= 0) return { quando: `Hoje, ${nome}`, falta: null };
+  if (dias === 1) return { quando: `Amanhã, ${nome}`, falta: null };
+  return { quando: nome, falta: `Daqui a ${dias} dias` };
+}

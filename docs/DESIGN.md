@@ -80,3 +80,13 @@ O menu mora só em `src/components/app-nav.tsx`; a moldura, em `src/app/(app)/ap
 ## Layout
 
 Celular primeiro: coluna única. O próximo voo aparece primeiro; o que precisa da pessoa vem logo depois, numa lista curta. No computador, duas colunas onde a tela pede.
+
+## Início
+
+Três blocos, nesta ordem (peças em `src/app/(app)/app/_inicio/`):
+
+1. **Próximo voo** (ou ônibus), o único bloco com fundo próprio: hora grande, rota, "Amanhã, quarta 02/12" ou a data com "Daqui a 6 dias". Check-in aberto é o único botão cheio da tela, em amarelo ("Fazer check-in na Gol"); "Já fiz o check-in" e "Desfazer" são discretos. Ônibus: embarque, desembarque, chegada e "Sem check-in", sem botão. Localizador com botão de copiar.
+2. **Precisa de você:** uma linha por assunto, com ícone, texto e a ação à direita. O texto vem de `src/lib/trips/pendencias.ts`, que junta os avisos do mesmo dia (compra repetida, conflito, data a conferir) e não repete o check-in do próximo voo. Sem nada: "Nada agora."
+3. **Depois:** as próximas 4 viagens em linha de viagem, e "Ver todas as viagens". Feriado perto vira nota embaixo da linha.
+
+Por último, "Configuração: 2 de 5 passos", em uma linha, enquanto faltar passo. Conta sem passagem vê o convite e "Comece por aqui". Feriadões ficam no Calendário; números do mês, em Gastos.
