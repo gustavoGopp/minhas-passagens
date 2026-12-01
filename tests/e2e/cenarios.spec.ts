@@ -651,7 +651,16 @@ test("Nova passagem mais curta", async ({ page, context, baseURL }, info) => {
   await expect(page.getByLabel("Observações")).toBeVisible();
   await conferirTela(page, info, "nova-passagem");
 
-  // O Início não repete "Importar do Gmail": no celular ele fica dentro de "Nova passagem".
+  // O topo do Início não repete "Importar do Gmail": no celular ele fica dentro de "Nova
+  // passagem". Com uma viagem marcada (sem o convite de conta nova, que tem o seu link) e
+  // depois de a tela carregar, nada de "Importar do Gmail" na área principal.
+  await semearVoo(ana, {
+    localizador: "TESTEN1",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(5, 7),
+  });
   await page.goto("/app");
+  await expect(page.getByRole("region", { name: "Próximo voo: SDU para CGH" })).toBeVisible();
   await expect(principal.getByRole("link", { name: "Importar do Gmail" })).toHaveCount(0);
 });
