@@ -789,3 +789,135 @@ test("Formulário de monitor", async ({ page, context, baseURL }, info) => {
     },
   ]);
 });
+
+test("C17 — Monitorar todos os feriadões", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  const sugestao = page.getByRole("button", { name: /Feriadões sem monitor/ });
+  const monitores = () =>
+    admin().from("price_monitors").select("kind, origin, destination, rule").eq("user_id", ana.id);
+
+  await page.goto("/app/monitor");
+  await expect(sugestao).toBeVisible();
+  await expect(sugestao).toContainText("Monitorar todos");
+  await sugestao.click();
+  await expect(page.getByRole("status")).toContainText("2 monitores criados");
+  await expect(sugestao).toHaveCount(0);
+  const criados = (await monitores()).data ?? [];
+  expect(criados).toHaveLength(2);
+  expect(criados.map((m) => [m.kind, m.origin, m.destination, m.rule.leg]).sort()).toEqual([
+    ["holiday", "CGH", "SDU", "outbound"],
+    ["holiday", "SDU", "CGH", "return"],
+  ]);
+  await expect(page.getByText("Feriadões: ida SP → RJ")).toBeVisible();
+  await expect(page.getByText("Feriadões: volta RJ → SP")).toBeVisible();
+  await conferirTela(page, info, "c17-feriadoes-criados");
+
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  await expect(page).toHaveURL(/\/app\/monitor$/);
+  await expect(sugestao).toBeVisible();
+  expect((await monitores()).data).toEqual([]);
+});
+
+// Apoio à repaginação (não é cenário de aceitação): a lista de Preços.
+test("Lista de Preços", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const diaLocal = (n: number) =>
+    new Date(Date.now() + n * 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 10);
+  const monitor = async (row: Record<string, unknown>) => {
+    const r = await db
+      .from("price_monitors")
+      .insert({ user_id: ana.id, margin_cents: 5000, ...row })
+      .select("id")
+      .single();
+    if (r.error) throw r.error;
+    return r.data.id as string;
+  };
+  const semanal = {
+    kind: "weekly",
+    rule: { kind: "weekly", slots: [{ weekday: 1, from: "00:00", to: "08:00" }] },
+  };
+  const noAlvo = await monitor({
+    ...semanal,
+    name: "Ponte aérea RJ → SP",
+    origin: "SDU",
+    destination: "CGH",
+    target_cents: 25000,
+  });
+  await monitor({
+    ...semanal,
+    name: "Ponte aérea SP → RJ",
+    origin: "CGH",
+    destination: "SDU",
+    target_cents: 28000,
+  });
+  await monitor({
+    ...semanal,
+    name: "Pausado fictício",
+    origin: "GIG",
+    destination: "SSA",
+    target_cents: 90000,
+    active: false,
+  });
+  const checagem = await db
+    .from("price_checks")
+    .insert({
+      user_id: ana.id,
+      monitor_id: noAlvo,
+      provider: "travelpayouts",
+      target_dates: 8,
+      min_price_cents: 23900,
+    })
+    .select("id")
+    .single();
+  if (checagem.error) throw checagem.error;
+  const obs = await db.from("price_observations").insert({
+    user_id: ana.id,
+    monitor_id: noAlvo,
+    check_id: checagem.data.id,
+    provider: "travelpayouts",
+    flight_date: diaLocal(6),
+    departs_local: `${diaLocal(6)}T06:10:00`,
+    airline: "G3",
+    price_cents: 23900,
+  });
+  if (obs.error) throw obs.error;
+  await entrar(context, ana, baseURL!);
+
+  // Sem a chave da fonte, a sugestão diz onde colar e os monitores dizem que falta.
+  await page.goto("/app/monitor");
+  await expect(page.getByRole("link", { name: /Configurar/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ponte aérea RJ → SP/ })).toContainText(
+    "Falta a chave",
+  );
+
+  // Com a chave (fictícia, nunca lida aqui): cada monitor com a situação em palavras.
+  const chave = await db.from("user_integrations").insert({
+    user_id: ana.id,
+    provider: "travelpayouts",
+    encrypted_key: "ficticia",
+    key_hint: "…test",
+    status: "active",
+  });
+  if (chave.error) throw chave.error;
+  await page.reload();
+  await expect(page.getByRole("link", { name: /Configurar/ })).toHaveCount(0);
+  const linhaNoAlvo = page.getByRole("link", { name: /Ponte aérea RJ → SP/ });
+  await expect(linhaNoAlvo).toContainText(/No alvo de R\$\s*250/);
+  await expect(linhaNoAlvo).toContainText(/R\$\s*239/);
+  await expect(linhaNoAlvo).toContainText("às 06:10, Gol.");
+  await expect(page.getByRole("link", { name: /Ponte aérea SP → RJ/ })).toContainText(
+    "Sem checagem ainda",
+  );
+  await expect(page.getByRole("link", { name: /Pausado fictício/ })).toContainText("Pausado");
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "precos-lista");
+
+  // Com os feriadões monitorados, o Calendário diz "Monitorando" e não oferece criar outro.
+  await page.getByRole("button", { name: /Feriadões sem monitor/ }).click();
+  await expect(page.getByRole("status")).toContainText("2 monitores criados");
+  await page.goto("/app/calendario");
+  const feriadoes = page.getByRole("region", { name: "Próximos feriadões" });
+  await expect(feriadoes.getByRole("button", { name: "Monitorar este feriadão" })).toHaveCount(0);
+});

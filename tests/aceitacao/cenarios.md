@@ -113,3 +113,10 @@ C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026 e 
 - **Então** vejo só as passagens que combinam
 - **E** todas as antigas aparecem na lista, não só as 10 últimas
 - **E** quando nada combina, a tela diz isso e oferece limpar a busca
+
+## C17 — Monitorar todos os feriadões
+
+- **Dado** que não monitoro feriadões
+- **Quando** toco em "Monitorar todos" em Preços
+- **Então** passo a ter um monitor de ida e um de volta para os feriadões dos próximos 12 meses, e a sugestão some
+- **E** se toco em "Desfazer", os dois monitores somem e a sugestão volta

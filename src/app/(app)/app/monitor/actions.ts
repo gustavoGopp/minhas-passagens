@@ -8,6 +8,7 @@ import { runPilot, type PilotReport } from "@/lib/prices/pilot";
 import { verificarAgora } from "@/lib/prices/verificar-agora";
 import { deleteMonitor, getMonitor, saveMonitor, setMonitorActive } from "@/lib/prices/repo";
 import { loadHolidayContext } from "@/lib/holidays/context";
+import { planoDosFeriadoes } from "@/lib/prices/feriadoes";
 import { listMonitors } from "@/lib/prices/repo";
 import { horizonFor, longWeekendPlan, PONTE_AEREA } from "@/lib/prices/rule";
 import { monitorInputSchema, type MonitorInput } from "@/lib/prices/schema";
@@ -220,4 +221,42 @@ function refreshHolidayViews() {
   revalidatePath("/app");
   revalidatePath("/app/calendario");
   revalidatePath("/app/monitor");
+}
+
+/**
+ * "Monitorar todos" os feriadões (C17): cria os monitores de ida e volta de todos os
+ * feriadões das próximas 52 semanas, sem gerar custo (planoDosFeriadoes confere a
+ * cota). Não duplica: com monitor de feriadão já criado, só volta para Preços.
+ */
+export async function monitorarTodosAction() {
+  const user = await getCurrentUser();
+  const ctx = await loadHolidayContext(user.id, 52);
+  const existentes = await listMonitors(user.id);
+  if (existentes.some((m) => m.kind === "holiday")) redirect("/app/monitor");
+  const plano = planoDosFeriadoes({
+    monitors: existentes,
+    holidays: ctx.holidays,
+    today: ctx.today,
+  });
+  const tz = ctx.profile?.timezone ?? "America/Sao_Paulo";
+  const ids: string[] = [];
+  for (const m of plano.monitores)
+    ids.push(await saveMonitor(user.id, monitorInputSchema.parse(m), tz));
+  refreshHolidayViews();
+  redirect(`/app/monitor?feriadoes=${ids.join(",")}`);
+}
+
+/** "Desfazer" logo depois de "Monitorar todos": apaga só os monitores de feriadão da lista. */
+export async function desfazerFeriadoesAction(fd: FormData) {
+  const user = await getCurrentUser();
+  const ids = z
+    .array(z.uuid())
+    .max(2)
+    .parse(String(fd.get("ids") ?? "").split(","));
+  for (const id of ids) {
+    const m = await getMonitor(user.id, id);
+    if (m?.kind === "holiday") await deleteMonitor(user.id, id);
+  }
+  refreshHolidayViews();
+  redirect("/app/monitor");
 }
