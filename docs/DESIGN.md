@@ -99,3 +99,12 @@ Peças em `src/app/(app)/app/calendario/_partes/`; o que marcar em cada dia vem 
 - **O dia:** cada dia é um link para `?dia=AAAA-MM-DD`. No celular, mostra sinais (avião, ônibus, problema, data sua), com legenda embaixo da grade; a partir de 640 px, a hora da primeira viagem e a rota. Feriado é fundo cinza com o nome ("Natal"), nunca vermelho; vermelho só para problema. O dia aberto é o único amarelo da tela.
 - **Dia aberto:** no celular, uma folha presa acima do menu, sem escurecer o resto nem bloquear a grade; no computador, um bloco ao lado da agenda. Mostra feriados (com "Ocultar" ou "Remover"), o problema do dia, as viagens com "Ver passagem", "Monitorar preço nesta data" (de amanhã até 52 semanas, o máximo do monitor; abre o formulário em "Datas fixas" com o dia preenchido) e "Adicionar feriado ou data". Fechar e trocar de dia são links; o voltar do navegador fecha. Data que não existe no endereço: "Essa data não existe".
 - **Embaixo:** viagens do mês, feriados do mês (cada um abre o dia), próximos feriadões, ocultados e a fonte dos feriados.
+
+## Passagem
+
+A passagem abre para olhar (`/app/passagens/{id}`); o formulário fica em "Editar" (`/app/passagens/{id}/editar`), que volta para a passagem ao salvar. Textos de `src/lib/trips/passagem.ts`.
+
+- **Bloco principal** (o único com fundo próprio): o resumo ("Gol, ida e volta", "Ônibus, só ida"), cada trecho com "Ida, amanhã, quarta 02/12", a hora grande, a rota e "chega 08:05, voo G3 1020" (ônibus: os pontos), o check-in do próximo trecho (a mesma peça do Início, `src/components/checkin.tsx`) e o localizador com botão de copiar.
+- **Compra:** valor, quando e onde foi comprada, etiqueta, observações. Cancelada ou remarcada com ícone e palavra.
+- **Reembolsos e créditos** da passagem, com "Registrar reembolso ou crédito" recolhido.
+- **No fim, discretos:** "Marcar como cancelada" (ou "Reativar") e "Apagar", que pergunta antes.
