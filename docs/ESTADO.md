@@ -30,7 +30,7 @@ Faxina (uma vez por mês, mais ou menos): sessão nova, colar "Rode a skill faxi
 ## Em aberto
 
 - Alertas do vigia agora vão para a conta de `DONO_EMAIL` (posto na Vercel em 30/11). Conferir em 01/12, depois do vigia das 8h17, com o diagnóstico `falhas.sql`, que não há `vigia:envio` nem `vigia:dono`. Linha de base de 30/11: nenhuma falha no registro.
-- Repaginação: direção visual A3 aprovada em 01/12 (https://claude.ai/artifact/5hS1n98zZxbuakdGcZ2D3j). No ar: apagar pede confirmação (PR 72), base visual (PR 73), menu e moldura (PR 74), lista de Passagens (PR 75), Início (PR 76), Calendário (PR 77), monitor a partir de uma data (PR 78), passagem para olhar (PR 79). Em revisão: Nova passagem mais curta. Depois: busca em Passagens (C16), Preços, Mais.
+- Repaginação: direção visual A3 aprovada em 01/12 (https://claude.ai/artifact/5hS1n98zZxbuakdGcZ2D3j). No ar: apagar pede confirmação (PR 72), base visual (PR 73), menu e moldura (PR 74), lista de Passagens (PR 75), Início (PR 76), Calendário (PR 77), monitor a partir de uma data (PR 78), passagem para olhar (PR 79), Nova passagem mais curta (PR 80). Em revisão: busca em Passagens (C16, pede etiqueta). Depois: Preços, Mais.
 - PR 37 (calendário assinado com link secreto) pode agora ganhar testes de banco e de ponta a ponta antes de ser revisado.
 - M7, e-mail de entrada: depende de comprar um domínio `.com.br`.
 - Extração: valor da Zupper fica vazio (issue 58); remetentes da Azul e da Trip.com já entram na busca do Gmail (PR 66), falta conferir com e-mail real (issue 56); gabarito sem remarcação e cancelamento (issue 57).
