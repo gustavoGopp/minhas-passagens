@@ -94,7 +94,7 @@ export function Voltar({ href, children }: { href: string; children: ReactNode }
   return (
     <Link
       href={href}
-      className="text-apagado hover:text-texto-forte inline-flex min-h-11 items-center gap-1.5 text-sm hover:underline hover:underline-offset-4"
+      className="text-apagado hover:text-texto-forte inline-flex min-h-11 min-w-11 items-center gap-1.5 pr-2 text-sm hover:underline hover:underline-offset-4"
     >
       <span aria-hidden>‹</span>
       {children}

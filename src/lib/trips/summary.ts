@@ -1,4 +1,5 @@
 import { airportTimeZone } from "@/lib/airports";
+import { MONTH_NAMES } from "@/lib/calendar/grid";
 import { utcToLocal } from "./time";
 export interface FlightLike {
   id: string;
@@ -96,6 +97,32 @@ export function groupByLocalYear<T extends { origin: string; departs_at: string 
     const last = out[out.length - 1];
     if (last && last.year === year) last.items.push(f);
     else out.push({ year, items: [f] });
+  }
+  return out;
+}
+
+/**
+ * Agrupa por mês, no horário local do aeroporto de partida, mantendo a ordem da lista
+ * (lista de Passagens). O ano só entra no rótulo quando não é o ano de agora.
+ */
+export function groupByLocalMonth<T extends { origin: string; departs_at: string }>(
+  list: T[],
+  anoAtual: number,
+): { mes: string; rotulo: string; items: T[] }[] {
+  const out: { mes: string; rotulo: string; items: T[] }[] = [];
+  for (const f of list) {
+    const mes = utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? "America/Sao_Paulo").slice(
+      0,
+      7,
+    );
+    const last = out[out.length - 1];
+    if (last && last.mes === mes) {
+      last.items.push(f);
+      continue;
+    }
+    const ano = Number(mes.slice(0, 4));
+    const nome = MONTH_NAMES[Number(mes.slice(5, 7)) - 1];
+    out.push({ mes, rotulo: ano === anoAtual ? nome : `${nome} de ${ano}`, items: [f] });
   }
   return out;
 }
