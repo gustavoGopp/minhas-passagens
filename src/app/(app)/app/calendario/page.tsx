@@ -2,11 +2,10 @@ import { Suspense } from "react";
 import { LongWeekends } from "@/components/long-weekends";
 import { LinkButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { lerDia, marcasDoMes } from "@/lib/calendar/dia";
+import { dataParaMonitor, lerDia, marcasDoMes } from "@/lib/calendar/dia";
 import { MONTH_NAMES } from "@/lib/calendar/grid";
 import { getHolidays, REGIONAL_SOURCE } from "@/lib/holidays";
 import { loadHolidayContext } from "@/lib/holidays/context";
-import { addDays } from "@/lib/holidays/dates";
 import { listOverrides } from "@/lib/holidays/repo";
 import { flightLocalDate, holidaysNearFlight } from "@/lib/notify/holiday-events";
 import { holidayPreferences } from "@/lib/profiles/repo";
@@ -140,7 +139,7 @@ async function Calendario({ searchParams }: { searchParams: Params }) {
             idsSeus={idsSeus}
             problema={problemas.find((p) => p.key === `dia:${dia}`)}
             perto={perto}
-            podeMonitorar={dia > hoje && dia <= addDays(hoje, 365)}
+            podeMonitorar={dataParaMonitor(dia, hoje) !== null}
           />
         ) : null}
         <ViagensDoMes nomeDoMes={nomeDoMes} viagens={doMes} />

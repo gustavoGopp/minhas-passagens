@@ -455,6 +455,41 @@ test("C14 — Dia do calendário", async ({ page, context, baseURL }, info) => {
   await expect(painel).toHaveCount(0);
 });
 
+test("C15 — Monitor de preço a partir de uma data", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  // Dia local de Brasília daqui a `n` dias.
+  const diaLocal = (n: number) =>
+    new Date(Date.now() + n * 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 10);
+  const dia = diaLocal(10);
+  const painel = page.getByRole("region", { name: /, \d+ de .+ de \d{4}$/ });
+  const acao = painel.getByRole("link", { name: "Monitorar preço nesta data" });
+  const monitores = () => admin().from("price_monitors").select("kind, rule").eq("user_id", ana.id);
+  await entrar(context, ana, baseURL!);
+
+  await page.goto(`/app/calendario?dia=${dia}`);
+  await acao.click();
+  await expect(page).toHaveURL(new RegExp(`/app/monitor/novo\\?data=${dia}$`));
+  // O Next guarda a tela anterior escondida na página: só os campos visíveis contam.
+  await expect(page.getByLabel("Tipo").filter({ visible: true })).toHaveValue("dates");
+  await expect(page.getByLabel("De", { exact: true }).filter({ visible: true })).toHaveValue(dia);
+  await conferirTela(page, info, "c15-monitor-na-data");
+  expect((await monitores()).data).toEqual([]);
+
+  await page.getByRole("button", { name: "Criar monitor" }).click();
+  await expect(page).toHaveURL(/\/app\/monitor\/[0-9a-f-]{36}$/);
+  const salvos = (await monitores()).data ?? [];
+  expect(salvos).toHaveLength(1);
+  expect(salvos[0].kind).toBe("dates");
+  expect(salvos[0].rule.ranges[0]).toMatchObject({ start: dia, end: dia });
+
+  // Ontem, hoje e daqui a mais de um ano: o dia abre, sem a ação.
+  for (const n of [-1, 0, 366]) {
+    await page.goto(`/app/calendario?dia=${diaLocal(n)}`);
+    await expect(painel).toBeVisible();
+    await expect(acao).toHaveCount(0);
+  }
+});
+
 // Apoio à repaginação (não é cenário de aceitação): o menu da A3.
 test("Menu principal", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");

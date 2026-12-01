@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lerDia, marcasDoMes, nomeDoDia } from "./dia";
+import { dataParaMonitor, lerDia, marcasDoMes, nomeDoDia } from "./dia";
 
 describe("dia aberto no endereço", () => {
   it("aceita uma data que existe", () => {
@@ -95,5 +95,25 @@ describe("marcas de cada dia do mês", () => {
 
   it("problema do dia em poucas palavras", () => {
     expect(marcas.get("2026-12-21")?.problema).toBe("2 reservas");
+  });
+});
+
+describe("monitor a partir de uma data", () => {
+  const hoje = "2026-12-01";
+
+  it("dia futuro abre o monitor com semanas que alcançam a data", () => {
+    expect(dataParaMonitor("2026-12-02", hoje)).toEqual({ dia: "2026-12-02", semanas: 1 });
+    expect(dataParaMonitor("2026-12-24", hoje)).toEqual({ dia: "2026-12-24", semanas: 4 });
+    expect(dataParaMonitor("2027-11-30", hoje)).toEqual({ dia: "2027-11-30", semanas: 52 });
+  });
+
+  it("hoje, dia que já passou e dia a mais de um ano não abrem", () => {
+    for (const d of ["2026-12-01", "2026-11-30", "2027-12-01", "2028-06-01"])
+      expect(dataParaMonitor(d, hoje)).toBeNull();
+  });
+
+  it("sem data ou com data que não existe, nada", () => {
+    for (const d of [undefined, "", "2027-02-31", "24/12/2026"])
+      expect(dataParaMonitor(d, hoje)).toBeNull();
   });
 });
