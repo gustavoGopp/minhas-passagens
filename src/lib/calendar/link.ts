@@ -31,3 +31,8 @@ export function feedUrl(origin: string, token: string): string {
 export function deveMarcarLeitura(ultima: string | null, agora: string): boolean {
   return !ultima || Date.parse(agora) - Date.parse(ultima) >= MARCA_DE_LEITURA_MIN * 60_000;
 }
+
+/** "webcal://…": o iPhone e o Mac abrem direto a tela de assinar o calendário. */
+export function webcalUrl(url: string): string {
+  return url.replace(/^https?:\/\//, "webcal://");
+}

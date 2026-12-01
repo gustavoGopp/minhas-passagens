@@ -32,6 +32,11 @@ export default function ContaPage() {
           nome="Integrações"
           dica="Gmail e chaves da Anthropic e da fonte de preços"
         />
+        <LinhaDeLink
+          href="/app/calendario/celular"
+          icone={ICONE.calendario}
+          nome="Calendário no celular"
+        />
       </Grupo>
       <Grupo id="seus-dados" titulo="Seus dados">
         <li>

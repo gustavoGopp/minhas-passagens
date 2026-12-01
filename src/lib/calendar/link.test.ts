@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { deveMarcarLeitura, feedUrl, hashFeedToken, newFeedToken, parseFeedParam } from "./link";
+import {
+  deveMarcarLeitura,
+  feedUrl,
+  hashFeedToken,
+  newFeedToken,
+  parseFeedParam,
+  webcalUrl,
+} from "./link";
 
 // Link secreto do calendário no celular: 32 bytes aleatórios; o banco guarda só o
 // sha256. O endereço aceita o link com ou sem ".ics" e recusa o que não tem o formato.
@@ -38,5 +45,16 @@ describe("link do calendário", () => {
     expect(deveMarcarLeitura(null, agora)).toBe(true);
     expect(deveMarcarLeitura("2026-12-01T11:30:00.000Z", agora)).toBe(false);
     expect(deveMarcarLeitura("2026-12-01T11:00:00.000Z", agora)).toBe(true);
+  });
+});
+
+describe("webcalUrl", () => {
+  it("troca https por webcal, para o iPhone e o Mac abrirem a assinatura", () => {
+    expect(webcalUrl("https://app.example.com/api/calendario/abc.ics")).toBe(
+      "webcal://app.example.com/api/calendario/abc.ics",
+    );
+    expect(webcalUrl("http://127.0.0.1:3000/api/calendario/abc.ics")).toBe(
+      "webcal://127.0.0.1:3000/api/calendario/abc.ics",
+    );
   });
 });

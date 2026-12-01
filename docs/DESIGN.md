@@ -101,6 +101,15 @@ Peças em `src/app/(app)/app/calendario/_partes/`; o que marcar em cada dia vem 
 - **Dia aberto:** no celular, uma folha presa acima do menu, sem escurecer o resto nem bloquear a grade; no computador, um bloco ao lado da agenda. Mostra feriados (com "Ocultar" ou "Remover"), o problema do dia, as viagens com "Ver passagem", "Monitorar preço nesta data" (de amanhã até 52 semanas, o máximo do monitor; abre o formulário em "Datas fixas" com o dia preenchido) e "Adicionar feriado ou data". Fechar e trocar de dia são links; o voltar do navegador fecha. Data que não existe no endereço: "Essa data não existe".
 - **Embaixo:** viagens do mês, feriados do mês (cada um abre o dia), próximos feriadões, ocultados e a fonte dos feriados.
 
+## Calendário no celular
+
+`/app/calendario/celular` (refaz o PR 37), com o caminho no fim do Calendário ("Ver os voos no calendário do celular ›") e em Mais › Ajustes.
+
+- **Desligado:** "Gerar link", o único botão cheio.
+- **Link gerado:** bloco próprio com o campo "Seu link" (só leitura), "Copiar link", "Abrir no iPhone ou Mac" (`webcal://`) e o aviso de que o link aparece só desta vez.
+- **Ligado:** "Ligado desde…" e a última leitura pelo calendário; "Gerar novo link" (de contorno, pergunta antes) e "Desligar" (discreto, pergunta antes).
+- **Como adicionar:** iPhone ou Mac e Google Agenda, em dois passos, e o aviso do que o link mostra (rota, horário e voo; sem localizador nem valores).
+
 ## Passagem
 
 A passagem abre para olhar (`/app/passagens/{id}`); o formulário fica em "Editar" (`/app/passagens/{id}/editar`), que volta para a passagem ao salvar. Textos de `src/lib/trips/passagem.ts`.
