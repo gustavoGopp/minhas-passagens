@@ -33,18 +33,10 @@ export default function AppHome() {
     <main className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">Início</h1>
-        {/* No computador, "Nova passagem" e "Importar do Gmail" ficam no menu lateral. */}
-        <div className="flex items-center gap-2 lg:hidden">
-          <Link
-            href="/app/passagens/importar"
-            className="text-apagado hover:text-texto-forte inline-flex min-h-11 items-center px-2 text-sm"
-          >
-            Importar do Gmail
-          </Link>
-          <LinkButton href="/app/passagens/nova" variant="secondary">
-            + Nova
-          </LinkButton>
-        </div>
+        {/* No computador, "Nova passagem" fica no menu lateral; "Importar do Gmail" mora em Nova. */}
+        <LinkButton href="/app/passagens/nova" variant="secondary" className="lg:hidden">
+          + Nova
+        </LinkButton>
       </div>
       <Suspense fallback={<p className="text-apagado text-sm">Carregando passagens…</p>}>
         <Painel />
