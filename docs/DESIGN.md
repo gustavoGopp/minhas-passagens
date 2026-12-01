@@ -108,3 +108,9 @@ A passagem abre para olhar (`/app/passagens/{id}`); o formulário fica em "Edita
 - **Compra:** valor, quando e onde foi comprada, etiqueta, observações. Cancelada ou remarcada com ícone e palavra.
 - **Reembolsos e créditos** da passagem, com "Registrar reembolso ou crédito" recolhido.
 - **No fim, discretos:** "Marcar como cancelada" (ou "Reativar") e "Apagar", que pergunta antes.
+
+## Nova passagem e formulário
+
+- **Nova passagem:** "‹ Passagens", o título e "Importar do Gmail" no topo (o Início não repete o link). Abas "Colar texto", "Print ou PDF" e "Manual", sublinhadas.
+- **Formulário** (`passagens/booking-form.tsx`, o mesmo em Nova e em Editar): "Só os campos com * são obrigatórios"; Companhia; os trechos ("Trecho 1"…, com De, Para e Partida obrigatórios; o asterisco fica fora do rótulo, que continua "De", "Para"…); a compra com localizador, data e valor à vista; "Mais sobre a compra" recolhido (onde comprou, vendedor, etiqueta, observações), aberto sozinho quando a compra é com milhas.
+- **Aeroporto desconhecido:** bloco neutro com ícone e "Confira os horários", e a caixa "Conferi os horários". Nada de âmbar: amarelo é só do check-in.

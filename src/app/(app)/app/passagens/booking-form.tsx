@@ -1,16 +1,27 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
+import { button } from "@/components/ui";
 import { listAirports } from "@/lib/airports";
 import { AIRLINES, BUS, CHANNELS, isBus } from "@/lib/trips/airlines";
 import { emptyLeg, unknownAirports, type BookingDraft, type LegDraft } from "@/lib/trips/draft";
 import { saveBookingAction, type SaveState } from "./actions";
 
+/** Campo com 16 px de letra (no iPhone, menos que isso dá zoom) e 44 px de altura. */
 const input =
-  "w-full rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-base sm:text-sm";
+  "min-h-11 w-full rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-base text-texto-forte";
 const label = "flex flex-col gap-1 text-sm font-medium";
 // Moedas mais comuns; a que já veio na passagem entra na lista mesmo se não estiver aqui.
 const CURRENCIES = ["BRL", "USD", "EUR", "ARS", "CLP", "GBP"];
+
+/** Marca de campo obrigatório: fora do nome que o leitor de tela lê. */
+const Obrigatorio = () => (
+  <span aria-hidden className="text-apagado">
+    *
+  </span>
+);
+
+type Set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => void;
 
 export function BookingForm({
   initial,
@@ -32,8 +43,7 @@ export function BookingForm({
     else router.push(`/app/passagens/${state.savedId}`);
   }, [state.savedId, onSaved, router]);
 
-  const set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) =>
-    setD((p) => ({ ...p, [k]: v }));
+  const set: Set = (k, v) => setD((p) => ({ ...p, [k]: v }));
   const setLeg = (i: number, patch: Partial<LegDraft>) =>
     setD((p) => ({
       ...p,
@@ -41,10 +51,274 @@ export function BookingForm({
       // Trocou aeroporto ou horário: a conferência anterior deixa de valer.
       confirm_unknown_airports: false,
     }));
-  const isMiles = d.channel === "miles";
   const bus = isBus(d.airline);
-  const currency = d.currency ?? "BRL";
   const unknown = unknownAirports(d);
+
+  return (
+    <form action={action} className="flex flex-col gap-5">
+      <input type="hidden" name="payload" value={JSON.stringify(d)} />
+      <datalist id="aeroportos">
+        {listAirports().map((a) => (
+          <option key={a.iata} value={a.iata}>
+            {a.city} – {a.name}
+          </option>
+        ))}
+      </datalist>
+      <p className="text-apagado text-sm">
+        Só os campos com * são obrigatórios. O resto pode ficar em branco.
+      </p>
+
+      <label className={label}>
+        Companhia
+        <select
+          className={input}
+          value={d.airline}
+          onChange={(e) => {
+            const v = e.target.value;
+            // Ônibus vale para a passagem inteira: entrar ou sair dele troca todos os trechos.
+            const todos = isBus(v) || isBus(d.airline);
+            setD((p) => ({
+              ...p,
+              airline: v,
+              legs: p.legs.map((l) => ({
+                ...l,
+                airline: todos || l.airline === p.airline ? v : l.airline,
+              })),
+            }));
+          }}
+        >
+          {AIRLINES.map((a) => (
+            <option key={a.code} value={a.code}>
+              {a.name}
+            </option>
+          ))}
+          <option value={BUS}>Ônibus</option>
+        </select>
+      </label>
+
+      <fieldset className="flex flex-col gap-3">
+        <legend className="font-placa mb-1 text-lg font-semibold">Trechos</legend>
+        {bus ? (
+          <p className="text-apagado text-sm">
+            Em “De” e “Para”, use o aeroporto que você usaria nessa viagem (ex.: SDU e CGH). É por
+            ele que o monitor de preços compara o ônibus com os voos.
+          </p>
+        ) : null}
+        {d.legs.map((l, i) => (
+          <Trecho
+            key={i}
+            l={l}
+            n={i + 1}
+            bus={bus}
+            setLeg={(patch) => setLeg(i, patch)}
+            remover={
+              d.legs.length > 1
+                ? () => setD((p) => ({ ...p, legs: p.legs.filter((_, j) => j !== i) }))
+                : null
+            }
+          />
+        ))}
+        <button
+          type="button"
+          className={`${button.secondary} self-start`}
+          onClick={() =>
+            setD((p) => {
+              const last = p.legs[p.legs.length - 1];
+              // Atalho para a volta: inverte origem e destino do último trecho.
+              return {
+                ...p,
+                legs: [
+                  ...p.legs,
+                  {
+                    ...emptyLeg(last?.airline ?? p.airline),
+                    origin: last?.destination ?? "",
+                    destination: last?.origin ?? "",
+                  },
+                ],
+              };
+            })
+          }
+        >
+          + Adicionar trecho (volta ou conexão)
+        </button>
+      </fieldset>
+
+      <Compra d={d} set={set} bus={bus} />
+
+      {unknown.length ? (
+        <AvisoAeroporto
+          aeroportos={unknown}
+          conferi={Boolean(d.confirm_unknown_airports)}
+          onConferir={(v) => set("confirm_unknown_airports", v)}
+        />
+      ) : null}
+
+      {state.error ? (
+        <p role="alert" className="text-erro text-sm">
+          {state.error}
+        </p>
+      ) : null}
+      <button type="submit" disabled={pending} className={`${button.primary} disabled:opacity-60`}>
+        {pending ? "Salvando…" : d.id ? "Salvar alterações" : "Salvar passagem"}
+      </button>
+    </form>
+  );
+}
+
+function Trecho({
+  l,
+  n,
+  bus,
+  setLeg,
+  remover,
+}: {
+  l: LegDraft;
+  n: number;
+  bus: boolean;
+  setLeg: (patch: Partial<LegDraft>) => void;
+  remover: (() => void) | null;
+}) {
+  const base = useId();
+  // O asterisco fica fora do rótulo: o nome do campo continua "De", "Para"…
+  const campo = (rotulo: string, el: (id: string) => React.ReactNode, obrigatorio = false) => {
+    const id = `${base}-${rotulo}`;
+    return (
+      <div className={label}>
+        <span className="flex gap-1">
+          <label htmlFor={id}>{rotulo}</label>
+          {obrigatorio ? <Obrigatorio /> : null}
+        </span>
+        {el(id)}
+      </div>
+    );
+  };
+  return (
+    <div className="border-linha bg-superficie flex flex-col gap-3 rounded-lg border p-3">
+      <p className="font-placa text-base font-semibold" aria-hidden>
+        Trecho {n}
+      </p>
+      <div className="grid grid-cols-2 gap-3">
+        {campo(
+          "De",
+          (id) => (
+            <input
+              id={id}
+              className={input}
+              list="aeroportos"
+              placeholder="SDU"
+              value={l.origin}
+              onChange={(e) => setLeg({ origin: e.target.value.toUpperCase().slice(0, 3) })}
+            />
+          ),
+          true,
+        )}
+        {campo(
+          "Para",
+          (id) => (
+            <input
+              id={id}
+              className={input}
+              list="aeroportos"
+              placeholder="CGH"
+              value={l.destination}
+              onChange={(e) => setLeg({ destination: e.target.value.toUpperCase().slice(0, 3) })}
+            />
+          ),
+          true,
+        )}
+        {campo(
+          "Partida (hora local)",
+          (id) => (
+            <input
+              id={id}
+              className={input}
+              type="datetime-local"
+              value={l.departure_local}
+              onChange={(e) => setLeg({ departure_local: e.target.value })}
+            />
+          ),
+          true,
+        )}
+        {campo("Chegada (hora local)", (id) => (
+          <input
+            id={id}
+            className={input}
+            type="datetime-local"
+            value={l.arrival_local}
+            onChange={(e) => setLeg({ arrival_local: e.target.value })}
+          />
+        ))}
+        {bus ? (
+          <>
+            {campo("Ponto de embarque", (id) => (
+              <input
+                id={id}
+                className={input}
+                placeholder="Ex.: Barra Funda"
+                maxLength={80}
+                value={l.origin_place ?? ""}
+                onChange={(e) => setLeg({ origin_place: e.target.value })}
+              />
+            ))}
+            {campo("Ponto de desembarque", (id) => (
+              <input
+                id={id}
+                className={input}
+                placeholder="Ex.: Leblon"
+                maxLength={80}
+                value={l.destination_place ?? ""}
+                onChange={(e) => setLeg({ destination_place: e.target.value })}
+              />
+            ))}
+          </>
+        ) : (
+          <>
+            {campo("Voo", (id) => (
+              <input
+                id={id}
+                className={input}
+                placeholder="AD 4512"
+                value={l.flight_number}
+                onChange={(e) => setLeg({ flight_number: e.target.value.toUpperCase() })}
+              />
+            ))}
+            {campo("Companhia do trecho", (id) => (
+              <select
+                id={id}
+                className={input}
+                value={l.airline}
+                onChange={(e) => setLeg({ airline: e.target.value })}
+              >
+                {AIRLINES.map((a) => (
+                  <option key={a.code} value={a.code}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            ))}
+          </>
+        )}
+      </div>
+      {remover ? (
+        <button
+          type="button"
+          className="text-apagado hover:text-texto-forte min-h-11 self-start text-sm underline underline-offset-4"
+          onClick={remover}
+        >
+          Remover trecho
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Compra: localizador, valor e data à vista; o que se usa menos ("Onde comprou",
+ * vendedor, etiqueta, observações) fica recolhido em "Mais sobre a compra".
+ */
+function Compra({ d, set, bus }: { d: BookingDraft; set: Set; bus: boolean }) {
+  const isMiles = d.channel === "miles";
+  const currency = d.currency ?? "BRL";
   const currencySelect = (
     <select
       className={`${input} w-24`}
@@ -60,18 +334,11 @@ export function BookingForm({
       ))}
     </select>
   );
-
   return (
-    <form action={action} className="flex flex-col gap-4">
-      <input type="hidden" name="payload" value={JSON.stringify(d)} />
-      <datalist id="aeroportos">
-        {listAirports().map((a) => (
-          <option key={a.iata} value={a.iata}>
-            {a.city} – {a.name}
-          </option>
-        ))}
-      </datalist>
-
+    <fieldset className="flex flex-col gap-3">
+      <legend className="font-placa mb-1 text-lg font-semibold">
+        Compra <span className="text-apagado font-sans text-sm font-normal">opcional</span>
+      </legend>
       <div className="grid grid-cols-2 gap-3">
         <label className={label}>
           Localizador
@@ -82,53 +349,12 @@ export function BookingForm({
           />
         </label>
         <label className={label}>
-          Companhia
-          <select
-            className={input}
-            value={d.airline}
-            onChange={(e) => {
-              const v = e.target.value;
-              // Ônibus vale para a passagem inteira: entrar ou sair dele troca todos os trechos.
-              const todos = isBus(v) || isBus(d.airline);
-              setD((p) => ({
-                ...p,
-                airline: v,
-                legs: p.legs.map((l) => ({
-                  ...l,
-                  airline: todos || l.airline === p.airline ? v : l.airline,
-                })),
-              }));
-            }}
-          >
-            {AIRLINES.map((a) => (
-              <option key={a.code} value={a.code}>
-                {a.name}
-              </option>
-            ))}
-            <option value={BUS}>Ônibus</option>
-          </select>
-        </label>
-        <label className={label}>
-          Onde comprou
-          <select
-            className={input}
-            value={d.channel}
-            onChange={(e) => set("channel", e.target.value as BookingDraft["channel"])}
-          >
-            {CHANNELS.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={label}>
-          {bus ? "Empresa de ônibus" : "Vendedor"}
+          Data da compra
           <input
             className={input}
-            placeholder={bus ? "Ex.: nome da viação" : "Ex.: 123milhas, Smiles"}
-            value={d.seller}
-            onChange={(e) => set("seller", e.target.value)}
+            type="date"
+            value={d.purchased_on}
+            onChange={(e) => set("purchased_on", e.target.value)}
           />
         </label>
         {isMiles ? (
@@ -156,7 +382,7 @@ export function BookingForm({
             </label>
           </>
         ) : (
-          <label className={label}>
+          <label className={`${label} col-span-2`}>
             Valor pago
             <div className="flex gap-2">
               <input
@@ -170,181 +396,9 @@ export function BookingForm({
             </div>
           </label>
         )}
-        <label className={label}>
-          Data da compra
-          <input
-            className={input}
-            type="date"
-            value={d.purchased_on}
-            onChange={(e) => set("purchased_on", e.target.value)}
-          />
-        </label>
-        <label className={label}>
-          Etiqueta
-          <select
-            className={input}
-            value={d.tag}
-            onChange={(e) => set("tag", e.target.value as BookingDraft["tag"])}
-          >
-            <option value="personal">Pessoal</option>
-            <option value="work">Trabalho</option>
-          </select>
-        </label>
       </div>
-
-      <fieldset className="flex flex-col gap-3">
-        <legend className="mb-1 text-sm font-semibold">Trechos</legend>
-        {bus ? (
-          <p className="text-apagado text-sm">
-            Em “De” e “Para”, use o aeroporto que você usaria nessa viagem (ex.: SDU e CGH). É por
-            ele que o monitor de preços compara o ônibus com os voos.
-          </p>
-        ) : null}
-        {d.legs.map((l, i) => (
-          <div
-            key={i}
-            className="border-linha bg-superficie flex flex-col gap-3 rounded-xl border p-3"
-          >
-            <div className="grid grid-cols-2 gap-3">
-              <label className={label}>
-                De
-                <input
-                  className={input}
-                  list="aeroportos"
-                  placeholder="SDU"
-                  value={l.origin}
-                  onChange={(e) => setLeg(i, { origin: e.target.value.toUpperCase().slice(0, 3) })}
-                />
-              </label>
-              <label className={label}>
-                Para
-                <input
-                  className={input}
-                  list="aeroportos"
-                  placeholder="CGH"
-                  value={l.destination}
-                  onChange={(e) =>
-                    setLeg(i, { destination: e.target.value.toUpperCase().slice(0, 3) })
-                  }
-                />
-              </label>
-              <label className={label}>
-                Partida (hora local)
-                <input
-                  className={input}
-                  type="datetime-local"
-                  value={l.departure_local}
-                  onChange={(e) => setLeg(i, { departure_local: e.target.value })}
-                />
-              </label>
-              <label className={label}>
-                Chegada (hora local)
-                <input
-                  className={input}
-                  type="datetime-local"
-                  value={l.arrival_local}
-                  onChange={(e) => setLeg(i, { arrival_local: e.target.value })}
-                />
-              </label>
-              {bus ? (
-                <>
-                  <label className={label}>
-                    Ponto de embarque
-                    <input
-                      className={input}
-                      placeholder="Ex.: Barra Funda"
-                      maxLength={80}
-                      value={l.origin_place ?? ""}
-                      onChange={(e) => setLeg(i, { origin_place: e.target.value })}
-                    />
-                  </label>
-                  <label className={label}>
-                    Ponto de desembarque
-                    <input
-                      className={input}
-                      placeholder="Ex.: Leblon"
-                      maxLength={80}
-                      value={l.destination_place ?? ""}
-                      onChange={(e) => setLeg(i, { destination_place: e.target.value })}
-                    />
-                  </label>
-                </>
-              ) : (
-                <>
-                  <label className={label}>
-                    Voo
-                    <input
-                      className={input}
-                      placeholder="AD 4512"
-                      value={l.flight_number}
-                      onChange={(e) => setLeg(i, { flight_number: e.target.value.toUpperCase() })}
-                    />
-                  </label>
-                  <label className={label}>
-                    Companhia do trecho
-                    <select
-                      className={input}
-                      value={l.airline}
-                      onChange={(e) => setLeg(i, { airline: e.target.value })}
-                    >
-                      {AIRLINES.map((a) => (
-                        <option key={a.code} value={a.code}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </>
-              )}
-            </div>
-            {d.legs.length > 1 ? (
-              <button
-                type="button"
-                className="text-apagado self-start text-xs underline underline-offset-2"
-                onClick={() => setD((p) => ({ ...p, legs: p.legs.filter((_, j) => j !== i) }))}
-              >
-                Remover trecho
-              </button>
-            ) : null}
-          </div>
-        ))}
-        <button
-          type="button"
-          className="border-linha-forte self-start rounded-lg border px-3 py-2 text-sm"
-          onClick={() =>
-            setD((p) => {
-              const last = p.legs[p.legs.length - 1];
-              // Atalho para a volta: inverte origem e destino do último trecho.
-              return {
-                ...p,
-                legs: [
-                  ...p.legs,
-                  {
-                    ...emptyLeg(last?.airline ?? p.airline),
-                    origin: last?.destination ?? "",
-                    destination: last?.origin ?? "",
-                  },
-                ],
-              };
-            })
-          }
-        >
-          + Adicionar trecho (volta ou conexão)
-        </button>
-      </fieldset>
-
-      <label className={label}>
-        Observações
-        <textarea
-          className={input}
-          rows={2}
-          value={d.notes}
-          onChange={(e) => set("notes", e.target.value)}
-        />
-      </label>
-
       {currency === "" ? (
-        <p className="text-alerta-forte text-sm">
+        <p className="text-erro text-sm">
           Não consegui identificar a moeda do valor. Escolha a moeda ao lado dele.
         </p>
       ) : currency !== "BRL" ? (
@@ -352,36 +406,96 @@ export function BookingForm({
           Valor em {currency}: fica guardado nessa moeda e não entra na soma de gastos em reais.
         </p>
       ) : null}
-      {unknown.length ? (
-        <div className="bg-alerta-fundo flex flex-col gap-2 rounded-lg border border-amber-300 p-3 text-sm text-amber-900 dark:border-amber-700 dark:text-amber-100">
-          <p>
-            Não conheço o aeroporto {unknown.join(", ")}. Informe os horários de{" "}
-            {unknown.join(", ")} no horário de Brasília. Os demais aeroportos continuam no horário
-            local de cada um.
-          </p>
-          <label className="flex items-center gap-2 font-medium">
+      <details className="group border-linha border-t pt-1" open={isMiles || undefined}>
+        <summary className="text-texto-forte flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
+          <span aria-hidden className="text-apagado transition-transform group-open:rotate-90">
+            ›
+          </span>
+          Mais sobre a compra
+          <span className="text-apagado font-normal">· onde comprou, etiqueta, observações</span>
+        </summary>
+        <div className="grid grid-cols-2 gap-3 pt-2">
+          <label className={label}>
+            Onde comprou
+            <select
+              className={input}
+              value={d.channel}
+              onChange={(e) => set("channel", e.target.value as BookingDraft["channel"])}
+            >
+              {CHANNELS.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className={label}>
+            {bus ? "Empresa de ônibus" : "Vendedor"}
             <input
-              type="checkbox"
-              checked={Boolean(d.confirm_unknown_airports)}
-              onChange={(e) => set("confirm_unknown_airports", e.target.checked)}
+              className={input}
+              placeholder={bus ? "Ex.: nome da viação" : "Ex.: 123milhas, Smiles"}
+              value={d.seller}
+              onChange={(e) => set("seller", e.target.value)}
             />
-            Conferi os horários
+          </label>
+          <label className={label}>
+            Etiqueta
+            <select
+              className={input}
+              value={d.tag}
+              onChange={(e) => set("tag", e.target.value as BookingDraft["tag"])}
+            >
+              <option value="personal">Pessoal</option>
+              <option value="work">Trabalho</option>
+            </select>
+          </label>
+          <label className={`${label} col-span-2`}>
+            Observações
+            <textarea
+              className={input}
+              rows={2}
+              value={d.notes}
+              onChange={(e) => set("notes", e.target.value)}
+            />
           </label>
         </div>
-      ) : null}
+      </details>
+    </fieldset>
+  );
+}
 
-      {state.error ? (
-        <p role="alert" className="text-erro text-sm">
-          {state.error}
-        </p>
-      ) : null}
-      <button
-        type="submit"
-        disabled={pending}
-        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-3 text-sm font-medium disabled:opacity-60"
-      >
-        {pending ? "Salvando…" : d.id ? "Salvar alterações" : "Salvar passagem"}
-      </button>
-    </form>
+/** Aeroporto fora das listas: os horários dele valem como de Brasília; a pessoa confere. */
+function AvisoAeroporto({
+  aeroportos,
+  conferi,
+  onConferir,
+}: {
+  aeroportos: string[];
+  conferi: boolean;
+  onConferir: (v: boolean) => void;
+}) {
+  return (
+    <div className="border-linha-forte bg-fundo-sutil flex flex-col gap-2 rounded-lg border p-3 text-sm">
+      <p className="text-texto-forte flex gap-2">
+        <span aria-hidden className="font-semibold">
+          ⚠
+        </span>
+        <span>
+          <span className="font-semibold">Confira os horários. </span>
+          Não conheço o aeroporto {aeroportos.join(", ")}. Informe os horários de{" "}
+          {aeroportos.join(", ")} no horário de Brasília. Os demais aeroportos continuam no horário
+          local de cada um.
+        </span>
+      </p>
+      <label className="text-texto-forte flex min-h-11 items-center gap-2 font-medium">
+        <input
+          type="checkbox"
+          className="h-5 w-5"
+          checked={conferi}
+          onChange={(e) => onConferir(e.target.checked)}
+        />
+        Conferi os horários
+      </label>
+    </div>
   );
 }

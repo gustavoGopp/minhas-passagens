@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
+import { button } from "@/components/ui";
 import { emptyDraft, type BookingDraft } from "@/lib/trips/draft";
 import { extractAction, type ExtractState } from "../actions";
 import { BookingForm } from "../booking-form";
@@ -40,10 +41,7 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <div
-        role="tablist"
-        className="border-linha-forte grid grid-cols-3 rounded-lg border p-1 text-sm"
-      >
+      <div role="tablist" aria-label="Como cadastrar" className="border-linha flex gap-1 border-b">
         {(["texto", "print", "manual"] as Mode[]).map((m) => (
           <button
             key={m}
@@ -51,23 +49,30 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
             type="button"
             aria-selected={mode === m}
             onClick={() => setMode(m)}
-            className={`rounded-md px-2 py-2 ${mode === m ? "bg-marca hover:bg-brand-strong text-sobre-marca" : ""}`}
+            className={`-mb-px min-h-11 border-b-2 px-3 text-base ${
+              mode === m
+                ? "border-texto-forte text-texto-forte font-semibold"
+                : "text-apagado hover:text-texto-forte border-transparent"
+            }`}
           >
-            {m === "texto" ? "Colar texto" : m === "print" ? "Print/PDF" : "Manual"}
+            {m === "texto" ? "Colar texto" : m === "print" ? "Print ou PDF" : "Manual"}
           </button>
         ))}
       </div>
 
       <p className="text-apagado text-sm">
         Ônibus: escolha “Ônibus” em Companhia no modo Manual, ou{" "}
-        <Link className="underline underline-offset-4" href="/app/passagens/onibus">
+        <Link
+          className="text-texto-forte underline underline-offset-4"
+          href="/app/passagens/onibus"
+        >
           cole uma lista de passagens de ônibus
         </Link>
         .
       </p>
 
       {mode !== "manual" && !hasKey ? (
-        <p className="bg-alerta-fundo rounded-lg border border-amber-300 p-3 text-sm text-amber-900 dark:border-amber-900 dark:text-amber-100">
+        <p className="border-linha-forte bg-fundo-sutil text-texto-forte rounded-lg border p-3 text-sm">
           A leitura automática usa sua chave da Anthropic (custa centavos).{" "}
           <Link className="underline underline-offset-2" href="/app/integracoes">
             Cadastrar chave
@@ -83,12 +88,9 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
             rows={8}
             required
             placeholder="Cole aqui o e-mail de confirmação da companhia ou da agência."
-            className="border-linha-forte bg-superficie rounded-lg border px-3 py-2 text-base sm:text-sm"
+            className="border-linha-forte bg-superficie text-texto-forte rounded-lg border px-3 py-2 text-base"
           />
-          <button
-            disabled={busy}
-            className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-3 text-sm font-medium disabled:opacity-60"
-          >
+          <button disabled={busy} className={`${button.primary} disabled:opacity-60`}>
             {busy ? "Lendo…" : "Ler com IA"}
           </button>
         </form>
@@ -112,12 +114,9 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
             type="file"
             accept="image/*,application/pdf"
             required
-            className="file:bg-linha text-sm file:mr-3 file:rounded-lg file:border-0 file:px-3 file:py-2"
+            className="file:bg-fundo-sutil file:text-texto-forte min-h-11 text-base file:mr-3 file:min-h-11 file:rounded-lg file:border-0 file:px-3"
           />
-          <button
-            disabled={busy}
-            className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-3 text-sm font-medium disabled:opacity-60"
-          >
+          <button disabled={busy} className={`${button.primary} disabled:opacity-60`}>
             {busy ? "Lendo…" : "Ler com IA"}
           </button>
         </form>

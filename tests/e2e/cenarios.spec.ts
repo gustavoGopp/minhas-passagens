@@ -627,3 +627,31 @@ test("Passagem para olhar", async ({ page, context, baseURL }, info) => {
   await expect(page).toHaveURL(new RegExp(`/app/passagens/${id}$`));
   await expect(page.getByRole("heading", { level: 1, name: "Passagem" })).toBeVisible();
 });
+
+// Apoio à repaginação (não é cenário de aceitação): "Nova passagem" mais curta.
+test("Nova passagem mais curta", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+
+  await page.goto("/app/passagens/nova");
+  const principal = page.getByRole("main");
+  await expect(principal.getByRole("link", { name: "Importar do Gmail" })).toHaveAttribute(
+    "href",
+    "/app/passagens/importar",
+  );
+  await expect(principal.getByRole("tab", { name: "Manual" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  // O que é menos usado na compra fica recolhido até a pessoa abrir.
+  await expect(page.getByLabel("Onde comprou")).toBeHidden();
+  await expect(page.getByLabel("Observações")).toBeHidden();
+  await page.getByText("Mais sobre a compra").click();
+  await expect(page.getByLabel("Onde comprou")).toBeVisible();
+  await expect(page.getByLabel("Observações")).toBeVisible();
+  await conferirTela(page, info, "nova-passagem");
+
+  // O Início não repete "Importar do Gmail": no celular ele fica dentro de "Nova passagem".
+  await page.goto("/app");
+  await expect(principal.getByRole("link", { name: "Importar do Gmail" })).toHaveCount(0);
+});
