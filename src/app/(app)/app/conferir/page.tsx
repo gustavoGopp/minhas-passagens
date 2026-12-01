@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Voltar } from "@/components/ui";
 import { Suspense } from "react";
 import { FlightLine } from "@/components/flight-line";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -28,9 +28,7 @@ const br = (iso: string) => iso.split("-").reverse().join("/");
 export default function ConferirPage() {
   return (
     <main className="flex flex-col gap-6">
-      <Link href="/app" className="text-apagado text-sm underline underline-offset-4">
-        ← Passagens
-      </Link>
+      <Voltar href="/app">Início</Voltar>
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Conferir passagens</h1>
         <p className="text-apagado text-sm leading-6">

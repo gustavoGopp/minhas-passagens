@@ -397,3 +397,32 @@ test("C13 — Apagar pede confirmação", async ({ page, context, baseURL }, inf
   expect(await tocar("Remover chave", "confirmar")).toContain("Remover esta chave");
   await expect.poll(() => quantos("user_integrations")).toBe(0);
 });
+
+// Apoio à repaginação (não é cenário de aceitação): o menu da A3.
+test("Menu principal", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  const celular = info.project.name.startsWith("celular");
+  const menu = page.getByRole("navigation", { name: "Principal" });
+
+  await page.goto("/app");
+  await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
+  await expect(menu.getByRole("link")).toHaveText(
+    celular
+      ? ["Início", "Preços", "Calendário", "Gastos", "Mais"]
+      : ["Início", "Preços", "Calendário", "Gastos", "Créditos", "Mais"],
+  );
+  await expect(menu.getByRole("link", { name: "Início" })).toHaveAttribute("aria-current", "page");
+  if (!celular) {
+    await expect(page.getByRole("link", { name: "Nova passagem" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Importar do Gmail" })).toBeVisible();
+  }
+  await conferirTela(page, info, "menu-inicio");
+
+  // Créditos tem lugar no menu do computador; no celular ele fica em "Mais".
+  await page.goto("/app/creditos");
+  await expect(menu.getByRole("link", { name: celular ? "Mais" : "Créditos" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});

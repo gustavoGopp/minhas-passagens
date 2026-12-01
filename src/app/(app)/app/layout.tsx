@@ -5,11 +5,11 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-full flex-1 flex-col">
+    <div className="flex min-h-full flex-1 flex-col lg:flex-row">
       <Suspense fallback={<NavList pathname={null} />}>
         <AppNav />
       </Suspense>
-      <div className="mx-auto w-full max-w-3xl flex-1 px-4 pt-6 pb-28 sm:pb-10">
+      <div className="mx-auto w-full max-w-3xl flex-1 px-4 pt-6 pb-28 lg:px-8 lg:pt-8 lg:pb-10">
         <Suspense fallback={<p className="text-apagado text-sm">Carregando sua conta…</p>}>
           <UserGate>{children}</UserGate>
         </Suspense>

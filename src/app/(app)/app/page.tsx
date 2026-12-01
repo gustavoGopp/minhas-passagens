@@ -30,14 +30,15 @@ import type { FlightRow } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
 import { formatBRL, groupByLocalYear, pastFlights, upcomingFlights } from "@/lib/trips/summary";
 
-export const metadata = { title: "Passagens" };
+export const metadata = { title: "Início" };
 
 export default function AppHome() {
   return (
     <main className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Passagens</h1>
-        <div className="flex items-center gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">Início</h1>
+        {/* No computador, "Nova passagem" e "Importar do Gmail" ficam no menu lateral. */}
+        <div className="flex items-center gap-3 lg:hidden">
           <Link href="/app/passagens/importar" className="text-sm underline underline-offset-4">
             Importar do Gmail
           </Link>

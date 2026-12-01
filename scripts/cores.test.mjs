@@ -18,7 +18,6 @@ export const DARK_PERMITIDOS = {
   "src/app/(app)/app/passagens/nova/new-booking-flow.tsx": 2,
   "src/app/(app)/app/passagens/onibus/lista-form.tsx": 1,
   "src/app/(app)/app/passagens/onibus/page.tsx": 1,
-  "src/components/app-nav.tsx": 4,
   "src/components/long-weekends.tsx": 1,
   "src/components/price-chart.tsx": 5,
   "src/components/ui.tsx": 3,
