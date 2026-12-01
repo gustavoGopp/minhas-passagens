@@ -1,11 +1,13 @@
 @import "tailwindcss";
 
 /*
- * Identidade visual "cartão de embarque" (docs/DESIGN.md).
- * A escala zinc do Tailwind é redefinida com neutros próprios (frios, levemente
- * azulados): todas as telas mudam juntas e o contraste AA foi conferido par a par
- * (texto secundário zinc-600 no claro e zinc-400 no escuro ≥ 5,5:1).
- * `brand` é o anil da marca; `brand-dark` é a versão para o tema escuro.
+ * Visual "Painel de embarque" (direção A3, aprovada pelo dono em 01/12/2026;
+ * docs/DESIGN.md). A hora é o herói, linha em vez de caixa, um botão cheio por
+ * tela e o amarelo de placa só para o que tem prazo.
+ *
+ * A escala zinc continua redefinida com neutros frios, para os poucos usos crus que
+ * restam. Os cantos seguem a escala da A3: 3, 6 e 14 px, pelos nomes do Tailwind,
+ * para todas as telas mudarem juntas.
  */
 @theme {
   --color-zinc-50: #f7f8fa;
@@ -20,123 +22,151 @@
   --color-zinc-900: #171b22;
   --color-zinc-950: #0e1116;
 
-  --color-brand: #1e4fd8;
-  --color-brand-strong: #173ea9;
-  --color-brand-soft: #e8edfc;
-  --color-brand-dark: #8fb0ff;
-  --color-brand-dark-soft: #1b2440;
-  /* Texto secundário sobre o cartão da marca (contraste ≥ 4,5:1). */
-  --color-on-brand-muted: #dde5fb;
+  /* O antigo azul da marca passa a ser a tinta da A3 (usado em dark: e por nome cru). */
+  --color-brand-dark: #eaf0f5;
+  --color-brand-dark-soft: #2b3744;
+  --color-on-brand-muted: #b6c2ce;
+
+  --radius-xs: 3px;
+  --radius-sm: 3px;
+  --radius-md: 3px;
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  --radius-2xl: 6px;
+  --radius-3xl: 14px;
 }
 
 /*
- * Cores com nome (P32; docs/DESIGN.md). Cada uma vale um tom no tema claro e outro
- * no escuro: use `text-apagado`, não `text-zinc-600 dark:text-zinc-400`. Os pares
- * vieram das telas como estavam em 30/11/2026, sem mudar nenhum pixel.
+ * Cores com nome. Cada uma tem um valor no tema claro e outro no escuro, sempre em
+ * hexadecimal: scripts/contraste.test.mjs confere o contraste AA de cada par em uso.
+ * Use `text-apagado`, `bg-superficie`, `border-linha`: nunca o par
+ * `text-zinc-600 dark:text-zinc-400`.
  */
 :root {
-  --background: #f6f5f1;
-  --foreground: #14161a;
+  color-scheme: light;
 
-  /* Neutros */
-  --superficie: --theme(--color-white inline);
-  --fundo-sutil: --theme(--color-zinc-50 inline);
-  --linha: --theme(--color-zinc-200 inline);
-  --linha-forte: --theme(--color-zinc-300 inline);
-  --apagado: --theme(--color-zinc-600 inline);
-  --texto-medio: --theme(--color-zinc-700 inline);
-  --texto-forte: --theme(--color-zinc-900 inline);
-  /* Marca */
-  --marca: --theme(--color-brand inline);
-  --sobre-marca: --theme(--color-white inline);
-  --sobre-marca-apagado: --theme(--color-on-brand-muted inline);
-  /* Erro */
-  --erro: --theme(--color-red-700 inline);
-  --erro-forte: --theme(--color-red-800 inline);
-  --erro-linha: --theme(--color-red-300 inline);
-  --erro-fundo: --theme(--color-red-50 inline);
-  /* Sucesso */
-  --sucesso: --theme(--color-green-700 inline);
-  /* Alerta */
-  --alerta: --theme(--color-amber-700 inline);
-  --alerta-forte: --theme(--color-amber-800 inline);
-  --alerta-texto: --theme(--color-amber-900 inline);
-  --alerta-linha: --theme(--color-amber-300 inline);
-  --alerta-fundo: --theme(--color-amber-50 inline);
-  --alerta-destaque: --theme(--color-amber-100 inline);
+  /* Piso e tinta */
+  --background: #f4f6f8;
+  --foreground: #101b28;
+  --superficie: #ffffff;
+  --fundo-sutil: #e8ecf1;
+  --marcado: #e1e6ec;
+  --linha: #d4dae1;
+  --linha-forte: #7e8b99;
+  --texto-forte: #101b28;
+  --texto-medio: #2f3c4c;
+  --apagado: #4b596a;
+  /* Ação: botão principal e link, em tinta */
+  --marca: #101b28;
+  --marca-forte: #2a3747;
+  --sobre-marca: #ffffff;
+  --sobre-marca-apagado: #b6c2ce;
+  /* Sinal: o amarelo de placa, só no que tem prazo */
+  --sinal: #ffc800;
+  --sobre-sinal: #17130a;
+  --foco: #101b28;
+  /* Problema */
+  --erro: #b3261e;
+  --erro-forte: #8f1d17;
+  --erro-linha: #ffa2a2;
+  --erro-fundo: #fef2f2;
+  /* Aberto, feito, no alvo */
+  --sucesso: #0b6b3f;
+  --sucesso-fundo: #0a5232;
+  /* Atenção (âmbar): sai tela a tela, porque na A3 o amarelo é só do que tem prazo */
+  --alerta: #bb4d00;
+  --alerta-forte: #973c00;
+  --alerta-texto: #7b3306;
+  --alerta-linha: #ffd230;
+  --alerta-fundo: #fffbeb;
+  --alerta-destaque: #fef3c6;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0e1116;
-    --foreground: #ecedef;
+    color-scheme: dark;
 
-    --superficie: --theme(--color-zinc-900 inline);
-    --fundo-sutil: --theme(--color-zinc-900 inline);
-    --linha: --theme(--color-zinc-800 inline);
-    --linha-forte: --theme(--color-zinc-700 inline);
-    --apagado: --theme(--color-zinc-400 inline);
-    --texto-medio: --theme(--color-zinc-300 inline);
-    --texto-forte: --theme(--color-zinc-100 inline);
-    --marca: --theme(--color-brand-dark inline);
-    --sobre-marca: --theme(--color-zinc-950 inline);
-    --sobre-marca-apagado: --theme(--color-zinc-300 inline);
-    --erro: --theme(--color-red-300 inline);
-    --erro-forte: --theme(--color-red-200 inline);
-    --erro-linha: --theme(--color-red-900 inline);
-    --erro-fundo: --theme(--color-red-950 inline);
-    --sucesso: --theme(--color-green-300 inline);
-    --alerta: --theme(--color-amber-300 inline);
-    --alerta-forte: --theme(--color-amber-200 inline);
-    --alerta-texto: --theme(--color-amber-200 inline);
-    --alerta-linha: --theme(--color-amber-800 inline);
-    --alerta-fundo: --theme(--color-amber-950 inline);
-    --alerta-destaque: --theme(--color-amber-950 inline);
+    --background: #0e141b;
+    --foreground: #eaf0f5;
+    --superficie: #172029;
+    --fundo-sutil: #1d2833;
+    --marcado: #2b3744;
+    --linha: #2c3945;
+    --linha-forte: #6b7a8a;
+    --texto-forte: #eaf0f5;
+    --texto-medio: #c9d3dd;
+    --apagado: #a7b4c1;
+    --marca: #eaf0f5;
+    --marca-forte: #c9d3dd;
+    --sobre-marca: #0e141b;
+    --sobre-marca-apagado: #c3ccd6;
+    --sinal: #ffcb1f;
+    --sobre-sinal: #17130a;
+    --foco: #ffcb1f;
+    --erro: #ff9b8f;
+    --erro-forte: #ffc2ba;
+    --erro-linha: #82181a;
+    --erro-fundo: #460809;
+    --sucesso: #6dd49a;
+    --sucesso-fundo: #0b4428;
+    --alerta: #ffd230;
+    --alerta-forte: #fee685;
+    --alerta-texto: #fee685;
+    --alerta-linha: #973c00;
+    --alerta-fundo: #461901;
+    --alerta-destaque: #461901;
   }
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-barlow), system-ui, sans-serif;
+  --font-mono: var(--font-placa-barlow), var(--font-barlow), system-ui, sans-serif;
+  --font-placa: var(--font-placa-barlow), var(--font-barlow), system-ui, sans-serif;
 
   --color-superficie: var(--superficie);
   --color-fundo-sutil: var(--fundo-sutil);
+  --color-marcado: var(--marcado);
   --color-linha: var(--linha);
   --color-linha-forte: var(--linha-forte);
   --color-apagado: var(--apagado);
   --color-texto-medio: var(--texto-medio);
   --color-texto-forte: var(--texto-forte);
   --color-marca: var(--marca);
+  --color-marca-forte: var(--marca-forte);
   --color-sobre-marca: var(--sobre-marca);
   --color-sobre-marca-apagado: var(--sobre-marca-apagado);
+  --color-sinal: var(--sinal);
+  --color-sobre-sinal: var(--sobre-sinal);
+  --color-foco: var(--foco);
   --color-erro: var(--erro);
   --color-erro-forte: var(--erro-forte);
   --color-erro-linha: var(--erro-linha);
   --color-erro-fundo: var(--erro-fundo);
   --color-sucesso: var(--sucesso);
+  --color-sucesso-fundo: var(--sucesso-fundo);
   --color-alerta: var(--alerta);
   --color-alerta-forte: var(--alerta-forte);
   --color-alerta-texto: var(--alerta-texto);
   --color-alerta-linha: var(--alerta-linha);
   --color-alerta-fundo: var(--alerta-fundo);
   --color-alerta-destaque: var(--alerta-destaque);
+
+  /* Nomes crus do azul antigo, ainda usados nas telas: seguem a tinta e o tema. */
+  --color-brand: var(--marca);
+  --color-brand-strong: var(--marca-forte);
+  --color-brand-soft: var(--marcado);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-barlow), system-ui, sans-serif;
 }
 
-/* Foco sempre visível, na cor da marca. */
+/* Foco sempre visível: tinta no claro, amarelo de placa no escuro. */
 :focus-visible {
-  outline: 2px solid var(--color-brand);
+  outline: 2px solid var(--foco);
   outline-offset: 2px;
-}
-@media (prefers-color-scheme: dark) {
-  :focus-visible {
-    outline-color: var(--color-brand-dark);
-  }
 }

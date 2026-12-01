@@ -13,7 +13,7 @@ export const DARK_PERMITIDOS = {
   "src/app/(app)/app/monitor/[id]/page.tsx": 5,
   "src/app/(app)/app/monitor/page.tsx": 1,
   "src/app/(app)/app/monitor/piloto/pilot-runner.tsx": 4,
-  "src/app/(app)/app/page.tsx": 10,
+  "src/app/(app)/app/page.tsx": 9,
   "src/app/(app)/app/passagens/booking-form.tsx": 2,
   "src/app/(app)/app/passagens/nova/new-booking-flow.tsx": 2,
   "src/app/(app)/app/passagens/onibus/lista-form.tsx": 1,
@@ -21,7 +21,7 @@ export const DARK_PERMITIDOS = {
   "src/components/app-nav.tsx": 4,
   "src/components/long-weekends.tsx": 1,
   "src/components/price-chart.tsx": 5,
-  "src/components/ui.tsx": 8,
+  "src/components/ui.tsx": 3,
 };
 
 const raiz = path.join(import.meta.dirname, "..");

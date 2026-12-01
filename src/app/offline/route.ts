@@ -11,21 +11,21 @@ const HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1e4fd8">
+<meta name="theme-color" content="#101b28">
 <title>Sem conexão · Minhas Passagens</title>
 <style>
-  :root { --bg:#f6f5f1; --fg:#14161a; --muted:#5b606b; --card:#fff; --line:#e2e5ea; --brand:#1e4fd8; --on:#dde5fb; }
+  /* Cores da A3 (src/app/globals.css), repetidas aqui porque offline nada mais carrega. */
+  :root { color-scheme:light; --bg:#f4f6f8; --fg:#101b28; --muted:#4b596a; --card:#fff; --line:#d4dae1; --faixa:#e8ecf1; --brand:#101b28; --on:#b6c2ce; --botao:#101b28; --sobre:#fff; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#0e1116; --fg:#ecedef; --muted:#a3a9b5; --card:#171b22; --line:#262b35; --brand:#1b2440; --on:#cdd2da; }
+    :root { color-scheme:dark; --bg:#0e141b; --fg:#eaf0f5; --muted:#a7b4c1; --card:#172029; --line:#2c3945; --faixa:#1d2833; --brand:#2b3744; --on:#c3ccd6; --botao:#eaf0f5; --sobre:#0e141b; }
   }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; display:flex; flex-direction:column; gap:16px; }
-  .banner { background:#fef3c7; color:#78350f; border-radius:14px; padding:12px 14px; font-size:14px; font-weight:600; }
-  @media (prefers-color-scheme: dark) { .banner { background:#451a03; color:#fde68a; } }
+  .banner { background:var(--faixa); color:var(--fg); border-radius:6px; padding:12px 14px; font-size:14px; font-weight:600; }
   h1 { font-size:22px; margin:0; }
   .muted { color:var(--muted); font-size:13px; }
-  .pass { background:var(--brand); color:#fff; border-radius:24px; overflow:hidden; }
+  .pass { background:var(--brand); color:#fff; border-radius:14px; overflow:hidden; }
   .pass .top { padding:18px 18px 14px; display:flex; flex-direction:column; gap:8px; }
   .pass .stub { padding:14px 18px 18px; border-top:2px dashed rgba(255,255,255,.4); }
   .label { font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--on); }
@@ -34,11 +34,11 @@ const HTML = `<!doctype html>
   .city { font-size:12px; color:var(--on); }
   .locator { font: 600 26px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.2em; }
   .on { color:var(--on); font-size:13px; }
-  ul { list-style:none; margin:0; padding:0; background:var(--card); border:1px solid var(--line); border-radius:16px; }
+  ul { list-style:none; margin:0; padding:0; background:var(--card); border:1px solid var(--line); border-radius:6px; }
   li { padding:12px 14px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:2px; }
   li:first-child { border-top:0; }
   .route { font-weight:600; }
-  button { align-self:flex-start; font:600 14px system-ui, sans-serif; color:#fff; background:#1e4fd8; border:0; border-radius:12px; padding:10px 16px; }
+  button { align-self:flex-start; min-height:44px; font:600 14px system-ui, sans-serif; color:var(--sobre); background:var(--botao); border:0; border-radius:6px; padding:10px 16px; }
 </style>
 </head>
 <body>

@@ -1,48 +1,72 @@
 # Design
 
-Leia antes de criar ou mudar uma tela. Identidade "cartão de embarque": fundo de papel claro, cartões brancos com borda fina, um único azul anil de marca e o próximo voo em destaque como um bilhete. O visual atual é aprovado pelo dono (30/11/2026); mude só com pedido dele.
+Leia antes de criar ou mudar uma tela. Visual **"Painel de embarque"** (direção A3, aprovada pelo dono em 01/12/2026, substitui o "cartão de embarque" de 30/11): o app lido como o painel de partidas do aeroporto. A hora é o maior elemento, a rota vem em códigos, a situação fica ao lado. Protótipos aprovados e o relatório da repaginação: https://claude.ai/artifact/5hS1n98zZxbuakdGcZ2D3j
+
+## Regras da A3
+
+1. **A hora é o herói.** Hora grande na letra de placa; rota com o caractere "→" escrito no texto (`SDU → CGH`), nunca trocado por ícone: testes procuram o caractere.
+2. **Linha, não caixa.** Listas com um fio fino entre itens. Fundo próprio (`superficie`) só para o bloco principal da tela e para o que flutua. Sem sombra, sem cartões iguais, sem faixas cinzas.
+3. **Uma coisa por linha.** Cada linha tem uma coisa principal em `texto-forte`; o resto, se existir, em `apagado`. Nota extra só quando muda o que a pessoa faz (ônibus, compra repetida, véspera de feriado).
+4. **Um botão cheio por tela.** Em tinta (`button.primary`), ou em amarelo (`button.sinal`) quando há prazo: "Fazer check-in". O amarelo não aparece em mais nada, além do dia escolhido no calendário.
+5. **Ação de linha discreta.** A linha inteira é o toque; a palavra da ação fica à direita, em `apagado`, sem sublinhado, com uma setinha.
+6. **Estado nunca só por cor:** ícone e palavra. Verde (`sucesso`) só para aberto, feito, no alvo. Vermelho (`erro`) só para problema de verdade.
+7. **Caminho de volta** (`Voltar` de `src/components/ui.tsx`) em toda tela de segundo nível, antes do título.
+8. **Texto curto e direto, em português, sem jargão;** datas e horas no horário local do aeroporto. Erro diz o que houve e como resolver; tela vazia convida a agir.
+9. **Movimento:** nenhum, ou um só em resposta a uma ação, desligado em `prefers-reduced-motion`.
 
 ## Cores com nome
 
-Definidas em `src/app/globals.css`. Cada uma já troca de tom no tema escuro, que segue o do celular. Use `text-apagado`, `bg-superficie`, `border-linha`: nunca o par `text-zinc-600 dark:text-zinc-400`. Uma trava (`scripts/cores.test.mjs`) recusa `dark:` novo fora das exceções.
+Definidas em `src/app/globals.css`, em hexadecimal, com um valor para cada tema (o tema segue o do aparelho). Use `text-apagado`, `bg-superficie`, `border-linha`: nunca o par `text-zinc-600 dark:text-zinc-400`. Duas travas: `scripts/cores.test.mjs` recusa `dark:` novo fora das exceções contadas; `scripts/contraste.test.mjs` confere o contraste AA de cada par em uso, nos dois temas.
 
-| Nome                  | Para quê                                  | Claro          | Escuro       |
-| --------------------- | ----------------------------------------- | -------------- | ------------ |
-| `superficie`          | fundo de cartão, campo e botão secundário | branco         | zinc-900     |
-| `fundo-sutil`         | faixa ou bloco de apoio dentro da tela    | zinc-50        | zinc-900     |
-| `linha`               | borda de cartão, divisória de lista       | zinc-200       | zinc-800     |
-| `linha-forte`         | borda de campo e de botão                 | zinc-300       | zinc-700     |
-| `apagado`             | texto secundário, legenda, rótulo         | zinc-600       | zinc-400     |
-| `texto-medio`         | texto de apoio com mais peso              | zinc-700       | zinc-300     |
-| `texto-forte`         | texto de destaque sobre superfície        | zinc-900       | zinc-100     |
-| `marca`               | botão principal, link, cartão do voo      | brand          | brand-dark   |
-| `sobre-marca`         | texto sobre a cor da marca                | branco         | zinc-950     |
-| `sobre-marca-apagado` | texto secundário sobre a marca            | on-brand-muted | zinc-300     |
-| `erro`, `erro-forte`  | mensagem de erro; erro em destaque        | red-700, 800   | red-300, 200 |
-| `erro-linha`          | borda de bloco ou botão de erro           | red-300        | red-900      |
-| `erro-fundo`          | fundo de bloco de erro                    | red-50         | red-950      |
-| `sucesso`             | confirmação ("salvo", "conectado")        | green-700      | green-300    |
-| `alerta`              | texto de atenção curto                    | amber-700      | amber-300    |
-| `alerta-forte`        | texto de atenção em bloco                 | amber-800      | amber-200    |
-| `alerta-texto`        | texto sobre fundo de alerta               | amber-900      | amber-200    |
-| `alerta-linha`        | borda de bloco de alerta                  | amber-300      | amber-800    |
-| `alerta-fundo`        | fundo de bloco de alerta                  | amber-50       | amber-950    |
-| `alerta-destaque`     | fundo de etiqueta de alerta               | amber-100      | amber-950    |
+| Nome                       | Para quê                                      | Claro                | Escuro               |
+| -------------------------- | --------------------------------------------- | -------------------- | -------------------- |
+| `background`               | piso da página                                | `#f4f6f8`            | `#0e141b`            |
+| `superficie`               | bloco principal, campo, menu, o que flutua    | `#ffffff`            | `#172029`            |
+| `fundo-sutil`              | faixa de apoio, passar o mouse                | `#e8ecf1`            | `#1d2833`            |
+| `marcado`                  | item ativo do menu                            | `#e1e6ec`            | `#2b3744`            |
+| `linha`                    | fio entre itens                               | `#d4dae1`            | `#2c3945`            |
+| `linha-forte`              | borda de campo e de botão de contorno (3:1)   | `#7e8b99`            | `#6b7a8a`            |
+| `texto-forte`              | tinta: texto principal, horas, códigos        | `#101b28`            | `#eaf0f5`            |
+| `texto-medio`              | texto de apoio com mais peso                  | `#2f3c4c`            | `#c9d3dd`            |
+| `apagado`                  | texto de apoio, legenda, ação de linha        | `#4b596a`            | `#a7b4c1`            |
+| `marca`                    | botão principal e link (é a tinta)            | `#101b28`            | `#eaf0f5`            |
+| `marca-forte`              | botão principal ao passar o mouse             | `#2a3747`            | `#c9d3dd`            |
+| `sobre-marca`              | texto sobre `marca`                           | `#ffffff`            | `#0e141b`            |
+| `sobre-marca-apagado`      | texto de apoio sobre a tinta                  | `#b6c2ce`            | `#c3ccd6`            |
+| `sinal`                    | amarelo de placa: só o que tem prazo          | `#ffc800`            | `#ffcb1f`            |
+| `sobre-sinal`              | texto sobre o amarelo                         | `#17130a`            | `#17130a`            |
+| `foco`                     | contorno do foco                              | `#101b28`            | `#ffcb1f`            |
+| `erro`, `erro-forte`       | problema; problema em destaque                | `#b3261e`, `#8f1d17` | `#ff9b8f`, `#ffc2ba` |
+| `erro-linha`, `erro-fundo` | borda e fundo de bloco de problema            | `#ffa2a2`, `#fef2f2` | `#82181a`, `#460809` |
+| `sucesso`                  | aberto, feito, no alvo                        | `#0b6b3f`            | `#6dd49a`            |
+| `sucesso-fundo`            | fundo verde com texto claro (check-in aberto) | `#0a5232`            | `#0b4428`            |
+| `alerta` e família         | âmbar de atenção: **em extinção**             | —                    | —                    |
 
-Os tons `zinc` são os neutros próprios do app (frios, levemente azulados), redefinidos em `globals.css`. Contraste AA conferido nos dois temas; os testes de ponta a ponta checam acessibilidade em cada tela.
+`alerta` (âmbar) é do visual antigo: sai tela a tela, porque na A3 o amarelo é só do que tem prazo. Não use em tela nova.
 
-Cor nova: primeiro tente um nome da tabela. Se nenhum servir, acrescente um nome em `globals.css` (claro e escuro) e uma linha aqui. Transparência (`bg-amber-950/40`) não funciona com as variáveis: nesses casos o par `dark:` continua, como exceção contada.
+Os nomes crus do azul antigo (`brand`, `brand-strong`, `brand-soft`) ainda aparecem nas telas e agora seguem a tinta e o tema; não use em código novo. A escala `zinc` continua redefinida com neutros frios para os usos crus que restam.
 
-## Fontes
+Cor nova: primeiro tente um nome da tabela. Se nenhum servir, acrescente o nome em `globals.css` (claro e escuro, em hexadecimal), os pares em que ele aparece em `scripts/contraste.test.mjs` e uma linha aqui.
 
-Geist para o texto e Geist Mono para códigos (localizador, voo), pelo `next/font`. Tamanhos: `text-2xl` no título da tela, `text-sm` no corpo, `text-xs` em legendas e rótulos em caixa alta (`SectionTitle`).
+## Letras
 
-## Princípios de layout
+- **Barlow Semi Condensed** (`font-placa`, 500 a 700): horas, códigos de aeroporto, localizador, número de voo, títulos e botões. É parente das letras de placa de aeroporto; estreita, cabe hora grande ao lado da rota no celular.
+- **Barlow** (`font-sans`, 400 a 600): todo o resto.
+- Nenhuma letra de largura fixa: `font-mono` aponta para a letra de placa. Números que se comparam em coluna usam `tabular-nums`.
+- Pelo `next/font` (`src/app/layout.tsx`): baixadas no build, servidas pelo próprio app.
+- Campo de formulário com letra de 16 px ou mais (abaixo disso o iPhone dá zoom ao tocar).
 
-1. Celular primeiro: coluna única de até `max-w-3xl`, margem de 16 px, menu fixo embaixo no celular.
-2. Cada assunto num cartão (`Card` de `src/components/ui.tsx`): `rounded-2xl`, borda `linha`, fundo `superficie`.
-3. Uma ação principal por tela (`button.primary`, na cor `marca`); as demais em `secondary` ou link.
-4. O próximo voo aparece primeiro e em destaque; avisos (conflito, compra repetida, crédito vencendo) logo acima, em blocos de alerta ou erro.
-5. Texto curto e direto, em português, sem jargão; datas e horas sempre no horário local do aeroporto.
-6. Foco sempre visível, com contorno na cor da marca (`globals.css`).
-7. Use as peças de `src/components/ui.tsx` (`button`, `Card`, `Badge`, `SectionTitle`) antes de criar outra.
+## Espaço, cantos e toque
+
+- Espaço em múltiplos de 4 px (4, 8, 12, 16, 24, 32, 48). Margem lateral de 16 px no celular.
+- Cantos quase retos, pela escala do Tailwind redefinida: `rounded-sm`/`rounded-md` 3 px; `rounded-lg`, `rounded-xl` e `rounded-2xl` 6 px; `rounded-3xl` 14 px (só a borda de cima da folha inferior). O canto de dentro nunca é maior que o de fora.
+- Todo controle com 44 × 44 px ou mais no celular (os botões de `ui.tsx` já têm `min-h-11`).
+- Foco sempre visível: contorno de 2 px na cor `foco`.
+
+## Peças
+
+Use as de `src/components/ui.tsx` antes de criar outra: `button` (`primary`, `sinal`, `secondary`, `danger`, `link`), `Voltar`, `colunaLeitura` (largura de leitura de lista e formulário no computador), `SectionTitle`, `Badge`, `Card` (só quando o bloco precisa mesmo de fundo próprio). As demais peças da A3 (linha de viagem, linha de pendência, grade do mês, painel do dia, campo, pergunta de confirmação) entram em `ui.tsx` no pull request da tela que primeiro as usa.
+
+## Layout
+
+Celular primeiro: coluna única, menu fixo embaixo. No computador, menu lateral e duas colunas onde a tela pede (entra com o pull request da moldura). O próximo voo aparece primeiro; o que precisa da pessoa vem logo depois, numa lista curta.
