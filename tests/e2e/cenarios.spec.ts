@@ -1019,6 +1019,7 @@ test("Tela Mais", async ({ page, context, baseURL }, info) => {
   await expect(grupo("Ajustes").getByRole("link")).toHaveText([
     /Perfil e preferências/,
     /Integrações.*Gmail e chaves da Anthropic e da fonte de preços/,
+    /Calendário no celular/,
   ]);
   await expect(
     grupo("Seus dados").getByRole("link", { name: /Exportar meus dados/ }),
@@ -1069,4 +1070,48 @@ test("Endereço do calendário", async ({ request }) => {
   const outro = randomBytes(32).toString("base64url");
   const nada = await request.get(`/api/calendario/${outro}.ics`, { maxRedirects: 0 });
   expect(nada.status()).toBe(404);
+});
+
+test("C18 — Calendário no celular", async ({ page, context, request, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await semearVoo(ana, {
+    localizador: "TESTE18",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(6, 9),
+  });
+  const cancelada = await semearVoo(ana, {
+    localizador: "TESTE18C",
+    origem: "GIG",
+    destino: "SSA",
+    partidaUtc: emDias(9, 9),
+  });
+  const r = await admin().from("bookings").update({ status: "cancelled" }).eq("id", cancelada);
+  if (r.error) throw r.error;
+  await entrar(context, ana, baseURL!);
+  const link = page.getByRole("textbox", { name: "Seu link" });
+
+  await page.goto("/app/calendario");
+  await page.getByRole("link", { name: /Ver os voos no calendário do celular/ }).click();
+  await expect(page).toHaveURL(/\/app\/calendario\/celular$/);
+  await page.getByRole("button", { name: "Gerar link" }).click();
+  const primeiro = await link.inputValue();
+  expect(primeiro).toMatch(/\/api\/calendario\/[A-Za-z0-9_-]{43}\.ics$/);
+
+  // O calendário do celular lê o link: os voos ativos, sem os cancelados.
+  const lido = await request.get(primeiro);
+  expect(lido.status()).toBe(200);
+  const ics = await lido.text();
+  expect(ics).toContain("SUMMARY:SDU → CGH");
+  expect(ics).not.toContain("GIG → SSA");
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "c18-calendario-no-celular");
+
+  // Link novo: o antigo para de funcionar.
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Gerar novo link" }).click();
+  await expect(link).not.toHaveValue(primeiro);
+  const segundo = await link.inputValue();
+  expect((await request.get(primeiro)).status()).toBe(404);
+  expect((await request.get(segundo)).status()).toBe(200);
 });

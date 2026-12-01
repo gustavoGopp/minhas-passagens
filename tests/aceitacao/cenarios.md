@@ -120,3 +120,10 @@ C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026 e 
 - **Quando** toco em "Monitorar todos" em Preços
 - **Então** passo a ter um monitor de ida e um de volta para os feriadões dos próximos 12 meses, e a sugestão some
 - **E** se toco em "Desfazer", os dois monitores somem e a sugestão volta
+
+## C18 — Calendário no celular
+
+- **Dado** que gerei o link do calendário
+- **Quando** o calendário do celular lê esse link
+- **Então** vejo os meus voos ativos, sem os cancelados
+- **E** quando gero um link novo, o antigo para de funcionar
