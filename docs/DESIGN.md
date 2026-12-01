@@ -67,6 +67,15 @@ Cor nova: primeiro tente um nome da tabela. Se nenhum servir, acrescente o nome 
 
 Use as de `src/components/ui.tsx` antes de criar outra: `button` (`primary`, `sinal`, `secondary`, `danger`, `link`), `Voltar`, `colunaLeitura` (largura de leitura de lista e formulário no computador), `SectionTitle`, `Badge`, `Card` (só quando o bloco precisa mesmo de fundo próprio). As demais peças da A3 (linha de viagem, linha de pendência, grade do mês, painel do dia, campo, pergunta de confirmação) entram em `ui.tsx` no pull request da tela que primeiro as usa.
 
+## Menu e moldura
+
+O menu mora só em `src/components/app-nav.tsx`; a moldura, em `src/app/(app)/app/layout.tsx`.
+
+- **Celular (até 1023 px):** barra fixa embaixo, com 5 itens: Início, Preços, Calendário, Gastos, Mais. Créditos fica dentro de "Mais".
+- **Computador (1024 px ou mais):** menu lateral fixo de 224 px, com o nome do app, "Nova passagem", "Importar do Gmail" e os itens Início, Preços, Calendário, Gastos, Créditos e Mais. O conteúdo fica à direita, com até 768 px.
+- **Item atual:** `aria-current="page"`, fundo `marcado` e letra mais forte. Nunca amarelo nem cor de marca.
+- **A primeira tela se chama "Início".** "Passagens" passa a ser a lista de passagens quando ela existir; aí entra no menu do computador e no topo de "Mais".
+
 ## Layout
 
-Celular primeiro: coluna única, menu fixo embaixo. No computador, menu lateral e duas colunas onde a tela pede (entra com o pull request da moldura). O próximo voo aparece primeiro; o que precisa da pessoa vem logo depois, numa lista curta.
+Celular primeiro: coluna única. O próximo voo aparece primeiro; o que precisa da pessoa vem logo depois, numa lista curta. No computador, duas colunas onde a tela pede.

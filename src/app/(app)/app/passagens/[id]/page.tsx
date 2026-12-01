@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Voltar } from "@/components/ui";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -18,9 +18,7 @@ export const metadata = { title: "Passagem" };
 export default function PassagemPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <main className="flex flex-col gap-6">
-      <Link href="/app" className="text-apagado text-sm underline underline-offset-4">
-        ← Passagens
-      </Link>
+      <Voltar href="/app">Início</Voltar>
       <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <Detail params={params} />
       </Suspense>

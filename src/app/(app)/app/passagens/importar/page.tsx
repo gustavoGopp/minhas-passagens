@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Voltar } from "@/components/ui";
 import { Suspense } from "react";
 import { GastoDaIA } from "@/components/gasto-da-ia";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -33,9 +34,7 @@ const primary =
 export default function ImportarPage() {
   return (
     <main className="flex flex-col gap-6">
-      <Link href="/app" className="text-apagado text-sm underline underline-offset-4">
-        ← Passagens
-      </Link>
+      <Voltar href="/app">Início</Voltar>
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Importar do Gmail</h1>
         <p className="text-apagado text-sm leading-6">
