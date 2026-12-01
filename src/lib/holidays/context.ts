@@ -1,4 +1,5 @@
 import "server-only";
+import { cobreOFeriadao } from "@/lib/prices/feriadoes";
 import { listMonitors, type MonitorRow } from "@/lib/prices/repo";
 import { upcomingLongWeekends, type LongWeekend } from "@/lib/prices/rule";
 import { getProfile, holidayPreferences, type Profile } from "@/lib/profiles/repo";
@@ -9,7 +10,7 @@ import { listOverrides } from "./repo";
 
 export interface LongWeekendItem {
   lw: LongWeekend;
-  /** Monitores já criados para este feriadão (ida e volta). */
+  /** Monitores que cobrem este feriadão: os dele (ida e volta) ou os de todos os feriadões. */
   monitors: Pick<MonitorRow, "id" | "name">[];
 }
 
@@ -39,7 +40,7 @@ export async function loadHolidayContext(
   const longWeekends = upcomingLongWeekends(holidays, today, weeks).map((lw) => ({
     lw,
     monitors: monitors
-      .filter((m) => m.long_weekend === lw.start)
+      .filter((m) => cobreOFeriadao(m, lw))
       .map((m) => ({ id: m.id, name: m.name })),
   }));
   return { profile, today, holidays, longWeekends };

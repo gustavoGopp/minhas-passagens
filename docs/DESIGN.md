@@ -118,6 +118,15 @@ A passagem abre para olhar (`/app/passagens/{id}`); o formulário fica em "Edita
 
 ## Preços
 
+### Lista
+
+Peças em `monitor/_lista/`; textos de `src/lib/prices/lista.ts` e `src/lib/prices/feriadoes.ts`.
+
+- **Topo:** "Preços" e "+ Novo monitor" em contorno. Botão cheio só na tela vazia ("Criar o primeiro monitor").
+- **Sugestão** (some quando não há nada): "Falta a chave da fonte de preços" (leva a Integrações) e "Feriadões sem monitor", com "Monitorar todos ›" e os dois próximos feriadões. A linha inteira é o toque.
+- **Monitorar todos:** cria "Feriadões: ida SP → RJ" e "Feriadões: volta RJ → SP" (tipo feriado prolongado, 52 semanas, horários da ponte aérea), com alvo e companhias do monitor semanal da mesma rota, se houver. Nunca gera custo: com fonte de cota grátis passa a checar toda segunda; se nem assim couber, ou se a fonte cobra, usa a fonte grátis. Depois, uma confirmação com "Desfazer". A sugestão some enquanto existir monitor de feriadão, mesmo pausado; no Calendário, os feriadões cobertos dizem "Monitorando".
+- **Cada monitor:** nome; situação com ícone e palavra ("No alvo de R$ 250" em verde, "Perto do alvo", "Acima do alvo", "Sem checagem ainda", "Pausado", "Sem datas para checar", "Falta a chave da fonte de preços", "A última checagem falhou" em vermelho); o preço grande à direita quando há; uma linha de apoio ("seg 07/12 às 06:10, Gol. Caiu de R$ 264."; sem preço, a rota e o alvo; no feriadão, os próximos feriadões).
+
 ### Formulário de monitor
 
 `monitor/monitor-form.tsx` (o mesmo em Novo e em Editar), em peças em `monitor/_formulario/`; textos de `src/lib/prices/formulario.ts`.

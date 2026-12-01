@@ -10,7 +10,6 @@ export const DARK_PERMITIDOS = {
   "src/app/(app)/app/conta/page.tsx": 1,
   "src/app/(app)/app/loading.tsx": 1,
   "src/app/(app)/app/monitor/[id]/page.tsx": 5,
-  "src/app/(app)/app/monitor/page.tsx": 1,
   "src/app/(app)/app/monitor/piloto/pilot-runner.tsx": 4,
   "src/app/(app)/app/passagens/onibus/lista-form.tsx": 1,
   "src/app/(app)/app/passagens/onibus/page.tsx": 1,

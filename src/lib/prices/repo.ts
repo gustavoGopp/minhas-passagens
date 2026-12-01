@@ -116,6 +116,31 @@ export async function listChecks(
   }));
 }
 
+/** O voo mais barato de cada checagem (para a linha do monitor na tela Preços). */
+export async function maisBaratosDasChecagens(
+  userId: string,
+  checkIds: string[],
+): Promise<Map<string, { flight_date: string; departs_local: string; airline: string }>> {
+  const porChecagem = new Map<
+    string,
+    { flight_date: string; departs_local: string; airline: string }
+  >();
+  if (!checkIds.length) return porChecagem;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("price_observations")
+    .select("check_id, flight_date, departs_local, airline, price_cents")
+    .eq("user_id", userId)
+    .in("check_id", checkIds)
+    .order("price_cents")
+    .limit(2000);
+  if (error) throw new Error(`Falha ao ler observações: ${error.message}`);
+  for (const o of data ?? []) {
+    if (o.check_id && !porChecagem.has(o.check_id)) porChecagem.set(o.check_id, o);
+  }
+  return porChecagem;
+}
+
 export async function listObservations(
   userId: string,
   monitorId: string,
