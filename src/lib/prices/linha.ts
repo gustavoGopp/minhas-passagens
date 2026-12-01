@@ -24,6 +24,7 @@ export const regraGravadaSchema = z.discriminatedUnion("kind", [
     kind: z.literal("holiday"),
     leg: z.enum(["outbound", "return"]),
     window: z.object(janela),
+    secondWindow: z.object(janela).optional(),
   }),
 ]) satisfies z.ZodType<MonitorRule>;
 

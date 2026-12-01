@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { getMonitor } from "@/lib/prices/repo";
 import { PRICE_PROVIDERS, type PriceProviderId } from "@/lib/prices/types";
@@ -23,9 +24,10 @@ async function Edit({ params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [m, integrations] = await Promise.all([
+  const [m, integrations, ctx] = await Promise.all([
     getMonitor(user.id, id),
     listIntegrationsPublic(user.id),
+    loadHolidayContext(user.id),
   ]);
   if (!m) notFound();
   const providers = integrations
@@ -33,16 +35,13 @@ async function Edit({ params }: { params: Promise<{ id: string }> }) {
     .filter((p): p is PriceProviderId => (PRICE_PROVIDERS as readonly string[]).includes(p));
   return (
     <>
-      <Link
-        href={`/app/monitor/${id}`}
-        className="text-apagado text-sm underline underline-offset-4"
-      >
-        ← Monitor
-      </Link>
+      <Voltar href={`/app/monitor/${id}`}>Monitor</Voltar>
       <h1 className="text-2xl font-semibold tracking-tight">Editar monitor</h1>
       <MonitorForm
         id={id}
         configuredProviders={providers}
+        today={ctx.today}
+        holidays={ctx.holidays}
         initial={{
           name: m.name ?? "",
           kind: m.kind,

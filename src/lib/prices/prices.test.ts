@@ -13,7 +13,7 @@ import { parseDuffel } from "./providers/duffel";
 import { parseSerpApi } from "./providers/serpapi";
 import { parseTravelpayouts, travelpayouts, tpUrl } from "./providers/travelpayouts";
 import { isoDurationMinutes, type PriceProvider, type PriceSearch } from "./providers/types";
-import { describeRule, expandRule, longWeekends, PONTE_AEREA } from "./rule";
+import { describeRule, expandRule, holidayWindows, longWeekends, PONTE_AEREA } from "./rule";
 import { monitorInputSchema } from "./schema";
 import { estimateQuota, nextCheckAt } from "./schedule";
 import type { MonitorConfig, Offer } from "./types";
@@ -114,10 +114,48 @@ describe("expandRule", () => {
     expect(volta.map((x) => x.date)).toEqual(["2026-11-22", "2026-11-23"]);
   });
 
+  it("feriado prolongado com um horário por dia: véspera à noite, 1º dia de manhã", () => {
+    const ida = expandRule(
+      {
+        kind: "holiday",
+        leg: "outbound",
+        window: { from: "18:00", to: "23:59" },
+        secondWindow: { from: "00:00", to: "13:00" },
+      },
+      { today: "2026-11-02", horizonWeeks: 4, holidays },
+    );
+    expect(ida).toEqual([
+      { date: "2026-11-19", windows: [{ from: "18:00", to: "23:59" }] },
+      { date: "2026-11-20", windows: [{ from: "00:00", to: "13:00" }] },
+    ]);
+  });
+
+  it("horários do feriadão vêm da ponte aérea", () => {
+    expect(holidayWindows("outbound")).toEqual({
+      window: { from: "18:00", to: "23:59" },
+      secondWindow: { from: "00:00", to: "13:00" },
+    });
+    expect(holidayWindows("return")).toEqual({
+      window: { from: "12:00", to: "23:59" },
+      secondWindow: { from: "00:00", to: "08:00" },
+    });
+  });
+
   it("descreve a regra em texto curto", () => {
     expect(describeRule(PONTE_AEREA.rioSp.rule)).toBe(
       "segunda até 08:00 · domingo a partir de 12:00",
     );
+    expect(
+      describeRule({
+        kind: "holiday",
+        leg: "outbound",
+        window: { from: "18:00", to: "23:59" },
+        secondWindow: { from: "00:00", to: "13:00" },
+      }),
+    ).toBe("Feriadões, ida: véspera a partir de 18:00 · 1º dia até 13:00");
+    expect(
+      describeRule({ kind: "holiday", leg: "return", window: { from: "12:00", to: "23:59" } }),
+    ).toBe("Feriadões, volta: último dia e dia seguinte a partir de 12:00");
   });
 });
 
@@ -495,6 +533,39 @@ describe("schema do monitor", () => {
       monitorInputSchema.safeParse({
         ...base,
         rule: { kind: "weekly", slots: [{ weekday: 1, from: "10:00", to: "08:00" }] },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("feriadão: guarda o horário do segundo dia e recusa se ele estiver invertido", () => {
+    const rule = {
+      kind: "holiday",
+      leg: "outbound",
+      window: { from: "18:00", to: "23:59" },
+      secondWindow: { from: "00:00", to: "13:00" },
+    };
+    const base = {
+      name: "",
+      kind: "holiday",
+      origin: "CGH",
+      destination: "SDU",
+      rule,
+      horizon_weeks: 52,
+      target_cents: 25000,
+      margin_cents: 5000,
+      margin_pct: null,
+      airlines: [],
+      allow_connections: false,
+      max_duration_min: null,
+      frequency: "daily",
+      provider: "travelpayouts",
+      active: true,
+    };
+    expect(monitorInputSchema.parse(base).rule).toEqual(rule);
+    expect(
+      monitorInputSchema.safeParse({
+        ...base,
+        rule: { ...rule, secondWindow: { from: "13:00", to: "00:00" } },
       }).success,
     ).toBe(false);
   });

@@ -10,9 +10,9 @@ const SLOTS: Record<Frequency, { times: string[]; weekday?: number }> = {
 };
 
 export const FREQUENCY_LABEL: Record<Frequency, string> = {
-  daily: "Diário (7h)",
-  twice_daily: "2× ao dia (7h e 19h)",
-  weekly: "Semanal (segunda, 7h)",
+  daily: "Todo dia às 7h",
+  twice_daily: "2 vezes por dia (7h e 19h)",
+  weekly: "Toda segunda às 7h",
 };
 
 /** Desvio estável de 0 a 24 min por monitor, para espalhar as checagens em lotes. */
@@ -60,10 +60,10 @@ export const PROVIDER_QUOTA: Record<
   travelpayouts: {
     freePerMonth: null,
     usdPerRequest: null,
-    note: "Grátis (limite de 600 req/min)",
+    note: "Grátis, sem limite por mês",
   },
-  serpapi: { freePerMonth: 250, usdPerRequest: 0.025, note: "250 buscas grátis por mês" },
-  duffel: { freePerMonth: null, usdPerRequest: 0.005, note: "US$ 0,005 por busca sem reserva" },
+  serpapi: { freePerMonth: 250, usdPerRequest: 0.025, note: "250 consultas grátis por mês" },
+  duffel: { freePerMonth: null, usdPerRequest: 0.005, note: "US$ 0,005 por consulta" },
 };
 
 export interface QuotaEstimate {

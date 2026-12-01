@@ -42,6 +42,7 @@ export const ruleSchema = z.discriminatedUnion("kind", [
     kind: z.literal("holiday"),
     leg: z.enum(["outbound", "return"]),
     window: z.object({ from: hm, to: hm }).refine(windowOk, windowMsg),
+    secondWindow: z.object({ from: hm, to: hm }).refine(windowOk, windowMsg).optional(),
   }),
 ]);
 

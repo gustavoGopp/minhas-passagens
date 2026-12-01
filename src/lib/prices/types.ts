@@ -32,8 +32,15 @@ export type MonitorRule =
   /**
    * Feriado prolongado: "outbound" monitora a véspera e o 1º dia da folga;
    * "return" monitora o último dia e o dia seguinte.
+   * `window` vale no primeiro desses dois dias; `secondWindow`, no segundo. Sem
+   * `secondWindow` (monitores antigos), `window` vale nos dois.
    */
-  | { kind: "holiday"; leg: "outbound" | "return"; window: TimeWindow };
+  | {
+      kind: "holiday";
+      leg: "outbound" | "return";
+      window: TimeWindow;
+      secondWindow?: TimeWindow;
+    };
 
 export interface MonitorConfig {
   id: string;
