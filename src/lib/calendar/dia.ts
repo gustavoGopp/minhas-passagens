@@ -104,3 +104,21 @@ export function marcasDoMes(input: {
   for (const m of out.values()) m.viagens.sort((a, b) => a.hora.localeCompare(b.hora));
   return out;
 }
+
+/** Máximo do monitor de preço: 52 semanas (`horizon_weeks` em src/lib/prices/schema.ts). */
+const SEMANAS_MAXIMAS = 52;
+
+/**
+ * Data em que dá para criar um monitor a partir do Calendário: de amanhã até 52
+ * semanas. Devolve as semanas que o monitor precisa olhar para alcançar o dia.
+ */
+export function dataParaMonitor(
+  texto: string | undefined,
+  hoje: string,
+): { dia: string; semanas: number } | null {
+  const lido = lerDia(texto);
+  if (!lido || !("dia" in lido)) return null;
+  const dias = Math.round((Date.parse(lido.dia) - Date.parse(hoje)) / 86_400_000);
+  if (dias < 1 || dias > SEMANAS_MAXIMAS * 7) return null;
+  return { dia: lido.dia, semanas: Math.ceil(dias / 7) };
+}

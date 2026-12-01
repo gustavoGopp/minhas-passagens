@@ -1,6 +1,6 @@
 # Cenários de aceitação
 
-C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026 e C13 em 01/12/2026, à espera da etiqueta; C14 (texto aprovado na repaginação em 01/12/2026) entra com a etiqueta do seu pull request. Cada cenário tem um teste com o código no título (C1 a C7, C11, C13 e C14 em `tests/e2e/`, C8 em `tests/integracao/agendador.test.ts`, C9 e C10 em `tests/integracao/extracao-limites.test.ts`, C12 em `tests/integracao/preco-onibus.test.ts`); `scripts/cenarios.test.mjs` confere a ligação. Mudar este arquivo pede a etiqueta `aprovado-pelo-dono` no pull request.
+C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026 e C13 em 01/12/2026, à espera da etiqueta; C14 e C15 (textos aprovados na repaginação em 01/12/2026) entram com a etiqueta do seu pull request. Cada cenário tem um teste com o código no título (C1 a C7, C11, C13, C14 e C15 em `tests/e2e/`, C8 em `tests/integracao/agendador.test.ts`, C9 e C10 em `tests/integracao/extracao-limites.test.ts`, C12 em `tests/integracao/preco-onibus.test.ts`); `scripts/cenarios.test.mjs` confere a ligação. Mudar este arquivo pede a etiqueta `aprovado-pelo-dono` no pull request.
 
 ## C1 — Entrar só pelo Google
 
@@ -97,3 +97,11 @@ C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026 e 
 - **Então** vejo o que há no dia, com o caminho para a passagem, e as ações "Monitorar preço nesta data" e "Adicionar feriado ou data"
 - **E** o endereço guarda o dia aberto: o voltar do navegador fecha o dia e continuo no mesmo mês
 - **E** um endereço com data que não existe, como 31 de fevereiro, mostra "Essa data não existe" e nenhum dia aberto
+
+## C15 — Monitor de preço a partir de uma data
+
+- **Dado** que abri um dia futuro no calendário
+- **Quando** escolho "Monitorar preço nesta data"
+- **Então** o formulário de monitor abre no tipo "Datas fixas ou janela de datas", com esse dia preenchido
+- **E** o monitor só é criado quando toco em "Criar monitor"
+- **E** em dia que já passou, em hoje e em dia a mais de um ano, essa ação não aparece
