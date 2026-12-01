@@ -116,6 +116,14 @@ A passagem abre para olhar (`/app/passagens/{id}`); o formulário fica em "Edita
 - **Formulário** (`passagens/booking-form.tsx`, o mesmo em Nova e em Editar): "Só os campos com * são obrigatórios"; Companhia; os trechos ("Trecho 1"…, com De, Para e Partida obrigatórios; o asterisco fica fora do rótulo, que continua "De", "Para"…); a compra com localizador, data e valor à vista; "Mais sobre a compra" recolhido (onde comprou, vendedor, etiqueta, observações), aberto sozinho quando a compra é com milhas.
 - **Aeroporto desconhecido:** bloco neutro com ícone e "Confira os horários", e a caixa "Conferi os horários". Nada de âmbar: amarelo é só do check-in.
 
+## Mais
+
+`/app/conta`, com peças em `conta/_partes/`.
+
+- **Três grupos de linhas:** "Dia a dia" (Passagens, Créditos e reembolsos, Notificações), "Ajustes" (Perfil e preferências, Integrações) e "Seus dados" (Exportar meus dados, Sair). Cada linha com ícone, nome e setinha; a linha inteira é o toque.
+- **Dica só em Integrações:** "Gmail e chaves da Anthropic e da fonte de preços", onde o nome sozinho não diz o que tem dentro. Gastos fica só no menu.
+- **Apagar conta:** link discreto e recolhido no fim. Aberto: "Apaga tudo, para sempre.", o que some junto, o campo "Digite APAGAR para confirmar" e o botão de perigo "Apagar conta".
+
 ## Preços
 
 ### Lista

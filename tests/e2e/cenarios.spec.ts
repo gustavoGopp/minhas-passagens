@@ -1001,3 +1001,42 @@ test("Monitor por dentro", async ({ page, context, baseURL }, info) => {
   if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "monitor-por-dentro");
 });
+
+// Apoio à repaginação (não é cenário de aceitação): a tela Mais.
+test("Tela Mais", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/conta");
+  const grupo = (nome: string) => page.getByRole("region", { name: nome });
+
+  // Três grupos; Passagens na primeira linha; Gastos fica só no menu.
+  await expect(grupo("Dia a dia").getByRole("link")).toHaveText([
+    /Passagens/,
+    /Créditos e reembolsos/,
+    /Notificações/,
+  ]);
+  await expect(grupo("Ajustes").getByRole("link")).toHaveText([
+    /Perfil e preferências/,
+    /Integrações.*Gmail e chaves da Anthropic e da fonte de preços/,
+  ]);
+  await expect(
+    grupo("Seus dados").getByRole("link", { name: /Exportar meus dados/ }),
+  ).toBeVisible();
+  await expect(grupo("Seus dados").getByRole("button", { name: "Sair" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Gastos" })).toHaveCount(0);
+
+  // "Apagar conta" fica recolhido; aberto, pede APAGAR e não apaga com outra palavra.
+  const campo = page.getByLabel("Digite APAGAR para confirmar");
+  await expect(campo).toBeHidden();
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "mais");
+  await page.locator("summary", { hasText: "Apagar conta" }).click();
+  await expect(campo).toBeVisible();
+  await campo.fill("sim");
+  await page.getByRole("button", { name: "Apagar conta" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "Digite APAGAR para confirmar.",
+  );
+  expect((await admin().auth.admin.getUserById(ana.id)).data.user).not.toBeNull();
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+});
