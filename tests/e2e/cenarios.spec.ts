@@ -410,7 +410,7 @@ test("Menu principal", async ({ page, context, baseURL }, info) => {
   await expect(menu.getByRole("link")).toHaveText(
     celular
       ? ["Início", "Preços", "Calendário", "Gastos", "Mais"]
-      : ["Início", "Preços", "Calendário", "Gastos", "Créditos", "Mais"],
+      : ["Início", "Passagens", "Preços", "Calendário", "Gastos", "Créditos", "Mais"],
   );
   await expect(menu.getByRole("link", { name: "Início" })).toHaveAttribute("aria-current", "page");
   if (!celular) {
@@ -425,4 +425,42 @@ test("Menu principal", async ({ page, context, baseURL }, info) => {
     "aria-current",
     "page",
   );
+});
+
+// Apoio à repaginação (não é cenário de aceitação): a lista de Passagens tem todas as
+// viagens, não só as 10 últimas que o Início mostrava.
+test("Lista de passagens", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  for (let i = 0; i < 12; i++)
+    await semearVoo(ana, {
+      localizador: `TESTEP${String(i).padStart(2, "0")}`,
+      origem: i % 2 ? "CGH" : "SDU",
+      destino: i % 2 ? "SDU" : "CGH",
+      partidaUtc: emDias(-3 - i * 4, 9),
+    });
+  for (const [loc, dias] of [
+    ["TESTEF1", 5],
+    ["TESTEF2", 9],
+  ] as const)
+    await semearVoo(ana, {
+      localizador: loc,
+      origem: "SDU",
+      destino: "CGH",
+      partidaUtc: emDias(dias, 7),
+    });
+  await entrar(context, ana, baseURL!);
+
+  await page.goto("/app/passagens");
+  await expect(page.getByRole("heading", { level: 1, name: "Passagens" })).toBeVisible();
+  const proximas = page.getByRole("region", { name: "Próximas" });
+  const anteriores = page.getByRole("region", { name: /^Anteriores/ });
+  await expect(proximas.getByRole("link")).toHaveCount(2);
+  await expect(anteriores.getByRole("link")).toHaveCount(12);
+  await expect(anteriores.getByRole("heading", { name: /12/ })).toBeVisible();
+  await expect(proximas.getByText("SDU → CGH").first()).toBeVisible();
+  await conferirTela(page, info, "lista-de-passagens");
+
+  // Cada linha abre a passagem.
+  await proximas.getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/app\/passagens\/[0-9a-f-]{36}$/);
 });

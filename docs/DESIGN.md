@@ -72,9 +72,10 @@ Use as de `src/components/ui.tsx` antes de criar outra: `button` (`primary`, `si
 O menu mora só em `src/components/app-nav.tsx`; a moldura, em `src/app/(app)/app/layout.tsx`.
 
 - **Celular (até 1023 px):** barra fixa embaixo, com 5 itens: Início, Preços, Calendário, Gastos, Mais. Créditos fica dentro de "Mais".
-- **Computador (1024 px ou mais):** menu lateral fixo de 224 px, com o nome do app, "Nova passagem", "Importar do Gmail" e os itens Início, Preços, Calendário, Gastos, Créditos e Mais. O conteúdo fica à direita, com até 768 px.
+- **Computador (1024 px ou mais):** menu lateral fixo de 224 px, com o nome do app, "Nova passagem", "Importar do Gmail" e os itens Início, Passagens, Preços, Calendário, Gastos, Créditos e Mais. O conteúdo fica à direita, com até 768 px.
 - **Item atual:** `aria-current="page"`, fundo `marcado` e letra mais forte. Nunca amarelo nem cor de marca.
-- **A primeira tela se chama "Início".** "Passagens" passa a ser a lista de passagens quando ela existir; aí entra no menu do computador e no topo de "Mais".
+- **A primeira tela se chama "Início".** "Passagens" é a lista de todas as viagens (`/app/passagens`): no menu do computador e como primeira linha de "Mais" no celular. Ela e as telas de uma passagem acendem "Passagens" no computador e "Início" no celular.
+- **Linha de viagem** (`src/components/linha-de-viagem.tsx`): data, hora e rota, a companhia quando a tela é de procurar, e uma nota embaixo só na exceção (ônibus com os pontos, cancelada).
 
 ## Layout
 

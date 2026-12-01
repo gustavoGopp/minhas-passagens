@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
  */
 const icone = {
   inicio: <path d="M3.5 11.5 12 4l8.5 7.5M6 9.5V20h12V9.5M10 20v-5.5h4V20" />,
+  passagens: <path d="M4 7h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4zM14 7v12" />,
   precos: <path d="M4 5v14h16M8 14l3-4 3 2.5 5-6.5" />,
   calendario: (
     <>
@@ -61,11 +62,19 @@ interface Item {
   ativo: (p: string) => boolean;
 }
 
-const INICIO: Item = {
+/** No celular não há item Passagens: a lista e as passagens acendem "Início". */
+const inicio = (comPassagens: boolean): Item => ({
   href: "/app",
   label: "Início",
   icone: icone.inicio,
-  ativo: (p) => p === "/app" || comeca(p, "/app/passagens", "/app/conferir"),
+  ativo: (p) =>
+    p === "/app" || comeca(p, "/app/conferir", ...(comPassagens ? ["/app/passagens"] : [])),
+});
+const PASSAGENS: Item = {
+  href: "/app/passagens",
+  label: "Passagens",
+  icone: icone.passagens,
+  ativo: (p) => comeca(p, "/app/passagens"),
 };
 const PRECOS: Item = {
   href: "/app/monitor",
@@ -99,8 +108,8 @@ const mais = (comCreditos: boolean): Item => ({
 });
 
 /** No celular, Créditos mora em "Mais". */
-const ITENS_CELULAR = [INICIO, PRECOS, CALENDARIO, GASTOS, mais(true)];
-const ITENS_LATERAL = [INICIO, PRECOS, CALENDARIO, GASTOS, CREDITOS, mais(false)];
+const ITENS_CELULAR = [inicio(true), PRECOS, CALENDARIO, GASTOS, mais(true)];
+const ITENS_LATERAL = [inicio(false), PASSAGENS, PRECOS, CALENDARIO, GASTOS, CREDITOS, mais(false)];
 
 export function AppNav() {
   return <NavList pathname={usePathname()} />;

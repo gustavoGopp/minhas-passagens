@@ -14,6 +14,9 @@ export default function ContaPage() {
         <AccountSummary />
       </Suspense>
       <nav className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border">
+        <Link className="px-4 py-3 text-sm" href="/app/passagens">
+          Passagens
+        </Link>
         <Link className="px-4 py-3 text-sm" href="/app/notificacoes">
           Notificações
         </Link>
