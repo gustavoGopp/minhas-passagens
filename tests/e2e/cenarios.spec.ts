@@ -724,3 +724,68 @@ test("C16 — Achar uma passagem", async ({ page, context, baseURL }, info) => {
   await expect(anteriores.getByRole("link")).toHaveCount(12);
   await expect(proximas.getByRole("link")).toHaveCount(2);
 });
+
+/** Controles e campos do conteúdo menores que 44 px, ou campo com letra menor que 16 px. */
+async function toquesPequenos(page: import("@playwright/test").Page) {
+  return page.evaluate(() => {
+    const sel = "main a, main button, main input:not([type=hidden]), main select, main summary";
+    const out: string[] = [];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>(sel))) {
+      if (!el.offsetParent) continue;
+      const caixa =
+        el instanceof HTMLInputElement && el.type === "checkbox" ? el.closest("label") : el;
+      const r = (caixa ?? el).getBoundingClientRect();
+      const nome = (el.getAttribute("aria-label") || el.textContent || el.tagName).trim();
+      if (r.height < 44 || r.width < 44)
+        out.push(`${nome} ${Math.round(r.width)}×${Math.round(r.height)}`);
+      if (
+        el.matches("input:not([type=checkbox]), select") &&
+        parseFloat(getComputedStyle(el).fontSize) < 16
+      )
+        out.push(`${nome}: letra menor que 16 px`);
+    }
+    return out;
+  });
+}
+
+// Apoio à repaginação (não é cenário de aceitação): o formulário de monitor.
+test("Formulário de monitor", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/monitor/novo");
+  const tipo = page.getByLabel("Tipo").filter({ visible: true });
+
+  // Datas fixas: o dia da semana aparece embaixo da data.
+  await tipo.selectOption("dates");
+  const dia = new Date(Date.now() + 10 * 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 10);
+  const semana = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][
+    new Date(`${dia}T12:00:00Z`).getUTCDay()
+  ];
+  await page.getByLabel("De", { exact: true }).filter({ visible: true }).fill(dia);
+  await expect(
+    page.getByText(`${semana}, ${dia.slice(8, 10)}/${dia.slice(5, 7)}`).first(),
+  ).toBeVisible();
+
+  // Feriadão: um horário para cada dia, já com os da ponte aérea.
+  await tipo.selectOption("holiday");
+  await expect(page.getByRole("group", { name: "Véspera" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "1º dia" })).toBeVisible();
+  await page.getByText("Mais opções").click();
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "monitor-formulario-feriadao");
+
+  await page.getByRole("button", { name: "Criar monitor" }).click();
+  await expect(page).toHaveURL(/\/app\/monitor\/[0-9a-f-]{36}$/);
+  const salvos = await admin().from("price_monitors").select("kind, rule").eq("user_id", ana.id);
+  expect(salvos.data).toEqual([
+    {
+      kind: "holiday",
+      rule: {
+        kind: "holiday",
+        leg: "outbound",
+        window: { from: "18:00", to: "23:59" },
+        secondWindow: { from: "00:00", to: "13:00" },
+      },
+    },
+  ]);
+});

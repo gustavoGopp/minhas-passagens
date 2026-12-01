@@ -115,3 +115,15 @@ A passagem abre para olhar (`/app/passagens/{id}`); o formulário fica em "Edita
 - **Nova passagem:** "‹ Passagens", o título e "Importar do Gmail" no topo (o Início não repete o link). Abas "Colar texto", "Print ou PDF" e "Manual", sublinhadas.
 - **Formulário** (`passagens/booking-form.tsx`, o mesmo em Nova e em Editar): "Só os campos com * são obrigatórios"; Companhia; os trechos ("Trecho 1"…, com De, Para e Partida obrigatórios; o asterisco fica fora do rótulo, que continua "De", "Para"…); a compra com localizador, data e valor à vista; "Mais sobre a compra" recolhido (onde comprou, vendedor, etiqueta, observações), aberto sozinho quando a compra é com milhas.
 - **Aeroporto desconhecido:** bloco neutro com ícone e "Confira os horários", e a caixa "Conferi os horários". Nada de âmbar: amarelo é só do check-in.
+
+## Preços
+
+### Formulário de monitor
+
+`monitor/monitor-form.tsx` (o mesmo em Novo e em Editar), em peças em `monitor/_formulario/`; textos de `src/lib/prices/formulario.ts`.
+
+- **Ordem:** "Preencher com a ponte aérea", Origem e Destino, Nome (opcional), Tipo ("Toda semana", "Datas fixas ou janela de datas", "Feriado prolongado"), "Quando", Preço-alvo e margem, "Mais opções" recolhido e o botão cheio "Criar monitor" (ou "Salvar").
+- **Quando:** cada data com o dia da semana embaixo ("quinta, 10/12"), fora do rótulo; horário em "Sai a partir de" e "Sai até". No feriadão, um horário para cada dia ("Véspera" e "1º dia" na ida; "Último dia" e "Dia seguinte" na volta), já com os da ponte aérea. "Por quantas semanas acompanhar" e, embaixo, quantas datas e consultas por mês, em palavras. Sem data para checar, ou fonte que cobra: aviso neutro com ícone.
+- **Mais opções:** companhias, conexão, duração máxima, "Checar" (frequência), fonte de preços e "Monitor ligado", com o resumo à vista ("Azul, Gol e LATAM · só direto · todo dia às 7h · fonte grátis").
+- **Sem jargão:** nada de "horizonte", "requisição" ou "token".
+- **Embaixo de Novo monitor:** o atalho "Ponte aérea semanal, de uma vez" e o link do piloto da fonte grátis, que saíram da tela Preços.

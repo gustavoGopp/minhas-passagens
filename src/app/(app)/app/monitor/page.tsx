@@ -11,7 +11,6 @@ import { getProfile } from "@/lib/profiles/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatBRL } from "@/lib/trips/summary";
 import { utcToLocal } from "@/lib/trips/time";
-import { PonteAereaForm } from "./ponte-aerea-form";
 
 export const metadata = { title: "Preços" };
 
@@ -137,22 +136,6 @@ async function Monitors() {
       ) : (
         <p className="text-apagado text-sm">Nenhum monitor ainda.</p>
       )}
-
-      <section className="border-linha bg-superficie flex flex-col gap-3 rounded-xl border p-4">
-        <h2 className="font-semibold">Atalho: ponte aérea semanal</h2>
-        <p className="text-apagado text-xs">
-          Cria dois monitores: SDU → CGH (segunda até 8h ou domingo a partir de 12h) e CGH → SDU
-          (quinta a partir de 18h ou sexta até 13h), Azul, Gol e LATAM, só voos diretos, 8 semanas,
-          checagem diária às 7h.
-        </p>
-        <PonteAereaForm />
-      </section>
-
-      <p className="text-apagado text-xs">
-        <Link href="/app/monitor/piloto" className="underline underline-offset-4">
-          Piloto de cobertura do Travelpayouts
-        </Link>
-      </p>
     </>
   );
 }

@@ -23,7 +23,6 @@ export const TETO_DE_FUNCAO = 150;
  */
 export const TETOS_HERDADOS = {
   "src/app/(app)/app/monitor/[id]/page.tsx": 213,
-  "src/app/(app)/app/monitor/monitor-form.tsx": 437,
   "src/lib/holidays/hebrew.ts": 157,
   "src/lib/jobs/tick.ts": 238,
   "src/lib/mail/scan.ts": 160,

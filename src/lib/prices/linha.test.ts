@@ -61,6 +61,12 @@ describe("lerRegraGravada", () => {
         ranges: [{ start: "2026-12-01", end: "2026-12-02", from: "06:00", to: "12:00" }],
       },
       { kind: "holiday", leg: "return", window: { from: "15:00", to: "22:00" } },
+      {
+        kind: "holiday",
+        leg: "outbound",
+        window: { from: "18:00", to: "23:59" },
+        secondWindow: { from: "00:00", to: "13:00" },
+      },
     ];
     for (const r of regras) expect(lerRegraGravada(r, "m")).toEqual(r);
   });

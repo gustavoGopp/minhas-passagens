@@ -199,13 +199,14 @@ export function expandRule(
       const b = r.end > last ? last : r.end;
       for (let d = a; d <= b; d = addDays(d, 1)) pushTarget(map, d, { from: r.from, to: r.to });
     }
-  } else if (isValidWindow(rule.window)) {
+  } else {
+    const janelas = [rule.window, rule.secondWindow ?? rule.window];
     for (const lw of longWeekends(opts.holidays ?? [], first, last)) {
       const days =
         rule.leg === "outbound" ? [addDays(lw.start, -1), lw.start] : [lw.end, addDays(lw.end, 1)];
-      for (const d of days) {
-        if (d >= first && d <= last) pushTarget(map, d, rule.window);
-      }
+      days.forEach((d, i) => {
+        if (d >= first && d <= last && isValidWindow(janelas[i])) pushTarget(map, d, janelas[i]);
+      });
     }
   }
 
@@ -230,7 +231,33 @@ export function describeRule(rule: MonitorRule): string {
       .map((r) => `${fmt(r.start)}${r.end !== r.start ? `–${fmt(r.end)}` : ""} ${w(r)}`)
       .join(" · ");
   }
-  return `Feriados prolongados (${rule.leg === "outbound" ? "ida" : "volta"}) ${w(rule.window)}`;
+  const [dia1, dia2] = HOLIDAY_DAYS[rule.leg];
+  const trecho = `Feriadões, ${rule.leg === "outbound" ? "ida" : "volta"}: `;
+  if (!rule.secondWindow) return `${trecho}${dia1} e ${dia2} ${w(rule.window)}`;
+  return `${trecho}${dia1} ${w(rule.window)} · ${dia2} ${w(rule.secondWindow)}`;
+}
+
+/** Os dois dias de cada trecho do feriadão, em minúsculas (para frases). */
+const HOLIDAY_DAYS = {
+  outbound: ["véspera", "1º dia"],
+  return: ["último dia", "dia seguinte"],
+} as const;
+
+/**
+ * Horários do feriadão com as janelas da ponte aérea: ida na véspera à noite (janela
+ * de quinta) ou no 1º dia de manhã (janela de sexta); volta no último dia à tarde
+ * (janela de domingo) ou no dia seguinte cedo (janela de segunda).
+ */
+export function holidayWindows(leg: "outbound" | "return"): {
+  window: TimeWindow;
+  secondWindow: TimeWindow;
+} {
+  return leg === "outbound"
+    ? { window: slotOf(PONTE_AEREA.spRio.rule, 4), secondWindow: slotOf(PONTE_AEREA.spRio.rule, 5) }
+    : {
+        window: slotOf(PONTE_AEREA.rioSp.rule, 0),
+        secondWindow: slotOf(PONTE_AEREA.rioSp.rule, 1),
+      };
 }
 
 function fmt(iso: string): string {

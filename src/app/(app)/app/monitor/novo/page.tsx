@@ -1,20 +1,19 @@
+import Link from "next/link";
 import { Suspense } from "react";
-import { Voltar } from "@/components/ui";
+import { SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { dataParaMonitor } from "@/lib/calendar/dia";
+import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
+import { diaComSemana } from "@/lib/prices/formulario";
 import type { MonitorInput } from "@/lib/prices/schema";
 import { PRICE_PROVIDERS, type PriceProviderId } from "@/lib/prices/types";
-import { getProfile } from "@/lib/profiles/repo";
-import { DEFAULT_TZ } from "@/lib/trips/draft";
-import { utcToLocal } from "@/lib/trips/time";
 import { MonitorForm } from "../monitor-form";
+import { PonteAereaForm } from "../ponte-aerea-form";
 
 export const metadata = { title: "Novo monitor" };
 
 type Params = Promise<{ data?: string }>;
-
-const SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
 /**
  * Valores do formulário vindo do Calendário (`?data=`): tipo "Datas fixas", com o
@@ -52,18 +51,16 @@ export default function NovoMonitorPage({ searchParams }: { searchParams: Params
 
 async function Form({ searchParams }: { searchParams: Params }) {
   const user = await getCurrentUser();
-  const [integrations, profile, params] = await Promise.all([
+  const [integrations, ctx, params] = await Promise.all([
     listIntegrationsPublic(user.id),
-    getProfile(user.id),
+    loadHolidayContext(user.id),
     searchParams,
   ]);
   const providers = integrations
     .map((i) => i.provider)
     .filter((p): p is PriceProviderId => (PRICE_PROVIDERS as readonly string[]).includes(p));
-  const hoje = utcToLocal(new Date().toISOString(), profile?.timezone ?? DEFAULT_TZ).slice(0, 10);
   // Data de ontem, de hoje, de mais de um ano ou que não existe: o formulário abre vazio.
-  const naData = dataParaMonitor(params.data, hoje);
-  const semana = naData ? SEMANA[new Date(`${naData.dia}T12:00:00Z`).getUTCDay()] : "";
+  const naData = dataParaMonitor(params.data, ctx.today);
   return (
     <>
       {naData ? (
@@ -74,14 +71,37 @@ async function Form({ searchParams }: { searchParams: Params }) {
       <h1 className="text-2xl font-semibold tracking-tight">Novo monitor</h1>
       {naData ? (
         <p className="text-texto-medio">
-          Para {semana}, {naData.dia.slice(8, 10)}/{naData.dia.slice(5, 7)}. Confira origem, destino
-          e horário antes de criar.
+          Para {diaComSemana(naData.dia)}. Confira origem, destino e horário antes de criar.
         </p>
       ) : null}
       <MonitorForm
         configuredProviders={providers}
         initial={naData ? monitorNaData(naData.dia, naData.semanas) : undefined}
+        today={ctx.today}
+        holidays={ctx.holidays}
       />
+      {naData ? null : <Atalhos />}
     </>
+  );
+}
+
+/** Atalhos que moravam na tela Preços: a ponte aérea de uma vez e o piloto da fonte grátis. */
+function Atalhos() {
+  return (
+    <section className="border-linha flex flex-col gap-3 border-t pt-4" aria-labelledby="ponte">
+      <SectionTitle id="ponte">Ponte aérea semanal, de uma vez</SectionTitle>
+      <p className="text-apagado text-sm">
+        Cria dois monitores: SDU → CGH (segunda até 8h ou domingo a partir de 12h) e CGH → SDU
+        (quinta a partir de 18h ou sexta até 13h), Azul, Gol e LATAM, só voos diretos, pelas
+        próximas 8 semanas, checando todo dia às 7h.
+      </p>
+      <PonteAereaForm />
+      <Link
+        href="/app/monitor/piloto"
+        className="text-apagado hover:text-texto-forte inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4"
+      >
+        Conferir quantas datas a fonte grátis cobre
+      </Link>
+    </section>
   );
 }
