@@ -43,14 +43,14 @@ export function LinhaDeViagem({
     >
       <span className="text-apagado text-sm whitespace-nowrap">
         {semana} <b className="font-placa text-texto-forte font-semibold">{data}</b>
-      </span>
-      <span className="font-placa text-2xl font-semibold tabular-nums">{hora}</span>
+      </span>{" "}
+      <span className="font-placa text-2xl font-semibold tabular-nums">{hora}</span>{" "}
       <span className="flex flex-wrap items-baseline gap-x-2">
         <span className="font-placa text-lg font-semibold">
           {f.origin} → {f.destination}
-        </span>
+        </span>{" "}
         {companhia ? <span className="text-apagado text-sm">{airlineName(f.airline)}</span> : null}
-      </span>
+      </span>{" "}
       {pontos || nota ? (
         <span className="text-apagado col-start-3 flex flex-col text-sm">
           {pontos ? <span>{pontos}</span> : null}

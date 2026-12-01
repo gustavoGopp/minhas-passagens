@@ -464,3 +464,51 @@ test("Lista de passagens", async ({ page, context, baseURL }, info) => {
   await proximas.getByRole("link").first().click();
   await expect(page).toHaveURL(/\/app\/passagens\/[0-9a-f-]{36}$/);
 });
+
+// Apoio à repaginação (não é cenário de aceitação): o Início da A3 em três blocos.
+test("Início", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  for (const [loc, de, para, dias] of [
+    ["TESTEI1", "SDU", "CGH", 1],
+    ["TESTEI2", "CGH", "SDU", 4],
+    ["TESTEI3", "SDU", "CGH", 10],
+    ["TESTEI4", "SDU", "CGH", 10],
+    ["TESTEI5", "CGH", "SDU", 12],
+  ] as const)
+    await semearVoo(ana, {
+      localizador: loc,
+      origem: de,
+      destino: para,
+      partidaUtc: emDias(dias, 7),
+    });
+  await entrar(context, ana, baseURL!);
+
+  await page.goto("/app");
+  // Voo de amanhã na Gol: check-in aberto, um só botão cheio, amarelo.
+  const proximo = page.getByRole("region", { name: "Próximo voo: SDU para CGH" });
+  await expect(proximo.getByRole("link", { name: "Fazer check-in na Gol" })).toBeVisible();
+  await expect(proximo.getByRole("button", { name: "Copiar o localizador TESTEI1" })).toBeVisible();
+  await expect(proximo).toContainText("Amanhã");
+
+  // A compra repetida e o conflito do mesmo dia viram uma linha só.
+  const precisa = page.getByRole("region", { name: "Precisa de você" });
+  await expect(precisa.getByRole("link")).toHaveCount(1);
+  await expect(precisa.getByRole("link")).toContainText(/2 reservas em .* Conferir/);
+
+  // Depois: as próximas 4 viagens e o caminho para todas.
+  const depois = page.getByRole("region", { name: "Depois" });
+  await expect(depois.getByRole("listitem")).toHaveCount(4);
+  await expect(page.getByRole("link", { name: "Ver todas as viagens" })).toHaveAttribute(
+    "href",
+    "/app/passagens",
+  );
+  await expect(page.getByRole("link", { name: /Configuração: \d de 5 passos/ })).toBeVisible();
+  await conferirTela(page, info, "inicio");
+
+  // "Já fiz o check-in" troca o botão por "Check-in feito", com "Desfazer".
+  await proximo.getByRole("button", { name: "Já fiz o check-in" }).click();
+  await expect(proximo).toContainText("Check-in feito");
+  await expect(proximo.getByRole("link", { name: /Fazer check-in/ })).toHaveCount(0);
+  await proximo.getByRole("button", { name: "Desfazer" }).click();
+  await expect(proximo.getByRole("link", { name: "Fazer check-in na Gol" })).toBeVisible();
+});
