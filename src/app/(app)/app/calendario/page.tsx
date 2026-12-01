@@ -1,486 +1,162 @@
-import Link from "next/link";
 import { Suspense } from "react";
-import { FlightLine } from "@/components/flight-line";
-import { LongWeekends, NearHolidayBadge } from "@/components/long-weekends";
+import { LongWeekends } from "@/components/long-weekends";
+import { LinkButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { getHolidays, REGIONAL_SOURCE, type HolidayEvent } from "@/lib/holidays";
+import { lerDia, marcasDoMes } from "@/lib/calendar/dia";
+import { MONTH_NAMES } from "@/lib/calendar/grid";
+import { getHolidays, REGIONAL_SOURCE } from "@/lib/holidays";
 import { loadHolidayContext } from "@/lib/holidays/context";
+import { addDays } from "@/lib/holidays/dates";
 import { listOverrides } from "@/lib/holidays/repo";
 import { flightLocalDate, holidaysNearFlight } from "@/lib/notify/holiday-events";
 import { holidayPreferences } from "@/lib/profiles/repo";
-import { activeFlights } from "@/lib/trips/rules";
+import { pendencias } from "@/lib/trips/pendencias";
 import { listTrips } from "@/lib/trips/repo";
-import { hideHolidayAction, removeOverrideAction } from "./actions";
-import { AddHolidayForm } from "./add-holiday-form";
-import {
-  markDays,
-  monthGrid,
-  MONTH_NAMES,
-  WEEKDAYS_LONG,
-  WEEKDAYS_SHORT,
-  type DayMarks,
-} from "@/lib/calendar/grid";
+import { activeFlights, computeAlerts } from "@/lib/trips/rules";
+import { BarraDoMes } from "./_partes/barra-do-mes";
+import { Grade, Legenda } from "./_partes/grade";
+import { FeriadosDoMes, Ocultados, ViagensDoMes } from "./_partes/listas";
+import { AdicionarFeriado, PainelDoDia } from "./_partes/painel-do-dia";
 
 export const metadata = { title: "Calendário" };
 
-const KIND_LABEL: Record<HolidayEvent["kind"], { text: string; cls: string }> = {
-  holiday: { text: "Feriado", cls: "bg-red-100 text-erro-forte dark:bg-red-950" },
-  optional: {
-    text: "Facultativo",
-    cls: "bg-alerta-destaque text-alerta-forte",
-  },
-  observance: {
-    text: "Data",
-    cls: "bg-zinc-100 text-texto-medio dark:bg-zinc-800",
-  },
-};
+type Params = Promise<{ ano?: string; mes?: string; dia?: string }>;
 
-export default function CalendarioPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ ano?: string; mes?: string }>;
-}) {
+/**
+ * Calendário (visual A3, docs/DESIGN.md): o mês com a hora de cada viagem dentro do
+ * dia; tocar num dia abre o que há nele (`?dia=`). Embaixo, a agenda do mês, os
+ * feriados e os próximos feriadões.
+ */
+export default function CalendarioPage({ searchParams }: { searchParams: Params }) {
   return (
     <main className="flex flex-col gap-6">
       <Suspense fallback={<p className="text-apagado text-sm">Carregando calendário…</p>}>
-        <Calendar searchParams={searchParams} />
+        <Calendario searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-const href = (year: number, month: number) => `/app/calendario?ano=${year}&mes=${month}`;
-const shift = (year: number, month: number, delta: number) => {
-  const i = year * 12 + (month - 1) + delta;
-  return { year: Math.floor(i / 12), month: (i % 12) + 1 };
-};
+/** Mês e ano pedidos no endereço; o dia aberto manda no mês. */
+function mesPedido(params: Awaited<Params>, hoje: string, dia: string | null) {
+  if (dia) return { ano: Number(dia.slice(0, 4)), mes: Number(dia.slice(5, 7)) };
+  const anoAtual = Number(hoje.slice(0, 4));
+  const [a, m] = [Number(params.ano), Number(params.mes)];
+  const ano = Number.isInteger(a) && a >= 1900 && a <= 2200 ? a : anoAtual;
+  const mes =
+    Number.isInteger(m) && m >= 1 && m <= 12 ? m : ano === anoAtual ? Number(hoje.slice(5, 7)) : 1;
+  return { ano, mes };
+}
 
-async function Calendar({
-  searchParams,
-}: {
-  searchParams: Promise<{ ano?: string; mes?: string }>;
-}) {
+async function Calendario({ searchParams }: { searchParams: Params }) {
   const user = await getCurrentUser();
-  const [ctx, overrides, trips, params] = await Promise.all([
+  const [ctx, overrides, { bookings, flights }, params] = await Promise.all([
     loadHolidayContext(user.id),
     listOverrides(user.id),
     listTrips(user.id),
     searchParams,
   ]);
-  const today = ctx.today;
-  const currentYear = Number(today.slice(0, 4));
-  const reqYear = Number(params.ano);
-  const reqMonth = Number(params.mes);
-  const year =
-    Number.isInteger(reqYear) && reqYear >= 1900 && reqYear <= 2200 ? reqYear : currentYear;
-  const month =
-    Number.isInteger(reqMonth) && reqMonth >= 1 && reqMonth <= 12
-      ? reqMonth
-      : year === currentYear
-        ? Number(today.slice(5, 7))
-        : 1;
-  const ym = `${year}-${String(month).padStart(2, "0")}`;
-  const prev = shift(year, month, -1);
-  const next = shift(year, month, 1);
+  const hoje = ctx.today;
+  const lido = lerDia(params.dia);
+  const dia = lido && "dia" in lido ? lido.dia : null;
+  const { ano, mes } = mesPedido(params, hoje, dia);
+  const ym = `${ano}-${String(mes).padStart(2, "0")}`;
+  const nomeDoMes = MONTH_NAMES[mes - 1].toLowerCase();
 
-  const profile = ctx.profile;
-  const prefs = holidayPreferences(profile);
-  const events = getHolidays(year, prefs, overrides);
-  // Feriados dos anos vizinhos contam para voos perto da virada do ano.
-  const aroundYear = [
-    ...getHolidays(year - 1, prefs, overrides),
-    ...events,
-    ...getHolidays(year + 1, prefs, overrides),
+  const prefs = holidayPreferences(ctx.profile);
+  const eventos = getHolidays(ano, prefs, overrides);
+  // Feriados dos anos vizinhos contam para viagens perto da virada do ano.
+  const emVolta = [
+    ...getHolidays(ano - 1, prefs, overrides),
+    ...eventos,
+    ...getHolidays(ano + 1, prefs, overrides),
   ];
-  const yearFlights = activeFlights(
-    trips.flights,
-    new Map(trips.bookings.map((b) => [b.id, b])),
-  ).filter((f) => flightLocalDate(f).startsWith(`${year}-`));
-  const monthFlights = yearFlights.filter((f) => flightLocalDate(f).startsWith(`${ym}-`));
-  const monthEvents = events.filter(
+  const ativos = activeFlights(flights, new Map(bookings.map((b) => [b.id, b])));
+  const doMes = ativos.filter((f) => flightLocalDate(f).startsWith(`${ym}-`));
+  const problemas = pendencias({
+    alerts: computeAlerts({
+      bookings,
+      flights,
+      now: new Date().toISOString(),
+      homeCity: ctx.profile?.home_city ?? null,
+    }),
+    flights,
+    credits: [],
+    proximoId: null,
+    alvos: [],
+  });
+  const marcas = marcasDoMes({ ano, mes, viagens: ativos, feriados: eventos, problemas });
+  const eventosDoMes = eventos.filter(
     (e) => e.date.startsWith(`${ym}-`) || (e.date < `${ym}-01` && e.endDate >= `${ym}-01`),
   );
-  const marks = markDays({ flights: yearFlights.map(flightLocalDate), holidays: events });
-
-  const customIds = new Map(
+  const idsSeus = new Map(
     overrides.filter((o) => o.action === "add").map((o) => [`${o.date}|${o.name}`, o.id]),
   );
-  const hidden = overrides.filter((o) => o.action === "hide" && o.date.startsWith(`${year}-`));
-  const nextKey = events.find((e) => e.endDate >= today && e.kind !== "observance");
-  const countIn = (m: number) => {
-    const key = `${year}-${String(m).padStart(2, "0")}-`;
-    return {
-      flights: yearFlights.filter((f) => flightLocalDate(f).startsWith(key)).length,
-      holidays: events.filter((e) => e.date.startsWith(key) && e.kind !== "observance").length,
-    };
+  const perto = (f: (typeof flights)[number]) => {
+    const nomes = [...new Set(holidaysNearFlight(emVolta, f).map((h) => h.name))];
+    return nomes.length ? `Perto de ${nomes.join(", ")}` : null;
   };
-  const monthTitle = `${MONTH_NAMES[month - 1]} de ${year}`;
+  const profile = ctx.profile;
+  const quais = [
+    profile?.uf ? `Nacionais + ${profile.uf}` : "Só nacionais",
+    profile?.holiday_city ? " + sua cidade" : "",
+    profile?.show_jewish_holidays ? " + judaicos" : "",
+    profile?.show_christian_holidays ? " + cristãos" : "",
+  ].join("");
 
   return (
     <>
-      <header className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">Calendário</h1>
-          {ym !== today.slice(0, 7) ? (
-            <Link
-              className="text-sm underline underline-offset-4"
-              href={href(currentYear, Number(today.slice(5, 7)))}
-            >
-              Ir para hoje
-            </Link>
-          ) : null}
-        </div>
-        <nav aria-label="Ano" className="flex items-center gap-2">
-          <Link
-            className="border-linha-forte rounded-lg border px-3 py-1.5 text-sm"
-            href={href(year - 1, 1)}
-            aria-label={`Ano ${year - 1}`}
-          >
-            ← {year - 1}
-          </Link>
-          <span
-            className="flex-1 text-center text-3xl font-semibold tabular-nums"
-            aria-current="page"
-          >
-            {year}
-          </span>
-          <Link
-            className="border-linha-forte rounded-lg border px-3 py-1.5 text-sm"
-            href={href(year + 1, 1)}
-            aria-label={`Ano ${year + 1}`}
-          >
-            {year + 1} →
-          </Link>
-        </nav>
-        <ol
-          aria-label={`Meses de ${year}`}
-          className="grid grid-cols-6 gap-1 text-center text-xs sm:grid-cols-12"
-        >
-          {MONTH_NAMES.map((name, i) => {
-            const c = countIn(i + 1);
-            const active = i + 1 === month;
-            return (
-              <li key={name}>
-                <Link
-                  href={href(year, i + 1)}
-                  aria-current={active ? "page" : undefined}
-                  aria-label={`${name} de ${year}${c.flights ? `, ${c.flights} voo(s)` : ""}`}
-                  className={`flex flex-col items-center rounded-lg px-1 py-1.5 ${
-                    active
-                      ? "bg-marca hover:bg-brand-strong text-sobre-marca"
-                      : "border-linha border"
-                  }`}
-                >
-                  <span className="font-medium">{name.slice(0, 3)}</span>
-                  <span className="flex h-2 items-center gap-0.5" aria-hidden>
-                    {c.flights ? <span className="bg-marca h-1.5 w-1.5 rounded-full" /> : null}
-                    {c.holidays ? <span className="h-1.5 w-1.5 rounded-full bg-red-600" /> : null}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
-      </header>
-
-      <section aria-labelledby="mes-titulo" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <Link
-            className="border-linha-forte rounded-lg border px-3 py-1.5 text-sm"
-            href={href(prev.year, prev.month)}
-            aria-label={`Mês anterior: ${MONTH_NAMES[prev.month - 1]} de ${prev.year}`}
-          >
-            ←
-          </Link>
-          <h2 id="mes-titulo" className="text-lg font-semibold">
-            {monthTitle}
-          </h2>
-          <Link
-            className="border-linha-forte rounded-lg border px-3 py-1.5 text-sm"
-            href={href(next.year, next.month)}
-            aria-label={`Próximo mês: ${MONTH_NAMES[next.month - 1]} de ${next.year}`}
-          >
-            →
-          </Link>
-        </div>
-        <MonthGrid year={year} month={month} today={today} marks={marks} />
-        <ul
-          className="text-texto-medio flex flex-wrap gap-x-4 gap-y-1 text-xs"
-          aria-label="Legenda"
-        >
-          <li className="flex items-center gap-1">
-            <span className="bg-marca inline-block h-3 w-3 rounded-full" aria-hidden /> Seu voo
-          </li>
-          <li className="flex items-center gap-1">
-            <span className="inline-block h-3 w-3 rounded-full bg-red-600" aria-hidden /> Feriado
-          </li>
-          <li className="flex items-center gap-1">
-            <span className="inline-block h-3 w-3 rounded-full bg-amber-500" aria-hidden /> Ponto
-            facultativo
-          </li>
-          <li className="flex items-center gap-1">
-            <span
-              className="ring-texto-forte inline-block h-3 w-3 rounded-full ring-2"
-              aria-hidden
-            />{" "}
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold tracking-tight">Calendário</h1>
+        {ym !== hoje.slice(0, 7) || dia ? (
+          <LinkButton href="/app/calendario" variant="secondary">
             Hoje
-          </li>
-        </ul>
-      </section>
-
-      <section className="flex flex-col gap-2" aria-labelledby="voos-mes">
-        <h2 id="voos-mes" className="text-apagado text-sm font-semibold tracking-wide uppercase">
-          Seus voos em {monthTitle}
-        </h2>
-        {monthFlights.length ? (
-          <ul className="border-brand/20 bg-brand-soft/60 dark:border-brand-dark/30 dark:bg-brand-dark-soft divide-linha flex flex-col divide-y rounded-xl border">
-            {monthFlights.map((f) => (
-              <li key={f.id}>
-                <Link
-                  href={`/app/passagens/${f.booking_id}`}
-                  className="flex items-center justify-between gap-3 px-4 py-3"
-                >
-                  <FlightLine f={f} />
-                  <NearHolidayBadge
-                    names={[...new Set(holidaysNearFlight(aroundYear, f).map((h) => h.name))]}
-                  />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-apagado text-sm">Nenhum voo neste mês.</p>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-2" aria-labelledby="feriados-mes">
-        <h2
-          id="feriados-mes"
-          className="text-apagado text-sm font-semibold tracking-wide uppercase"
-        >
-          Feriados e datas em {monthTitle}
-        </h2>
-        <p className="text-apagado text-xs">
-          {profile?.uf ? `Nacionais + ${profile.uf}` : "Só nacionais"}
-          {profile?.holiday_city ? " + sua cidade" : ""}
-          {profile?.show_jewish_holidays ? " + judaicos" : ""}
-          {profile?.show_christian_holidays ? " + cristãos" : ""}.{" "}
-          <Link className="underline underline-offset-2" href="/app/perfil">
-            Ajustar no perfil
-          </Link>
+          </LinkButton>
+        ) : null}
+      </div>
+      {lido && "erro" in lido ? (
+        <p role="alert" className="text-erro">
+          {lido.erro}
         </p>
-        {monthEvents.length ? (
-          <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border">
-            {monthEvents.map((e) => (
-              <HolidayRow
-                key={`${e.key}-${e.date}`}
-                event={e}
-                isNext={nextKey === e}
-                customId={e.source === "custom" ? customIds.get(`${e.date}|${e.name}`) : undefined}
-              />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-apagado text-sm">Nenhum feriado neste mês.</p>
-        )}
-      </section>
-
-      {year === currentYear ? <LongWeekends items={ctx.longWeekends} /> : null}
-
-      <section className="border-linha bg-superficie flex flex-col gap-3 rounded-xl border p-4">
-        <h2 className="font-semibold">Adicionar feriado</h2>
-        <p className="text-apagado text-sm">
-          Para feriados da sua cidade que não estão na lista, ou datas que importam para você.
-        </p>
-        <AddHolidayForm defaultDate={`${ym}-01`} />
-      </section>
-
-      {hidden.length ? (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-apagado text-sm font-semibold">Ocultados em {year}</h2>
-          <ul className="flex flex-col gap-1 text-sm">
-            {hidden.map((h) => (
-              <li key={h.id} className="flex items-center justify-between gap-2">
-                <span>
-                  {formatDate(h.date)} · {h.key}
-                </span>
-                <form action={removeOverrideAction}>
-                  <input type="hidden" name="id" value={h.id} />
-                  <button className="text-xs underline underline-offset-2" type="submit">
-                    Mostrar de novo
-                  </button>
-                </form>
-              </li>
-            ))}
-          </ul>
-        </section>
       ) : null}
-
-      <p className="text-apagado text-xs">
+      <section aria-labelledby="mes-titulo" className="flex flex-col gap-3">
+        <BarraDoMes ano={ano} mes={mes} />
+        <Grade ano={ano} mes={mes} hoje={hoje} aberto={dia} marcas={marcas} />
+        <Legenda />
+        {dia ? null : (
+          <>
+            <p className="text-apagado text-sm">Escolha um dia para ver o que há nele.</p>
+            <AdicionarFeriado data={`${ym}-01`} />
+          </>
+        )}
+      </section>
+      <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start">
+        {dia ? (
+          <PainelDoDia
+            key={dia}
+            dia={dia}
+            viagens={doMes.filter((f) => flightLocalDate(f) === dia)}
+            feriados={eventos.filter((e) => e.date <= dia && e.endDate >= dia)}
+            idsSeus={idsSeus}
+            problema={problemas.find((p) => p.key === `dia:${dia}`)}
+            perto={perto}
+            podeMonitorar={dia > hoje && dia <= addDays(hoje, 365)}
+          />
+        ) : null}
+        <ViagensDoMes nomeDoMes={nomeDoMes} viagens={doMes} />
+        <FeriadosDoMes nomeDoMes={nomeDoMes} eventos={eventosDoMes} quais={quais} />
+        {ano === Number(hoje.slice(0, 4)) ? <LongWeekends items={ctx.longWeekends} /> : null}
+      </div>
+      <Ocultados
+        ano={ano}
+        itens={overrides.filter((o) => o.action === "hide" && o.date.startsWith(`${ano}-`))}
+      />
+      <p className="text-apagado text-sm">
         Feriados estaduais e municipais: {REGIONAL_SOURCE}. Pontos facultativos federais mudam por
         portaria a cada ano; confira com seu empregador.
       </p>
+      {/* No celular, o dia aberto fica preso embaixo: este espaço deixa rolar o resto acima dele. */}
+      {dia ? <div aria-hidden className="h-[55dvh] lg:hidden" /> : null}
     </>
   );
-}
-
-/** Grade do mês (domingo a sábado), só com dias deste mês, com voo, feriado e hoje marcados. */
-function MonthGrid({
-  year,
-  month,
-  today,
-  marks,
-}: {
-  year: number;
-  month: number;
-  today: string;
-  marks: Map<string, DayMarks>;
-}) {
-  return (
-    <table className="w-full table-fixed border-collapse text-center">
-      <caption className="sr-only">
-        {MONTH_NAMES[month - 1]} de {year}
-      </caption>
-      <thead>
-        <tr>
-          {WEEKDAYS_SHORT.map((d, i) => (
-            <th
-              key={i}
-              scope="col"
-              abbr={WEEKDAYS_LONG[i]}
-              className="text-apagado pb-1 text-xs font-medium"
-            >
-              {d}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {monthGrid(year, month).map((week, wi) => (
-          <tr key={wi}>
-            {week.map((day, di) => {
-              if (!day) return <td key={di} />;
-              const m = marks.get(day);
-              const isToday = day === today;
-              const label = [
-                `${Number(day.slice(8, 10))} de ${MONTH_NAMES[month - 1].toLowerCase()} de ${year}`,
-                m?.flight ? "voo" : null,
-                m?.holiday ? "feriado" : null,
-                m?.optional ? "ponto facultativo" : null,
-                isToday ? "hoje" : null,
-              ]
-                .filter(Boolean)
-                .join(", ");
-              return (
-                <td key={di} className="p-0.5">
-                  <span
-                    aria-label={label}
-                    className={`mx-auto flex h-11 w-full max-w-12 flex-col items-center justify-center rounded-lg text-sm tabular-nums ${
-                      m?.flight
-                        ? "bg-marca text-sobre-marca font-semibold"
-                        : m?.holiday
-                          ? "bg-erro-fundo text-erro-forte font-semibold"
-                          : m?.optional
-                            ? "bg-alerta-fundo text-alerta-texto"
-                            : ""
-                    } ${isToday ? "ring-texto-forte ring-2" : ""}`}
-                  >
-                    {Number(day.slice(8, 10))}
-                    <span className="flex h-1.5 gap-0.5" aria-hidden>
-                      {m?.flight && m.holiday ? (
-                        <span className="h-1.5 w-1.5 rounded-full bg-red-200" />
-                      ) : null}
-                      {m?.flight && m.optional ? (
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-200" />
-                      ) : null}
-                    </span>
-                  </span>
-                </td>
-              );
-            })}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function HolidayRow({
-  event: e,
-  isNext,
-  customId,
-}: {
-  event: HolidayEvent;
-  isNext: boolean;
-  customId?: string;
-}) {
-  const kind = KIND_LABEL[e.kind];
-  const multi = e.endDate !== e.date;
-  return (
-    <li
-      className={`flex items-start justify-between gap-3 px-4 py-3 ${isNext ? "bg-fundo-sutil" : ""}`}
-    >
-      <div className="flex flex-col gap-1">
-        <span className="text-sm font-medium">
-          {e.name}
-          {isNext ? <span className="text-apagado ml-2 text-xs font-normal">próximo</span> : null}
-        </span>
-        <span className="text-apagado text-xs">
-          {formatDate(e.date)}
-          {multi ? ` a ${formatDate(e.endDate)}` : ""} · {sourceLabel(e)}
-          {e.startsAtSunset ? " · começa ao pôr do sol da véspera" : ""}
-          {e.fast ? " · jejum" : ""}
-        </span>
-        {e.note ? <span className="text-apagado text-xs">{e.note}</span> : null}
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
-        <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${kind.cls}`}>
-          {kind.text}
-        </span>
-        {customId ? (
-          <form action={removeOverrideAction}>
-            <input type="hidden" name="id" value={customId} />
-            <button className="text-apagado text-xs underline underline-offset-2" type="submit">
-              Remover
-            </button>
-          </form>
-        ) : (
-          <form action={hideHolidayAction}>
-            <input type="hidden" name="date" value={e.date} />
-            <input type="hidden" name="key" value={e.key} />
-            <button className="text-apagado text-xs underline underline-offset-2" type="submit">
-              Ocultar
-            </button>
-          </form>
-        )}
-      </div>
-    </li>
-  );
-}
-
-function formatDate(iso: string): string {
-  return new Intl.DateTimeFormat("pt-BR", {
-    weekday: "short",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${iso}T12:00:00Z`));
-}
-
-function sourceLabel(e: HolidayEvent): string {
-  switch (e.source) {
-    case "br_national":
-      return "Nacional";
-    case "br_state":
-      return e.region.replace("BR-", "Estadual ");
-    case "br_city":
-      return "Municipal";
-    case "jewish":
-      return e.region === "JEWISH-IL" ? "Judaico (Israel)" : "Judaico";
-    case "christian":
-      return "Cristão";
-    case "custom":
-      return "Seu";
-  }
 }

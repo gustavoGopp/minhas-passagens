@@ -90,3 +90,12 @@ Três blocos, nesta ordem (peças em `src/app/(app)/app/_inicio/`):
 3. **Depois:** as próximas 4 viagens em linha de viagem, e "Ver todas as viagens". Feriado perto vira nota embaixo da linha.
 
 Por último, "Configuração: 2 de 5 passos", em uma linha, enquanto faltar passo. Conta sem passagem vê o convite e "Comece por aqui". Feriadões ficam no Calendário; números do mês, em Gastos.
+
+## Calendário
+
+Peças em `src/app/(app)/app/calendario/_partes/`; o que marcar em cada dia vem de `src/lib/calendar/dia.ts`.
+
+- **Uma navegação de mês:** o título ("Dezembro de 2026"), as setas e um salto direto por mês e ano (formulário comum, sem JavaScript). "Hoje" no topo quando o mês ou o dia aberto não é o de hoje.
+- **O dia:** cada dia é um link para `?dia=AAAA-MM-DD`. No celular, mostra sinais (avião, ônibus, problema, data sua), com legenda embaixo da grade; a partir de 640 px, a hora da primeira viagem e a rota. Feriado é fundo cinza com o nome ("Natal"), nunca vermelho; vermelho só para problema. O dia aberto é o único amarelo da tela.
+- **Dia aberto:** no celular, uma folha presa acima do menu, sem escurecer o resto nem bloquear a grade; no computador, um bloco ao lado da agenda. Mostra feriados (com "Ocultar" ou "Remover"), o problema do dia, as viagens com "Ver passagem", "Monitorar preço nesta data" (só de amanhã até um ano) e "Adicionar feriado ou data". Fechar e trocar de dia são links; o voltar do navegador fecha. Data que não existe no endereço: "Essa data não existe".
+- **Embaixo:** viagens do mês, feriados do mês (cada um abre o dia), próximos feriadões, ocultados e a fonte dos feriados.

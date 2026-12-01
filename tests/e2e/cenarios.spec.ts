@@ -23,6 +23,21 @@ test.afterEach(async () => {
   pessoas = [];
 });
 
+const MESES = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
+
 /** "AAAA-MM-DDTHH:MM" daqui a `dias` dias (campo de data e hora do formulário). */
 function localDaqui(dias: number, hora: string) {
   const d = new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10);
@@ -396,6 +411,48 @@ test("C13 — Apagar pede confirmação", async ({ page, context, baseURL }, inf
   expect(await quantos("user_integrations")).toBe(1);
   expect(await tocar("Remover chave", "confirmar")).toContain("Remover esta chave");
   await expect.poll(() => quantos("user_integrations")).toBe(0);
+});
+
+test("C14 — Dia do calendário", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const partida = emDias(5, 7);
+  const idDaPassagem = await semearVoo(ana, {
+    localizador: "TESTE14",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: partida,
+  });
+  // Dia local (Brasília) da partida.
+  const dia = new Date(Date.parse(partida) - 3 * 3_600_000).toISOString().slice(0, 10);
+  const [ano, mes] = [Number(dia.slice(0, 4)), Number(dia.slice(5, 7))];
+  const nomeDoMes = `${MESES[mes - 1]} de ${ano}`;
+  await entrar(context, ana, baseURL!);
+
+  await page.goto(`/app/calendario?ano=${ano}&mes=${mes}`);
+  await expect(page.getByRole("heading", { name: nomeDoMes, exact: true })).toBeVisible();
+  await page.getByRole("link", { name: /Voo de SDU para CGH às 07:00/ }).click();
+  await expect(page).toHaveURL(new RegExp(`dia=${dia}`));
+
+  const painel = page.getByRole("region", { name: /, \d+ de .+ de \d{4}$/ });
+  await expect(painel.getByRole("link", { name: "Ver passagem" })).toHaveAttribute(
+    "href",
+    `/app/passagens/${idDaPassagem}`,
+  );
+  await expect(painel.getByRole("link", { name: "Monitorar preço nesta data" })).toHaveAttribute(
+    "href",
+    `/app/monitor/novo?data=${dia}`,
+  );
+  await expect(painel.getByText("Adicionar feriado ou data")).toBeVisible();
+  await conferirTela(page, info, "c14-dia-do-calendario");
+
+  // O voltar do navegador fecha o dia, no mesmo mês.
+  await page.goBack();
+  await expect(painel).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: nomeDoMes, exact: true })).toBeVisible();
+
+  await page.goto(`/app/calendario?dia=${ano + 1}-02-31`);
+  await expect(page.getByText("Essa data não existe")).toBeVisible();
+  await expect(painel).toHaveCount(0);
 });
 
 // Apoio à repaginação (não é cenário de aceitação): o menu da A3.

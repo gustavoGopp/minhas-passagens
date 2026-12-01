@@ -1,8 +1,10 @@
 "use client";
 import { useActionState } from "react";
+import { button } from "@/components/ui";
 import { addCustomHolidayAction, type AddHolidayState } from "./actions";
 
-const inputClass = "rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-sm";
+const inputClass =
+  "min-h-11 rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-base text-texto-forte";
 
 export function AddHolidayForm({ defaultDate }: { defaultDate: string }) {
   const [state, action, pending] = useActionState<AddHolidayState, FormData>(
@@ -42,7 +44,7 @@ export function AddHolidayForm({ defaultDate }: { defaultDate: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
+          className={`${button.secondary} disabled:opacity-60`}
         >
           {pending ? "Salvando…" : "Adicionar"}
         </button>
