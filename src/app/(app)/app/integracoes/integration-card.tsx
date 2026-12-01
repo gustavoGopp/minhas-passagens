@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { PendingButton } from "@/components/pending-button";
 import type { IntegrationPublic, Provider } from "@/lib/integrations/repo";
 import { removeApiKeyAction, saveApiKeyAction, type IntegrationFormState } from "./actions";
 
@@ -77,9 +78,13 @@ export function IntegrationCard({
       {current ? (
         <form action={removeApiKeyAction}>
           <input type="hidden" name="provider" value={provider} />
-          <button type="submit" className="text-apagado text-xs underline underline-offset-2">
+          <PendingButton
+            className="text-apagado text-xs underline underline-offset-2"
+            pendingLabel="Removendo…"
+            confirm="Remover esta chave? O que depende dela para de funcionar até você cadastrar outra."
+          >
             Remover chave
-          </button>
+          </PendingButton>
         </form>
       ) : null}
     </article>

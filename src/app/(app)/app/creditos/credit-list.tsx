@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PendingButton } from "@/components/pending-button";
 import type { CreditRow } from "@/lib/trips/rules";
 import { formatBRL } from "@/lib/trips/summary";
 import { deleteCreditAction, updateRemainingAction } from "./actions";
@@ -45,9 +46,13 @@ export function CreditList({
               <form action={deleteCreditAction}>
                 <input type="hidden" name="id" value={c.id} />
                 <input type="hidden" name="booking_id" value={c.booking_id ?? ""} />
-                <button className="text-apagado text-xs underline underline-offset-2">
+                <PendingButton
+                  className="text-apagado text-xs underline underline-offset-2"
+                  pendingLabel="Apagando…"
+                  confirm="Apagar este registro? Não dá para desfazer."
+                >
                   Apagar
-                </button>
+                </PendingButton>
               </form>
             </div>
             {c.kind === "credit" && !expired ? (

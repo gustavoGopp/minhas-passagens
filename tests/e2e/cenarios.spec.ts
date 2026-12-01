@@ -304,3 +304,96 @@ test("Lista de ônibus colada", async ({ page, context, baseURL }, info) => {
   await expect(page.getByText("Leblon → Monumento às Bandeiras")).toBeVisible();
   await conferirTela(page, info, "lista-de-onibus-no-inicio");
 });
+
+test("C13 — Apagar pede confirmação", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const idDaPassagem = await semearVoo(ana, {
+    localizador: "TESTE13",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(9, 10),
+  });
+  const monitor = await db
+    .from("price_monitors")
+    .insert({
+      user_id: ana.id,
+      name: "Monitor fictício",
+      kind: "weekly",
+      origin: "SDU",
+      destination: "CGH",
+      rule: { kind: "weekly", slots: [{ weekday: 1, from: "00:00", to: "08:00" }] },
+      target_cents: 25000,
+    })
+    .select("id")
+    .single();
+  if (monitor.error) throw monitor.error;
+  const credito = await db.from("refunds_credits").insert({
+    user_id: ana.id,
+    kind: "credit",
+    provider: "Companhia Fictícia",
+    amount_cents: 30000,
+    remaining_cents: 30000,
+  });
+  if (credito.error) throw credito.error;
+  // A chave é fictícia e nunca é lida: a tela só mostra que existe uma.
+  const chave = await db.from("user_integrations").insert({
+    user_id: ana.id,
+    provider: "travelpayouts",
+    encrypted_key: "chave-ficticia-de-teste",
+    key_hint: "…FIC",
+  });
+  if (chave.error) throw chave.error;
+  await entrar(context, ana, baseURL!);
+
+  const quantos = async (tabela: string) => {
+    const r = await db.from(tabela).select("id").eq("user_id", ana.id);
+    if (r.error) throw r.error;
+    return r.data.length;
+  };
+  /** Toca no botão e responde à pergunta. Devolve o texto dela ("" se o app não perguntou). */
+  const tocar = async (nome: string, resposta: "desistir" | "confirmar") => {
+    let pergunta = "";
+    const responder = (d: import("@playwright/test").Dialog) => {
+      pergunta = d.message();
+      void (resposta === "confirmar" ? d.accept() : d.dismiss());
+    };
+    page.once("dialog", responder);
+    await page.getByRole("button", { name: nome, exact: true }).click();
+    page.off("dialog", responder);
+    return pergunta;
+  };
+
+  // Passagem: o app pergunta; desistindo, nada é apagado.
+  await page.goto(`/app/passagens/${idDaPassagem}`);
+  expect(await tocar("Apagar", "desistir")).toContain("Apagar esta passagem");
+  await expect(page).toHaveURL(new RegExp(`/app/passagens/${idDaPassagem}$`));
+  expect(await quantos("bookings")).toBe(1);
+  await conferirTela(page, info, "c13-passagem-continua");
+  expect(await tocar("Apagar", "confirmar")).toContain("Apagar esta passagem");
+  await expect(page).toHaveURL(/\/app\/?$/);
+  expect(await quantos("bookings")).toBe(0);
+
+  // Monitor.
+  await page.goto(`/app/monitor/${monitor.data.id}`);
+  expect(await tocar("Apagar", "desistir")).toContain("Apagar este monitor");
+  await expect(page).toHaveURL(new RegExp(`/app/monitor/${monitor.data.id}$`));
+  expect(await quantos("price_monitors")).toBe(1);
+  expect(await tocar("Apagar", "confirmar")).toContain("Apagar este monitor");
+  await expect(page).toHaveURL(/\/app\/monitor\/?$/);
+  expect(await quantos("price_monitors")).toBe(0);
+
+  // Crédito.
+  await page.goto("/app/creditos");
+  expect(await tocar("Apagar", "desistir")).toContain("Apagar este registro");
+  expect(await quantos("refunds_credits")).toBe(1);
+  expect(await tocar("Apagar", "confirmar")).toContain("Apagar este registro");
+  await expect.poll(() => quantos("refunds_credits")).toBe(0);
+
+  // Chave de API.
+  await page.goto("/app/integracoes");
+  expect(await tocar("Remover chave", "desistir")).toContain("Remover esta chave");
+  expect(await quantos("user_integrations")).toBe(1);
+  expect(await tocar("Remover chave", "confirmar")).toContain("Remover esta chave");
+  await expect.poll(() => quantos("user_integrations")).toBe(0);
+});

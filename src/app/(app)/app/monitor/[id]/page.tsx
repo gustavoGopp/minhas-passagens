@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
+import { PendingButton } from "@/components/pending-button";
 import { PriceChart } from "@/components/price-chart";
 import { button } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -123,9 +124,7 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         </form>
         <form action={deleteMonitorAction}>
           <input type="hidden" name="id" value={id} />
-          <button className="text-erro rounded-lg border border-red-300 px-3 py-2 text-sm dark:border-red-800">
-            Apagar
-          </button>
+          <ApagarMonitor>Apagar</ApagarMonitor>
         </form>
       </div>
 
@@ -257,5 +256,18 @@ async function Detail({ params }: { params: Promise<{ id: string }> }) {
         )}
       </section>
     </>
+  );
+}
+
+/** "Apagar" do monitor: pergunta antes, porque o histórico de preços vai junto. */
+function ApagarMonitor({ children }: { children: ReactNode }) {
+  return (
+    <PendingButton
+      className="text-erro rounded-lg border border-red-300 px-3 py-2 text-sm dark:border-red-800"
+      pendingLabel="Apagando…"
+      confirm="Apagar este monitor e o histórico de preços dele? Não dá para desfazer."
+    >
+      {children}
+    </PendingButton>
   );
 }
