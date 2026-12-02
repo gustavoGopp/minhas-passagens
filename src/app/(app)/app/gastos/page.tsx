@@ -1,6 +1,16 @@
 import { Suspense } from "react";
+import { LinkButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listCredits } from "@/lib/trips/credits-repo";
+import { DEFAULT_TZ } from "@/lib/trips/draft";
+import {
+  apoioDoMes,
+  foraDaSoma,
+  nomeDoMes,
+  resumoDoAno,
+  rotaLegivel,
+  vezes,
+} from "@/lib/trips/gastos";
 import {
   averageByRoute,
   spendByAirline,
@@ -11,13 +21,16 @@ import {
   otherCurrencyTotals,
 } from "@/lib/trips/reports";
 import { listTrips } from "@/lib/trips/repo";
-import { formatBRL, formatMoney } from "@/lib/trips/summary";
+import { formatBRL } from "@/lib/trips/summary";
+import { utcToLocal } from "@/lib/trips/time";
+import { Grupo, Linha } from "./_partes/linhas";
 
 export const metadata = { title: "Gastos" };
 
-const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-const monthLabel = (m: string) => `${MONTHS[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
-
+/**
+ * Gastos (visual A3, docs/DESIGN.md): o total do ano em destaque, o único bloco com
+ * fundo próprio; depois os meses, as companhias, os canais e as rotas em linhas.
+ */
 export default function GastosPage() {
   return (
     <main className="flex flex-col gap-6">
@@ -29,29 +42,52 @@ export default function GastosPage() {
   );
 }
 
-function Table({ title, lines, note }: { title: string; lines: SpendLine[]; note?: string }) {
+function Grupos({
+  id,
+  titulo,
+  lines,
+  nota,
+}: {
+  id: string;
+  titulo: string;
+  lines: SpendLine[];
+  nota?: string;
+}) {
   if (!lines.length) return null;
   return (
-    <section className="flex flex-col gap-2">
-      <h2 className="text-apagado text-sm font-semibold tracking-wide uppercase">{title}</h2>
-      <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border text-sm">
-        {lines.map((l) => (
-          <li key={l.label} className="flex items-center justify-between gap-3 px-4 py-2">
-            <span>
-              {l.label} <span className="text-apagado text-xs">({l.count})</span>
-            </span>
-            <span className="text-right tabular-nums">
-              {formatBRL(l.cents)}
-              {l.miles ? (
-                <span className="text-apagado block text-xs">
-                  {l.miles.toLocaleString("pt-BR")} milhas
-                </span>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {note ? <p className="text-apagado text-xs">{note}</p> : null}
+    <Grupo id={id} titulo={titulo} nota={nota}>
+      {lines.map((l) => (
+        <Linha
+          key={l.label}
+          nome={l.label}
+          apoio={vezes(l.count, "passagem", "passagens")}
+          valor={formatBRL(l.cents)}
+          apoioDoValor={l.miles ? `${l.miles.toLocaleString("pt-BR")} milhas` : undefined}
+        />
+      ))}
+    </Grupo>
+  );
+}
+
+function DoAno({ ano, resumo }: { ano: string; resumo: ReturnType<typeof resumoDoAno> }) {
+  return (
+    <section
+      aria-labelledby="do-ano"
+      className="border-linha bg-superficie flex flex-col gap-1 rounded-lg border p-4 sm:p-5"
+    >
+      <h2 id="do-ano" className="font-placa text-apagado text-base font-semibold">
+        Em {ano}
+      </h2>
+      {resumo ? (
+        <>
+          <p className="font-placa text-texto-forte text-5xl font-semibold tabular-nums">
+            {formatBRL(resumo.liquidoCents)}
+          </p>
+          <p className="text-texto-medio">{resumo.apoio}</p>
+        </>
+      ) : (
+        <p className="text-texto-medio">Nenhuma compra neste ano ainda.</p>
+      )}
     </section>
   );
 }
@@ -63,81 +99,58 @@ async function Reports() {
     listCredits(user.id),
   ]);
   if (!bookings.length)
-    return <p className="text-apagado text-sm">Cadastre passagens para ver os gastos.</p>;
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p className="text-texto-medio">Cadastre passagens para ver quanto gastou.</p>
+        <LinkButton href="/app/passagens/nova">Nova passagem</LinkButton>
+      </div>
+    );
   const months = spendByMonth(bookings, credits).slice(0, 12);
   const routes = averageByRoute(bookings, flights);
-  const otherCurrencies = otherCurrencyTotals(bookings);
-  const otherCount = otherCurrencies.reduce((n, c) => n + c.count, 0);
+  const fora = foraDaSoma(otherCurrencyTotals(bookings));
+  const ano = utcToLocal(new Date().toISOString(), DEFAULT_TZ).slice(0, 4);
   return (
     <>
-      {otherCount ? (
-        <p className="border-linha bg-superficie rounded-xl border px-4 py-3 text-sm">
-          Fora da soma: {otherCount} {otherCount === 1 ? "passagem" : "passagens"} em outra moeda (
-          {otherCurrencies.map((c) => formatMoney(c.cents, c.currency)).join("; ")}). Os totais
-          abaixo são só em reais.
-        </p>
-      ) : null}
-      <section className="flex flex-col gap-2">
-        <h2 className="text-apagado text-sm font-semibold tracking-wide uppercase">
-          Por mês da compra
-        </h2>
-        <table className="w-full text-sm">
-          <thead className="text-apagado text-xs">
-            <tr>
-              <th className="py-1 text-left font-normal">Mês</th>
-              <th className="py-1 text-right font-normal">Pago</th>
-              <th className="py-1 text-right font-normal">Reembolsos</th>
-              <th className="py-1 text-right font-normal">Líquido</th>
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {months.map((m) => (
-              <tr key={m.month} className="border-linha border-t">
-                <td className="py-2">{monthLabel(m.month)}</td>
-                <td className="py-2 text-right">
-                  {formatBRL(m.cents)}
-                  {m.miles ? (
-                    <span className="text-apagado block text-xs">
-                      {m.miles.toLocaleString("pt-BR")} mi
-                    </span>
-                  ) : null}
-                </td>
-                <td className="py-2 text-right">
-                  {m.refundsCents ? `− ${formatBRL(m.refundsCents)}` : "—"}
-                </td>
-                <td className="py-2 text-right font-medium">{formatBRL(m.netCents)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="text-apagado text-xs">
-          Inclui passagens canceladas (o dinheiro saiu); reembolsos entram no mês em que foram
-          recebidos.
-        </p>
-      </section>
-      <Table title="Por companhia" lines={spendByAirline(bookings)} note="Sem canceladas." />
-      <Table title="Por canal de compra" lines={spendByChannel(bookings)} />
-      <Table title="Pessoal x trabalho" lines={spendByTag(bookings)} />
+      <DoAno ano={ano} resumo={resumoDoAno(months, ano)} />
+      {fora ? <p className="text-texto-medio text-sm">{fora}</p> : null}
+      <Grupo
+        id="por-mes"
+        titulo="Por mês da compra"
+        nota="Inclui passagens canceladas (o dinheiro saiu); reembolsos entram no mês em que foram recebidos."
+      >
+        {months.map((m) => (
+          <Linha
+            key={m.month}
+            nome={nomeDoMes(m.month)}
+            apoio={apoioDoMes(m)}
+            valor={formatBRL(m.netCents)}
+          />
+        ))}
+      </Grupo>
+      <Grupos
+        id="por-companhia"
+        titulo="Por companhia"
+        lines={spendByAirline(bookings)}
+        nota="Sem canceladas."
+      />
+      <Grupos id="por-canal" titulo="Por canal de compra" lines={spendByChannel(bookings)} />
+      <Grupos id="pessoal-trabalho" titulo="Pessoal e trabalho" lines={spendByTag(bookings)} />
       {routes.length ? (
-        <section className="flex flex-col gap-2">
-          <h2 className="text-apagado text-sm font-semibold tracking-wide uppercase">
-            Preço médio por trecho
-          </h2>
-          <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border text-sm">
-            {routes.map((r) => (
-              <li key={r.route} className="flex justify-between px-4 py-2">
-                <span>
-                  {r.route} <span className="text-apagado text-xs">({r.legs})</span>
-                </span>
-                <span className="tabular-nums">{formatBRL(r.avgCents)}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="text-apagado text-xs">
-            Valor da reserva dividido igualmente entre os trechos; emissões com milhas ficam de
-            fora.
-          </p>
-        </section>
+        <Grupo
+          id="por-trecho"
+          titulo="Preço médio por trecho"
+          nota="Valor da reserva dividido igualmente entre os trechos; emissões com milhas ficam de fora."
+        >
+          {routes.map((r) => (
+            <Linha
+              key={r.route}
+              placa
+              nome={rotaLegivel(r.route)}
+              apoio={vezes(r.legs, "trecho", "trechos")}
+              valor={formatBRL(r.avgCents)}
+            />
+          ))}
+        </Grupo>
       ) : null}
     </>
   );

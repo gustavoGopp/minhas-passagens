@@ -151,7 +151,11 @@ async function Passagem({ params }: { params: Params }) {
             Registrar reembolso ou crédito
           </summary>
           <div className="pt-2">
-            <CreditForm bookingId={b.id} defaultProvider={b.seller ?? airlineName(b.airline)} />
+            <CreditForm
+              bookingId={b.id}
+              defaultProvider={b.seller ?? airlineName(b.airline)}
+              destaque={false}
+            />
           </div>
         </details>
       </section>
@@ -220,7 +224,7 @@ function CancelarOuApagar({ b }: { b: Reserva }) {
             value={b.status === "cancelled" ? "active" : "cancelled"}
           />
           <button
-            className="text-apagado hover:text-texto-forte min-h-11 text-sm underline underline-offset-4"
+            className="text-apagado hover:text-texto-forte min-h-11 min-w-11 text-sm underline underline-offset-4"
             type="submit"
           >
             {b.status === "cancelled" ? "Reativar" : "Marcar como cancelada"}
@@ -229,7 +233,7 @@ function CancelarOuApagar({ b }: { b: Reserva }) {
         <form action={deleteBookingAction}>
           <input type="hidden" name="id" value={b.id} />
           <PendingButton
-            className="text-erro min-h-11 text-sm underline underline-offset-4"
+            className="text-erro min-h-11 min-w-11 text-sm underline underline-offset-4"
             pendingLabel="Apagando…"
             confirm={
               b.source === "email"

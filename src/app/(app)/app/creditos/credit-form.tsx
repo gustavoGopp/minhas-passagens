@@ -1,34 +1,46 @@
 "use client";
 import { useActionState, useState } from "react";
+import { button } from "@/components/ui";
+import { DEFAULT_TZ } from "@/lib/trips/draft";
+import { utcToLocal } from "@/lib/trips/time";
 import { addCreditAction, type CreditFormState } from "./actions";
 
 const input =
-  "w-full rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-base sm:text-sm";
-const label = "flex flex-col gap-1 text-sm font-medium";
+  "min-h-11 w-full rounded-lg border border-linha-forte bg-superficie px-3 text-base text-texto-forte";
+const label = "flex flex-col gap-1 text-sm font-medium text-texto-medio";
 
-/** Registra reembolso em dinheiro ou crédito/voucher, opcionalmente ligado a uma passagem. */
+/** Dia de hoje em Brasília (o de UTC vira o dia seguinte depois das 21h). */
+const hojeEmBrasilia = () => utcToLocal(new Date().toISOString(), DEFAULT_TZ).slice(0, 10);
+
+/**
+ * Registra reembolso em dinheiro ou crédito/voucher, opcionalmente ligado a uma
+ * passagem. Em Créditos, "Registrar" é o botão cheio da tela; dentro da passagem,
+ * de contorno (`destaque={false}`), porque lá o botão cheio é outro.
+ */
 export function CreditForm({
   bookingId,
   defaultProvider,
+  destaque = true,
 }: {
   bookingId?: string;
   defaultProvider?: string;
+  destaque?: boolean;
 }) {
   const [state, action, pending] = useActionState<CreditFormState, FormData>(addCreditAction, {});
   const [kind, setKind] = useState<"refund" | "credit">("credit");
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="booking_id" value={bookingId ?? ""} />
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className={label}>
           Tipo
           <select
             className={input}
             name="kind"
             value={kind}
-            onChange={(e) => setKind(e.target.value as "refund" | "credit")}
+            onChange={(e) => setKind(e.target.value === "refund" ? "refund" : "credit")}
           >
-            <option value="credit">Crédito/voucher</option>
+            <option value="credit">Crédito ou voucher</option>
             <option value="refund">Reembolso em dinheiro</option>
           </select>
         </label>
@@ -42,7 +54,7 @@ export function CreditForm({
             className={input}
             type="date"
             name="issued_on"
-            defaultValue={new Date().toISOString().slice(0, 10)}
+            defaultValue={hojeEmBrasilia()}
             required
           />
         </label>
@@ -54,7 +66,7 @@ export function CreditForm({
         ) : (
           <input type="hidden" name="expires_on" value="" />
         )}
-        <label className={`${label} col-span-2`}>
+        <label className={`${label} sm:col-span-2`}>
           Companhia ou agência
           <input
             className={input}
@@ -63,20 +75,24 @@ export function CreditForm({
             placeholder="Ex.: Azul, 123milhas"
           />
         </label>
-        <label className={`${label} col-span-2`}>
+        <label className={`${label} sm:col-span-2`}>
           Observações
           <input className={input} name="notes" placeholder="Ex.: código do voucher" />
         </label>
       </div>
       {state.error ? (
-        <p role="alert" className="text-erro text-sm">
+        <p role="alert" className="text-erro">
           {state.error}
         </p>
       ) : null}
-      {state.ok ? <p className="text-sucesso text-sm">Registrado.</p> : null}
+      {state.ok ? (
+        <p role="status" className="text-sucesso">
+          Registrado.
+        </p>
+      ) : null}
       <button
         disabled={pending}
-        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
+        className={`${destaque ? button.primary : button.secondary} self-start disabled:opacity-60`}
       >
         {pending ? "Salvando…" : "Registrar"}
       </button>
