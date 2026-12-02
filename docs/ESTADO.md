@@ -6,7 +6,8 @@ Atualizado em 02/12/2026.
 
 ## Onde estamos
 
-- O app está em produção com as três funcionalidades: passagens (com importação do Gmail), monitor de preços e feriados. São 41 reservas (8 delas de ônibus) e 2 contas, as duas do dono (ele usa a mais nova desde 30/11); o cadastro de contas novas está fechado.
+- O app está em produção com as três funcionalidades: passagens (com importação do Gmail), monitor de preços e feriados. São 16 passagens e 1 conta, do dono (a conta antiga foi apagada por ele entre 29/11 e 02/12); o cadastro de contas novas está fechado.
+- Plano da análise do backend de 02/12 (22 PRs, um por vez): https://claude.ai/artifact/Jex61ZHDMyDrHnY6RM36Uh. PR 1 (restauração tenta de novo no 429 e simula tudo antes de gravar) em revisão.
 - A base de trabalho com IA está sendo aplicada em 6 etapas (39 mudanças). **Etapas 0 a 4 feitas** (a 4 no PR 65, juntado em 30/11). A lista completa está em https://claude.ai/artifact/DgjhGFEUdzvop9dWE2Q7wU
 - Com a 2b: a migração de produção espera a CI verde e o clique do dono, e o app só é publicado depois dela; a chave de serviço tem lista curta (`scripts/chave-de-servico.mjs`); falhas do servidor vão para o banco e para o e-mail do vigia; há roteiro de emergência (`docs/EMERGENCIA.md`) e tipos do banco gerados.
 - Com a 3: a extração é medida por um gabarito de 31 casos (26 e-mails reais anonimizados e 5 de injeção) em `tests/gabaritos/extracao/`. Mudar prompt, esquema ou modelo exige rodada de verdade (etiqueta `avaliar-extracao`, aprovação no ambiente `avaliacao-ia`); a CI repete as respostas gravadas. Rodada 3 (final): todos os limites atingidos, US$ 0,02. Há teto de 30 leituras com IA por dia, 3 tentativas por e-mail, gasto real à vista e o e-mail vai ao modelo como dado.

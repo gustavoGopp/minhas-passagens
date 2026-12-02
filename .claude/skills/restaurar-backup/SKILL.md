@@ -21,6 +21,7 @@ Só o dono dispara e aprova. O papel do agente é orientar passo a passo e confe
 1. Em Actions → **Supabase — backup**, abra a execução da cópia desejada e anote o número no fim do endereço (o `run_id`).
 2. Em Actions → **Supabase — restaurar backup** → Run workflow, informe o `run_id` e deixe **simular** ligado. Aprove a execução quando o GitHub pedir. Confira no registro a contagem de cada tabela.
 3. Se a simulação estiver certa, rode de novo com **simular** desligado e `RESTAURAR` no campo de confirmação. Aprove.
+   A restauração de verdade simula tudo de novo antes e só grava se a simulação passar. Se uma tabela falhar no meio, ela para e o registro diz "Faltaram: …": rode de novo com essas tabelas no campo `tabelas`. Quando o Supabase pede calma (429), o script espera e tenta de novo sozinho.
 4. Em conflito, vale a versão do backup; linhas mais novas não são apagadas. O campo `tabelas` restringe a restauração (por exemplo `bookings,flights`).
 
 ## Depois de restaurar
