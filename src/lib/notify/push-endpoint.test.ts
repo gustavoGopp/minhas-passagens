@@ -9,6 +9,8 @@ describe("endereço de push", () => {
     ["Mozilla (Firefox)", "https://updates.push.services.mozilla.com/wpush/v2/gAAAAA"],
     ["Apple (Safari, iPhone)", "https://web.push.apple.com/QGuQyavXutnMH"],
     ["Microsoft (Edge no Windows)", "https://wns2-par02p.notify.windows.com/w/?token=BQYAAA"],
+    // A Apple orienta liberar *.push.apple.com (revisão em sessão limpa do PR 106).
+    ["Apple, outro subdomínio de push.apple.com", "https://web2.push.apple.com/QGuQyavXutnMH"],
   ])("aceita %s", (_, url) => {
     expect(endpointDePushConhecido(url)).toBe(true);
   });
@@ -24,6 +26,8 @@ describe("endereço de push", () => {
     ["usuário e senha antes do domínio", "https://fcm.googleapis.com@evil.com/x"],
     ["porta fora do padrão", "https://fcm.googleapis.com:8443/fcm/send/abc"],
     ["sufixo da Microsoft sem subdomínio", "https://notify.windows.com/x"],
+    ["sufixo da Apple sem subdomínio", "https://push.apple.com/x"],
+    ["domínio que imita a Apple", "https://evilpush.apple.com.evil.com/x"],
     ["texto que não é endereço", "fcm.googleapis.com"],
   ])("recusa %s", (_, url) => {
     expect(endpointDePushConhecido(url)).toBe(false);
