@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { enviarTeste, guardarCodigoTelegram } from "@/lib/notify/acoes";
 import { getConfig } from "@/lib/notify/config";
+import { endpointDePushConhecido } from "@/lib/notify/push-endpoint";
 import { exigir } from "@/lib/supabase/exigir";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -38,7 +39,7 @@ export async function telegramUnlinkAction() {
 }
 
 const subSchema = z.object({
-  endpoint: z.url(),
+  endpoint: z.url().refine(endpointDePushConhecido, "Serviço de push desconhecido"),
   keys: z.object({ p256dh: z.string().min(10), auth: z.string().min(4) }),
 });
 

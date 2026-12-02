@@ -1,5 +1,6 @@
 import "server-only";
 import webpush from "web-push";
+import { endpointDePushConhecido } from "./push-endpoint";
 
 export async function sendTelegram(
   token: string,
@@ -33,6 +34,8 @@ export async function sendPush(
   sub: PushSub,
   payload: { title: string; body: string; url: string; buyUrl?: string; buyLabel?: string },
 ): Promise<"ok" | "gone" | "error"> {
+  // Inscrição gravada antes da conferência (B3): não sai nada para endereço desconhecido.
+  if (!endpointDePushConhecido(sub.endpoint)) return "error";
   try {
     await webpush.sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
