@@ -107,6 +107,56 @@ describe("validação da extração", () => {
   });
 });
 
+// Tabela aprovada pelo dono em 02/12. Caso real: um e-mail da Azul com um trecho só
+// (CGH → SDU, 08:30 às 09:30) virou dois, a "ida" às 08:30 e a "volta" às 09:30.
+describe("trechos da mesma reserva que se cruzam", () => {
+  const trecho = (origem: string, destino: string, partida: string, chegada: string | null) => ({
+    airline_code: "AD" as const,
+    flight_number: null,
+    origin_iata: origem,
+    destination_iata: destino,
+    departure_local: `2027-02-12T${partida}`,
+    arrival_local: chegada ? `2027-02-12T${chegada}` : null,
+    passenger: null,
+  });
+  const com = (...flights: ReturnType<typeof trecho>[]): Extraction => ({
+    warnings: [],
+    bookings: [{ ...ok.bookings[0], purchased_on: "2026-11-02", flights }],
+  });
+  const CRUZAM = "os trechos se cruzam";
+
+  it.each([
+    { caso: "um trecho só", x: com(trecho("CGH", "SDU", "08:30", "09:30")), cruza: false },
+    {
+      caso: "ida sem chegada às 08:30 e volta às 09:30",
+      x: com(trecho("SDU", "CGH", "08:30", null), trecho("CGH", "SDU", "09:30", null)),
+      cruza: true,
+    },
+    {
+      caso: "ida 08:30 às 09:35 e volta às 18:00",
+      x: com(trecho("SDU", "CGH", "08:30", "09:35"), trecho("CGH", "SDU", "18:00", null)),
+      cruza: false,
+    },
+    {
+      caso: "ida 08:30 às 09:30 e volta às 09:30 (encostado)",
+      x: com(trecho("CGH", "SDU", "08:30", "09:30"), trecho("SDU", "CGH", "09:30", null)),
+      cruza: false,
+    },
+    {
+      caso: "ida 08:30 às 09:35 e volta às 09:00",
+      x: com(trecho("SDU", "CGH", "08:30", "09:35"), trecho("CGH", "SDU", "09:00", null)),
+      cruza: true,
+    },
+  ])("$caso", ({ x, cruza }) => {
+    expect(validationProblems(x).includes(CRUZAM)).toBe(cruza);
+  });
+
+  it("confere na ordem de partida, mesmo que a leitura traga os trechos fora de ordem", () => {
+    const x = com(trecho("CGH", "SDU", "09:00", null), trecho("SDU", "CGH", "08:30", "09:35"));
+    expect(validationProblems(x)).toContain(CRUZAM);
+  });
+});
+
 describe("cleanText", () => {
   it("remove HTML, estilos e espaços", () => {
     expect(cleanText("<style>x{}</style><p>Voo&nbsp;AD 4512</p><div>SDU → CGH</div>")).toBe(

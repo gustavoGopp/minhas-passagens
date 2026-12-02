@@ -55,6 +55,31 @@ export type ExtractedBooking = z.infer<typeof extractedBookingSchema>;
 
 const IATA = /^[A-Z]{3}$/;
 
+/** Sem chegada informada, assume 1h10 de voo, como a regra de conflito do app. */
+const DURACAO_PADRAO_MS = 70 * 60_000;
+
+/**
+ * Um trecho sai antes de o anterior (em ordem de partida) chegar. Só compara quando
+ * sabe o fuso dos aeroportos e as datas são válidas.
+ */
+function trechosSeCruzam(flights: Extraction["bookings"][number]["flights"]): boolean {
+  const horarios: { sai: number; chega: number }[] = [];
+  for (const f of flights) {
+    const from = IATA.test(f.origin_iata) ? airportTimeZone(f.origin_iata) : undefined;
+    const to = IATA.test(f.destination_iata) ? airportTimeZone(f.destination_iata) : undefined;
+    if (!from || localDateTimeProblem(f.departure_local) !== null) return false;
+    const sai = Date.parse(localToUtc(f.departure_local, from));
+    let chega = sai + DURACAO_PADRAO_MS;
+    if (f.arrival_local) {
+      if (!to || localDateTimeProblem(f.arrival_local) !== null) return false;
+      chega = Date.parse(localToUtc(f.arrival_local, to));
+    }
+    horarios.push({ sai, chega });
+  }
+  horarios.sort((a, b) => a.sai - b.sai);
+  return horarios.some((h, i) => i > 0 && h.sai < horarios[i - 1].chega);
+}
+
 /**
  * Problemas que justificam tentar de novo com um modelo mais forte: formato,
  * datas e horas que não existem, trecho incoerente e valores negativos.
@@ -65,6 +90,7 @@ export function validationProblems(x: Extraction): string[] {
   for (const b of x.bookings) {
     if (b.flights.length === 0) problems.push("reserva sem trechos");
     const departures: string[] = [];
+    if (trechosSeCruzam(b.flights)) problems.push("os trechos se cruzam");
     for (const f of b.flights) {
       const airportsOk = IATA.test(f.origin_iata) && IATA.test(f.destination_iata);
       if (!airportsOk) problems.push("aeroporto inválido");
