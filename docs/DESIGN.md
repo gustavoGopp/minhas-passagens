@@ -123,6 +123,7 @@ A passagem abre para olhar (`/app/passagens/{id}`); o formulário fica em "Edita
 
 - **Nova passagem:** "‹ Passagens", o título e "Importar do Gmail" no topo (o Início não repete o link). Abas "Colar texto", "Print ou PDF" e "Manual", sublinhadas.
 - **Formulário** (`passagens/booking-form.tsx`, o mesmo em Nova e em Editar): "Só os campos com * são obrigatórios"; Companhia; os trechos ("Trecho 1"…, com De, Para e Partida obrigatórios; o asterisco fica fora do rótulo, que continua "De", "Para"…); a compra com localizador, data e valor à vista; "Mais sobre a compra" recolhido (onde comprou, vendedor, etiqueta, observações), aberto sozinho quando a compra é com milhas.
+- **Com a rota:** "Adicionar trecho" (trecho faltando ou volta não comprada, em Precisa de você) abre Nova passagem em "Manual" com De e Para do trecho 1 já preenchidos (`?de=CGH&para=GIG`, validado em `src/lib/trips/rota-do-endereco.ts`). Na volta, o destino é o aeroporto de onde a ida saiu, se ele é da cidade de casa; senão o único aeroporto da cidade; com mais de um, fica em branco.
 - **Aeroporto desconhecido:** bloco neutro com ícone e "Confira os horários", e a caixa "Conferi os horários". Nada de âmbar: amarelo é só do check-in.
 
 ## Mais
