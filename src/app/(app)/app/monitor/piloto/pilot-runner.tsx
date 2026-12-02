@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { button, campo, Estado, rotulo, SectionTitle } from "@/components/ui";
 import { formatBRL } from "@/lib/trips/summary";
 import { runPilotAction, type PilotState } from "../actions";
 
@@ -9,9 +10,10 @@ export function PilotRunner() {
   const [state, action, pending] = useActionState<PilotState, FormData>(runPilotAction, {});
   const r = state.report;
   return (
-    <div className="flex flex-col gap-4">
+    <section aria-labelledby="travelpayouts" className="flex flex-col gap-4">
+      <SectionTitle id="travelpayouts">Teste manual do Travelpayouts</SectionTitle>
       <form action={action} className="flex items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm font-medium">
+        <label className={rotulo}>
           Semanas
           <input
             name="weeks"
@@ -19,37 +21,32 @@ export function PilotRunner() {
             min={1}
             max={12}
             defaultValue={8}
-            className="border-linha-forte bg-superficie w-24 rounded-lg border px-3 py-2 text-base sm:text-sm"
+            className={`${campo} w-24`}
           />
         </label>
-        <button
-          disabled={pending}
-          className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
-        >
+        <button disabled={pending} className={`${button.primary} disabled:opacity-60`}>
           {pending ? "Consultando…" : "Rodar piloto"}
         </button>
       </form>
       {state.error ? (
-        <p role="alert" className="text-erro text-sm">
+        <p role="alert" className="text-erro">
           {state.error}
         </p>
       ) : null}
       {r ? (
         <>
-          <p
-            className={`rounded-xl border p-3 text-sm ${
-              r.ok
-                ? "border-green-300 bg-green-50 dark:border-green-800 dark:bg-green-950/40"
-                : "border-alerta-linha bg-amber-50 dark:bg-amber-950/40"
-            }`}
-          >
-            {r.ok ? "✓ Cobertura suficiente" : "⚠ Cobertura insuficiente"}:{" "}
-            {Math.round(r.coverage * 100)}% das datas com preço no mercado “{r.bestMarket}” (
-            {Math.round(r.coverageInWindow * 100)}% dentro das janelas de horário).
-          </p>
+          <div className="flex flex-col gap-1">
+            <Estado tom={r.ok ? "ok" : "confira"}>
+              {r.ok ? "Cobertura suficiente" : "Cobertura insuficiente"}
+            </Estado>
+            <p className="text-texto-medio">
+              {Math.round(r.coverage * 100)}% das datas com preço no mercado “{r.bestMarket}” (
+              {Math.round(r.coverageInWindow * 100)}% dentro das janelas de horário).
+            </p>
+          </div>
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-apagado text-left text-xs">
+              <tr className="text-apagado text-left">
                 <th className="py-1 font-medium">Trecho</th>
                 <th className="py-1 font-medium">Mercado</th>
                 <th className="py-1 text-right font-medium">Com preço</th>
@@ -59,10 +56,7 @@ export function PilotRunner() {
             </thead>
             <tbody>
               {r.legs.map((l) => (
-                <tr
-                  key={`${l.route}-${l.market}`}
-                  className="border-t border-zinc-100 dark:border-zinc-900"
-                >
+                <tr key={`${l.route}-${l.market}`} className="border-linha border-t">
                   <td className="py-2">{l.route}</td>
                   <td className="py-2">{l.market}</td>
                   <td className="py-2 text-right tabular-nums">
@@ -78,7 +72,7 @@ export function PilotRunner() {
               ))}
             </tbody>
           </table>
-          <p className="text-apagado text-xs">
+          <p className="text-apagado text-sm">
             {r.legs
               .map(
                 (l) =>
@@ -90,6 +84,6 @@ export function PilotRunner() {
           </p>
         </>
       ) : null}
-    </div>
+    </section>
   );
 }

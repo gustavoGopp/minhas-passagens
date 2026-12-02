@@ -1510,3 +1510,80 @@ test("Desconectar o Gmail pergunta antes", async ({ page, context, baseURL }) =>
   const contas = await db.from("mail_accounts").select("user_id").eq("user_id", ana.id);
   expect(contas.data).toHaveLength(1);
 });
+
+// Apoio à repaginação (não é cenário de aceitação): gráfico de preço e piloto do monitor.
+test("Gráfico de preço e piloto do monitor", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const celular = info.project.name.startsWith("celular");
+  const dia = new Date(Date.now() + 6 * 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 10);
+  const monitor = await db
+    .from("price_monitors")
+    .insert({
+      user_id: ana.id,
+      name: "Ponte aérea RJ → SP",
+      kind: "weekly",
+      origin: "SDU",
+      destination: "CGH",
+      rule: { kind: "weekly", slots: [{ weekday: 1, from: "00:00", to: "08:00" }] },
+      target_cents: 25000,
+    })
+    .select("id")
+    .single();
+  if (monitor.error) throw monitor.error;
+  const id = monitor.data.id as string;
+  for (const [horas, preco, feriado] of [
+    [50, 31000, false],
+    [30, 26400, true],
+    [2, 23900, false],
+  ] as const) {
+    const c = await db
+      .from("price_checks")
+      .insert({
+        user_id: ana.id,
+        monitor_id: id,
+        provider: "travelpayouts",
+        checked_at: new Date(Date.now() - horas * 3_600_000).toISOString(),
+        target_dates: 8,
+        dates_matched: 1,
+        min_price_cents: preco,
+        min_near_holiday: feriado,
+      })
+      .select("id")
+      .single();
+    if (c.error) throw c.error;
+    const o = await db.from("price_observations").insert({
+      user_id: ana.id,
+      monitor_id: id,
+      check_id: c.data.id,
+      provider: "travelpayouts",
+      flight_date: dia,
+      departs_local: `${dia}T06:10:00`,
+      airline: "G3",
+      flight_number: "G3 1020",
+      price_cents: preco,
+      near_holiday: feriado,
+    });
+    if (o.error) throw o.error;
+  }
+  await entrar(context, ana, baseURL!);
+
+  // Gráfico: a faixa do alvo, o ponto perto de feriado com forma própria e a legenda em palavras.
+  await page.goto(`/app/monitor/${id}`);
+  const historico = page.getByRole("region", { name: "Menor preço a cada checagem" });
+  await expect(
+    historico.getByRole("img", { name: /Menor preço por checagem, de R\$ 310,00 a R\$ 239,00/ }),
+  ).toBeVisible();
+  await expect(historico).toContainText("alvo R$ 250");
+  await expect(historico).toContainText("Menor preço perto de feriado");
+  await historico.scrollIntoViewIfNeeded();
+  await conferirTela(page, info, "grafico-de-preco");
+
+  // Piloto: caminho de volta, campo de 44 px e o botão cheio.
+  await page.goto("/app/monitor/piloto");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Piloto de preços");
+  await expect(page.getByRole("link", { name: "Preços", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Rodar piloto" })).toBeVisible();
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "piloto-do-monitor");
+});

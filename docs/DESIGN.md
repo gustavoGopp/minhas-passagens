@@ -16,7 +16,7 @@ Leia antes de criar ou mudar uma tela. Visual **"Painel de embarque"** (direçã
 
 ## Cores com nome
 
-Definidas em `src/app/globals.css`, em hexadecimal, com um valor para cada tema (o tema segue o do aparelho). Use `text-apagado`, `bg-superficie`, `border-linha`: nunca o par `text-zinc-600 dark:text-zinc-400`. Duas travas: `scripts/cores.test.mjs` recusa `dark:` novo fora das exceções contadas; `scripts/contraste.test.mjs` confere o contraste AA de cada par em uso, nos dois temas.
+Definidas em `src/app/globals.css`, em hexadecimal, com um valor para cada tema (o tema segue o do aparelho). Use `text-apagado`, `bg-superficie`, `border-linha`: nunca o par `text-zinc-600 dark:text-zinc-400`. Duas travas: `scripts/cores.test.mjs` recusa qualquer `dark:` (as exceções chegaram a zero em 02/12) e classe âmbar; `scripts/contraste.test.mjs` confere o contraste AA de cada par em uso, nos dois temas.
 
 | Nome                       | Para quê                                      | Claro                | Escuro               |
 | -------------------------- | --------------------------------------------- | -------------------- | -------------------- |
@@ -40,9 +40,8 @@ Definidas em `src/app/globals.css`, em hexadecimal, com um valor para cada tema 
 | `erro-linha`, `erro-fundo` | borda e fundo de bloco de problema            | `#ffa2a2`, `#fef2f2` | `#82181a`, `#460809` |
 | `sucesso`                  | aberto, feito, no alvo                        | `#0b6b3f`            | `#6dd49a`            |
 | `sucesso-fundo`            | fundo verde com texto claro (check-in aberto) | `#0a5232`            | `#0b4428`            |
-| `alerta` e família         | âmbar de atenção: **em extinção**             | —                    | —                    |
 
-`alerta` (âmbar) é do visual antigo: sai tela a tela, porque na A3 o amarelo é só do que tem prazo. Não use em tela nova.
+Não há âmbar: na A3 o amarelo é só o `sinal` do que tem prazo. O que pede conferência usa `Estado` com o tom `confira` (triângulo em tinta). A família `alerta` saiu em 02/12; `scripts/cores.test.mjs` recusa classe âmbar nova.
 
 Os nomes crus do azul antigo (`brand`, `brand-strong`, `brand-soft`) ainda aparecem nas telas e agora seguem a tinta e o tema; não use em código novo. A escala `zinc` continua redefinida com neutros frios para os usos crus que restam.
 
@@ -204,3 +203,9 @@ Textos de `src/lib/mail/revisao.ts` e `src/lib/trips/conferir.ts`.
 - **Carregando** (`app/loading.tsx`): esqueleto com o título, o bloco principal e linhas com fio, nas cores com nome; o pulso só sem `prefers-reduced-motion`.
 - **Erro** (`components/error-view.tsx` e `global-error.tsx`): "Algo deu errado" com ícone, "Tentar de novo" e "Ir para o Início ›"; o código do erro em `apagado`.
 - **Sem conexão** (`offline/route.ts`, sem React): as cores da A3 repetidas na página; o próximo voo com a hora grande ao lado da rota, o dia e a chegada, o localizador; "Depois" em linhas com data, hora e rota (cenário C6).
+
+## Peças restantes
+
+- **Gráfico de preço** (`components/price-chart.tsx`): a linha do menor preço em tinta; a faixa "no alvo ou abaixo" em `sucesso` bem claro, com a linha tracejada e "alvo R$ 250,00" em `sucesso`. O ponto perto de feriado é vazado e maior (forma, não cor), com a legenda em palavras.
+- **Piloto do monitor** (`monitor/piloto/`): "‹ Preços", seções com título na letra de placa, tabelas de números com fio, o resultado com `Estado` ("Cobertura suficiente" ou "insuficiente", tom `confira`) e "Rodar piloto" como único botão cheio.
+- **`Card` com `tone="warn"`** vira bloco neutro (`fundo-sutil`, borda `linha-forte`); **`Badge`** "warn" fica neutro e "ok" usa `sucesso` com texto `superficie`.

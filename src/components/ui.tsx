@@ -42,10 +42,7 @@ export function Card({
   className?: string;
   tone?: "default" | "warn";
 } & React.HTMLAttributes<HTMLElement>) {
-  const base =
-    tone === "warn"
-      ? "border-alerta-linha bg-amber-50 dark:bg-amber-950/40"
-      : "border-linha bg-superficie";
+  const base = tone === "warn" ? "border-linha-forte bg-fundo-sutil" : "border-linha bg-superficie";
   return (
     <section
       className={`flex flex-col gap-3 rounded-2xl border p-4 ${base} ${className}`}
@@ -75,9 +72,9 @@ export function Badge({
   const t = {
     neutral: "bg-fundo-sutil text-texto-medio",
     brand: "bg-marcado text-texto-forte",
-    warn: "bg-alerta-destaque text-alerta-texto",
+    warn: "bg-fundo-sutil text-texto-forte",
     danger: "bg-erro-fundo text-erro-forte",
-    ok: "bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-200",
+    ok: "bg-sucesso text-superficie",
   }[tone];
   return <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${t}`}>{children}</span>;
 }

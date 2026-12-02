@@ -74,12 +74,6 @@
   --sucesso: #0b6b3f;
   --sucesso-fundo: #0a5232;
   /* Atenção (âmbar): sai tela a tela, porque na A3 o amarelo é só do que tem prazo */
-  --alerta: #bb4d00;
-  --alerta-forte: #973c00;
-  --alerta-texto: #7b3306;
-  --alerta-linha: #ffd230;
-  --alerta-fundo: #fffbeb;
-  --alerta-destaque: #fef3c6;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -109,12 +103,6 @@
     --erro-fundo: #460809;
     --sucesso: #6dd49a;
     --sucesso-fundo: #0b4428;
-    --alerta: #ffd230;
-    --alerta-forte: #fee685;
-    --alerta-texto: #fee685;
-    --alerta-linha: #973c00;
-    --alerta-fundo: #461901;
-    --alerta-destaque: #461901;
   }
 }
 
@@ -146,12 +134,6 @@
   --color-erro-fundo: var(--erro-fundo);
   --color-sucesso: var(--sucesso);
   --color-sucesso-fundo: var(--sucesso-fundo);
-  --color-alerta: var(--alerta);
-  --color-alerta-forte: var(--alerta-forte);
-  --color-alerta-texto: var(--alerta-texto);
-  --color-alerta-linha: var(--alerta-linha);
-  --color-alerta-fundo: var(--alerta-fundo);
-  --color-alerta-destaque: var(--alerta-destaque);
 
   /* Nomes crus do azul antigo, ainda usados nas telas: seguem a tinta e o tema. */
   --color-brand: var(--marca);
