@@ -104,7 +104,9 @@ export function draftFromExtraction(
     locator: b.locator ?? "",
     airline: b.airline_code,
     seller: b.seller ?? "",
-    channel: b.channel,
+    // Milhas sem valor em dinheiro é compra com milhas, mesmo que a leitura diga
+    // "site" ou "agência": senão a tela mostra "Não informado" e esconde as milhas.
+    channel: (b.miles ?? 0) > 0 && b.total_amount == null ? "miles" : b.channel,
     amount: money(b.total_amount),
     currency: currencyCode(b.currency),
     miles: b.miles == null ? "" : String(Math.round(b.miles)),
