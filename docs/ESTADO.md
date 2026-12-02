@@ -31,7 +31,7 @@ Faxina (uma vez por mês, mais ou menos): sessão nova, colar "Rode a skill faxi
 
 - Alertas do vigia agora vão para a conta de `DONO_EMAIL` (posto na Vercel em 30/11). Conferir em 01/12, depois do vigia das 8h17, com o diagnóstico `falhas.sql`, que não há `vigia:envio` nem `vigia:dono`. Linha de base de 30/11: nenhuma falha no registro.
 - No ar desde 02/12: repaginação A3 completa (PRs 72 a 85, de Passagens a Mais; https://claude.ai/artifact/5hS1n98zZxbuakdGcZ2D3j) e calendário no celular (PRs 86 e 87, refaz o PR 37, já fechado), conferido pelo dono no iPhone.
-- Marco 2 da repaginação: telas secundárias e Início com até 3 avisos no ar (PRs 89 a 96; tema escuro fica como está); aviso de "salvo" no PR deste branch; faltam três acabamentos (teclado no Calendário, "Adicionar trecho" com rota, "Adicionar passagem nesta data").
+- Marco 2 da repaginação: telas secundárias, Início com até 3 avisos e aviso de "salvo" no ar (PRs 89 a 97; tema escuro fica como está); Calendário pelo teclado no PR deste branch; faltam "Adicionar trecho" com rota e "Adicionar passagem nesta data".
 - M7, e-mail de entrada: depende de comprar um domínio `.com.br`.
 - Extração: valor da Zupper fica vazio (issue 58); remetentes da Azul e da Trip.com já entram na busca do Gmail (PR 66), falta conferir com e-mail real (issue 56); gabarito sem remarcação e cancelamento (issue 57).
 - 11 avisos de gravidade moderada em ferramentas de desenvolvimento (não vão para produção), 4 deles trazidos pelo Stryker da mutação: o Dependabot deve propor a correção.
