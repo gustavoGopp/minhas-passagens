@@ -1795,3 +1795,38 @@ test("Lista de Passagens: notas de check-in aberto e compra repetida", async ({
   if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "lista-com-notas");
 });
+
+// Apoio (não é cenário de aceitação): "Adicionar passagem nesta data", do dia aberto no
+// Calendário. Decisão do dono: abre com a data e exige conferir a hora antes de salvar.
+test("Adicionar passagem nesta data", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  const dia = new Date(Date.now() + 20 * 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 10);
+
+  await page.goto(`/app/calendario?dia=${dia}`);
+  const painel = page.getByRole("region", { name: /, \d+ de .+ de \d{4}$/ });
+  const adicionar = painel.getByRole("link", { name: "Adicionar passagem nesta data" });
+  await expect(adicionar).toHaveAttribute("href", `/app/passagens/nova?data=${dia}`);
+  await adicionar.click();
+
+  await expect(page.getByRole("tab", { name: "Manual" })).toHaveAttribute("aria-selected", "true");
+  const partida = page.getByLabel("Partida (hora local)").first();
+  await expect(partida).toHaveValue(`${dia}T00:00`);
+  const salvar = page.getByRole("button", { name: "Salvar passagem" });
+  // Sem conferir a hora, não salva.
+  await expect(salvar).toBeDisabled();
+  await page.getByLabel("De", { exact: true }).first().fill("SDU");
+  await page.getByLabel("Para", { exact: true }).first().fill("CGH");
+  await partida.fill(`${dia}T07:30`);
+  await expect(salvar).toBeDisabled();
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "nova-na-data");
+  await page.getByRole("checkbox", { name: "Conferi a hora da partida" }).check();
+  await expect(salvar).toBeEnabled();
+  await salvar.click();
+  await expect(
+    page.getByRole("main").getByRole("status").filter({ hasText: "Passagem salva." }),
+  ).toBeVisible();
+  const voos = await admin().from("flights").select("origin, destination").eq("user_id", ana.id);
+  expect(voos.data).toEqual([{ origin: "SDU", destination: "CGH" }]);
+});

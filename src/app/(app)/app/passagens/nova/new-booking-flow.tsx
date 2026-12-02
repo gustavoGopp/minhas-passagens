@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
-import { button } from "@/components/ui";
+import { acaoDeLinha, button } from "@/components/ui";
+import { partidaNaData } from "@/lib/trips/data-do-endereco";
 import { emptyDraft, type BookingDraft } from "@/lib/trips/draft";
 import { extractAction, type ExtractState } from "../actions";
 import { BookingForm } from "../booking-form";
@@ -22,28 +23,36 @@ async function shrinkImage(file: File): Promise<File> {
   return blob ? new File([blob], "print.jpg", { type: "image/jpeg" }) : file;
 }
 
-/** Rascunho manual; vindo de "Adicionar trecho", já com a rota no trecho 1. */
-function rascunhoManual(rota: { de: string; para: string } | null): BookingDraft {
-  const d = emptyDraft();
+/**
+ * Rascunho manual; vindo de "Adicionar trecho", já com a rota no trecho 1; vindo de um
+ * dia do Calendário, já com a data na partida (a hora começa em 00:00).
+ */
+function rascunhoManual(rota: { de: string; para: string } | null, data: string | null) {
+  const d: BookingDraft = emptyDraft();
   if (rota) d.legs[0] = { ...d.legs[0], origin: rota.de, destination: rota.para };
+  if (data) d.legs[0] = { ...d.legs[0], departure_local: partidaNaData(data) };
   return d;
 }
 
 export function NewBookingFlow({
   hasKey,
   rota = null,
+  data = null,
 }: {
   hasKey: boolean;
   /** De "Adicionar trecho": abre em "Manual" com origem e destino preenchidos. */
   rota?: { de: string; para: string } | null;
+  /** De "Adicionar passagem nesta data": abre em "Manual" com a data na partida. */
+  data?: string | null;
 }) {
-  const [mode, setMode] = useState<Mode>(rota || !hasKey ? "manual" : "texto");
+  const [mode, setMode] = useState<Mode>(rota || data || !hasKey ? "manual" : "texto");
   const [state, extract, extracting] = useActionState<ExtractState, FormData>(extractAction, {});
   const [preparing, startPreparing] = useTransition();
   const [saved, setSaved] = useState<number[]>([]);
   const router = useRouter();
 
-  const drafts: BookingDraft[] = mode === "manual" ? [rascunhoManual(rota)] : (state.drafts ?? []);
+  const drafts: BookingDraft[] =
+    mode === "manual" ? [rascunhoManual(rota, data)] : (state.drafts ?? []);
   const busy = extracting || preparing;
 
   const onSaved = (index: number) => (id: string) => {
@@ -78,16 +87,14 @@ export function NewBookingFlow({
         ))}
       </div>
 
-      <p className="text-apagado text-sm">
-        Ônibus: escolha “Ônibus” em Companhia no modo Manual, ou{" "}
-        <Link
-          className="text-texto-forte underline underline-offset-4"
-          href="/app/passagens/onibus"
-        >
-          cole uma lista de passagens de ônibus
+      <div className="flex flex-col items-start">
+        <p className="text-apagado text-sm">
+          Ônibus: escolha “Ônibus” em Companhia no modo Manual, ou cole várias de uma vez.
+        </p>
+        <Link className={acaoDeLinha} href="/app/passagens/onibus">
+          Colar uma lista de passagens de ônibus <span aria-hidden>›</span>
         </Link>
-        .
-      </p>
+      </div>
 
       {mode !== "manual" && !hasKey ? (
         <p className="border-linha-forte bg-fundo-sutil text-texto-forte rounded-lg border p-3 text-sm">
@@ -170,7 +177,11 @@ export function NewBookingFlow({
             {drafts.length > 1 ? (
               <h2 className="font-semibold">Reserva {d.locator || i + 1}</h2>
             ) : null}
-            <BookingForm initial={d} onSaved={onSaved(i)} />
+            <BookingForm
+              initial={d}
+              onSaved={onSaved(i)}
+              conferirHora={mode === "manual" && Boolean(data)}
+            />
           </section>
         ),
       )}

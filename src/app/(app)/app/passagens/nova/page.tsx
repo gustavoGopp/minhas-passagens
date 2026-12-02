@@ -3,12 +3,17 @@ import { Suspense } from "react";
 import { Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
+import { dataDoEndereco } from "@/lib/trips/data-do-endereco";
 import { rotaDoEndereco } from "@/lib/trips/rota-do-endereco";
 import { NewBookingFlow } from "./new-booking-flow";
 
 export const metadata = { title: "Nova passagem" };
 
-type Busca = Promise<{ de?: string | string[]; para?: string | string[] }>;
+type Busca = Promise<{
+  de?: string | string[];
+  para?: string | string[];
+  data?: string | string[];
+}>;
 
 export default function NovaPassagemPage({ searchParams }: { searchParams: Busca }) {
   return (
@@ -46,5 +51,7 @@ async function Flow({ searchParams }: { searchParams: Busca }) {
   const user = await getCurrentUser();
   const [integrations, busca] = await Promise.all([listIntegrationsPublic(user.id), searchParams]);
   const hasKey = integrations.some((i) => i.provider === "anthropic");
-  return <NewBookingFlow hasKey={hasKey} rota={rotaDoEndereco(busca)} />;
+  return (
+    <NewBookingFlow hasKey={hasKey} rota={rotaDoEndereco(busca)} data={dataDoEndereco(busca)} />
+  );
 }

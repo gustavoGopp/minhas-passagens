@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
-import { button } from "@/components/ui";
+import { button, Estado } from "@/components/ui";
 import { listAirports } from "@/lib/airports";
 import { AIRLINES, BUS, CHANNELS, isBus } from "@/lib/trips/airlines";
 import { emptyLeg, unknownAirports, type BookingDraft, type LegDraft } from "@/lib/trips/draft";
@@ -26,11 +26,15 @@ type Set = <K extends keyof BookingDraft>(k: K, v: BookingDraft[K]) => void;
 export function BookingForm({
   initial,
   onSaved,
+  conferirHora = false,
 }: {
   initial: BookingDraft;
   onSaved?: (id: string) => void;
+  /** A data veio do Calendário e a hora começa em 00:00: só salva depois de conferir. */
+  conferirHora?: boolean;
 }) {
   const [d, setD] = useState<BookingDraft>(initial);
+  const [horaConferida, setHoraConferida] = useState(false);
   const [state, action, pending] = useActionState<SaveState, FormData>(saveBookingAction, {});
   const router = useRouter();
 
@@ -153,12 +157,18 @@ export function BookingForm({
         />
       ) : null}
 
+      {conferirHora ? <ConferirHora conferi={horaConferida} onConferir={setHoraConferida} /> : null}
+
       {state.error ? (
         <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
-      <button type="submit" disabled={pending} className={`${button.primary} disabled:opacity-60`}>
+      <button
+        type="submit"
+        disabled={pending || (conferirHora && !horaConferida)}
+        className={`${button.primary} disabled:opacity-60`}
+      >
         {pending ? "Salvando…" : d.id ? "Salvar alterações" : "Salvar passagem"}
       </button>
     </form>
@@ -461,6 +471,37 @@ function Compra({ d, set, bus }: { d: BookingDraft; set: Set; bus: boolean }) {
         </div>
       </details>
     </fieldset>
+  );
+}
+
+/**
+ * Passagem aberta de um dia do Calendário: a data veio pronta, mas a hora começa em
+ * 00:00. "Salvar passagem" só funciona depois de "Conferi a hora da partida".
+ */
+function ConferirHora({
+  conferi,
+  onConferir,
+}: {
+  conferi: boolean;
+  onConferir: (v: boolean) => void;
+}) {
+  return (
+    <div className="border-linha-forte bg-fundo-sutil flex flex-col gap-1 rounded-lg border p-3">
+      <Estado tom="confira">Confira a hora da partida</Estado>
+      <p className="text-texto-medio pl-7 text-sm">
+        A data veio do Calendário; a hora começa em 00:00. Troque pela hora do voo, no horário do
+        aeroporto.
+      </p>
+      <label className="text-texto-forte flex min-h-11 items-center gap-3 pl-7 font-medium">
+        <input
+          type="checkbox"
+          className="accent-marca h-5 w-5 shrink-0"
+          checked={conferi}
+          onChange={(e) => onConferir(e.target.checked)}
+        />
+        Conferi a hora da partida
+      </label>
+    </div>
   );
 }
 
