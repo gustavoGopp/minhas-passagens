@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getMailAccount, googleClient } from "@/lib/mail/accounts";
+import { acaoDeLinha, button, Estado } from "@/components/ui";
+import { situacaoDoGmail } from "@/lib/integrations/situacao";
 import { disconnectGmailAction, toggleAutoSyncAction } from "./actions";
-
-const card = "flex flex-col gap-3 rounded-xl border border-linha p-4 bg-superficie";
 
 /** Mensagens da volta do consentimento do Google (?gmail=...). */
 const RESULT: Record<string, { ok: boolean; text: string }> = {
@@ -33,112 +33,103 @@ const fmt = (iso: string) =>
     new Date(iso),
   );
 
-/** Cartão "Gmail": conectar (OAuth, só leitura), estado da conexão e desconectar. */
+/**
+ * Bloco do Gmail (o único com fundo próprio em Integrações): a situação em palavra,
+ * o que o app lê e não lê, e "Conectar o Gmail" como único botão cheio da tela.
+ */
 export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmail?: string }> }) {
   const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
   const account = await getMailAccount(user.id);
   const configured = Boolean(googleClient());
   const result = params.gmail ? RESULT[params.gmail] : undefined;
+  const s = situacaoDoGmail(account);
+  const ativo = account?.status === "active";
 
   return (
-    <section className={card} aria-labelledby="gmail-title">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h2 id="gmail-title" className="font-semibold">
-            Gmail (encontrar passagens)
-          </h2>
-          <p className="text-texto-medio text-sm">
-            O app procura no seu Gmail (inclusive arquivados, spam e lixeira) só e-mails de
-            companhias aéreas e agências.
+    <section
+      aria-labelledby="gmail-title"
+      className="border-linha bg-superficie flex flex-col gap-3 rounded-lg border p-4 sm:p-5"
+    >
+      <div className="flex flex-col gap-1">
+        <h2 id="gmail-title" className="font-placa text-texto-forte text-xl font-semibold">
+          Gmail
+        </h2>
+        <Estado tom={s.tom}>{s.palavra}</Estado>
+        {account ? (
+          <p className="text-apagado text-sm">
+            {account.email ? `${account.email}, ` : ""}conectado em {fmt(account.connected_at)}
+            {account.last_refresh_ok_at
+              ? `; acesso confirmado em ${fmt(account.last_refresh_ok_at)}`
+              : ""}
           </p>
-        </div>
-        <span className="text-apagado text-xs">
-          {account?.status === "active"
-            ? "Conectado"
-            : account?.status === "expired"
-              ? "Acesso expirado"
-              : "Não conectado"}
-        </span>
+        ) : null}
       </div>
 
       {result ? (
         <p
           role={result.ok ? "status" : "alert"}
-          className={`text-sm ${result.ok ? "text-sucesso" : "text-erro"}`}
+          className={result.ok ? "text-sucesso" : "text-erro"}
         >
           {result.text}
         </p>
       ) : null}
 
-      <ul className="text-apagado list-disc pl-5 text-xs leading-5">
-        <li>Permissão só de leitura: o app não envia, apaga nem altera nada.</li>
+      <p className="text-texto-medio">
+        O app procura no seu Gmail só e-mails de companhias aéreas e agências, inclusive em
+        arquivados, spam e lixeira.
+      </p>
+      <ul className="text-apagado flex list-disc flex-col gap-1 pl-5 text-sm">
+        <li>Só leitura: o app não envia, apaga nem altera nada.</li>
         <li>
-          O conteúdo só é lido quando parece uma passagem, e é extraído com a sua chave da
-          Anthropic. O e-mail em si não fica guardado; ficam só os dados da passagem.
+          Só o que parece passagem é lido, com a sua chave da Anthropic. O e-mail não fica guardado;
+          ficam só os dados da passagem.
         </li>
         <li>Você revisa tudo antes de importar e pode desconectar quando quiser.</li>
       </ul>
 
-      {account ? (
-        <p className="text-texto-medio text-sm">
-          {account.email ? <strong>{account.email}</strong> : null} · conectado em{" "}
-          {fmt(account.connected_at)}
-          {account.last_refresh_ok_at
-            ? ` · acesso confirmado em ${fmt(account.last_refresh_ok_at)}`
-            : ""}
-        </p>
-      ) : null}
-
-      {account?.status === "active" ? (
-        <form action={toggleAutoSyncAction} className="flex flex-wrap items-center gap-2 text-sm">
+      {ativo ? (
+        <form action={toggleAutoSyncAction} className="flex flex-wrap items-center gap-x-3">
           <input type="hidden" name="value" value={account.auto_sync ? "off" : "on"} />
           <span className="text-texto-medio">
             Leitura automática dos e-mails novos:{" "}
-            <strong>{account.auto_sync ? "ligada (a cada 30 min)" : "desligada"}</strong>
+            <span className="text-texto-forte font-medium">
+              {account.auto_sync ? "ligada, a cada 30 min" : "desligada"}
+            </span>
             {account.auto_sync && account.last_sync_at
-              ? ` · última em ${fmt(account.last_sync_at)}`
+              ? `. Última em ${fmt(account.last_sync_at)}.`
               : ""}
           </span>
-          <button type="submit" className="underline underline-offset-4">
+          <button type="submit" className={acaoDeLinha}>
             {account.auto_sync ? "Desligar" : "Ligar"}
           </button>
         </form>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-3">
-        {configured ? (
-          account?.status !== "active" ? (
-            // Link comum (não prefetch): a rota redireciona para o Google.
-            <a
-              href="/api/gmail/start"
-              className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium"
-            >
-              {account ? "Reconectar o Gmail" : "Conectar o Gmail"}
-            </a>
-          ) : null
-        ) : (
-          <p className="text-texto-medio text-sm">
-            Para ligar, o dono da instalação configura o cliente OAuth do Google (veja o README).
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        {!configured ? (
+          <p className="text-texto-medio">
+            Para ligar, o dono da instalação configura o acesso ao Google (veja o README).
           </p>
-        )}
-        {account?.status === "active" ? (
-          <Link
-            href="/app/passagens/importar"
-            className="text-sm font-medium underline underline-offset-4"
-          >
+        ) : !ativo ? (
+          // Link comum (não prefetch): a rota redireciona para o Google.
+          <a href="/api/gmail/start" className={button.primary}>
+            {account ? "Reconectar o Gmail" : "Conectar o Gmail"}
+          </a>
+        ) : (
+          <Link href="/app/passagens/importar" className={button.secondary}>
             Procurar passagens no Gmail
           </Link>
-        ) : null}
+        )}
         {account ? (
           <form action={disconnectGmailAction}>
-            <button type="submit" className="text-sm underline underline-offset-4">
+            <button type="submit" className={acaoDeLinha}>
               Desconectar e revogar o acesso
             </button>
           </form>
         ) : null}
       </div>
-      <p className="text-apagado text-xs">
-        Também dá para revogar em myaccount.google.com → Segurança → Apps com acesso à sua conta.
+      <p className="text-apagado text-sm">
+        Também dá para revogar em myaccount.google.com, em Segurança, Apps com acesso à sua conta.
       </p>
     </section>
   );

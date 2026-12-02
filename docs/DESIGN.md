@@ -65,7 +65,7 @@ Cor nova: primeiro tente um nome da tabela. Se nenhum servir, acrescente o nome 
 
 ## Peças
 
-Use as de `src/components/ui.tsx` antes de criar outra: `button` (`primary`, `sinal`, `secondary`, `danger`, `link`), `Voltar`, `colunaLeitura` (largura de leitura de lista e formulário no computador), `SectionTitle`, `Badge`, `Card` (só quando o bloco precisa mesmo de fundo próprio). As demais peças da A3 (linha de viagem, linha de pendência, grade do mês, painel do dia, campo, pergunta de confirmação) entram em `ui.tsx` no pull request da tela que primeiro as usa.
+Use as de `src/components/ui.tsx` antes de criar outra: `button` (`primary`, `sinal`, `secondary`, `danger`, `link`), `Voltar`, `colunaLeitura` (largura de leitura de lista e formulário no computador), `SectionTitle`, `campo` e `rotulo` (campo de 16 px e 44 px de altura, com o rótulo em cima), `Marcar` (caixa de marcar numa linha de 44 px), `acaoDeLinha` (ação discreta com 44 px de toque), `Estado` (ícone e palavra: `ok`, `neutro`, `pendente`, `problema`), `Badge`, `Card` (só quando o bloco precisa mesmo de fundo próprio). As demais peças da A3 (linha de viagem, linha de pendência, grade do mês, painel do dia, campo, pergunta de confirmação) entram em `ui.tsx` no pull request da tela que primeiro as usa.
 
 ## Menu e moldura
 
@@ -178,3 +178,11 @@ Peças em `monitor/_lista/`; textos de `src/lib/prices/lista.ts` e `src/lib/pric
 - **Para usar** (o único bloco com fundo próprio): o saldo dos créditos válidos em reais, grande, quantos são e "O próximo vence em 10 dias: Azul, R$ 300,00."; por fornecedor só quando há mais de um.
 - **Registros:** o fornecedor, a situação com ícone e palavra ("Recebido" e "Vale até…" em verde; "Vence em 10 dias" com relógio; "Vencido" e "Usado" apagados), a descrição em uma linha e o valor à direita. Ações discretas embaixo: "Ver passagem ›", "Atualizar saldo" (recolhido) e "Apagar", que pergunta antes.
 - **Registrar crédito ou reembolso:** campos de 44 px, e "Registrar" é o botão cheio da tela. Dentro da passagem, o mesmo formulário com o botão de contorno.
+
+## Ajustes: Perfil, Notificações e Integrações
+
+As três têm "‹ Mais" no alto (são de segundo nível também no computador). Textos de situação em `src/lib/integrations/situacao.ts` e `src/lib/notify/situacao.ts`.
+
+- **Perfil e preferências** (`perfil/`): grupos "Você" (nome, conta do Google, cidade onde mora), "Feriados no calendário" (estado, cidade e as caixas de marcar em linhas) e "Silêncio dos avisos" ("Começa às", "Termina às"). O fuso fica em "Mais opções", recolhido. "Salvar" é o único botão cheio; erro diz o campo em palavras.
+- **Notificações** (`notificacoes/`): "Onde avisar" com uma linha por canal (Telegram, Notificação no celular, E-mail): a caixa de receber, a situação com ícone e palavra e a ação ("Conectar Telegram", "Ligar neste aparelho", "Cadastrar em Integrações ›"). Embaixo, o silêncio com "Mudar o horário de silêncio ›" e "Salvar", o único botão cheio. Depois "Testar" (contorno) e "Últimos avisos", cada um com o título, a situação ("Entregue pelo Telegram e no celular"; "Não entregue depois de 6 tentativas", em vermelho) e a hora de Brasília.
+- **Integrações** (`integracoes/`): o Gmail é o único bloco com fundo próprio, com a situação, o que o app lê e não lê e "Conectar o Gmail" como único botão cheio (conectado: "Procurar passagens no Gmail" de contorno). "Chaves" em linhas: nome, para que serve, situação ("Ativa, termina em …FIC", "Não cadastrada", "Não funcionou, cadastre outra") e, discretos, "Cadastrar chave ›" (recolhido, com o campo e "Salvar chave") e "Remover chave", que pergunta antes. Por último, o gasto com a leitura por IA, sem caixa.

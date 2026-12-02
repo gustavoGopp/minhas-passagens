@@ -1222,3 +1222,105 @@ test("Gastos e Créditos", async ({ page, context, baseURL }, info) => {
   await expect(daPassagem.getByRole("link", { name: "Ver passagem" })).toHaveCount(0);
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
 });
+
+// Apoio à repaginação (não é cenário de aceitação): Perfil, Notificações e Integrações.
+test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const celular = info.project.name.startsWith("celular");
+  const avisos = await db.from("notification_log").insert([
+    {
+      user_id: ana.id,
+      event_key: "teste-1",
+      title: "Check-in aberto: SDU → CGH",
+      channels: ["telegram", "push"],
+      status: "sent",
+      attempts: 1,
+    },
+    {
+      user_id: ana.id,
+      event_key: "teste-2",
+      title: "Crédito vencendo: Azul",
+      channels: [],
+      status: "failed",
+      attempts: 6,
+    },
+  ]);
+  if (avisos.error) throw avisos.error;
+  const chave = await db.from("user_integrations").insert({
+    user_id: ana.id,
+    provider: "travelpayouts",
+    encrypted_key: "chave-ficticia-de-teste",
+    key_hint: "…FIC",
+  });
+  if (chave.error) throw chave.error;
+  await entrar(context, ana, baseURL!);
+  const voltarParaMais = async () => {
+    if (celular)
+      await expect(page.getByRole("link", { name: "Mais", exact: true }).first()).toBeVisible();
+  };
+
+  // Perfil: caminho de volta, campos de 44 px e "Salvar" como único botão cheio.
+  await page.goto("/app/perfil");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Perfil e preferências");
+  await voltarParaMais();
+  await page.getByRole("textbox", { name: "Nome" }).fill("Ana Fictícia");
+  await page.getByRole("checkbox", { name: /Pontos facultativos/ }).check();
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "perfil");
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Perfil salvo.");
+  const perfil = await db
+    .from("profiles")
+    .select("display_name, show_optional_holidays")
+    .eq("id", ana.id)
+    .single();
+  expect(perfil.data).toEqual({ display_name: "Ana Fictícia", show_optional_holidays: true });
+
+  // Notificações: os canais em linhas, com a situação; os últimos avisos com palavra.
+  await page.goto("/app/notificacoes");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notificações");
+  await voltarParaMais();
+  const canais = page.getByRole("region", { name: "Onde avisar" }).getByRole("listitem");
+  await expect(canais).toHaveCount(3);
+  await expect(canais.filter({ hasText: "Telegram" })).toContainText(
+    "Não configurado nesta instalação",
+  );
+  await expect(canais.filter({ hasText: "E-mail" })).toContainText("Falta a chave de e-mail");
+  const ultimos = page.getByRole("region", { name: "Últimos avisos" }).getByRole("listitem");
+  await expect(ultimos.filter({ hasText: "Check-in aberto" })).toContainText(
+    "Entregue pelo Telegram e no celular",
+  );
+  await expect(ultimos.filter({ hasText: "Crédito vencendo" })).toContainText(
+    "Não entregue depois de 6 tentativas",
+  );
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "notificacoes");
+  await page.getByRole("checkbox", { name: "Telegram" }).uncheck();
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (await db.from("profiles").select("notify_telegram").eq("id", ana.id).single()).data,
+    )
+    .toEqual({ notify_telegram: false });
+
+  // Integrações: Gmail no alto; cada chave numa linha, com a situação em palavra.
+  await page.goto("/app/integracoes");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Integrações");
+  await voltarParaMais();
+  await expect(page.getByRole("region", { name: "Gmail" })).toContainText("Não conectado");
+  const chaves = page.getByRole("region", { name: "Chaves" }).getByRole("listitem");
+  await expect(chaves).toHaveCount(5);
+  await expect(chaves.filter({ hasText: "Travelpayouts (Aviasales)" })).toContainText(
+    "Ativa, termina em …FIC",
+  );
+  await expect(chaves.filter({ hasText: "Anthropic (Claude)" })).toContainText("Não cadastrada");
+  // O campo da chave fica recolhido até a pessoa pedir.
+  const anthropic = chaves.filter({ hasText: "Anthropic (Claude)" });
+  await expect(anthropic.getByLabel("Chave: Anthropic (Claude)")).toBeHidden();
+  await anthropic.locator("summary", { hasText: "Cadastrar chave" }).click();
+  await expect(anthropic.getByLabel("Chave: Anthropic (Claude)")).toBeVisible();
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "integracoes");
+});
