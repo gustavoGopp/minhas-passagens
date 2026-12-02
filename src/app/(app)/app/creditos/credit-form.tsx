@@ -1,5 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
+import { AvisoSalvo } from "@/components/aviso-salvo";
 import { button } from "@/components/ui";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { utcToLocal } from "@/lib/trips/time";
@@ -85,11 +86,7 @@ export function CreditForm({
           {state.error}
         </p>
       ) : null}
-      {state.ok ? (
-        <p role="status" className="text-sucesso">
-          Registrado.
-        </p>
-      ) : null}
+      {state.ok ? <AvisoSalvo texto="Registrado." /> : null}
       <button
         disabled={pending}
         className={`${destaque ? button.primary : button.secondary} self-start disabled:opacity-60`}

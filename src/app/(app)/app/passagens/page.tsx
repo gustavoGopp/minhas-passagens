@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { LinhaDeViagem } from "@/components/linha-de-viagem";
 import Link from "next/link";
+import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
 import { button, LinkButton, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
@@ -11,7 +12,7 @@ import { utcToLocal } from "@/lib/trips/time";
 
 export const metadata = { title: "Passagens" };
 
-type Params = Promise<{ q?: string }>;
+type Params = Promise<{ q?: string; salvas?: string }>;
 
 /** Lista de Passagens: todas as viagens, próximas e anteriores, por mês, com busca (C16). */
 export default function PassagensPage({ searchParams }: { searchParams: Params }) {
@@ -26,6 +27,7 @@ export default function PassagensPage({ searchParams }: { searchParams: Params }
           + Nova
         </LinkButton>
       </div>
+      <AvisoDoEndereco busca={searchParams} tipo="passagens" parametro="salvas" />
       <Suspense fallback={<p className="text-apagado text-sm">Carregando passagens…</p>}>
         <Lista searchParams={searchParams} />
       </Suspense>
