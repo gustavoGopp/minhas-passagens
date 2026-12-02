@@ -1115,3 +1115,70 @@ test("C18 — Calendário no celular", async ({ page, context, request, baseURL 
   expect((await request.get(primeiro)).status()).toBe(404);
   expect((await request.get(segundo)).status()).toBe(200);
 });
+
+// Apoio à repaginação (não é cenário de aceitação): a tela Integrações.
+test("Tela Integrações", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  // Chaves e conta do Gmail fictícias: a tela só mostra que existem.
+  const chaves = await db.from("user_integrations").insert([
+    {
+      user_id: ana.id,
+      provider: "travelpayouts",
+      encrypted_key: "ficticia",
+      key_hint: "••••FIC1",
+      status: "active",
+    },
+    {
+      user_id: ana.id,
+      provider: "anthropic",
+      encrypted_key: "ficticia",
+      key_hint: "••••FIC2",
+      status: "invalid",
+    },
+  ]);
+  if (chaves.error) throw chaves.error;
+  const gmail = await db
+    .from("mail_accounts")
+    .insert({ user_id: ana.id, provider: "gmail", status: "active", auto_sync: true });
+  if (gmail.error) throw gmail.error;
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/integracoes");
+  const linha = (nome: string) =>
+    page.getByRole("region", { name: "Chaves" }).getByRole("listitem").filter({ hasText: nome });
+
+  await expect(page.getByRole("link", { name: "Mais" }).first()).toHaveAttribute(
+    "href",
+    "/app/conta",
+  );
+  const blocoGmail = page.getByRole("region", { name: "Gmail" });
+  await expect(blocoGmail).toContainText("Conectado");
+  await expect(blocoGmail).toContainText("Leitura automática: ligada");
+
+  // Desconectar o Gmail pergunta antes; desistindo, nada muda.
+  let pergunta = "";
+  page.once("dialog", (d) => {
+    pergunta = d.message();
+    void d.dismiss();
+  });
+  await blocoGmail.getByRole("button", { name: "Desconectar" }).click();
+  expect(pergunta).toContain("Desconectar o Gmail");
+  expect(
+    (await db.from("mail_accounts").select("user_id").eq("user_id", ana.id)).data,
+  ).toHaveLength(1);
+
+  // As chaves do dia a dia, com a situação em palavras.
+  await expect(linha("Fonte de preços")).toContainText("Ligada, final FIC1");
+  await expect(linha("Leitura com IA")).toContainText("Precisa validar, final FIC2");
+  await expect(linha("Avisos por e-mail")).toContainText("Não configurada");
+  const campo = linha("Avisos por e-mail").getByLabel("Chave");
+  await expect(campo).toBeHidden();
+  await linha("Avisos por e-mail").getByText("Colar a chave").click();
+  await expect(campo).toBeVisible();
+
+  // SerpApi e Duffel ficam recolhidos; nada de jargão.
+  await expect(page.getByText("SerpApi", { exact: false }).first()).toBeHidden();
+  await expect(page.getByText(/token/i)).toHaveCount(0);
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "integracoes");
+});

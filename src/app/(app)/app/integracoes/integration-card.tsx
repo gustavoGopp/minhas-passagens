@@ -1,92 +1,112 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, type ReactNode } from "react";
+import { Situacao } from "@/components/icone-de-situacao";
 import { PendingButton } from "@/components/pending-button";
+import { button } from "@/components/ui";
 import type { IntegrationPublic, Provider } from "@/lib/integrations/repo";
+import { situacaoDaChave } from "@/lib/integrations/situacao";
 import { removeApiKeyAction, saveApiKeyAction, type IntegrationFormState } from "./actions";
 
+/**
+ * Uma chave em linha: para que serve, a situação com ícone e palavra e, recolhido,
+ * o campo para colar a chave com o passo a passo. "Remover chave" fica à vista
+ * quando há chave, discreto, e pergunta antes (C13).
+ */
 export function IntegrationCard({
   provider,
   info,
   current,
+  children,
 }: {
   provider: Provider;
-  info: { name: string; purpose: string; help: string; url: string };
+  info: { titulo: string; name: string; purpose: string; help: string; url: string };
   current: IntegrationPublic | null;
+  /** Algo a mais embaixo da linha (o gasto da leitura com IA). */
+  children?: ReactNode;
 }) {
   const [state, action, pending] = useActionState<IntegrationFormState, FormData>(
     saveApiKeyAction,
     {},
   );
-  const status = current
-    ? current.status === "active"
-      ? { label: `Ativa ${current.key_hint}`, cls: "text-sucesso" }
-      : { label: `Precisa validar ${current.key_hint}`, cls: "text-alerta" }
-    : { label: "Não configurada", cls: "text-apagado" };
-
+  const situacao = situacaoDaChave(current);
+  const minha = state.provider === provider;
   return (
-    <article className="border-linha bg-superficie flex flex-col gap-3 rounded-xl border p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="font-semibold">{info.name}</h2>
-          <p className="text-apagado text-sm">{info.purpose}</p>
-        </div>
-        <span className={`text-xs font-medium whitespace-nowrap ${status.cls}`}>
-          {status.label}
-        </span>
+    <li className="flex flex-col gap-1 py-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="text-texto-forte font-semibold">{info.titulo}</h3>
+        <Situacao {...situacao} />
       </div>
-      <p className="text-apagado text-xs leading-5">
-        {info.help}{" "}
-        <a
-          className="underline underline-offset-2"
-          href={info.url}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Abrir site
-        </a>
+      <p className="text-apagado text-sm">
+        {info.name === info.titulo ? "" : `${info.name} · `}
+        {info.purpose}
       </p>
-      <form action={action} className="flex flex-col gap-2 sm:flex-row">
-        <input type="hidden" name="provider" value={provider} />
-        <input
-          name="api_key"
-          type="password"
-          autoComplete="off"
-          placeholder={current ? "Colar nova chave para substituir" : "Colar chave de API"}
-          className="border-linha-forte bg-superficie flex-1 rounded-lg border px-3 py-2 text-sm"
-          required
-        />
-        <button
-          type="submit"
-          disabled={pending}
-          className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
-        >
-          {pending ? "Validando…" : "Salvar"}
-        </button>
-      </form>
-      {state.provider === provider && state.error ? (
+      {children}
+      <div className="flex flex-wrap items-start gap-x-6">
+        <details className="group min-w-0 flex-1" open={minha && Boolean(state.error)}>
+          <summary className="text-texto-forte flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
+            <span aria-hidden className="text-apagado transition-transform group-open:rotate-90">
+              ›
+            </span>
+            {current ? "Trocar a chave" : "Colar a chave"}
+          </summary>
+          <form action={action} className="flex flex-col gap-3 pt-1 pb-2">
+            <input type="hidden" name="provider" value={provider} />
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Chave
+              <input
+                name="api_key"
+                type="password"
+                autoComplete="off"
+                className="border-linha-forte bg-superficie text-texto-forte min-h-11 w-full rounded-lg border px-3 py-2 text-base"
+                required
+              />
+            </label>
+            <p className="text-apagado text-sm">
+              {info.help}{" "}
+              <a
+                className="text-texto-medio inline-flex min-h-11 items-center underline underline-offset-4"
+                href={info.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Abrir o site <span aria-hidden>&nbsp;↗</span>
+                <span className="sr-only"> (abre em nova aba)</span>
+              </a>
+            </p>
+            <button
+              type="submit"
+              disabled={pending}
+              className={`${button.secondary} self-start disabled:opacity-60`}
+            >
+              {pending ? "Conferindo…" : "Salvar"}
+            </button>
+          </form>
+        </details>
+        {current ? (
+          <form action={removeApiKeyAction}>
+            <input type="hidden" name="provider" value={provider} />
+            <PendingButton
+              className="text-apagado hover:text-texto-forte min-h-11 min-w-11 text-sm underline underline-offset-4"
+              pendingLabel="Removendo…"
+              confirm="Remover esta chave? O que depende dela para de funcionar até você cadastrar outra."
+            >
+              Remover chave
+            </PendingButton>
+          </form>
+        ) : null}
+      </div>
+      {minha && state.error ? (
         <p role="alert" className="text-erro text-sm">
           {state.error}
         </p>
       ) : null}
-      {state.provider === provider && state.ok ? (
-        <p className="text-sucesso text-sm">
+      {minha && state.ok ? (
+        <p role="status" className="text-texto-medio text-sm">
           {provider === "resend"
-            ? "Chave salva. Mandamos um e-mail de teste e ligamos os avisos por e-mail."
+            ? "Chave salva. O app mandou um e-mail de teste e ligou os avisos por e-mail."
             : "Chave salva."}
         </p>
       ) : null}
-      {current ? (
-        <form action={removeApiKeyAction}>
-          <input type="hidden" name="provider" value={provider} />
-          <PendingButton
-            className="text-apagado text-xs underline underline-offset-2"
-            pendingLabel="Removendo…"
-            confirm="Remover esta chave? O que depende dela para de funcionar até você cadastrar outra."
-          >
-            Remover chave
-          </PendingButton>
-        </form>
-      ) : null}
-    </article>
+    </li>
   );
 }

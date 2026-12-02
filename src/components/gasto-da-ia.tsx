@@ -14,25 +14,26 @@ export async function GastoDaIA() {
   const supabase = await createSupabaseServerClient();
   const g = await resumoDoGasto(supabase, user.id);
   return (
-    <section
+    <div
       aria-label="Gasto com a leitura por IA"
-      className="border-linha bg-superficie flex flex-col gap-1 rounded-xl border p-4 text-sm"
+      className="text-apagado flex flex-col gap-0.5 text-sm"
     >
-      <h2 className="font-semibold">Leitura com IA: gasto real</h2>
-      {g.leituras === 0 ? (
-        <p className="text-texto-medio">Nenhuma leitura nos últimos 30 dias.</p>
-      ) : (
-        <p className="text-texto-medio">
-          Últimos 30 dias: {g.leituras} leitura(s)
-          {g.comReforco ? `, ${g.comReforco} com o modelo de reforço` : ""}. Gasto real{" "}
-          <strong>{formatUsd(g.realUsd)}</strong>; a estimativa para o mesmo número seria{" "}
-          {formatUsd(g.estimadoUsd)}.
-        </p>
-      )}
-      <p className="text-apagado">
+      <p>
+        {g.leituras === 0 ? (
+          "Nenhuma leitura com IA nos últimos 30 dias."
+        ) : (
+          <>
+            Últimos 30 dias: {g.leituras} {g.leituras === 1 ? "leitura" : "leituras"}
+            {g.comReforco ? `, ${g.comReforco} com o modelo de reforço` : ""}, gasto real de{" "}
+            <span className="text-texto-forte">{formatUsd(g.realUsd)}</span> (a estimativa seria{" "}
+            {formatUsd(g.estimadoUsd)}).
+          </>
+        )}
+      </p>
+      <p>
         Hoje: {g.hoje} de {TETO_DIARIO_EXTRACOES} leituras automáticas e envios de print, PDF ou
         texto. A busca completa que você confirma não entra nessa conta.
       </p>
-    </section>
+    </div>
   );
 }
