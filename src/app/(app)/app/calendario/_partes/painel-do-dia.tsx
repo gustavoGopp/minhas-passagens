@@ -191,6 +191,26 @@ export function PainelDoDia({
       ) : null}
       {vazio ? <p className="text-apagado">Nada marcado neste dia.</p> : null}
       <ul className="divide-linha border-linha flex flex-col divide-y border-t">
+        <li>
+          <Link
+            href={`/app/passagens/nova?data=${dia}`}
+            className="text-texto-forte hover:bg-fundo-sutil flex min-h-12 items-center gap-3"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="h-5 w-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Adicionar passagem nesta data
+          </Link>
+        </li>
         {podeMonitorar ? (
           <li>
             <Link
