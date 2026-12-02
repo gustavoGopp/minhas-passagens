@@ -7,15 +7,14 @@ import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { getMailAccount } from "@/lib/mail/accounts";
 import { offlineSnapshot } from "@/lib/offline";
 import { onboardingSteps } from "@/lib/onboarding";
-import { listChecks, listMonitors, type MonitorRow } from "@/lib/prices/repo";
-import { trendOf } from "@/lib/prices/trend";
+import { listMonitors } from "@/lib/prices/repo";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { holidaysNearFlight } from "@/lib/notify/holiday-events";
 import { listCredits } from "@/lib/trips/credits-repo";
-import { pendencias } from "@/lib/trips/pendencias";
+import { noInicio } from "@/lib/trips/pendencias";
 import { listTrips } from "@/lib/trips/repo";
-import { computeAlerts } from "@/lib/trips/rules";
 import { upcomingFlights } from "@/lib/trips/summary";
+import { avisos } from "./_inicio/avisos";
 import { ContaNova, LinhaConfiguracao } from "./_inicio/configuracao";
 import { Depois } from "./_inicio/depois";
 import { PrecisaDeVoce } from "./_inicio/precisa-de-voce";
@@ -24,8 +23,8 @@ import { ProximaViagem } from "./_inicio/proxima-viagem";
 export const metadata = { title: "Início" };
 
 /**
- * Início (visual A3, docs/DESIGN.md): o próximo voo, o que precisa de você e as
- * próximas viagens. Todas as viagens ficam em Passagens; feriadões, no Calendário;
+ * Início (visual A3, docs/DESIGN.md): o próximo voo, até 3 avisos de "Precisa de você"
+ * (o resto em /app/avisos) e as próximas viagens. Todas as viagens ficam em Passagens; feriadões, no Calendário;
  * números do mês, em Gastos.
  */
 export default function AppHome() {
@@ -43,22 +42,6 @@ export default function AppHome() {
       </Suspense>
     </main>
   );
-}
-
-/** Monitores ativos cujo último preço está no alvo ou abaixo. */
-async function precosNoAlvo(userId: string, monitores: MonitorRow[]) {
-  const ativos = monitores.filter((m) => m.active);
-  const checagens = await listChecks(
-    userId,
-    ativos.map((m) => m.id),
-    14,
-  );
-  return ativos.flatMap((m) => {
-    const { last } = trendOf(checagens.filter((c) => c.monitor_id === m.id));
-    return last != null && last <= m.target_cents
-      ? [{ id: m.id, nome: m.name ?? `${m.origin} → ${m.destination}`, cents: last }]
-      : [];
-  });
 }
 
 async function Painel() {
@@ -101,19 +84,18 @@ async function Painel() {
     );
 
   const proximo = proximas[0];
-  const linhas = pendencias({
-    alerts: computeAlerts({
+  const { linhas, verTodos } = noInicio(
+    await avisos({
+      userId: user.id,
       bookings,
       flights,
       credits,
-      now,
+      monitores,
       homeCity: profile?.home_city ?? null,
+      proximoId: proximo?.id ?? null,
+      now,
     }),
-    flights,
-    credits,
-    proximoId: proximo?.id ?? null,
-    alvos: await precosNoAlvo(user.id, monitores),
-  });
+  );
 
   return (
     <>
@@ -130,7 +112,7 @@ async function Painel() {
         <p className="text-apagado">Nenhuma viagem marcada.</p>
       )}
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
-        <PrecisaDeVoce linhas={linhas} />
+        <PrecisaDeVoce linhas={linhas} verTodos={verTodos} />
         <Depois viagens={proximas.slice(1, 5)} nota={perto} />
       </div>
       <LinhaConfiguracao passos={passos} />

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { SectionTitle } from "@/components/ui";
+import { acaoDeLinha, SectionTitle } from "@/components/ui";
 import type { LinhaPendencia } from "@/lib/trips/pendencias";
 import { ignoreMissingLegAction, ignoreMissingReturnAction } from "../passagens/actions";
 
@@ -19,12 +19,22 @@ const ICONE: Record<LinhaPendencia["tipo"], { d: string; cor: string; leitor: st
 
 /**
  * "Precisa de você": uma linha por assunto, a ação discreta à direita. Quando não há
- * nada, diz isso em duas palavras. A lista vem de `pendencias` (src/lib/trips).
+ * nada, diz isso em duas palavras. A lista vem de `pendencias` (src/lib/trips). No
+ * Início, até 3 linhas e `verTodos` leva à tela com todas (/app/avisos), que passa
+ * `titulo={false}` porque o título da página já diz o nome.
  */
-export function PrecisaDeVoce({ linhas }: { linhas: LinhaPendencia[] }) {
+export function PrecisaDeVoce({
+  linhas,
+  verTodos = null,
+  titulo = true,
+}: {
+  linhas: LinhaPendencia[];
+  verTodos?: string | null;
+  titulo?: boolean;
+}) {
   return (
-    <section aria-labelledby="precisa" className="flex flex-col gap-2">
-      <SectionTitle id="precisa">Precisa de você</SectionTitle>
+    <section aria-labelledby={titulo ? "precisa" : undefined} className="flex flex-col gap-2">
+      {titulo ? <SectionTitle id="precisa">Precisa de você</SectionTitle> : null}
       {linhas.length ? (
         <ul className="divide-linha border-linha flex flex-col divide-y border-y">
           {linhas.map((l) => (
@@ -61,7 +71,13 @@ export function PrecisaDeVoce({ linhas }: { linhas: LinhaPendencia[] }) {
             </li>
           ))}
         </ul>
-      ) : (
+      ) : null}
+      {verTodos ? (
+        <Link href="/app/avisos" className={`${acaoDeLinha} self-start`}>
+          {verTodos} <span aria-hidden>›</span>
+        </Link>
+      ) : null}
+      {linhas.length ? null : (
         <div className="border-linha border-y py-3">
           <p className="text-texto-forte">Nada agora.</p>
           <p className="text-apagado text-sm">Quando algo pedir sua atenção, aparece aqui.</p>

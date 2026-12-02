@@ -1587,3 +1587,49 @@ test("Gráfico de preço e piloto do monitor", async ({ page, context, baseURL }
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "piloto-do-monitor");
 });
+
+// Apoio (não é cenário de aceitação): o Início mostra até 3 avisos; o resto em /app/avisos.
+// Decisão do dono em 02/12, depois de ver o Início tomado por avisos.
+test("Início com até 3 avisos e a tela com todos", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const celular = info.project.name.startsWith("celular");
+  const perfil = await db.from("profiles").update({ home_city: "Rio de Janeiro" }).eq("id", ana.id);
+  if (perfil.error) throw perfil.error;
+  const voos: [string, string, string, number, number][] = [
+    ["TESTEAV1", "SDU", "CGH", 1, 7],
+    ["TESTEAV2", "SDU", "CGH", 1, 9],
+    ["TESTEAV3", "SDU", "POA", 9, 8],
+    ["TESTEAV4", "GIG", "SSA", 20, 10],
+    ["TESTEAV5", "CGH", "SDU", 2, 19],
+    ["TESTEAV6", "SDU", "CGH", 30, 7],
+  ];
+  for (const [localizador, origem, destino, dias, hora] of voos)
+    await semearVoo(ana, { localizador, origem, destino, partidaUtc: emDias(dias, hora) });
+  await entrar(context, ana, baseURL!);
+
+  await page.goto("/app");
+  const precisa = page.getByRole("region", { name: "Precisa de você" });
+  await expect(precisa.getByRole("listitem")).toHaveCount(3);
+  await expect(precisa.getByText("Cheguei por outro meio")).toHaveCount(0);
+  await expect(precisa.getByText("Volto por outro meio")).toHaveCount(0);
+  const verTodos = precisa.getByRole("link", { name: /^Ver os outros \d+ avisos$/ });
+  await expect(verTodos).toHaveAttribute("href", "/app/avisos");
+  const resto = Number((await verTodos.innerText()).match(/\d+/)![0]);
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "inicio-com-tres-avisos");
+
+  // A tela com todos: caminho de volta, a lista inteira e o segundo caminho de cada aviso.
+  await verTodos.click();
+  await expect(page).toHaveURL(/\/app\/avisos$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Precisa de você");
+  await expect(page.getByRole("link", { name: "Início", exact: true }).first()).toBeVisible();
+  const todos = page.getByRole("main").getByRole("listitem");
+  // Mais um: o check-in do próximo voo, que o Início não repete (já está no alto).
+  await expect(todos).toHaveCount(3 + resto + 1);
+  // Os dois voos de amanhã têm check-in aberto: aqui aparecem os dois.
+  await expect(todos.filter({ hasText: "Check-in aberto: SDU → CGH" })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Cheguei por outro meio" }).first()).toBeVisible();
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "todos-os-avisos");
+});

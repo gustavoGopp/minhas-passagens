@@ -68,7 +68,8 @@ const inicio = (comPassagens: boolean): Item => ({
   label: "Início",
   icone: icone.inicio,
   ativo: (p) =>
-    p === "/app" || comeca(p, "/app/conferir", ...(comPassagens ? ["/app/passagens"] : [])),
+    p === "/app" ||
+    comeca(p, "/app/conferir", "/app/avisos", ...(comPassagens ? ["/app/passagens"] : [])),
 });
 const PASSAGENS: Item = {
   href: "/app/passagens",

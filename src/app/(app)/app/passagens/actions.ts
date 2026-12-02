@@ -199,6 +199,7 @@ export async function ignoreMissingReturnAction(formData: FormData) {
   const flightId = idSchema.parse(formData.get("flight_id"));
   await setIgnoreMissingReturn(user.id, flightId, formData.get("value") !== "false");
   revalidatePath("/app");
+  revalidatePath("/app/avisos");
 }
 
 export async function ignoreMissingLegAction(formData: FormData) {
@@ -206,4 +207,5 @@ export async function ignoreMissingLegAction(formData: FormData) {
   const flightId = idSchema.parse(formData.get("flight_id"));
   await setIgnoreMissingLeg(user.id, flightId, formData.get("value") !== "false");
   revalidatePath("/app");
+  revalidatePath("/app/avisos");
 }
