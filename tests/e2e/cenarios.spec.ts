@@ -1678,3 +1678,45 @@ test("Aviso de salvo: passagem e monitor", async ({ page, context, baseURL }, in
   await expect(aviso("Monitor salvo.")).toHaveText("Monitor salvo.");
   await conferirTela(page, info, "aviso-monitor-salvo");
 });
+
+// Apoio (não é cenário de aceitação): a grade do Calendário pelo teclado.
+test("Calendário pelo teclado", async ({ page, context, baseURL }, info) => {
+  test.skip(info.project.name.startsWith("celular"), "teclado é do computador");
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/calendario?ano=2027&mes=3");
+  const grade = page.getByRole("table", { name: "Março de 2027" });
+  // Um dia só na ordem do Tab: sem dia aberto e fora do mês de hoje, o dia 1.
+  await expect(grade.locator('a[tabindex="0"]')).toHaveCount(1);
+  await expect(grade.locator('a[tabindex="0"]')).toHaveAccessibleName(/^1 de março/);
+  await grade.locator('a[tabindex="0"]').focus();
+
+  const focado = () => page.evaluate(() => document.activeElement?.getAttribute("href"));
+  await page.keyboard.press("ArrowRight");
+  expect(await focado()).toBe("/app/calendario?dia=2027-03-02");
+  await page.keyboard.press("ArrowDown");
+  expect(await focado()).toBe("/app/calendario?dia=2027-03-09");
+  await page.keyboard.press("Home");
+  expect(await focado()).toBe("/app/calendario?dia=2027-03-07");
+  // Na borda do mês, a seta não sai dele: acima do dia 7 seria fevereiro.
+  await page.keyboard.press("ArrowUp");
+  expect(await focado()).toBe("/app/calendario?dia=2027-03-07");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowUp");
+  expect(await focado()).toBe("/app/calendario?dia=2027-03-01");
+  await page.keyboard.press("ArrowLeft");
+  expect(await focado()).toBe("/app/calendario?dia=2027-03-01");
+  // O dia com foco passa a ser o único na ordem do Tab.
+  await page.keyboard.press("End");
+  await expect(grade.locator('a[tabindex="0"]')).toHaveAttribute(
+    "href",
+    "/app/calendario?dia=2027-03-06",
+  );
+  // Enter abre o dia.
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/dia=2027-03-06$/);
+  await expect(
+    page.getByRole("table", { name: "Março de 2027" }).locator('a[tabindex="0"]'),
+  ).toHaveAttribute("href", "/app/calendario?dia=2027-03-06");
+  await conferirTela(page, info, "calendario-teclado");
+});
