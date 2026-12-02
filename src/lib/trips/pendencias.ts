@@ -21,6 +21,26 @@ export interface LinhaPendencia {
   outroMeio?: { qual: "trecho" | "volta"; flightId: string; rotulo: string };
 }
 
+/** Quantos avisos o Início mostra; o resto fica em /app/avisos (decisão do dono em 02/12). */
+export const AVISOS_NO_INICIO = 3;
+
+/**
+ * O que o Início mostra de "Precisa de você": os primeiros avisos, na ordem da lista
+ * (problemas primeiro), sem o segundo caminho ("Cheguei por outro meio"), que fica na
+ * tela com todos. `verTodos` é o texto do link para ela, quando sobra algum.
+ */
+export function noInicio(linhas: LinhaPendencia[]): {
+  linhas: LinhaPendencia[];
+  verTodos: string | null;
+} {
+  const resto = linhas.length - AVISOS_NO_INICIO;
+  return {
+    linhas: linhas.slice(0, AVISOS_NO_INICIO).map(({ outroMeio: _, ...l }) => l),
+    verTodos:
+      resto <= 0 ? null : resto === 1 ? "Ver o outro aviso" : `Ver os outros ${resto} avisos`,
+  };
+}
+
 type Voo = Pick<FlightRow, "id" | "booking_id" | "origin" | "destination" | "departs_at">;
 
 const SEMANA_CURTA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
