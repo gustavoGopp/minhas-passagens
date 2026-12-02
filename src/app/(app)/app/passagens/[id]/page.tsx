@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Checkin } from "@/components/checkin";
 import { CopiarLocalizador } from "@/components/copiar-localizador";
 import { PendingButton } from "@/components/pending-button";
+import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
 import { LinkButton, SectionTitle, Voltar } from "@/components/ui";
 import { airportTimeZone } from "@/lib/airports";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -28,10 +29,17 @@ export const metadata = { title: "Passagem" };
 type Params = Promise<{ id: string }>;
 
 /** A passagem para olhar (visual A3). O formulário fica em "Editar". */
-export default function PassagemPage({ params }: { params: Params }) {
+export default function PassagemPage({
+  params,
+  searchParams,
+}: {
+  params: Params;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
     <main className="flex flex-col gap-6">
       <Voltar href="/app/passagens">Passagens</Voltar>
+      <AvisoDoEndereco busca={searchParams} tipo="passagem" parametro="salvo" />
       <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <Passagem params={params} />
       </Suspense>

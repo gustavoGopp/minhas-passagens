@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PriceChart } from "@/components/price-chart";
+import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
 import { SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadHolidayContext } from "@/lib/holidays/context";
@@ -27,10 +28,17 @@ import { Situacao } from "./_partes/situacao";
 
 export const metadata = { title: "Monitor" };
 
-export default function MonitorDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export default function MonitorDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
     <main className="flex flex-col gap-6">
       <Voltar href="/app/monitor">Preços</Voltar>
+      <AvisoDoEndereco busca={searchParams} tipo="monitor" parametro="salvo" />
       <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <Detalhe params={params} />
       </Suspense>

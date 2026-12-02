@@ -40,7 +40,7 @@ export function BookingForm({
     if (!state.savedId || handled.current === state.savedId) return;
     handled.current = state.savedId;
     if (onSaved) onSaved(state.savedId);
-    else router.push(`/app/passagens/${state.savedId}`);
+    else router.push(`/app/passagens/${state.savedId}?salvo=1`);
   }, [state.savedId, onSaved, router]);
 
   const set: Set = (k, v) => setD((p) => ({ ...p, [k]: v }));

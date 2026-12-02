@@ -64,7 +64,7 @@ export async function saveMonitorAction(
     id || undefined,
   );
   refresh(savedId);
-  redirect(`/app/monitor/${savedId}`);
+  redirect(`/app/monitor/${savedId}?salvo=1`);
 }
 
 /** Atalho: cria os dois monitores da ponte aérea semanal com as janelas da entrevista. */

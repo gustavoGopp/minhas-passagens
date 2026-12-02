@@ -36,7 +36,11 @@ export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
     const next = saved.includes(index) ? saved : [...saved, index];
     setSaved(next);
     if (next.length >= drafts.length)
-      router.push(drafts.length === 1 ? `/app/passagens/${id}` : "/app");
+      router.push(
+        drafts.length === 1
+          ? `/app/passagens/${id}?salvo=1`
+          : `/app/passagens?salvas=${drafts.length}`,
+      );
   };
 
   return (

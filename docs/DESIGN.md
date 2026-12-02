@@ -209,3 +209,11 @@ Textos de `src/lib/mail/revisao.ts` e `src/lib/trips/conferir.ts`.
 - **Gráfico de preço** (`components/price-chart.tsx`): a linha do menor preço em tinta; a faixa "no alvo ou abaixo" em `sucesso` bem claro, com a linha tracejada e "alvo R$ 250,00" em `sucesso`. O ponto perto de feriado é vazado e maior (forma, não cor), com a legenda em palavras.
 - **Piloto do monitor** (`monitor/piloto/`): "‹ Preços", seções com título na letra de placa, tabelas de números com fio, o resultado com `Estado` ("Cobertura suficiente" ou "insuficiente", tom `confira`) e "Rodar piloto" como único botão cheio.
 - **`Card` com `tone="warn"`** vira bloco neutro (`fundo-sutil`, borda `linha-forte`); **`Badge`** "warn" fica neutro e "ok" usa `sucesso` com texto `superficie`.
+
+## Aviso de "salvo"
+
+Peça `components/aviso-salvo.tsx`; textos e validação em `src/lib/aviso-salvo.ts`.
+
+- **Uma linha discreta**, com ícone e palavra (`Estado` tom `ok`), `role="status"`, **sem animação** (regra 9).
+- **Passagem e monitor:** ao salvar, a tela seguinte abre com `?salvo=1` e mostra "Passagem salva." ou "Monitor salvo." logo abaixo do caminho de volta; várias passagens de uma vez vão para Passagens com "3 passagens salvas.". O parâmetro sai do endereço assim que o aviso aparece: recarregar não repete. Valor estranho no endereço é ignorado.
+- **Crédito e perfil:** o aviso aparece no próprio formulário ("Registrado.", "Perfil salvo."), com a mesma peça.

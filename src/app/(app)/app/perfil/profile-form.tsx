@@ -1,5 +1,6 @@
 "use client";
 import { useActionState, useState, type ReactNode } from "react";
+import { AvisoSalvo } from "@/components/aviso-salvo";
 import { button, campo, Marcar, rotulo } from "@/components/ui";
 import type { Profile } from "@/lib/profiles/repo";
 import { saveProfileAction, type ProfileFormState } from "./actions";
@@ -121,11 +122,7 @@ export function ProfileForm({
           {state.error}
         </p>
       ) : null}
-      {state.ok ? (
-        <p role="status" className="text-sucesso">
-          Perfil salvo.
-        </p>
-      ) : null}
+      {state.ok ? <AvisoSalvo texto="Perfil salvo." /> : null}
       <button
         type="submit"
         disabled={pending}

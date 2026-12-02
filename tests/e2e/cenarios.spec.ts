@@ -1633,3 +1633,48 @@ test("Início com até 3 avisos e a tela com todos", async ({ page, context, bas
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "todos-os-avisos");
 });
+
+// Apoio (não é cenário de aceitação): o aviso de "salvo" depois de salvar.
+test("Aviso de salvo: passagem e monitor", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const id = await semearVoo(ana, {
+    localizador: "TESTESV1",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(8, 7),
+  });
+  const monitor = await admin()
+    .from("price_monitors")
+    .insert({
+      user_id: ana.id,
+      name: "Monitor fictício",
+      kind: "weekly",
+      origin: "SDU",
+      destination: "CGH",
+      rule: { kind: "weekly", slots: [{ weekday: 1, from: "00:00", to: "08:00" }] },
+      target_cents: 25000,
+    })
+    .select("id")
+    .single();
+  if (monitor.error) throw monitor.error;
+  await entrar(context, ana, baseURL!);
+  // A tela da passagem tem outro "status" (o do botão de copiar): o aviso vai pelo texto.
+  const aviso = (texto: string) =>
+    page.getByRole("main").getByRole("status").filter({ hasText: texto });
+
+  // Passagem: volta para a passagem com uma linha discreta; o endereço fica limpo.
+  await page.goto(`/app/passagens/${id}/editar`);
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/passagens/${id}$`));
+  await expect(aviso("Passagem salva.")).toHaveText("Passagem salva.");
+  await conferirTela(page, info, "aviso-passagem-salva");
+  await page.reload();
+  await expect(page.getByText("Passagem salva.")).toHaveCount(0);
+
+  // Monitor: o mesmo, na tela do monitor.
+  await page.goto(`/app/monitor/${monitor.data.id}/editar`);
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/monitor/${monitor.data.id}$`));
+  await expect(aviso("Monitor salvo.")).toHaveText("Monitor salvo.");
+  await conferirTela(page, info, "aviso-monitor-salvo");
+});
