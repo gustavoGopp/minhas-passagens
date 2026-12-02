@@ -153,7 +153,7 @@ describe("Precisa de você", () => {
         tipo: "problema",
         texto: "Falta trecho CGH → GIG",
         acao: "Adicionar trecho",
-        href: "/app/passagens/nova",
+        href: "/app/passagens/nova?de=CGH&para=GIG",
         outroMeio: { qual: "trecho", flightId: "f2", rotulo: "Cheguei por outro meio" },
       },
     ]);
@@ -171,7 +171,7 @@ describe("Precisa de você", () => {
         tipo: "problema",
         texto: "Falta a volta para Rio de Janeiro",
         acao: "Adicionar trecho",
-        href: "/app/passagens/nova",
+        href: "/app/passagens/nova?de=SSA&para=SDU",
         outroMeio: { qual: "volta", flightId: "f1", rotulo: "Volto por outro meio" },
       },
     ]);

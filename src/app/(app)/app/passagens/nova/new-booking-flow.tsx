@@ -22,14 +22,28 @@ async function shrinkImage(file: File): Promise<File> {
   return blob ? new File([blob], "print.jpg", { type: "image/jpeg" }) : file;
 }
 
-export function NewBookingFlow({ hasKey }: { hasKey: boolean }) {
-  const [mode, setMode] = useState<Mode>(hasKey ? "texto" : "manual");
+/** Rascunho manual; vindo de "Adicionar trecho", já com a rota no trecho 1. */
+function rascunhoManual(rota: { de: string; para: string } | null): BookingDraft {
+  const d = emptyDraft();
+  if (rota) d.legs[0] = { ...d.legs[0], origin: rota.de, destination: rota.para };
+  return d;
+}
+
+export function NewBookingFlow({
+  hasKey,
+  rota = null,
+}: {
+  hasKey: boolean;
+  /** De "Adicionar trecho": abre em "Manual" com origem e destino preenchidos. */
+  rota?: { de: string; para: string } | null;
+}) {
+  const [mode, setMode] = useState<Mode>(rota || !hasKey ? "manual" : "texto");
   const [state, extract, extracting] = useActionState<ExtractState, FormData>(extractAction, {});
   const [preparing, startPreparing] = useTransition();
   const [saved, setSaved] = useState<number[]>([]);
   const router = useRouter();
 
-  const drafts: BookingDraft[] = mode === "manual" ? [emptyDraft()] : (state.drafts ?? []);
+  const drafts: BookingDraft[] = mode === "manual" ? [rascunhoManual(rota)] : (state.drafts ?? []);
   const busy = extracting || preparing;
 
   const onSaved = (index: number) => (id: string) => {

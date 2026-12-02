@@ -1720,3 +1720,38 @@ test("Calendário pelo teclado", async ({ page, context, baseURL }, info) => {
   ).toHaveAttribute("href", "/app/calendario?dia=2027-03-06");
   await conferirTela(page, info, "calendario-teclado");
 });
+
+// Apoio (não é cenário de aceitação): "Adicionar trecho" abre Nova passagem com a rota.
+test("Adicionar trecho abre Nova passagem com a rota", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const perfil = await db.from("profiles").update({ home_city: "Rio de Janeiro" }).eq("id", ana.id);
+  if (perfil.error) throw perfil.error;
+  // Chega em CGH e o voo seguinte sai de GIG: falta o trecho CGH → GIG.
+  // O último voo termina em Salvador: falta a volta para o Rio (de onde ele saiu, GIG).
+  await semearVoo(ana, {
+    localizador: "TESTETR1",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(10, 7),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTETR2",
+    origem: "GIG",
+    destino: "SSA",
+    partidaUtc: emDias(12, 10),
+  });
+  await entrar(context, ana, baseURL!);
+
+  await page.goto("/app");
+  const precisa = page.getByRole("region", { name: "Precisa de você" });
+  await expect(
+    precisa.getByRole("link", { name: /Falta a volta para Rio de Janeiro/ }),
+  ).toHaveAttribute("href", "/app/passagens/nova?de=SSA&para=GIG");
+  await precisa.getByRole("link", { name: /Falta trecho CGH → GIG/ }).click();
+  await expect(page).toHaveURL(/\/app\/passagens\/nova\?de=CGH&para=GIG$/);
+  await expect(page.getByRole("tab", { name: "Manual" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("De", { exact: true }).first()).toHaveValue("CGH");
+  await expect(page.getByLabel("Para", { exact: true }).first()).toHaveValue("GIG");
+  await conferirTela(page, info, "nova-com-rota");
+});

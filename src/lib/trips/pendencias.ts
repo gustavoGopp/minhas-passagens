@@ -1,4 +1,4 @@
-import { airportTimeZone } from "@/lib/airports";
+import { airportTimeZone, findAirport, listAirports } from "@/lib/airports";
 import { DEFAULT_TZ, type FlightRow } from "./draft";
 import type { CreditRow, TripAlert } from "./rules";
 import { formatBRL, formatMoney } from "./summary";
@@ -39,6 +39,25 @@ export function noInicio(linhas: LinhaPendencia[]): {
     verTodos:
       resto <= 0 ? null : resto === 1 ? "Ver o outro aviso" : `Ver os outros ${resto} avisos`,
   };
+}
+
+/** Nova passagem já com a rota ("Adicionar trecho"); sem destino seguro, só a origem. */
+const novaComRota = (de: string, para: string | null) =>
+  `/app/passagens/nova?de=${encodeURIComponent(de)}${para ? `&para=${encodeURIComponent(para)}` : ""}`;
+
+/**
+ * Rota da volta não comprada: do último destino para casa. O aeroporto de casa é o de
+ * onde a ida saiu, se ele é da cidade de casa; senão, o único aeroporto da cidade. Com
+ * mais de um e nenhuma pista, o destino fica em branco: a pessoa escolhe.
+ */
+export function rotaDaVolta(
+  ultimo: { origin: string; destination: string },
+  cidadeDeCasa: string,
+): { de: string; para: string | null } {
+  if (findAirport(ultimo.origin)?.city === cidadeDeCasa)
+    return { de: ultimo.destination, para: ultimo.origin };
+  const daCidade = listAirports().filter((a) => a.city === cidadeDeCasa);
+  return { de: ultimo.destination, para: daCidade.length === 1 ? daCidade[0].iata : null };
 }
 
 type Voo = Pick<FlightRow, "id" | "booking_id" | "origin" | "destination" | "departs_at">;
@@ -126,6 +145,18 @@ export function pendencias(input: {
   return out.sort((x, y) => ORDEM[x.tipo] - ORDEM[y.tipo]);
 }
 
+function hrefDoTrecho(a: TripAlert, voo: Map<string, Voo>) {
+  const [chega, sai] = a.flightIds.map((id) => voo.get(id));
+  return chega && sai ? novaComRota(chega.destination, sai.origin) : "/app/passagens/nova";
+}
+
+function hrefDaVolta(a: TripAlert, voo: Map<string, Voo>) {
+  const ultimo = voo.get(a.flightIds[0]);
+  if (!ultimo) return "/app/passagens/nova";
+  const r = rotaDaVolta(ultimo, a.title.replace(/^.* → /, ""));
+  return novaComRota(r.de, r.para);
+}
+
 function linhaDoAviso(
   a: TripAlert,
   voo: Map<string, Voo>,
@@ -146,7 +177,7 @@ function linhaDoAviso(
         tipo: "problema",
         texto: `Falta trecho ${a.title.replace(/^.*: /, "")}`,
         acao: "Adicionar trecho",
-        href: "/app/passagens/nova",
+        href: hrefDoTrecho(a, voo),
         outroMeio: { qual: "trecho", flightId: a.flightIds[1], rotulo: "Cheguei por outro meio" },
       };
     case "missing_return":
@@ -155,7 +186,7 @@ function linhaDoAviso(
         tipo: "problema",
         texto: `Falta a volta para ${a.title.replace(/^.* → /, "")}`,
         acao: "Adicionar trecho",
-        href: "/app/passagens/nova",
+        href: hrefDaVolta(a, voo),
         outroMeio: { qual: "volta", flightId: a.flightIds[0], rotulo: "Volto por outro meio" },
       };
     case "credit_expiring": {
