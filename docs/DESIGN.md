@@ -162,3 +162,19 @@ Peças em `monitor/_lista/`; textos de `src/lib/prices/lista.ts` e `src/lib/pric
 - **Mais opções:** companhias, conexão, duração máxima, "Checar" (frequência), fonte de preços e "Monitor ligado", com o resumo à vista ("Azul, Gol e LATAM · só direto · todo dia às 7h · fonte grátis").
 - **Sem jargão:** nada de "horizonte", "requisição" ou "token".
 - **Embaixo de Novo monitor:** o atalho "Ponte aérea semanal, de uma vez" e o link do piloto da fonte grátis, que saíram da tela Preços.
+
+## Gastos
+
+`gastos/page.tsx`, com peças em `gastos/_partes/`; textos de `src/lib/trips/gastos.ts`.
+
+- **Em 2026** (o único bloco com fundo próprio): o total líquido do ano, grande, e "Pago R$ 900,00, menos R$ 200,00 de reembolso." (milhas, quando há).
+- **Em linhas, sem tabela:** por mês da compra ("Novembro de 2026", com o pago e o reembolso embaixo só quando há reembolso ou milhas), por companhia, por canal, pessoal e trabalho, e preço médio por trecho (`SDU → CGH`, na letra de placa). O valor fica à direita, na letra de placa.
+- **Outra moeda:** uma frase antes das listas, dizendo o que ficou fora da soma. Conta sem passagem: o convite e "Nova passagem".
+
+## Créditos e reembolsos
+
+`creditos/page.tsx` (no celular, com "‹ Mais"); a lista e o formulário são os mesmos dentro da passagem. Textos de `src/lib/trips/creditos.ts`.
+
+- **Para usar** (o único bloco com fundo próprio): o saldo dos créditos válidos em reais, grande, quantos são e "O próximo vence em 10 dias: Azul, R$ 300,00."; por fornecedor só quando há mais de um.
+- **Registros:** o fornecedor, a situação com ícone e palavra ("Recebido" e "Vale até…" em verde; "Vence em 10 dias" com relógio; "Vencido" e "Usado" apagados), a descrição em uma linha e o valor à direita. Ações discretas embaixo: "Ver passagem ›", "Atualizar saldo" (recolhido) e "Apagar", que pergunta antes.
+- **Registrar crédito ou reembolso:** campos de 44 px, e "Registrar" é o botão cheio da tela. Dentro da passagem, o mesmo formulário com o botão de contorno.

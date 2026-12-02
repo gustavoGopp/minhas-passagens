@@ -1115,3 +1115,110 @@ test("C18 — Calendário no celular", async ({ page, context, request, baseURL 
   expect((await request.get(primeiro)).status()).toBe(404);
   expect((await request.get(segundo)).status()).toBe(200);
 });
+
+/** Dia de Brasília daqui a `dias` dias, "AAAA-MM-DD". */
+const diaDaqui = (dias: number) =>
+  new Date(Date.now() + dias * 86_400_000 - 3 * 3_600_000).toISOString().slice(0, 10);
+
+// Apoio à repaginação (não é cenário de aceitação): Gastos e Créditos.
+test("Gastos e Créditos", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const celular = info.project.name.startsWith("celular");
+  const passagem = await semearVoo(ana, {
+    localizador: "TESTEGC1",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(8, 7),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTEGC2",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(15, 7),
+  });
+  const registros = await db.from("refunds_credits").insert([
+    {
+      user_id: ana.id,
+      booking_id: passagem,
+      kind: "refund",
+      provider: "Gol",
+      amount_cents: 20000,
+      issued_on: diaDaqui(0),
+    },
+    {
+      user_id: ana.id,
+      kind: "credit",
+      provider: "Azul",
+      amount_cents: 50000,
+      remaining_cents: 30000,
+      issued_on: diaDaqui(-30),
+      expires_on: diaDaqui(10),
+    },
+    {
+      user_id: ana.id,
+      kind: "credit",
+      provider: "LATAM",
+      amount_cents: 99900,
+      issued_on: diaDaqui(-400),
+      expires_on: diaDaqui(-5),
+    },
+  ]);
+  if (registros.error) throw registros.error;
+  await entrar(context, ana, baseURL!);
+
+  // Gastos: o total do ano em destaque, os meses e as rotas em linhas, sem tabela.
+  await page.goto("/app/gastos");
+  const ano = diaDaqui(0).slice(0, 4);
+  const doAno = page.getByRole("region", { name: `Em ${ano}` });
+  await expect(doAno).toContainText("R$ 700,00");
+  await expect(doAno).toContainText("Pago R$ 900,00, menos R$ 200,00 de reembolso.");
+  await expect(page.getByRole("region", { name: "Por mês da compra" })).toContainText(`de ${ano}`);
+  await expect(page.getByRole("region", { name: "Preço médio por trecho" })).toContainText(
+    "SDU → CGH",
+  );
+  await expect(page.locator("main table")).toHaveCount(0);
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "gastos");
+
+  // Créditos: caminho de volta, saldo para usar e cada registro com situação em palavra.
+  await page.goto("/app/creditos");
+  await expect(page.getByRole("link", { name: "Mais" }).first()).toBeVisible();
+  const saldo = page.getByRole("region", { name: "Para usar" });
+  await expect(saldo).toContainText("R$ 300,00");
+  await expect(saldo).toContainText("O próximo vence em 10 dias: Azul, R$ 300,00.");
+  const lista = page.getByRole("region", { name: "Registros" }).getByRole("listitem");
+  await expect(lista).toHaveCount(3);
+  await expect(lista.filter({ hasText: "Azul" })).toContainText("Vence em 10 dias");
+  await expect(lista.filter({ hasText: "LATAM" })).toContainText("Vencido");
+  await expect(lista.filter({ hasText: "Gol" })).toContainText("Recebido");
+  await expect(
+    lista.filter({ hasText: "Gol" }).getByRole("link", { name: "Ver passagem" }),
+  ).toHaveAttribute("href", `/app/passagens/${passagem}`);
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "creditos");
+
+  // Atualizar o saldo de um crédito, recolhido na linha.
+  await lista
+    .filter({ hasText: "Azul" })
+    .locator("summary", { hasText: "Atualizar saldo" })
+    .click();
+  await page.getByRole("textbox", { name: "Saldo restante" }).fill("100,00");
+  await page.getByRole("button", { name: "Salvar saldo" }).click();
+  await expect(saldo).toContainText("R$ 100,00");
+
+  // Registrar um crédito novo: o único botão cheio da tela.
+  await page.getByRole("textbox", { name: "Valor (R$)" }).fill("150,00");
+  await page.getByRole("textbox", { name: "Companhia ou agência" }).fill("Gol");
+  await page.getByRole("button", { name: "Registrar" }).click();
+  await expect(page.getByRole("status")).toHaveText("Registrado.");
+  await expect(saldo).toContainText("R$ 250,00");
+
+  // Dentro da passagem: os registros dela, com a mesma situação.
+  await page.goto(`/app/passagens/${passagem}`);
+  const daPassagem = page.getByRole("region", { name: "Reembolsos e créditos desta passagem" });
+  await expect(daPassagem.getByRole("listitem")).toHaveCount(1);
+  await expect(daPassagem).toContainText("Recebido");
+  await expect(daPassagem.getByRole("link", { name: "Ver passagem" })).toHaveCount(0);
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+});
