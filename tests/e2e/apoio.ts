@@ -109,7 +109,9 @@ export async function semearVoo(
 
 /** Daqui a `dias` dias, à hora local de São Paulo/Rio dada, em UTC. */
 export function emDias(dias: number, horaLocal: number): string {
-  const d = new Date(Date.now() + dias * 86_400_000);
+  // O dia de Brasília (UTC−3, sem horário de verão), não o de UTC: entre 21h e
+  // meia-noite o dia UTC já é o seguinte, e "amanhã" virava "daqui a 2 dias".
+  const d = new Date(Date.now() + dias * 86_400_000 - 3 * 3_600_000);
   const dia = d.toISOString().slice(0, 10);
   return new Date(`${dia}T${String(horaLocal).padStart(2, "0")}:00:00-03:00`).toISOString();
 }
