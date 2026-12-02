@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PendingButton } from "@/components/pending-button";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getMailAccount, googleClient } from "@/lib/mail/accounts";
 import { acaoDeLinha, button, Estado } from "@/components/ui";
@@ -122,9 +123,14 @@ export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmai
         )}
         {account ? (
           <form action={disconnectGmailAction}>
-            <button type="submit" className={acaoDeLinha}>
+            {/* Pergunta antes: revoga o acesso no Google (decisão do dono em 02/12). */}
+            <PendingButton
+              className={acaoDeLinha}
+              pendingLabel="Desconectando…"
+              confirm="Desconectar o Gmail? O app deixa de ler os seus e-mails e o acesso é revogado no Google."
+            >
               Desconectar e revogar o acesso
-            </button>
+            </PendingButton>
           </form>
         ) : null}
       </div>

@@ -45,20 +45,34 @@ async function IntegrationsList() {
   const user = await getCurrentUser();
   const current = await listIntegrationsPublic(user.id);
   const byProvider = new Map(current.map((c) => [c.provider, c]));
-  const order: Provider[] = ["travelpayouts", "resend", "anthropic", "duffel", "serpapi"];
+  const principais: Provider[] = ["travelpayouts", "resend", "anthropic"];
+  // As fontes de preço opcionais ficam recolhidas (decisão do dono em 02/12).
+  const opcionais: Provider[] = ["duffel", "serpapi"];
+  const linha = (p: Provider) => (
+    <IntegrationCard
+      key={p}
+      provider={p}
+      info={PROVIDER_INFO[p]}
+      current={byProvider.get(p) ?? null}
+    />
+  );
   return (
     <section aria-labelledby="chaves" className="flex flex-col gap-2">
       <SectionTitle id="chaves">Chaves</SectionTitle>
       <ul className="divide-linha border-linha flex flex-col divide-y border-y">
-        {order.map((p) => (
-          <IntegrationCard
-            key={p}
-            provider={p}
-            info={PROVIDER_INFO[p]}
-            current={byProvider.get(p) ?? null}
-          />
-        ))}
+        {principais.map(linha)}
       </ul>
+      <details className="group">
+        <summary className="text-texto-forte flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
+          <span aria-hidden className="text-apagado transition-transform group-open:rotate-90">
+            ›
+          </span>
+          Outras fontes de preços (opcionais)
+        </summary>
+        <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+          {opcionais.map(linha)}
+        </ul>
+      </details>
     </section>
   );
 }
