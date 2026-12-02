@@ -1311,6 +1311,9 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
   await voltarParaMais();
   await expect(page.getByRole("region", { name: "Gmail" })).toContainText("Não conectado");
   const chaves = page.getByRole("region", { name: "Chaves" }).getByRole("listitem");
+  // SerpApi e Duffel ficam recolhidos em "Outras fontes de preços (opcionais)" (dono, 02/12).
+  await expect(chaves).toHaveCount(3);
+  await page.locator("summary", { hasText: "Outras fontes de preços (opcionais)" }).click();
   await expect(chaves).toHaveCount(5);
   await expect(chaves.filter({ hasText: "Travelpayouts (Aviasales)" })).toContainText(
     "Ativa, termina em …FIC",
@@ -1396,4 +1399,28 @@ test("Entrada de dados: Importar, Lista de ônibus e Conferir", async ({
   await expect
     .poll(async () => (await db.from("bookings").select("id").eq("user_id", ana.id)).data?.length)
     .toBe(2);
+});
+
+// Apoio (não é cenário de aceitação): desconectar o Gmail pergunta antes (dono, 02/12).
+test("Desconectar o Gmail pergunta antes", async ({ page, context, baseURL }) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const gmail = await db
+    .from("mail_accounts")
+    .insert({ user_id: ana.id, provider: "gmail", status: "active" });
+  if (gmail.error) throw gmail.error;
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/integracoes");
+  let pergunta = "";
+  page.once("dialog", (d) => {
+    pergunta = d.message();
+    void d.dismiss();
+  });
+  await page
+    .getByRole("region", { name: "Gmail" })
+    .getByRole("button", { name: /Desconectar/ })
+    .click();
+  expect(pergunta).toContain("Desconectar o Gmail");
+  const contas = await db.from("mail_accounts").select("user_id").eq("user_id", ana.id);
+  expect(contas.data).toHaveLength(1);
 });
