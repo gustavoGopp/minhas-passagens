@@ -14,7 +14,7 @@ A e B são duas pessoas com conta. "Visitante" é quem usa só a chave pública,
 
 ## A controla os próprios dados; B não vê, não cria em nome de A, não altera e não apaga os de A
 
-- `bookings` (passagens) e `refunds_credits` (reembolsos e créditos).
+- `bookings` (passagens) e `refunds_credits` (reembolsos e créditos). A só liga um crédito a uma passagem dela mesma (aprovado pelo dono em 02/12).
 - `flights` (trechos). B também não pendura trecho numa passagem de A.
 - `user_integrations` (chaves de API cifradas). Mas ninguém lê a chave cifrada pelo navegador, nem A: só o servidor a lê. A vê o final da chave e a situação dela.
 - `push_subscriptions` (avisos no celular).
@@ -22,7 +22,7 @@ A e B são duas pessoas com conta. "Visitante" é quem usa só a chave pública,
 
 ## Regras parciais
 
-- `profiles`: A vê e altera só o próprio perfil. Ninguém cria perfil à mão (nasce no primeiro login) nem apaga pelo app.
+- `profiles`: A vê e altera só o próprio perfil. Ninguém cria perfil à mão (nasce no primeiro login) nem apaga pelo app. O e-mail do perfil, para onde vão os avisos, só muda pelo login: nem A o troca pelo navegador (aprovado pelo dono em 02/12).
 - `holiday_overrides` (feriados ajustados): A vê, cria e apaga os próprios. Ninguém altera.
 - `telegram_links`: A vê e desfaz o próprio vínculo. Ninguém cria vínculo pelo navegador.
 - `calendar_feeds` (link do calendário no celular, aprovado pelo dono em 01/12): A vê quando criou o próprio link e quando ele foi lido, e desliga o link. Ninguém cria, troca nem altera link pelo navegador. O link em si não fica guardado, só a impressão digital dele.
