@@ -38,18 +38,18 @@ export function ScanRunner({ initial }: { initial: string }) {
   }, [router]);
 
   return (
-    <div className="flex flex-col gap-2" aria-live="polite">
-      <p className="text-sm font-medium">{LABEL[p.status] ?? "Atualizando…"}</p>
+    <div className="flex w-full flex-col gap-2" aria-live="polite">
+      <p className="text-texto-forte font-medium">{LABEL[p.status] ?? "Atualizando…"}</p>
       {p.total ? (
         <>
-          <progress className="w-full" max={p.total} value={p.done} />
-          <p className="text-apagado text-xs">
+          <progress className="accent-marca w-full" max={p.total} value={p.done} />
+          <p className="text-apagado text-sm tabular-nums">
             {p.done} de {p.total} e-mails
           </p>
         </>
       ) : null}
-      {p.error ? <p className="text-erro text-xs">{p.error}</p> : null}
-      <p className="text-apagado text-xs">
+      {p.error ? <p className="text-erro">{p.error}</p> : null}
+      <p className="text-apagado text-sm">
         Pode fechar esta tela: a varredura continua sozinha a cada 5 minutos.
       </p>
     </div>

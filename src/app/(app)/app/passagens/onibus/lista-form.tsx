@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { acaoDeLinha, button, rotulo } from "@/components/ui";
 import { useActionState } from "react";
 import { colarOnibusAction, type ColarState } from "../actions";
 
@@ -9,17 +10,17 @@ export function ListaDeOnibusForm() {
   const [state, action, pending] = useActionState<ColarState, FormData>(colarOnibusAction, {});
   return (
     <form action={action} className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className={rotulo}>
         Passagens de ônibus (uma por linha)
         <textarea
           name="lista"
           rows={10}
           required
-          className="border-linha-forte bg-superficie rounded-lg border px-3 py-2 font-mono text-base sm:text-sm"
+          className="border-linha-forte bg-superficie text-texto-forte rounded-lg border px-3 py-2 text-base"
         />
       </label>
       {state.erros?.length ? (
-        <div role="alert" className="text-erro flex flex-col gap-1 text-sm">
+        <div role="alert" className="text-erro flex flex-col gap-1">
           <p className="font-medium">Nada foi gravado. Corrija e cole de novo:</p>
           <ul className="list-disc pl-5">
             {state.erros.map((e) => (
@@ -32,26 +33,28 @@ export function ListaDeOnibusForm() {
         </div>
       ) : null}
       {state.error ? (
-        <p role="alert" className="text-erro text-sm">
+        <p role="alert" className="text-erro">
           {state.error}
         </p>
       ) : null}
       {state.gravadas != null ? (
-        <p role="status" className="text-sm text-green-800 dark:text-green-300">
-          {plural(state.gravadas, "passagem gravada", "passagens gravadas")}
-          {state.jaExistiam
-            ? `; ${plural(state.jaExistiam, "já estava cadastrada", "já estavam cadastradas")}`
-            : ""}
-          .{" "}
-          <Link className="underline underline-offset-4" href="/app">
-            Ver passagens
+        <div className="flex flex-col items-start">
+          <p role="status" className="text-sucesso">
+            {plural(state.gravadas, "passagem gravada", "passagens gravadas")}
+            {state.jaExistiam
+              ? `; ${plural(state.jaExistiam, "já estava cadastrada", "já estavam cadastradas")}`
+              : ""}
+            .
+          </p>
+          <Link className={acaoDeLinha} href="/app/passagens">
+            Ver passagens <span aria-hidden>›</span>
           </Link>
-        </p>
+        </div>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-3 text-sm font-medium disabled:opacity-60"
+        className={`${button.primary} self-start disabled:opacity-60`}
       >
         {pending ? "Gravando…" : "Gravar passagens"}
       </button>

@@ -1,0 +1,75 @@
+import { airlineName } from "@/lib/trips/airlines";
+import type { BookingDraft } from "@/lib/trips/draft";
+
+/**
+ * Textos da revisão do que veio do Gmail (visual A3): contagens em palavras, sem
+ * "nova(s)", e cada passagem encontrada com a rota, o dia e o resto em uma linha.
+ */
+
+type Tipo = "new" | "update" | "cancel" | "duplicate";
+
+const NOMES: Record<Tipo, [string, string]> = {
+  new: ["nova", "novas"],
+  update: ["remarcação", "remarcações"],
+  cancel: ["cancelamento", "cancelamentos"],
+  duplicate: ["já cadastrada", "já cadastradas"],
+};
+
+const vezes = (n: number, [um, varios]: [string, string]) => `${n} ${n === 1 ? um : varios}`;
+
+/** ["a", "b", "c"] → "a, b e c". */
+function emLista(itens: string[]) {
+  return itens.length < 2 ? itens.join("") : `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`;
+}
+
+export function resumoDaRevisao(contagem: Record<Tipo, number>): string {
+  const ordem: Tipo[] = ["new", "update", "cancel", "duplicate"];
+  const total = ordem.reduce((n, t) => n + contagem[t], 0);
+  const partes = ordem.filter((t) => contagem[t]).map((t) => vezes(contagem[t], NOMES[t]));
+  return `${vezes(total, ["passagem encontrada", "passagens encontradas"])}: ${emLista(partes)}`;
+}
+
+export function resultadoDaImportacao(r: {
+  imported: number;
+  updated: number;
+  cancelled: number;
+}): string {
+  const partes = (
+    [
+      [r.imported, NOMES.new],
+      [r.updated, NOMES.update],
+      [r.cancelled, NOMES.cancel],
+    ] as const
+  )
+    .filter(([n]) => n)
+    .map(([n, nome]) => vezes(n, [...nome]));
+  return partes.length ? `Importadas: ${emLista(partes)}.` : "Nada foi importado.";
+}
+
+const SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/** "qua 09/12/2026 às 07:00", do horário local do aeroporto como veio no e-mail. */
+function quando(local: string) {
+  if (!local) return "";
+  const dia = new Date(`${local.slice(0, 10)}T12:00:00Z`).getUTCDay();
+  const data = local.slice(0, 10).split("-").reverse().join("/");
+  return `${SEMANA[dia]} ${data} às ${local.slice(11, 16)}`;
+}
+
+export function vistaDoCandidato(
+  d: Pick<BookingDraft, "airline" | "locator" | "amount" | "miles" | "status" | "legs">,
+) {
+  const milhas = Number(d.miles);
+  return {
+    rota: d.legs.map((l) => `${l.origin} → ${l.destination}`).join(" · "),
+    quando: quando(d.legs[0]?.departure_local ?? ""),
+    apoio: [
+      airlineName(d.airline),
+      d.locator ? `localizador ${d.locator}` : null,
+      d.amount ? `R$ ${d.amount}` : milhas ? `${milhas.toLocaleString("pt-BR")} milhas` : null,
+      d.status === "cancelled" ? "cancelada" : null,
+    ]
+      .filter(Boolean)
+      .join(", "),
+  };
+}
