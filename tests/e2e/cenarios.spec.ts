@@ -1755,3 +1755,43 @@ test("Adicionar trecho abre Nova passagem com a rota", async ({ page, context, b
   await expect(page.getByLabel("Para", { exact: true }).first()).toHaveValue("GIG");
   await conferirTela(page, info, "nova-com-rota");
 });
+
+// Apoio (não é cenário de aceitação): notas na lista de Passagens (decisão do dono em 02/12).
+test("Lista de Passagens: notas de check-in aberto e compra repetida", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const ana = await pessoa("Ana");
+  // Dois voos amanhã na mesma rota (compra repetida, check-in aberto) e um daqui a 30 dias.
+  await semearVoo(ana, {
+    localizador: "TESTENL1",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(1, 7),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTENL2",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(1, 9),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTENL3",
+    origem: "CGH",
+    destino: "SDU",
+    partidaUtc: emDias(30, 19),
+  });
+  await entrar(context, ana, baseURL!);
+
+  await page.goto("/app/passagens");
+  const proximas = page.getByRole("region", { name: "Próximas" }).getByRole("listitem");
+  const amanha = proximas.filter({ hasText: "07:00" });
+  await expect(amanha).toContainText("Compra repetida");
+  await expect(amanha).toContainText("Check-in aberto");
+  const longe = proximas.filter({ hasText: "19:00" });
+  await expect(longe).not.toContainText("Compra repetida");
+  await expect(longe).not.toContainText("Check-in aberto");
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "lista-com-notas");
+});

@@ -2,11 +2,13 @@ import { Suspense } from "react";
 import { LinhaDeViagem } from "@/components/linha-de-viagem";
 import Link from "next/link";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
-import { button, LinkButton, SectionTitle, Voltar } from "@/components/ui";
+import { button, Estado, LinkButton, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
 import { buscarViagens } from "@/lib/trips/busca";
+import { notasDaLista } from "@/lib/trips/notas-da-lista";
+import { computeAlerts } from "@/lib/trips/rules";
 import { groupByLocalMonth, pastFlights, upcomingFlights } from "@/lib/trips/summary";
 import { utcToLocal } from "@/lib/trips/time";
 
@@ -45,6 +47,20 @@ async function Lista({ searchParams }: { searchParams: Params }) {
   const proximas = upcomingFlights(achadas, byId, now);
   const anteriores = pastFlights(achadas, now);
   const anoAtual = Number(utcToLocal(now, DEFAULT_TZ).slice(0, 4));
+  // Só o que pede ação vira nota (decisão do dono em 02/12): check-in aberto e compra repetida.
+  const notas = notasDaLista(computeAlerts({ bookings, flights, now }));
+  const notaDe = (f: FlightRow) => {
+    const lista = notas.get(f.id);
+    return lista?.length ? (
+      <span className="flex flex-wrap gap-x-4">
+        {lista.map((n) => (
+          <Estado key={n.texto} tom={n.tom}>
+            {n.texto}
+          </Estado>
+        ))}
+      </span>
+    ) : undefined;
+  };
 
   if (!flights.length)
     return (
@@ -93,7 +109,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
               <Mes key={g.mes} rotulo={g.rotulo}>
                 {g.items.map((f) => (
                   <li key={f.id}>
-                    <LinhaDeViagem f={f} companhia />
+                    <LinhaDeViagem f={f} companhia nota={notaDe(f)} />
                   </li>
                 ))}
               </Mes>
