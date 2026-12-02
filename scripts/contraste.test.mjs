@@ -60,17 +60,9 @@ const FUNDOS = ["background", "superficie"];
 
 /** [frente, fundo, mínimo, temas]. Frente ou fundo pode ser um nome ou um "#hex" fixo. */
 const PARES = [
-  ...[
-    "foreground",
-    "texto-forte",
-    "texto-medio",
-    "apagado",
-    "marca",
-    "erro",
-    "sucesso",
-    "alerta",
-    "alerta-forte",
-  ].flatMap((t) => FUNDOS.map((f) => [t, f, TEXTO])),
+  ...["foreground", "texto-forte", "texto-medio", "apagado", "marca", "erro", "sucesso"].flatMap(
+    (t) => FUNDOS.map((f) => [t, f, TEXTO]),
+  ),
   ...["texto-forte", "texto-medio", "apagado"].map((t) => [t, "fundo-sutil", TEXTO]),
   ["sobre-marca", "marca", TEXTO],
   ["sobre-marca", "marca-forte", TEXTO],
@@ -81,8 +73,6 @@ const PARES = [
   ["sobre-sinal", "sinal", TEXTO],
   ["erro", "erro-fundo", TEXTO],
   ["erro-forte", "erro-fundo", TEXTO],
-  ["alerta-texto", "alerta-fundo", TEXTO],
-  ["alerta-texto", "alerta-destaque", TEXTO],
   ["sobre-marca-apagado", "sucesso-fundo", TEXTO],
   ["#ffffff", "sucesso-fundo", TEXTO, ["claro"]],
   ["superficie", "sucesso", TEXTO],

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { acaoDeLinha, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { NEAR_DAYS, SERPAPI_MONTHLY_CAP } from "@/lib/prices/hybrid";
 import { pilotComparison } from "@/lib/prices/repo";
@@ -8,20 +9,22 @@ import { PilotRunner } from "./pilot-runner";
 
 export const metadata = { title: "Piloto de preços" };
 
+/**
+ * Piloto de preços (visual A3, docs/DESIGN.md): caminho de volta, as comparações em
+ * seções com tabela de números e "Rodar piloto" como único botão cheio.
+ */
 export default function PilotoPage() {
   return (
     <main className="flex flex-col gap-6">
-      <Link href="/app/monitor" className="text-apagado text-sm underline underline-offset-4">
-        ← Preços
-      </Link>
-      <header className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1">
+        <Voltar href="/app/monitor">Preços</Voltar>
         <h1 className="text-2xl font-semibold tracking-tight">Piloto de preços</h1>
-        <p className="text-apagado text-sm leading-6">
+        <p className="text-texto-medio">
           Compara as fontes de preço da ponte aérea SDU ↔ CGH nas suas janelas de horário. Mais
           abaixo, o teste manual do Travelpayouts (mercados “br” e padrão), que só devolve preços
-          vistos por usuários do Aviasales nas últimas 48 horas. Gratuito, usa o seu token.
+          vistos por usuários do Aviasales nas últimas 48 horas. Gratuito, usa a sua chave.
         </p>
-      </header>
+      </div>
       <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <SerpComparison />
       </Suspense>
@@ -40,25 +43,26 @@ async function SerpComparison() {
     listIntegrationsPublic(user.id).then((list) => list.some((i) => i.provider === "serpapi")),
   ]);
   return (
-    <section className="border-linha bg-superficie flex flex-col gap-3 rounded-xl border p-4">
-      <h2 className="font-semibold">Google Flights (SerpApi) × Travelpayouts</h2>
-      <p className="text-texto-medio text-sm">
+    <section aria-labelledby="serpapi" className="flex flex-col gap-3">
+      <SectionTitle id="serpapi">Google Flights (SerpApi) × Travelpayouts</SectionTitle>
+      <p className="text-texto-medio">
         Nas próximas {NEAR_DAYS / 7} semanas, cada checagem também consulta o Google Flights pela
         SerpApi, com a sua chave, dentro do plano grátis. As semanas mais distantes continuam no
         Travelpayouts. A tabela compara as datas com voo dentro da sua janela de horário, nas mesmas
         datas, nos últimos 7 dias.
       </p>
       {!hasKey ? (
-        <p className="text-texto-medio text-sm">
-          Para ligar, crie uma conta grátis em serpapi.com e cole a chave em{" "}
-          <Link className="underline underline-offset-4" href="/app/integracoes">
-            Integrações → SerpApi
+        <div className="flex flex-col items-start">
+          <p className="text-texto-medio">
+            Para ligar, crie uma conta grátis em serpapi.com e cole a chave em Integrações.
+          </p>
+          <Link className={acaoDeLinha} href="/app/integracoes">
+            Cadastrar em Integrações <span aria-hidden>›</span>
           </Link>
-          .
-        </p>
+        </div>
       ) : cmp.rows.length ? (
-        <table className="w-full text-sm">
-          <thead className="text-apagado text-left text-xs">
+        <table className="w-full text-sm tabular-nums">
+          <thead className="text-apagado text-left">
             <tr>
               <th className="py-1 font-medium">Rota</th>
               <th className="py-1 font-medium">Datas</th>
@@ -78,12 +82,12 @@ async function SerpComparison() {
           </tbody>
         </table>
       ) : (
-        <p className="text-texto-medio text-sm">
+        <p className="text-texto-medio">
           A primeira comparação aparece depois da próxima checagem diária (7h) ou de “Verificar
           agora” num monitor.
         </p>
       )}
-      <p className="text-apagado text-xs">
+      <p className="text-apagado text-sm">
         Buscas da SerpApi neste mês: {cmp.serpUsedThisMonth} de {SERPAPI_MONTHLY_CAP} (o plano
         grátis tem 250; o app para antes e nunca passa para o pago).
         {cmp.skipped.length ? ` Pulado nos últimos dias: ${cmp.skipped.join(", ")}.` : ""}
