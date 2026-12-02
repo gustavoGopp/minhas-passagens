@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { monthGrid, MONTH_NAMES, WEEKDAYS_LONG } from "@/lib/calendar/grid";
 import type { MarcasDoDia } from "@/lib/calendar/dia";
+import { diaComFoco } from "@/lib/calendar/teclado";
 import { hrefDia } from "./caminhos";
+import { TecladoDaGrade } from "./teclado-da-grade";
 
 const SEMANA_CURTA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
@@ -59,11 +61,14 @@ function Dia({
   m,
   hoje,
   aberto,
+  foco,
 }: {
   dia: string;
   m: MarcasDoDia | undefined;
   hoje: boolean;
   aberto: boolean;
+  /** O único dia na ordem do Tab; os outros se alcançam pelas setas. */
+  foco: boolean;
 }) {
   const primeira = m?.viagens[0];
   const temAlgo = Boolean(m?.viagens.length || m?.feriado || m?.problema || m?.sua);
@@ -72,6 +77,8 @@ function Dia({
     <Link
       href={hrefDia(dia)}
       scroll={false}
+      data-dia={dia}
+      tabIndex={foco ? 0 : -1}
       aria-current={aberto ? "date" : undefined}
       className={`flex h-full min-h-16 flex-col items-start gap-0.5 overflow-hidden rounded-md p-1 text-left sm:min-h-20 sm:p-1.5 ${
         aberto
@@ -129,7 +136,10 @@ function Dia({
   );
 }
 
-/** Grade do mês (domingo a sábado). Cada dia é um link que abre o dia (`?dia=`). */
+/**
+ * Grade do mês (domingo a sábado). Cada dia é um link que abre o dia (`?dia=`); pelo
+ * teclado, um dia só entra na ordem do Tab e as setas andam entre os dias.
+ */
 export function Grade({
   ano,
   mes,
@@ -143,36 +153,52 @@ export function Grade({
   aberto: string | null;
   marcas: Map<string, MarcasDoDia>;
 }) {
+  const foco = diaComFoco(ano, mes, hoje, aberto);
   return (
-    <table className="w-full table-fixed border-collapse" aria-labelledby="mes-titulo">
-      <thead>
-        <tr>
-          {SEMANA_CURTA.map((d, i) => (
-            <th
-              key={d}
-              scope="col"
-              abbr={WEEKDAYS_LONG[i]}
-              className="text-apagado border-linha border-b pb-1 text-left text-sm font-normal"
-            >
-              {d}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {monthGrid(ano, mes).map((semana, si) => (
-          <tr key={si} className="border-linha border-b">
-            {semana.map((dia, di) => (
-              <td key={di} className="h-px p-0.5 align-top">
-                {dia ? (
-                  <Dia dia={dia} m={marcas.get(dia)} hoje={dia === hoje} aberto={dia === aberto} />
-                ) : null}
-              </td>
+    <TecladoDaGrade foco={foco}>
+      <p id="dica-teclado" className="sr-only">
+        Use as setas para andar entre os dias e Enter para abrir um dia.
+      </p>
+      <table
+        className="w-full table-fixed border-collapse"
+        aria-labelledby="mes-titulo"
+        aria-describedby="dica-teclado"
+      >
+        <thead>
+          <tr>
+            {SEMANA_CURTA.map((d, i) => (
+              <th
+                key={d}
+                scope="col"
+                abbr={WEEKDAYS_LONG[i]}
+                className="text-apagado border-linha border-b pb-1 text-left text-sm font-normal"
+              >
+                {d}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {monthGrid(ano, mes).map((semana, si) => (
+            <tr key={si} className="border-linha border-b">
+              {semana.map((dia, di) => (
+                <td key={di} className="h-px p-0.5 align-top">
+                  {dia ? (
+                    <Dia
+                      dia={dia}
+                      m={marcas.get(dia)}
+                      hoje={dia === hoje}
+                      aberto={dia === aberto}
+                      foco={dia === foco}
+                    />
+                  ) : null}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TecladoDaGrade>
   );
 }
 
