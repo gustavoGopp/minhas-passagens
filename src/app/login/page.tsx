@@ -1,21 +1,29 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { acaoDeLinha, button, Marca } from "@/components/ui";
+import { friendlyAuthError } from "@/lib/auth/parse-auth-hash";
 import { signInWithGoogle } from "./actions";
 import { HashError } from "./hash-error";
-import { friendlyAuthError } from "@/lib/auth/parse-auth-hash";
 
 export const metadata = { title: "Entrar" };
 
+/**
+ * Entrada (visual A3, docs/DESIGN.md): a marca, o título, o que o app usa da conta
+ * Google e "Entrar com Google", o único botão da tela (cenário C1).
+ */
 export default function LoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ next?: string; erro?: string }>;
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-8 px-4 py-12">
+    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 py-12">
+      <Marca />
       <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Entrar</h1>
-        <p className="text-apagado text-sm leading-6">
+        <h1 className="font-placa text-texto-forte text-3xl font-semibold tracking-tight">
+          Entrar
+        </h1>
+        <p className="text-texto-medio">
           Use sua conta Google. Não pedimos acesso ao seu e-mail: só nome e endereço para
           identificar a conta.
         </p>
@@ -23,11 +31,9 @@ export default function LoginPage({
       <Suspense fallback={null}>
         <LoginForm searchParams={searchParams} />
       </Suspense>
-      <p className="text-apagado text-sm">
-        <Link className="underline underline-offset-4" href="/">
-          Voltar para a página inicial
-        </Link>
-      </p>
+      <Link className={`${acaoDeLinha} self-start`} href="/">
+        <span aria-hidden>‹</span> Página inicial
+      </Link>
     </main>
   );
 }
@@ -44,17 +50,14 @@ async function LoginForm({
       {params.erro ? (
         <p
           role="alert"
-          className="border-erro-linha bg-erro-fundo text-erro-forte rounded-lg border p-3 text-sm"
+          className="border-erro-linha bg-erro-fundo text-erro-forte rounded-lg border p-3"
         >
           Não foi possível entrar: {friendlyAuthError(params.erro)}
         </p>
       ) : (
         <HashError />
       )}
-      <button
-        type="submit"
-        className="bg-marca hover:bg-brand-strong text-sobre-marca hover:bg-texto-medio rounded-xl px-4 py-3 text-sm font-medium"
-      >
+      <button type="submit" className={`${button.primary} w-full`}>
         Entrar com Google
       </button>
     </form>

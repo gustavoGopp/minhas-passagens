@@ -65,7 +65,7 @@ Cor nova: primeiro tente um nome da tabela. Se nenhum servir, acrescente o nome 
 
 ## Peças
 
-Use as de `src/components/ui.tsx` antes de criar outra: `button` (`primary`, `sinal`, `secondary`, `danger`, `link`), `Voltar`, `colunaLeitura` (largura de leitura de lista e formulário no computador), `SectionTitle`, `campo` e `rotulo` (campo de 16 px e 44 px de altura, com o rótulo em cima), `Marcar` (caixa de marcar numa linha de 44 px), `acaoDeLinha` (ação discreta com 44 px de toque), `Estado` (ícone e palavra: `ok`, `neutro`, `pendente`, `problema` e `confira`, o triângulo em tinta para o que pede conferência, sem vermelho nem âmbar), `Badge`, `Card` (só quando o bloco precisa mesmo de fundo próprio). As demais peças da A3 (linha de viagem, linha de pendência, grade do mês, painel do dia, campo, pergunta de confirmação) entram em `ui.tsx` no pull request da tela que primeiro as usa.
+Use as de `src/components/ui.tsx` antes de criar outra: `button` (`primary`, `sinal`, `secondary`, `danger`, `link`), `Voltar`, `colunaLeitura` (largura de leitura de lista e formulário no computador), `SectionTitle`, `campo` e `rotulo` (campo de 16 px e 44 px de altura, com o rótulo em cima), `Marcar` (caixa de marcar numa linha de 44 px), `acaoDeLinha` (ação discreta com 44 px de toque), `Estado` (ícone e palavra: `ok`, `neutro`, `pendente`, `problema` e `confira`, o triângulo em tinta para o que pede conferência, sem vermelho nem âmbar), `Marca` (avião e nome, nas páginas fora do app), `Badge`, `Card` (só quando o bloco precisa mesmo de fundo próprio). As demais peças da A3 (linha de viagem, linha de pendência, grade do mês, painel do dia, campo, pergunta de confirmação) entram em `ui.tsx` no pull request da tela que primeiro as usa.
 
 ## Menu e moldura
 
@@ -194,3 +194,13 @@ Textos de `src/lib/mail/revisao.ts` e `src/lib/trips/conferir.ts`.
 - **Importar do Gmail** (`passagens/importar/`, peças em `_partes/`): "‹ Início"; um bloco principal para a etapa da busca (sem Gmail: "Ir para Integrações"; parada: "Procurar passagens no meu Gmail"; contada: o custo, "Depois, ler sozinho…" e "Confirmar e ler com IA"; andando: a barra e "Cancelar a varredura", discreto). Sem a chave da Anthropic, uma linha "confira" com "Cadastrar em Integrações ›". A revisão: "3 passagens encontradas: 2 novas e 1 já cadastrada" e uma passagem por linha (caixa, rota na letra de placa, "qua 09/12/2026 às 07:00", companhia, localizador e valor, "Nova, e-mail de…", o ano suspeito como "confira" e "Abrir no Gmail ›"); "Importar marcadas" é o botão cheio.
 - **Lista de ônibus** (`passagens/onibus/`): "‹ Nova passagem", o exemplo numa faixa `fundo-sutil`, o campo e "Gravar passagens". Depois de gravar, "Ver passagens ›".
 - **Conferir** (`conferir/`): "‹ Início"; um assunto por item, separado por fio, com "Confira a data" ou "Compra repetida" (ícone e palavra), o título com as datas completas, a sugestão e as viagens em linha de viagem (a nota diz companhia, localizador, valor e a data da compra). Ações de contorno ("Mudar o voo para 2027", "O voo está certo: ajustar a compra"); apagar é discreto, em vermelho, e pergunta antes. "Apagadas" em linhas, com "Restaurar" discreto. Sem nada: "Tudo certo". A peça antiga `FlightLine` saiu.
+
+## Páginas soltas
+
+- **Página inicial** (`src/app/page.tsx`): o nome grande, um exemplo do próximo voo (hora em destaque, rota, "Check-in aberto"), "O que o app faz" em linhas e "Entrar com Google", o único botão cheio. Embaixo, "Código no GitHub ›" e "Política de Privacidade ›".
+- **Entrada** (`login/`): a marca, "Entrar", o que o app usa da conta Google e "Entrar com Google", o único botão (cenário C1). Erro em bloco de problema. "‹ Página inicial" discreto.
+- **Privacidade:** o texto aprovado, com títulos na letra de placa e os links de fora em linhas próprias.
+- **Não encontrada** (fora e dentro do app): o que houve, "Ir para o Início" e um caminho discreto. Dentro do app, o texto continua com "pode ter sido apagado" (cenário C7).
+- **Carregando** (`app/loading.tsx`): esqueleto com o título, o bloco principal e linhas com fio, nas cores com nome; o pulso só sem `prefers-reduced-motion`.
+- **Erro** (`components/error-view.tsx` e `global-error.tsx`): "Algo deu errado" com ícone, "Tentar de novo" e "Ir para o Início ›"; o código do erro em `apagado`.
+- **Sem conexão** (`offline/route.ts`, sem React): as cores da A3 repetidas na página; o próximo voo com a hora grande ao lado da rota, o dia e a chegada, o localizador; "Depois" em linhas com data, hora e rota (cenário C6).

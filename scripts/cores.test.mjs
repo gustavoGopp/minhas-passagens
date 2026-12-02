@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 // abaixo: pares raros e cores com transparência (ex.: bg-amber-950/40), que a
 // variável não reproduz igual. Catraca: o número de cada arquivo pode só diminuir.
 export const DARK_PERMITIDOS = {
-  "src/app/(app)/app/loading.tsx": 1,
   "src/app/(app)/app/monitor/piloto/pilot-runner.tsx": 4,
   "src/components/price-chart.tsx": 5,
   "src/components/ui.tsx": 3,
