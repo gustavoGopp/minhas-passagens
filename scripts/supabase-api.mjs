@@ -21,18 +21,57 @@ export function config() {
   return { token, ref };
 }
 
-async function call(method, path, body) {
-  const { token } = config();
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  // O detalhe do erro vai para um log público: passa pela trava de dado pessoal.
-  if (!res.ok) throw new Error(`${method} ${path} → ${res.status}: ${detalheSeguro(text)}`);
-  return text ? JSON.parse(text) : null;
+/** Quantas vezes um pedido recusado com 429 (pedidos demais) é feito, no total. */
+export const TENTATIVAS_429 = 6;
+const ESPERA_INICIAL_MS = 2_000;
+const ESPERA_MAXIMA_MS = 60_000;
+
+const dormir = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Espera antes da tentativa seguinte: o Retry-After do Supabase, ou o dobro da anterior. */
+function espera(res, tentativa) {
+  const segundos = Number(res.headers.get("retry-after"));
+  const ms =
+    Number.isFinite(segundos) && segundos > 0
+      ? segundos * 1000
+      : ESPERA_INICIAL_MS * 2 ** (tentativa - 1);
+  return Math.min(ms, ESPERA_MAXIMA_MS);
 }
+
+/**
+ * Faz um pedido à API de gestão. Repete só quando a resposta é 429 (o Supabase pediu
+ * calma), com espera crescente e limite de tentativas. Nunca repete em erro 5xx, tempo
+ * esgotado ou rede caída: este arquivo também aplica migrações, e um pedido que talvez
+ * tenha rodado não pode rodar de novo.
+ */
+export async function pedir(
+  method,
+  path,
+  body,
+  { token = config().token, fetch = globalThis.fetch, esperar = dormir } = {},
+) {
+  for (let tentativa = 1; ; tentativa++) {
+    const res = await fetch(`${API}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    if (res.status === 429 && tentativa < TENTATIVAS_429) {
+      await esperar(espera(res, tentativa));
+      continue;
+    }
+    if (res.status === 429)
+      throw new Error(
+        `${method} ${path} → 429: o Supabase recusou por pedidos demais em ${TENTATIVAS_429} tentativas seguidas. Espere alguns minutos e rode de novo.`,
+      );
+    // O detalhe do erro vai para um log público: passa pela trava de dado pessoal.
+    if (!res.ok) throw new Error(`${method} ${path} → ${res.status}: ${detalheSeguro(text)}`);
+    return text ? JSON.parse(text) : null;
+  }
+}
+
+const call = (method, path, body) => pedir(method, path, body);
 
 /** Executa SQL como dono do banco e devolve as linhas do último comando. */
 export async function query(sql) {
