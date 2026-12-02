@@ -1324,3 +1324,76 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "integracoes");
 });
+
+// Apoio à repaginação (não é cenário de aceitação): Importar do Gmail, Lista de ônibus e Conferir.
+test("Entrada de dados: Importar, Lista de ônibus e Conferir", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const celular = info.project.name.startsWith("celular");
+  // Voo 200 dias antes da compra (ano lido errado) e a mesma viagem comprada duas vezes.
+  const antiga = await semearVoo(ana, {
+    localizador: "TESTECF1",
+    origem: "GIG",
+    destino: "SSA",
+    partidaUtc: emDias(-200, 10),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTECF2",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(12, 7),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTECF3",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(12, 9),
+  });
+  await entrar(context, ana, baseURL!);
+
+  // Importar: sem Gmail conectado, o caminho para Integrações é o único botão cheio.
+  await page.goto("/app/passagens/importar");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Importar do Gmail");
+  await expect(page.getByRole("link", { name: "Início", exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Conecte o Gmail primeiro" })).toContainText(
+    "Não conectado",
+  );
+  await expect(page.getByRole("link", { name: "Ir para Integrações" })).toHaveAttribute(
+    "href",
+    "/app/integracoes",
+  );
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "importar-sem-gmail");
+
+  // Lista de ônibus: caminho de volta e campos de 44 px.
+  await page.goto("/app/passagens/onibus");
+  await expect(
+    page.getByRole("link", { name: "Nova passagem", exact: true }).first(),
+  ).toBeVisible();
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "lista-de-onibus");
+
+  // Conferir: cada assunto com a sugestão; as viagens em linha de viagem.
+  await page.goto("/app/conferir");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Conferir passagens");
+  const ano = Number(emDias(-200, 10).slice(0, 4)) + 1;
+  await expect(page.getByRole("button", { name: `Mudar o voo para ${ano}` })).toBeVisible();
+  await expect(page.getByRole("link", { name: /GIG → SSA/ })).toHaveAttribute(
+    "href",
+    `/app/passagens/${antiga}`,
+  );
+  await expect(page.getByText("A mesma viagem aparece 2 vezes")).toBeVisible();
+  await expect(page.getByRole("link", { name: /SDU → CGH/ })).toHaveCount(2);
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "conferir");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Apagar a cópia 2" }).click();
+  await expect(page.getByText("A mesma viagem aparece 2 vezes")).toHaveCount(0);
+  await expect
+    .poll(async () => (await db.from("bookings").select("id").eq("user_id", ana.id)).data?.length)
+    .toBe(2);
+});

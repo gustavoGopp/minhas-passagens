@@ -1,12 +1,18 @@
 "use client";
 import { useActionState } from "react";
+import { acaoDeLinha, button, Estado } from "@/components/ui";
+import { resultadoDaImportacao } from "@/lib/mail/revisao";
 import { importCandidatesAction, type ImportState } from "./actions";
 
 export interface CandidateView {
   id: string;
   kind: "new" | "update" | "duplicate" | "cancel";
-  title: string;
-  detail: string;
+  /** "SDU → CGH · CGH → SDU". */
+  rota: string;
+  /** "qua 09/12/2026 às 07:00", hora do aeroporto. */
+  quando: string;
+  /** Companhia, localizador, valor e "cancelada". */
+  apoio: string;
   receivedOn: string;
   gmailUrl: string | null;
   /** Ano suspeito (voo antes do e-mail ou quase um ano depois). */
@@ -20,7 +26,11 @@ const KIND: Record<CandidateView["kind"], string> = {
   duplicate: "Já cadastrada",
 };
 
-/** Revisão em lote: novas, remarcações e cancelamentos já vêm marcadas; duplicadas, não. */
+/**
+ * Revisão em lote (visual A3): uma passagem por linha, com a caixa de importar, a
+ * rota e o dia; o ano suspeito vira "confira" com ícone. Novas, remarcações e
+ * cancelamentos vêm marcados; as já cadastradas, não.
+ */
 export function ImportForm({ items }: { items: CandidateView[] }) {
   const [state, action, pending] = useActionState<ImportState, FormData>(
     importCandidatesAction,
@@ -28,55 +38,67 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
   );
   return (
     <form action={action} className="flex flex-col gap-3">
-      <ul className="divide-linha border-linha bg-superficie flex flex-col divide-y rounded-xl border">
+      <ul className="divide-linha border-linha flex flex-col divide-y border-y">
         {items.map((c) => (
-          <li key={c.id} className="flex items-start gap-3 px-4 py-3">
-            <input
-              id={`c-${c.id}`}
-              type="checkbox"
-              name="candidate"
-              value={c.id}
-              defaultChecked={c.kind !== "duplicate"}
-              className="mt-1"
-            />
-            <label htmlFor={`c-${c.id}`} className="flex flex-1 flex-col gap-0.5 text-sm">
-              <span className="font-medium">{c.title}</span>
-              <span className="text-apagado text-xs">{c.detail}</span>
-              <span className="text-apagado text-xs">
-                <span className="font-medium">{KIND[c.kind]}</span> · e-mail de {c.receivedOn}
+          <li key={c.id} className="flex flex-col py-2">
+            <label
+              htmlFor={`c-${c.id}`}
+              className="grid min-h-11 cursor-pointer grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 py-1"
+            >
+              <input
+                id={`c-${c.id}`}
+                type="checkbox"
+                name="candidate"
+                value={c.id}
+                defaultChecked={c.kind !== "duplicate"}
+                className="accent-marca mt-1 h-5 w-5"
+              />
+              <span className="flex flex-col gap-0.5">
+                <span className="font-placa text-texto-forte text-lg font-semibold">{c.rota}</span>
+                <span className="text-texto-forte">{c.quando}</span>
+                <span className="text-apagado text-sm">{c.apoio}</span>
+                <span className="text-apagado text-sm">
+                  <span className="text-texto-medio font-medium">{KIND[c.kind]}</span>, e-mail de{" "}
+                  {c.receivedOn}
+                </span>
               </span>
-              {c.warning ? (
-                <span className="text-alerta-forte text-xs font-medium">⚠ {c.warning}</span>
-              ) : null}
             </label>
+            {c.warning ? (
+              <span className="pl-8">
+                <Estado tom="confira">{c.warning}</Estado>
+              </span>
+            ) : null}
             {c.gmailUrl ? (
               <a
-                className="text-xs underline underline-offset-2"
+                className={`${acaoDeLinha} self-start pl-8`}
                 href={c.gmailUrl}
                 target="_blank"
                 rel="noreferrer"
               >
-                Abrir no Gmail
+                Abrir no Gmail <span aria-hidden>›</span>
               </a>
             ) : null}
           </li>
         ))}
       </ul>
       {state.errors?.length ? (
-        <div role="alert" className="text-erro text-sm">
-          Não deu para importar: {state.errors.join("; ")}. Cadastre essas à mão em + Nova.
-        </div>
+        <p role="alert" className="text-erro">
+          Não deu para importar: {state.errors.join("; ")}. Cadastre essas à mão em Nova passagem.
+        </p>
       ) : null}
       {state.imported != null ? (
-        <p role="status" className="text-sucesso text-sm">
-          {state.imported} nova(s), {state.updated} remarcação(ões) e {state.cancelled}{" "}
-          cancelamento(s) importados.
+        <p role="status" className="text-sucesso">
+          {resultadoDaImportacao({
+            imported: state.imported,
+            updated: state.updated ?? 0,
+            cancelled: state.cancelled ?? 0,
+          })}
         </p>
       ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="bg-marca hover:bg-brand-strong text-sobre-marca self-start rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
+        className={`${button.primary} self-start disabled:opacity-60`}
       >
         {pending ? "Importando…" : "Importar marcadas"}
       </button>

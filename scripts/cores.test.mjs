@@ -9,8 +9,6 @@ import { describe, expect, it } from "vitest";
 export const DARK_PERMITIDOS = {
   "src/app/(app)/app/loading.tsx": 1,
   "src/app/(app)/app/monitor/piloto/pilot-runner.tsx": 4,
-  "src/app/(app)/app/passagens/onibus/lista-form.tsx": 1,
-  "src/app/(app)/app/passagens/onibus/page.tsx": 1,
   "src/components/price-chart.tsx": 5,
   "src/components/ui.tsx": 3,
 };
