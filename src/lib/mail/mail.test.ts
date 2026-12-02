@@ -38,6 +38,15 @@ describe("Gmail: consulta e leitura", () => {
     expect(r).toEqual({ ids: ["a", "b"], nextPageToken: "p3" });
   });
 
+  it("metadados fora do formato são recusados com mensagem (M6)", () => {
+    expect(() => parseMeta({ id: "m1", payload: { headers: "From: x" } })).toThrow(
+      /Gmail.*formato/,
+    );
+    expect(() => parseMeta({ id: "m1", payload: { headers: [{ name: "From" }] } })).toThrow(
+      /Gmail.*formato/,
+    );
+  });
+
   it("metadados: remetente, assunto, lista e data de recebimento", () => {
     const m = parseMeta({
       id: "m1",

@@ -103,6 +103,9 @@ describe("trava: dado de fora validado, não convertido à força (P27)", () => 
     ".json().catch() convertida": `export async function f(res: Response) { return (await res.json().catch(() => ({}))) as { a?: string }; }`,
     "JSON.parse convertido": `export function f(s: string) { return JSON.parse(s) as { a: string }; }`,
     "as unknown as": `type A = { a: string };\nexport function f(x: { b: number }) { return x as unknown as A; }`,
+    // PR 2 do plano de 02/12 (M6): o parser recebia a resposta já lida e convertia.
+    "parser de resposta que converte o json recebido": `export function parseX(json: unknown) { return (json as { data?: { price?: number }[] }).data ?? []; }`,
+    "parser de resposta que converte um pedaço do json": `export function parseX(json: unknown) { const o = json as Record<string, unknown>; return o.data; }`,
   };
   for (const [caso, codigo] of Object.entries(recusados)) {
     it(`recusa: ${caso}`, async () => {
@@ -116,6 +119,8 @@ describe("trava: dado de fora validado, não convertido à força (P27)", () => 
     "validado com zod": `import { z } from "zod";\nconst S = z.object({ a: z.string() });\nexport async function f(res: Response) { return S.parse(await res.json()); }`,
     "as const": `export const x = ["a", "b"] as const;`,
     "conversão comum de tipo conhecido": `export function f(x: string | number) { return x as string; }`,
+    "parser de resposta validado com zod": `import { z } from "zod";\nconst S = z.object({ data: z.array(z.object({ price: z.number() })).default([]) });\nexport function parseX(json: unknown) { return S.parse(json).data; }`,
+    "parser com as const": `export function parseX(json: unknown) { return [json, "a"] as const; }`,
   };
   for (const [caso, codigo] of Object.entries(aceitos)) {
     it(`aceita: ${caso}`, async () => {

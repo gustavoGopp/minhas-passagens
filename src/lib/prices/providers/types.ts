@@ -85,3 +85,14 @@ export function isoDurationMinutes(d: string | null | undefined): number | null 
 export function toCents(amount: number | string): number {
   return Math.round(Number(amount) * 100);
 }
+
+/**
+ * Preço vindo de um provedor: número finito e não negativo, ou, se `aceitaTexto`,
+ * texto decimal ("289.90", formato da Duffel). Qualquer outra coisa é recusada com
+ * mensagem: a data vira falha, nunca um preço gravado errado.
+ */
+export function precoValido(valor: unknown, provedor: string, aceitaTexto = false): number {
+  if (typeof valor === "number" && Number.isFinite(valor) && valor >= 0) return valor;
+  if (aceitaTexto && typeof valor === "string" && /^\d+(\.\d+)?$/.test(valor)) return Number(valor);
+  throw new Error(`${provedor}: preço fora do formato`);
+}

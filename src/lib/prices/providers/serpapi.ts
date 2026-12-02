@@ -2,6 +2,7 @@ import { z } from "zod";
 import { safeBuyUrl } from "../buy-link";
 import type { Offer } from "../types";
 import {
+  precoValido,
   ProviderAuthError,
   searchByDate,
   splitLocal,
@@ -11,16 +12,27 @@ import {
   type PriceSearch,
 } from "./types";
 
-interface SerpLeg {
-  departure_airport?: { id?: string; time?: string };
-  arrival_airport?: { id?: string; time?: string };
-  flight_number?: string;
-}
-interface SerpItinerary {
-  flights?: SerpLeg[];
-  total_duration?: number;
-  price?: number;
-}
+// Resposta conferida na entrada (M6). Campos que o app não usa passam sem olhar.
+const aeroportoSchema = z.looseObject({ id: z.string().nullish(), time: z.string().nullish() });
+const itinerarioSchema = z.looseObject({
+  flights: z
+    .array(
+      z.looseObject({
+        departure_airport: aeroportoSchema.nullish(),
+        arrival_airport: aeroportoSchema.nullish(),
+        flight_number: z.string().nullish(),
+      }),
+    )
+    .nullish(),
+  total_duration: z.number().nullish(),
+  // Sem preço: voo pulado. Preço que não é número finito e positivo: recusado.
+  price: z.unknown().nullish(),
+});
+const respostaSchema = z.looseObject({
+  best_flights: z.array(itinerarioSchema).nullish(),
+  other_flights: z.array(itinerarioSchema).nullish(),
+  search_metadata: z.looseObject({ google_flights_url: z.unknown().nullish() }).nullish(),
+});
 
 export function serpUrl(
   q: { origin: string; destination: string; date: string; directOnly: boolean },
@@ -43,11 +55,9 @@ export function serpUrl(
 
 /** Normaliza `best_flights` + `other_flights` do Google Flights (preço total em BRL). */
 export function parseSerpApi(json: unknown, q: PriceSearch): Offer[] {
-  const body = json as {
-    best_flights?: SerpItinerary[];
-    other_flights?: SerpItinerary[];
-    search_metadata?: { google_flights_url?: unknown };
-  };
+  const lido = respostaSchema.safeParse(json);
+  if (!lido.success) throw new Error("SerpApi: resposta fora do formato");
+  const body = lido.data;
   // Um link por busca (por data): a página do Google Flights com os mesmos filtros.
   const gfUrl =
     typeof body.search_metadata?.google_flights_url === "string"
@@ -60,6 +70,7 @@ export function parseSerpApi(json: unknown, q: PriceSearch): Offer[] {
     const last = legs[legs.length - 1];
     const local = first?.departure_airport?.time ? splitLocal(first.departure_airport.time) : null;
     if (!local || it.price == null) continue;
+    const price = precoValido(it.price, "SerpApi");
     const fn = first.flight_number?.trim() ?? null;
     out.push({
       date: local.date,
@@ -68,7 +79,7 @@ export function parseSerpApi(json: unknown, q: PriceSearch): Offer[] {
       destination: (last?.arrival_airport?.id ?? q.destination).toUpperCase(),
       airline: (fn?.split(/\s+/)[0] ?? "").toUpperCase(),
       flightNumber: fn,
-      priceCents: toCents(it.price),
+      priceCents: toCents(price),
       currency: "BRL",
       transfers: Math.max(0, legs.length - 1),
       durationMin: it.total_duration ?? null,
@@ -121,8 +132,8 @@ export function serpapi(): PriceProvider {
  * resposta não trouxer o saldo; aí vale só a contagem local.
  */
 const saldoSchema = z.object({
-  total_searches_left: z.unknown().optional(),
-  plan_searches_left: z.unknown().optional(),
+  total_searches_left: z.unknown().nullish(),
+  plan_searches_left: z.unknown().nullish(),
 });
 
 export async function serpapiSearchesLeft(
