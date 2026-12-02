@@ -79,6 +79,7 @@ describe("SerpApi: resposta conferida", () => {
     ["em texto", "289"],
     ["negativo", -10],
     ["não finito", Number.NaN],
+    ["zero (decisão do dono em 02/12)", 0],
   ])("preço %s é recusado com mensagem", (_, price) => {
     expect(() => parseSerpApi(serp(price), q)).toThrow(/SerpApi.*preço/);
   });
@@ -98,6 +99,7 @@ describe("Duffel: resposta conferida", () => {
     ["em texto que não é número", "R$ 289"],
     ["negativo", "-10.00"],
     ["em número negativo", -10],
+    ["zero em texto (decisão do dono em 02/12)", "0.00"],
   ])("preço %s é recusado com mensagem", (_, total) => {
     expect(() => parseDuffel(duffel(total), q)).toThrow(/Duffel.*preço/);
   });
@@ -143,6 +145,7 @@ describe("Travelpayouts: resposta conferida", () => {
   it.each([
     ["em texto", "289"],
     ["negativo", -1],
+    ["zero (decisão do dono em 02/12)", 0],
   ])("preço %s é recusado com mensagem", (_, price) => {
     expect(() => parseTravelpayouts(tp(price), q)).toThrow(/Travelpayouts.*preço/);
   });
