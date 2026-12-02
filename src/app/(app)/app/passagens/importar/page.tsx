@@ -1,48 +1,42 @@
-import Link from "next/link";
-import { Voltar } from "@/components/ui";
 import { Suspense } from "react";
+import { acaoDeLinha, Estado, SectionTitle, Voltar } from "@/components/ui";
 import { GastoDaIA } from "@/components/gasto-da-ia";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { MENSAGEM_DO_TETO } from "@/lib/extract/consumo";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { getMailAccount, googleClient } from "@/lib/mail/accounts";
-import { estimateUsd, formatUsd } from "@/lib/mail/cost";
 import { decideCandidates, yearWarning, type Candidate } from "@/lib/mail/dedupe";
 import { gmailLink } from "@/lib/mail/gmail";
 import { latestScan, RUNNING_STATUSES, scanCounts } from "@/lib/mail/scan";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { airlineName } from "@/lib/trips/airlines";
-import { rascunhoGuardado, type BookingDraft } from "@/lib/trips/draft";
+import { vistaDoCandidato, resumoDaRevisao } from "@/lib/mail/revisao";
+import { rascunhoGuardado } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
-import {
-  cancelScanAction,
-  confirmScanAction,
-  dismissPendingAction,
-  startScanAction,
-} from "./actions";
+import { Confirmar, FaltaAnthropic, Ocioso, SemGmail, Varrendo } from "./_partes/blocos";
+import { dismissPendingAction } from "./actions";
 import { ImportForm, type CandidateView } from "./import-form";
-import { ScanRunner } from "./scan-runner";
 
 export const metadata = { title: "Importar do Gmail" };
 // As ações desta tela avançam a varredura por até ~40 s por chamada.
 export const maxDuration = 60;
 
-const card = "flex flex-col gap-3 rounded-xl border border-linha p-4 bg-superficie";
-const primary =
-  "self-start rounded-xl bg-marca hover:bg-brand-strong px-4 py-2 text-sm font-medium text-sobre-marca";
-
+/**
+ * Importar do Gmail (visual A3, docs/DESIGN.md): um bloco principal para a etapa em
+ * que a varredura está (conectar, procurar, confirmar o custo, andamento) e, quando
+ * há o que revisar, a lista em linhas com "Importar marcadas".
+ */
 export default function ImportarPage() {
   return (
     <main className="flex flex-col gap-6">
-      <Voltar href="/app">Início</Voltar>
-      <header className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1">
+        <Voltar href="/app">Início</Voltar>
         <h1 className="text-2xl font-semibold tracking-tight">Importar do Gmail</h1>
-        <p className="text-apagado text-sm leading-6">
-          Procura no seu Gmail (inclusive arquivados, spam e lixeira) os e-mails de companhias e
+        <p className="text-texto-medio">
+          Procura no seu Gmail, inclusive em arquivados, spam e lixeira, os e-mails de companhias e
           agências, lê só os que parecem passagens e mostra tudo aqui para você conferir antes de
           importar. O e-mail em si não fica guardado.
         </p>
-      </header>
+      </div>
       <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
         <ImportState />
       </Suspense>
@@ -60,158 +54,82 @@ function view(
   c: Candidate & { messageId: string | null },
   kind: CandidateView["kind"],
 ): CandidateView {
-  const d: BookingDraft = c.draft;
-  const route = d.legs.map((l) => `${l.origin} → ${l.destination}`).join(" · ");
-  const first = d.legs[0];
-  const when = first
-    ? `${first.departure_local.slice(8, 10)}/${first.departure_local.slice(5, 7)}/${first.departure_local.slice(0, 4)} ${first.departure_local.slice(11, 16)}`
-    : "";
-  const price = d.amount ? `R$ ${d.amount}` : d.miles ? `${d.miles} milhas` : null;
   return {
     id: c.id,
     kind,
-    title: `${route} · ${airlineName(d.airline)}`,
-    detail: [
-      when,
-      d.locator ? `localizador ${d.locator}` : null,
-      price,
-      d.status === "cancelled" ? "cancelada" : null,
-    ]
-      .filter(Boolean)
-      .join(" · "),
+    ...vistaDoCandidato(c.draft),
     receivedOn: ddmmyyyy(c.receivedAt),
     gmailUrl: c.messageId ? gmailLink(c.messageId) : null,
-    warning: c.receivedAt ? yearWarning(d, c.receivedAt) : null,
+    warning: c.receivedAt ? yearWarning(c.draft, c.receivedAt) : null,
   };
 }
 
-async function ImportState() {
-  const user = await getCurrentUser();
+async function carregar(userId: string) {
   const supabase = await createSupabaseServerClient();
   const [account, integrations, scan, pending] = await Promise.all([
-    getMailAccount(user.id),
-    listIntegrationsPublic(user.id),
-    latestScan(supabase, user.id),
+    getMailAccount(userId),
+    listIntegrationsPublic(userId),
+    latestScan(supabase, userId),
     supabase
       .from("import_candidates")
       .select("id, received_at, draft, mail_messages(provider_message_id)")
-      .eq("user_id", user.id)
+      .eq("user_id", userId)
       .eq("status", "pending")
       .order("received_at", { ascending: false }),
   ]);
-  const hasAnthropic = integrations.some((i) => i.provider === "anthropic");
   const candidates = (pending.data ?? []).map((c) => ({
     id: c.id as string,
     receivedAt: (c.received_at as string) ?? "",
     draft: rascunhoGuardado(c.draft),
     messageId: c.mail_messages?.provider_message_id ?? null,
   }));
+  const counts = scan ? await scanCounts(supabase, scan.id) : null;
+  return {
+    account,
+    temChave: integrations.some((i) => i.provider === "anthropic"),
+    scan,
+    counts,
+    candidates,
+  };
+}
 
-  if (!googleClient() || !account || account.status !== "active") {
-    return (
-      <section className={card}>
-        <h2 className="font-semibold">
-          {account?.status === "expired" ? "O acesso ao Gmail expirou" : "Conecte o Gmail primeiro"}
-        </h2>
-        <p className="text-texto-medio text-sm">
-          A conexão é só de leitura e você pode desconectar quando quiser.
-        </p>
-        <Link className={primary} href="/app/integracoes">
-          {account ? "Reconectar em Integrações" : "Ir para Integrações"}
-        </Link>
-      </section>
-    );
-  }
+async function ImportState() {
+  const user = await getCurrentUser();
+  const { account, temChave, scan, counts, candidates } = await carregar(user.id);
+  if (!googleClient() || !account || account.status !== "active")
+    return <SemGmail expirado={account?.status === "expired"} />;
 
   const running = scan && RUNNING_STATUSES.includes(scan.status);
-  const counts = scan ? await scanCounts(supabase, scan.id) : null;
-
   return (
     <>
-      {!hasAnthropic ? (
-        <p role="alert" className="text-alerta-forte text-sm">
-          Para ler as passagens com IA, cadastre sua chave da Anthropic em{" "}
-          <Link className="underline underline-offset-4" href="/app/integracoes">
-            Integrações
-          </Link>
-          . A busca e o filtro funcionam sem ela.
-        </p>
-      ) : null}
-
+      {!temChave ? <FaltaAnthropic /> : null}
       {running ? (
-        <section className={card}>
-          <ScanRunner initial={scan.status} />
-          {scan.last_error === MENSAGEM_DO_TETO ? (
-            <p role="status" className="text-alerta-forte text-sm">
-              {MENSAGEM_DO_TETO} Os e-mails que faltam ficam na fila.
-            </p>
-          ) : null}
-          {scan.kind === "sync" && scan.last_error === MENSAGEM_DO_TETO ? (
-            <form action={startScanAction}>
-              <button type="submit" className={primary}>
-                Ler agora com a busca completa (mostra o custo antes)
-              </button>
-            </form>
-          ) : null}
-          <form action={cancelScanAction}>
-            <button type="submit" className="text-sm underline underline-offset-4">
-              Cancelar a varredura
-            </button>
-          </form>
-        </section>
+        <Varrendo
+          status={scan.status}
+          noTeto={scan.last_error === MENSAGEM_DO_TETO}
+          automatica={scan.kind === "sync"}
+        />
       ) : scan?.status === "awaiting_confirmation" ? (
-        <section className={card}>
-          <h2 className="font-semibold">
-            {counts?.candidate ?? 0} e-mail(s) parecem passagens (de {counts?.total ?? 0} de viagem)
-          </h2>
-          <p className="text-texto-medio text-sm">
-            Ler esses e-mails com IA custa até cerca de{" "}
-            <strong>{formatUsd(estimateUsd(counts?.candidate ?? 0))}</strong>, cobrados na sua chave
-            da Anthropic. Propaganda e newsletters já ficaram de fora, sem custo.
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <form action={confirmScanAction} className="flex flex-col gap-3">
-              <label className="text-texto-medio flex items-start gap-2 text-sm">
-                <input type="checkbox" name="auto_sync" defaultChecked className="mt-1" />
-                <span>
-                  Depois, ler sozinho os e-mails novos de viagem (a cada 30 min, centavos por mês na
-                  sua chave). Dá para desligar em Integrações.
-                </span>
-              </label>
-              <button type="submit" className={primary} disabled={!hasAnthropic}>
-                Confirmar e ler com IA
-              </button>
-            </form>
-            <form action={cancelScanAction}>
-              <button type="submit" className="text-sm underline underline-offset-4">
-                Cancelar
-              </button>
-            </form>
-          </div>
-        </section>
+        <Confirmar
+          candidatos={counts?.candidate ?? 0}
+          total={counts?.total ?? 0}
+          temChave={temChave}
+        />
       ) : candidates.length === 0 ? (
-        <section className={card}>
-          {scan?.status === "review" ? (
-            <p className="text-texto-medio text-sm">
-              Última varredura concluída em {ddmmyyyy(scan.finished_at)}: nada novo para importar.
-            </p>
-          ) : scan?.status === "error" ? (
-            <p role="alert" className="text-erro text-sm">
-              A última varredura parou: {scan.last_error}
-            </p>
-          ) : null}
-          <p className="text-texto-medio text-sm">
-            Primeiro o app só procura e separa (grátis). Antes de ler com IA, mostra quantos e-mails
-            são e quanto custa, e espera você confirmar.
-          </p>
-          <form action={startScanAction}>
-            <button type="submit" className={primary}>
-              Procurar passagens no meu Gmail
-            </button>
-          </form>
-        </section>
+        <Ocioso
+          antes={
+            scan?.status === "review" ? (
+              <Estado tom="ok">
+                Última busca em {ddmmyyyy(scan.finished_at)}: nada novo para importar
+              </Estado>
+            ) : scan?.status === "error" ? (
+              <p role="alert" className="text-erro">
+                A última busca parou: {scan.last_error}
+              </p>
+            ) : null
+          }
+        />
       ) : null}
-
       {candidates.length ? <Review userId={user.id} candidates={candidates} /> : null}
     </>
   );
@@ -230,17 +148,21 @@ async function Review({
   const items = candidates.map((c) => view(c, kindOf.get(c.id) ?? "new"));
   const count = (k: CandidateView["kind"]) => items.filter((i) => i.kind === k).length;
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold">
-        Encontramos {items.length} passagem(ns): {count("new")} nova(s), {count("update")}{" "}
-        remarcação(ões), {count("cancel")} cancelamento(s) e {count("duplicate")} já cadastrada(s)
-      </h2>
-      <p className="text-texto-medio text-sm">
+    <section aria-labelledby="revisar" className="flex flex-col gap-3">
+      <SectionTitle id="revisar">
+        {resumoDaRevisao({
+          new: count("new"),
+          update: count("update"),
+          cancel: count("cancel"),
+          duplicate: count("duplicate"),
+        })}
+      </SectionTitle>
+      <p className="text-texto-medio">
         Confira e desmarque o que não quiser. As já cadastradas vêm desmarcadas.
       </p>
       <ImportForm items={items} />
       <form action={dismissPendingAction}>
-        <button type="submit" className="text-sm underline underline-offset-4">
+        <button type="submit" className={acaoDeLinha}>
           Descartar todas as que sobraram
         </button>
       </form>

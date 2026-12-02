@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { resultadoDaImportacao, resumoDaRevisao, vistaDoCandidato } from "./revisao";
+
+describe("resumo da revisão, sem 'nova(s)'", () => {
+  it("só as categorias que existem, no singular ou no plural", () => {
+    expect(resumoDaRevisao({ new: 2, update: 1, cancel: 0, duplicate: 1 })).toBe(
+      "4 passagens encontradas: 2 novas, 1 remarcação e 1 já cadastrada",
+    );
+    expect(resumoDaRevisao({ new: 1, update: 0, cancel: 0, duplicate: 0 })).toBe(
+      "1 passagem encontrada: 1 nova",
+    );
+    expect(resumoDaRevisao({ new: 0, update: 0, cancel: 2, duplicate: 3 })).toBe(
+      "5 passagens encontradas: 2 cancelamentos e 3 já cadastradas",
+    );
+  });
+});
+
+describe("resultado da importação", () => {
+  it("diz o que entrou, sem zeros", () => {
+    expect(resultadoDaImportacao({ imported: 2, updated: 1, cancelled: 0 })).toBe(
+      "Importadas: 2 novas e 1 remarcação.",
+    );
+    expect(resultadoDaImportacao({ imported: 1, updated: 0, cancelled: 1 })).toBe(
+      "Importadas: 1 nova e 1 cancelamento.",
+    );
+    expect(resultadoDaImportacao({ imported: 0, updated: 0, cancelled: 0 })).toBe(
+      "Nada foi importado.",
+    );
+  });
+});
+
+describe("cada passagem encontrada no e-mail", () => {
+  const perna = (origin: string, destination: string, departure_local: string) => ({
+    airline: "G3",
+    flight_number: "G31020",
+    origin,
+    destination,
+    departure_local,
+    arrival_local: "",
+    passenger: "",
+  });
+
+  it("rota com →, dia da semana, data com ano e hora do aeroporto", () => {
+    expect(
+      vistaDoCandidato({
+        airline: "G3",
+        locator: "ABC123",
+        amount: "450,00",
+        miles: "",
+        status: "active",
+        legs: [perna("SDU", "CGH", "2026-12-09T07:00"), perna("CGH", "SDU", "2026-12-11T19:00")],
+      }),
+    ).toEqual({
+      rota: "SDU → CGH · CGH → SDU",
+      quando: "qua 09/12/2026 às 07:00",
+      apoio: "Gol, localizador ABC123, R$ 450,00",
+    });
+  });
+
+  it("milhas e cancelada", () => {
+    expect(
+      vistaDoCandidato({
+        airline: "LA",
+        locator: "",
+        amount: "",
+        miles: "12000",
+        status: "cancelled",
+        legs: [perna("GRU", "SSA", "2027-01-05T10:15")],
+      }).apoio,
+    ).toBe("LATAM, 12.000 milhas, cancelada");
+  });
+});

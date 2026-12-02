@@ -118,6 +118,7 @@ const DESENHO_DO_TOM = {
   neutro: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12h8",
   pendente: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
   problema: "M12 4 2.5 20h19zM12 10v4.5M12 17.2v.1",
+  confira: "M12 4 2.5 20h19zM12 10v4.5M12 17.2v.1",
 } as const;
 
 const COR_DO_TOM = {
@@ -125,6 +126,8 @@ const COR_DO_TOM = {
   neutro: { icone: "text-apagado", palavra: "text-texto-medio" },
   pendente: { icone: "text-texto-forte", palavra: "text-texto-forte" },
   problema: { icone: "text-erro", palavra: "text-erro font-semibold" },
+  /** Pede conferência (ano suspeito, horário a conferir): sem vermelho nem âmbar. */
+  confira: { icone: "text-texto-forte", palavra: "text-texto-forte font-medium" },
 } as const;
 
 /**
