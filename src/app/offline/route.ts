@@ -14,31 +14,35 @@ const HTML = `<!doctype html>
 <meta name="theme-color" content="#101b28">
 <title>Sem conexão · Minhas Passagens</title>
 <style>
-  /* Cores da A3 (src/app/globals.css), repetidas aqui porque offline nada mais carrega. */
-  :root { color-scheme:light; --bg:#f4f6f8; --fg:#101b28; --muted:#4b596a; --card:#fff; --line:#d4dae1; --faixa:#e8ecf1; --brand:#101b28; --on:#b6c2ce; --botao:#101b28; --sobre:#fff; }
+  /* Visual A3 (docs/DESIGN.md), com as cores de src/app/globals.css repetidas aqui porque offline nada mais carrega. */
+  :root { color-scheme:light; --bg:#f4f6f8; --fg:#101b28; --muted:#4b596a; --medio:#2f3c4c; --card:#fff; --line:#d4dae1; --faixa:#e8ecf1; --botao:#101b28; --sobre:#fff; --foco:#101b28; }
   @media (prefers-color-scheme: dark) {
-    :root { color-scheme:dark; --bg:#0e141b; --fg:#eaf0f5; --muted:#a7b4c1; --card:#172029; --line:#2c3945; --faixa:#1d2833; --brand:#2b3744; --on:#c3ccd6; --botao:#eaf0f5; --sobre:#0e141b; }
+    :root { color-scheme:dark; --bg:#0e141b; --fg:#eaf0f5; --muted:#a7b4c1; --medio:#c9d3dd; --card:#172029; --line:#2c3945; --faixa:#1d2833; --botao:#eaf0f5; --sobre:#0e141b; --foco:#ffcb1f; }
   }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; display:flex; flex-direction:column; gap:16px; }
-  .banner { background:var(--faixa); color:var(--fg); border-radius:6px; padding:12px 14px; font-size:14px; font-weight:600; }
-  h1 { font-size:22px; margin:0; }
-  .muted { color:var(--muted); font-size:13px; }
-  .pass { background:var(--brand); color:#fff; border-radius:14px; overflow:hidden; }
-  .pass .top { padding:18px 18px 14px; display:flex; flex-direction:column; gap:8px; }
-  .pass .stub { padding:14px 18px 18px; border-top:2px dashed rgba(255,255,255,.4); }
-  .label { font-size:12px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--on); }
-  .codes { display:flex; justify-content:space-between; align-items:flex-end; }
-  .code { font: 600 38px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .city { font-size:12px; color:var(--on); }
-  .locator { font: 600 26px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.2em; }
-  .on { color:var(--on); font-size:13px; }
-  ul { list-style:none; margin:0; padding:0; background:var(--card); border:1px solid var(--line); border-radius:6px; }
-  li { padding:12px 14px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:2px; }
+  .banner { background:var(--faixa); border-radius:6px; padding:12px 14px; margin:0; font-weight:600; }
+  h1 { font-size:24px; margin:0; }
+  .muted { color:var(--muted); font-size:14px; margin:0; }
+  .medio { color:var(--medio); }
+  .bloco { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:16px; display:flex; flex-direction:column; gap:6px; }
+  .rotulo { color:var(--muted); font-weight:600; }
+  .linha { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:16px; }
+  .hora { font-size:48px; font-weight:600; line-height:1.05; font-variant-numeric:tabular-nums; }
+  .rota { font-size:24px; font-weight:600; }
+  .loc { display:flex; align-items:baseline; gap:8px; color:var(--muted); font-size:14px; padding-top:6px; }
+  .loc b { color:var(--fg); font-size:20px; letter-spacing:.12em; }
+  h2 { font-size:18px; margin:8px 0 0; }
+  ul { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  li { padding:10px 0; border-top:1px solid var(--line); display:grid; grid-template-columns:6.5rem 4rem minmax(0,1fr); column-gap:12px; align-items:baseline; }
   li:first-child { border-top:0; }
-  .route { font-weight:600; }
-  button { align-self:flex-start; min-height:44px; font:600 14px system-ui, sans-serif; color:var(--sobre); background:var(--botao); border:0; border-radius:6px; padding:10px 16px; }
+  .dia { color:var(--muted); font-size:14px; }
+  .hora-p { font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .rota-p { font-weight:600; font-size:18px; }
+  .apoio { grid-column:3; color:var(--muted); font-size:14px; }
+  button { align-self:flex-start; min-height:44px; font:600 16px system-ui, sans-serif; color:var(--sobre); background:var(--botao); border:0; border-radius:6px; padding:0 16px; }
+  button:focus-visible { outline:2px solid var(--foco); outline-offset:2px; }
 </style>
 </head>
 <body>
@@ -57,6 +61,11 @@ const HTML = `<!doctype html>
     if (text != null) n.textContent = text;
     return n;
   }
+  /* "qua., 02/12 às 07:00" vira o dia e a hora, para a hora ser o maior elemento. */
+  function partes(when) {
+    var i = when.lastIndexOf(" às ");
+    return i < 0 ? { dia: when, hora: "" } : { dia: when.slice(0, i), hora: when.slice(i + 4) };
+  }
   var data = null;
   try { data = JSON.parse(localStorage.getItem(${JSON.stringify(OFFLINE_KEY)}) || "null"); } catch (e) {}
   if (!data || !data.flights || !data.flights.length) {
@@ -64,33 +73,35 @@ const HTML = `<!doctype html>
     return;
   }
   var f = data.flights[0];
-  var pass = el("section", "pass");
-  pass.setAttribute("aria-label", "Próximo voo");
-  var top = el("div", "top");
-  top.appendChild(el("span", "label", "Próximo voo"));
-  var codes = el("div", "codes");
-  var a = el("div"); a.appendChild(el("div", "code", f.origin)); a.appendChild(el("div", "city", f.originCity));
-  var b = el("div"); b.style.textAlign = "right"; b.appendChild(el("div", "code", f.destination)); b.appendChild(el("div", "city", f.destinationCity));
-  codes.appendChild(a); codes.appendChild(b); top.appendChild(codes);
-  top.appendChild(el("div", null, f.when + (f.arrives ? " · chega " + f.arrives : "")));
-  top.appendChild(el("div", "on", [f.airline, f.flightNumber, f.airport].filter(Boolean).join(" · ")));
-  pass.appendChild(top);
+  var p = partes(f.when);
+  var bloco = el("section", "bloco");
+  bloco.setAttribute("aria-label", "Próximo voo");
+  bloco.appendChild(el("span", "rotulo", "Próximo voo"));
+  var linha = el("div", "linha");
+  linha.appendChild(el("span", "hora", p.hora));
+  linha.appendChild(el("span", "rota", f.origin + " → " + f.destination));
+  bloco.appendChild(linha);
+  bloco.appendChild(el("span", "medio", p.dia + (f.arrives ? ", chega " + f.arrives : "")));
+  bloco.appendChild(el("span", "muted", [f.airline, f.flightNumber, f.airport].filter(Boolean).join(", ")));
   if (f.locator) {
-    var stub = el("div", "stub");
-    stub.appendChild(el("div", "label", "Localizador"));
-    stub.appendChild(el("div", "locator", f.locator));
-    pass.appendChild(stub);
+    var loc = el("div", "loc");
+    loc.appendChild(el("span", null, "Localizador"));
+    loc.appendChild(el("b", null, f.locator));
+    bloco.appendChild(loc);
   }
-  box.appendChild(pass);
+  box.appendChild(bloco);
   if (data.flights.length > 1) {
+    box.appendChild(el("h2", null, "Depois"));
     var ul = el("ul");
     ul.setAttribute("aria-label", "Depois");
     for (var i = 1; i < data.flights.length; i++) {
       var g = data.flights[i];
+      var q = partes(g.when);
       var li = el("li");
-      li.appendChild(el("span", "route", g.origin + " → " + g.destination));
-      li.appendChild(el("span", "muted", g.when + (g.arrives ? " · chega " + g.arrives : "")));
-      li.appendChild(el("span", "muted", [g.airline, g.flightNumber, g.locator ? "localizador " + g.locator : null].filter(Boolean).join(" · ")));
+      li.appendChild(el("span", "dia", q.dia));
+      li.appendChild(el("span", "hora-p", q.hora));
+      li.appendChild(el("span", "rota-p", g.origin + " → " + g.destination));
+      li.appendChild(el("span", "apoio", [g.airline, g.flightNumber, g.locator ? "localizador " + g.locator : null].filter(Boolean).join(", ")));
       ul.appendChild(li);
     }
     box.appendChild(ul);

@@ -190,3 +190,21 @@ export function Marcar({
     </label>
   );
 }
+
+/** Avião e nome do app, para as páginas fora do app (inicial, entrada, privacidade). */
+export function Marca() {
+  return (
+    <Link
+      href="/"
+      className="font-placa text-texto-forte inline-flex min-h-11 items-center gap-2 text-lg font-semibold"
+    >
+      <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden>
+        <path
+          d="M22 12c0-.8-.9-1.5-2-1.5h-5.2L9.5 3H7.6l2.6 7.5H5.6L3.8 8.2H2.3L3.4 12l-1.1 3.8h1.5l1.8-2.3h4.6L7.6 21h1.9l5.3-7.5H20c1.1 0 2-.7 2-1.5z"
+          fill="currentColor"
+        />
+      </svg>
+      Minhas Passagens
+    </Link>
+  );
+}

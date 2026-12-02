@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { acaoDeLinha, Estado, LinkButton, SectionTitle } from "@/components/ui";
 
 const features = [
   {
@@ -15,47 +16,62 @@ const features = [
   },
 ];
 
+/**
+ * Página inicial (visual A3, docs/DESIGN.md): o nome, um exemplo do painel com a hora
+ * em destaque, o que o app faz em linhas e "Entrar com Google", o único botão cheio.
+ */
 export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-10 px-4 py-12 sm:py-20">
       <header className="flex flex-col gap-3">
-        <p className="text-apagado text-sm font-medium tracking-wide uppercase">Em construção</p>
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Minhas Passagens</h1>
-        <p className="text-apagado text-lg leading-7">
+        <h1 className="font-placa text-texto-forte text-4xl font-semibold tracking-tight sm:text-5xl">
+          Minhas Passagens
+        </h1>
+        <p className="text-texto-medio text-lg leading-7">
           Suas passagens, preços e feriados em um só lugar. Código aberto, planos gratuitos e chaves
           de API próprias de cada pessoa.
         </p>
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-1">
-        {features.map((f) => (
-          <article key={f.title} className="border-linha bg-superficie rounded-xl border p-5">
-            <h2 className="text-base font-semibold">{f.title}</h2>
-            <p className="text-apagado mt-1 text-sm leading-6">{f.text}</p>
-          </article>
-        ))}
+      <figure
+        aria-label="Exemplo de como o app mostra o próximo voo"
+        className="border-linha bg-superficie m-0 flex flex-col gap-2 rounded-lg border p-4 sm:p-5"
+      >
+        <figcaption className="font-placa text-apagado text-base font-semibold">
+          Próximo voo (exemplo)
+        </figcaption>
+        <div className="flex flex-wrap items-baseline gap-x-4">
+          <span className="font-placa text-texto-forte text-5xl font-semibold tabular-nums">
+            07:00
+          </span>
+          <span className="font-placa text-texto-forte text-2xl font-semibold">SDU → CGH</span>
+        </div>
+        <p className="text-texto-medio">Amanhã, chega 08:05, voo G3 1020</p>
+        <Estado tom="ok">Check-in aberto</Estado>
+      </figure>
+
+      <section aria-labelledby="o-que-faz" className="flex flex-col gap-2">
+        <SectionTitle id="o-que-faz">O que o app faz</SectionTitle>
+        <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+          {features.map((f) => (
+            <li key={f.title} className="flex flex-col gap-1 py-3">
+              <span className="text-texto-forte font-semibold">{f.title}</span>
+              <span className="text-texto-medio">{f.text}</span>
+            </li>
+          ))}
+        </ul>
       </section>
 
-      <p>
-        <Link
-          href="/login"
-          className="bg-marca hover:bg-brand-strong text-sobre-marca inline-block rounded-xl px-4 py-3 text-sm font-medium"
-        >
-          Entrar com Google
-        </Link>
-      </p>
+      <LinkButton href="/login" className="self-start">
+        Entrar com Google
+      </LinkButton>
 
-      <footer className="text-apagado text-sm">
-        Acompanhe o andamento no{" "}
-        <a
-          className="text-texto-forte font-medium underline underline-offset-4"
-          href="https://github.com/gustavoGopp/minhas-passagens"
-        >
-          repositório no GitHub
+      <footer className="flex flex-wrap gap-x-6">
+        <a className={acaoDeLinha} href="https://github.com/gustavoGopp/minhas-passagens">
+          Código no GitHub <span aria-hidden>›</span>
         </a>
-        .{" "}
-        <Link className="underline underline-offset-4" href="/privacidade">
-          Política de Privacidade
+        <Link className={acaoDeLinha} href="/privacidade">
+          Política de Privacidade <span aria-hidden>›</span>
         </Link>
       </footer>
     </main>

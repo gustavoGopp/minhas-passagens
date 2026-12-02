@@ -1397,3 +1397,89 @@ test("Entrada de dados: Importar, Lista de ônibus e Conferir", async ({
     .poll(async () => (await db.from("bookings").select("id").eq("user_id", ana.id)).data?.length)
     .toBe(2);
 });
+
+// Apoio à repaginação (não é cenário de aceitação): páginas soltas.
+test("Páginas soltas: inicial, entrada, privacidade, não encontrada e sem conexão", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const celular = info.project.name.startsWith("celular");
+  const conferir = async (nome: string) => {
+    if (celular) expect(await toquesPequenos(page)).toEqual([]);
+    await conferirTela(page, info, nome);
+  };
+
+  // Página inicial: o nome do app, o exemplo da hora em destaque e "Entrar com Google".
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Minhas Passagens");
+  await expect(page.getByRole("link", { name: "Entrar com Google" })).toHaveAttribute(
+    "href",
+    "/login",
+  );
+  await expect(page.getByRole("figure", { name: /Exemplo/ })).toContainText("SDU → CGH");
+  await expect(page.getByRole("link", { name: "Política de Privacidade" })).toBeVisible();
+  await conferir("pagina-inicial");
+
+  // Entrada: um botão só e o caminho de volta.
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Entrar");
+  await expect(page.getByRole("link", { name: "Página inicial" })).toHaveAttribute("href", "/");
+  await conferir("entrada");
+  await page.goto("/login?erro=access_denied");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Não foi possível entrar");
+  await conferir("entrada-com-erro");
+
+  // Privacidade.
+  await page.goto("/privacidade");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Política de Privacidade");
+  await expect(page.getByRole("link", { name: "Página inicial" }).first()).toHaveAttribute(
+    "href",
+    "/",
+  );
+  await conferir("privacidade");
+
+  // Não encontrada, fora do app.
+  const resposta = await page.goto("/esta-pagina-nao-existe");
+  expect(resposta?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Esta página não existe");
+  await expect(page.getByRole("link", { name: "Ir para o Início" })).toHaveAttribute(
+    "href",
+    "/app",
+  );
+  await conferir("nao-encontrada");
+
+  // Dentro do app: não encontrada e a página sem conexão, com a hora em destaque.
+  const ana = await pessoa("Ana");
+  await semearVoo(ana, {
+    localizador: "TESTEPS1",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(3, 10),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTEPS2",
+    origem: "CGH",
+    destino: "SDU",
+    partidaUtc: emDias(4, 19),
+  });
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/passagens/00000000-0000-4000-8000-000000000000");
+  await expect(page.getByText(/pode ter sido apagado/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ir para o Início" })).toHaveAttribute(
+    "href",
+    "/app",
+  );
+  await conferir("nao-encontrada-no-app");
+
+  await page.goto("/app");
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).length)).toBeGreaterThan(0);
+  await page.goto("/offline");
+  await expect(page.getByRole("status")).toContainText("Sem conexão");
+  const proximo = page.getByRole("region", { name: "Próximo voo" });
+  await expect(proximo.locator(".hora")).toHaveText("10:00");
+  await expect(proximo).toContainText("SDU → CGH");
+  await expect(proximo).toContainText("TESTEPS1");
+  await expect(page.getByRole("list", { name: "Depois" })).toContainText("19:00");
+  await conferir("sem-conexao");
+});

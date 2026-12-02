@@ -1,19 +1,28 @@
 import Link from "next/link";
+import { acaoDeLinha } from "@/components/ui";
 
 export const metadata = {
   title: "Política de Privacidade",
   description: "Como o Minhas Passagens usa, guarda e apaga os seus dados.",
 };
 
-const h2 = "text-lg font-semibold";
-const p = "text-sm leading-6 text-texto-medio";
+const h2 = "font-placa text-texto-forte pt-2 text-xl font-semibold";
+const p = "leading-7 text-texto-medio";
 
-/** Página pública exigida pelo Google para o acesso ao Gmail (OAuth). */
+/**
+ * Página pública exigida pelo Google para o acesso ao Gmail (OAuth). Visual A3: texto
+ * de leitura, títulos na letra de placa e os links de fora em linhas próprias.
+ */
 export default function PrivacidadePage() {
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-4 py-12">
-      <h1 className="text-2xl font-semibold tracking-tight">Política de Privacidade</h1>
-      <p className="text-apagado text-xs">Atualizada em 3 de novembro de 2026.</p>
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 py-12">
+      <Link className={`${acaoDeLinha} self-start`} href="/">
+        <span aria-hidden>‹</span> Página inicial
+      </Link>
+      <h1 className="font-placa text-texto-forte text-3xl font-semibold tracking-tight">
+        Política de Privacidade
+      </h1>
+      <p className="text-apagado text-sm">Atualizada em 3 de novembro de 2026.</p>
 
       <p className={p}>
         O Minhas Passagens é um app pessoal, de código aberto, que organiza passagens aéreas,
@@ -38,16 +47,16 @@ export default function PrivacidadePage() {
       </p>
       <p className={p}>
         O uso e a transferência, para qualquer outro app, de informações recebidas das APIs do
-        Google seguem a{" "}
-        <a
-          className="underline underline-offset-4"
-          href="https://developers.google.com/terms/api-services-user-data-policy"
-        >
-          Política de Dados do Usuário dos Serviços de API do Google
-        </a>
-        , incluindo os requisitos de Uso Limitado. Os dados do Gmail não são usados para
-        publicidade, não são vendidos e não são usados para treinar modelos de IA.
+        Google seguem a Política de Dados do Usuário dos Serviços de API do Google, incluindo os
+        requisitos de Uso Limitado. Os dados do Gmail não são usados para publicidade, não são
+        vendidos e não são usados para treinar modelos de IA.
       </p>
+      <a
+        className={`${acaoDeLinha} self-start`}
+        href="https://developers.google.com/terms/api-services-user-data-policy"
+      >
+        Política de Dados do Usuário dos Serviços de API do Google <span aria-hidden>›</span>
+      </a>
 
       <h2 className={h2}>Leitura com IA</h2>
       <p className={p}>
@@ -66,26 +75,25 @@ export default function PrivacidadePage() {
 
       <h2 className={h2}>Seus controles</h2>
       <p className={p}>
-        Em Mais → Integrações você desconecta o Gmail, e o acesso é revogado no Google na hora.
-        Também dá para revogar em myaccount.google.com → Segurança → Apps com acesso à sua conta. Em
-        Mais → Conta você exporta todos os seus dados ou apaga a conta; apagar remove tudo e revoga
-        o acesso ao Gmail.
+        Em Mais › Integrações você desconecta o Gmail, e o acesso é revogado no Google na hora.
+        Também dá para revogar em myaccount.google.com, em Segurança, Apps com acesso à sua conta.
+        Em Mais você exporta todos os seus dados ou apaga a conta; apagar remove tudo e revoga o
+        acesso ao Gmail.
       </p>
 
       <h2 className={h2}>Contato</h2>
       <p className={p}>
-        Dúvidas sobre privacidade: abra uma issue em{" "}
-        <a
-          className="underline underline-offset-4"
-          href="https://github.com/gustavoGopp/minhas-passagens/issues"
-        >
-          github.com/gustavoGopp/minhas-passagens
-        </a>
-        .
+        Dúvidas sobre privacidade: abra uma issue no repositório do app no GitHub.
       </p>
+      <a
+        className={`${acaoDeLinha} self-start`}
+        href="https://github.com/gustavoGopp/minhas-passagens/issues"
+      >
+        github.com/gustavoGopp/minhas-passagens <span aria-hidden>›</span>
+      </a>
 
-      <Link className="text-sm underline underline-offset-4" href="/">
-        Voltar para a página inicial
+      <Link className={`${acaoDeLinha} self-start`} href="/">
+        <span aria-hidden>‹</span> Página inicial
       </Link>
     </main>
   );
