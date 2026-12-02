@@ -117,7 +117,7 @@ describe("trechos da mesma reserva que se cruzam", () => {
     destination_iata: destino,
     departure_local: `2027-02-12T${partida}`,
     arrival_local: chegada ? `2027-02-12T${chegada}` : null,
-    passenger: null,
+    passenger: null as string | null,
   });
   const com = (...flights: ReturnType<typeof trecho>[]): Extraction => ({
     warnings: [],
@@ -149,6 +149,12 @@ describe("trechos da mesma reserva que se cruzam", () => {
     },
   ])("$caso", ({ x, cruza }) => {
     expect(validationProblems(x).includes(CRUZAM)).toBe(cruza);
+  });
+
+  it("mesmo voo para duas pessoas não é trecho que se cruza (linha aprovada em 02/12)", () => {
+    const a = { ...trecho("CGH", "SDU", "08:30", "09:30"), passenger: "Passageiro A" };
+    const b = { ...trecho("CGH", "SDU", "08:30", "09:30"), passenger: "Passageiro B" };
+    expect(validationProblems(com(a, b))).not.toContain(CRUZAM);
   });
 
   it("confere na ordem de partida, mesmo que a leitura traga os trechos fora de ordem", () => {

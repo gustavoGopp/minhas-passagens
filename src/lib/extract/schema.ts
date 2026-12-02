@@ -64,7 +64,12 @@ const DURACAO_PADRAO_MS = 70 * 60_000;
  */
 function trechosSeCruzam(flights: Extraction["bookings"][number]["flights"]): boolean {
   const horarios: { sai: number; chega: number }[] = [];
+  // O mesmo voo listado uma vez por passageiro é um trecho só.
+  const vistos = new Set<string>();
   for (const f of flights) {
+    const chave = `${f.origin_iata}|${f.destination_iata}|${f.departure_local}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
     const from = IATA.test(f.origin_iata) ? airportTimeZone(f.origin_iata) : undefined;
     const to = IATA.test(f.destination_iata) ? airportTimeZone(f.destination_iata) : undefined;
     if (!from || localDateTimeProblem(f.departure_local) !== null) return false;
