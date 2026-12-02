@@ -87,12 +87,19 @@ export function toCents(amount: number | string): number {
 }
 
 /**
- * Preço vindo de um provedor: número finito e não negativo, ou, se `aceitaTexto`,
+ * Preço vindo de um provedor: número finito e maior que zero, ou, se `aceitaTexto`,
  * texto decimal ("289.90", formato da Duffel). Qualquer outra coisa é recusada com
- * mensagem: a data vira falha, nunca um preço gravado errado.
+ * mensagem: a data vira falha, nunca um preço gravado errado. Zero também é recusado
+ * (decisão do dono em 02/12): passagem a R$ 0,00 é erro do provedor e viraria um
+ * aviso falso de "preço caiu".
  */
 export function precoValido(valor: unknown, provedor: string, aceitaTexto = false): number {
-  if (typeof valor === "number" && Number.isFinite(valor) && valor >= 0) return valor;
-  if (aceitaTexto && typeof valor === "string" && /^\d+(\.\d+)?$/.test(valor)) return Number(valor);
+  const n =
+    typeof valor === "number"
+      ? valor
+      : aceitaTexto && typeof valor === "string" && /^\d+(\.\d+)?$/.test(valor)
+        ? Number(valor)
+        : Number.NaN;
+  if (Number.isFinite(n) && n > 0) return n;
   throw new Error(`${provedor}: preço fora do formato`);
 }
