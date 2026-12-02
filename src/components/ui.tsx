@@ -18,6 +18,17 @@ export const button = {
   link: "text-sm font-medium text-marca underline underline-offset-4",
 } as const;
 
+/** Campo de formulário: letra de 16 px (o iPhone não dá zoom) e 44 px de altura. */
+export const campo =
+  "min-h-11 w-full rounded-lg border border-linha-forte bg-superficie px-3 text-base text-texto-forte";
+
+/** Ação de linha discreta (regra 5 da A3), à direita ou embaixo, com 44 px de toque. */
+export const acaoDeLinha =
+  "text-apagado hover:text-texto-forte inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1 text-sm";
+
+/** Rótulo em cima do campo. */
+export const rotulo = "flex flex-col gap-1 text-sm font-medium text-texto-medio";
+
 /** Largura de leitura das telas de lista e de formulário no computador. */
 export const colunaLeitura = "mx-auto w-full max-w-[800px]";
 
@@ -99,5 +110,80 @@ export function Voltar({ href, children }: { href: string; children: ReactNode }
       <span aria-hidden>‹</span>
       {children}
     </Link>
+  );
+}
+
+const DESENHO_DO_TOM = {
+  ok: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12.5l2.7 2.7L16.2 9.5",
+  neutro: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12h8",
+  pendente: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+  problema: "M12 4 2.5 20h19zM12 10v4.5M12 17.2v.1",
+} as const;
+
+const COR_DO_TOM = {
+  ok: { icone: "text-sucesso", palavra: "text-texto-forte" },
+  neutro: { icone: "text-apagado", palavra: "text-texto-medio" },
+  pendente: { icone: "text-texto-forte", palavra: "text-texto-forte" },
+  problema: { icone: "text-erro", palavra: "text-erro font-semibold" },
+} as const;
+
+/**
+ * Estado com ícone e palavra (regra 6 da A3): verde só no que funciona ou está
+ * feito; vermelho só para problema de verdade.
+ */
+export function Estado({
+  tom,
+  children,
+}: {
+  tom: keyof typeof DESENHO_DO_TOM;
+  children: ReactNode;
+}) {
+  const cor = COR_DO_TOM[tom];
+  return (
+    <span className="flex items-center gap-1.5">
+      <svg
+        viewBox="0 0 24 24"
+        className={`h-5 w-5 shrink-0 ${cor.icone}`}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
+        <path d={DESENHO_DO_TOM[tom]} />
+      </svg>
+      <span className={cor.palavra}>{children}</span>
+    </span>
+  );
+}
+
+/** Caixa de marcar com o rótulo ao lado; a linha inteira tem 44 px de altura. */
+export function Marcar({
+  name,
+  defaultChecked,
+  disabled,
+  form,
+  children,
+}: {
+  name: string;
+  defaultChecked?: boolean;
+  disabled?: boolean;
+  /** Id do formulário, quando a caixa fica fora dele. */
+  form?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="text-texto-forte flex min-h-11 w-full items-center gap-3 py-1">
+      <input
+        type="checkbox"
+        name={name}
+        defaultChecked={defaultChecked}
+        disabled={disabled}
+        form={form}
+        className="accent-marca h-5 w-5 shrink-0"
+      />
+      <span>{children}</span>
+    </label>
   );
 }

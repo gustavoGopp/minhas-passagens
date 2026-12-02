@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { z } from "zod";
+import { acaoDeLinha, button, Estado } from "@/components/ui";
 import { removePushSubscriptionAction, savePushSubscriptionAction } from "./actions";
 
 const chaveSchema = z.object({ key: z.string().min(1) });
@@ -70,35 +71,38 @@ export function PushToggle() {
     setBusy(false);
   }
 
-  const text: Record<Status, string> = {
-    checking: "Verificando…",
-    unsupported: "Este navegador não suporta notificações push.",
-    "needs-install":
-      "No iPhone: toque em Compartilhar → Adicionar à Tela de Início, abra o app por lá e volte aqui.",
-    off: "Desligado neste aparelho.",
-    on: "Ligado neste aparelho.",
-    denied: "Permissão negada. Libere as notificações deste site nas configurações do navegador.",
-    error: "Não foi possível ativar agora. Tente de novo.",
+  const texto: Record<Status, { tom: "ok" | "neutro" | "problema"; palavra: string }> = {
+    checking: { tom: "neutro", palavra: "Verificando…" },
+    unsupported: { tom: "neutro", palavra: "Este navegador não recebe notificações." },
+    "needs-install": {
+      tom: "neutro",
+      palavra:
+        "No iPhone: toque em Compartilhar › Adicionar à Tela de Início, abra o app por lá e volte aqui.",
+    },
+    off: { tom: "neutro", palavra: "Desligado neste aparelho" },
+    on: { tom: "ok", palavra: "Ligado neste aparelho" },
+    denied: {
+      tom: "problema",
+      palavra:
+        "Permissão negada. Libere as notificações deste site nas configurações do navegador.",
+    },
+    error: { tom: "problema", palavra: "Não foi possível ligar agora. Tente de novo." },
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-apagado text-sm">{text[status]}</p>
+    <div className="flex flex-col items-start gap-1">
+      <Estado tom={texto[status].tom}>{texto[status].palavra}</Estado>
       {status === "off" || status === "error" ? (
         <button
           onClick={enable}
           disabled={busy}
-          className="bg-marca hover:bg-brand-strong text-sobre-marca self-start rounded-xl px-3 py-2 text-sm disabled:opacity-60"
+          className={`${button.secondary} mt-1 disabled:opacity-60`}
         >
-          {busy ? "Ativando…" : "Ativar neste aparelho"}
+          {busy ? "Ligando…" : "Ligar neste aparelho"}
         </button>
       ) : null}
       {status === "on" ? (
-        <button
-          onClick={disable}
-          disabled={busy}
-          className="self-start text-xs underline underline-offset-2"
-        >
+        <button onClick={disable} disabled={busy} className={acaoDeLinha}>
           Desligar neste aparelho
         </button>
       ) : null}

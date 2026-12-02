@@ -1,9 +1,16 @@
 "use client";
 import { useActionState } from "react";
 import { PendingButton } from "@/components/pending-button";
+import { acaoDeLinha, button, campo, Estado, rotulo } from "@/components/ui";
 import type { IntegrationPublic, Provider } from "@/lib/integrations/repo";
+import { situacaoDaChave } from "@/lib/integrations/situacao";
 import { removeApiKeyAction, saveApiKeyAction, type IntegrationFormState } from "./actions";
 
+/**
+ * Uma chave em Integrações (visual A3): o nome, para que serve e a situação em
+ * palavra. "Cadastrar chave" (ou "Trocar chave") fica recolhido; "Remover chave"
+ * é discreto e pergunta antes (cenário C13).
+ */
 export function IntegrationCard({
   provider,
   info,
@@ -17,76 +24,71 @@ export function IntegrationCard({
     saveApiKeyAction,
     {},
   );
-  const status = current
-    ? current.status === "active"
-      ? { label: `Ativa ${current.key_hint}`, cls: "text-sucesso" }
-      : { label: `Precisa validar ${current.key_hint}`, cls: "text-alerta" }
-    : { label: "Não configurada", cls: "text-apagado" };
-
+  const s = situacaoDaChave(current);
+  const doProvedor = state.provider === provider;
   return (
-    <article className="border-linha bg-superficie flex flex-col gap-3 rounded-xl border p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="font-semibold">{info.name}</h2>
-          <p className="text-apagado text-sm">{info.purpose}</p>
-        </div>
-        <span className={`text-xs font-medium whitespace-nowrap ${status.cls}`}>
-          {status.label}
-        </span>
+    <li className="flex flex-col gap-1 py-3">
+      <span className="text-texto-forte font-semibold">{info.name}</span>
+      <span className="text-apagado text-sm">{info.purpose}</span>
+      <Estado tom={s.tom}>{s.palavra}</Estado>
+      <div className="flex flex-wrap items-start gap-x-5">
+        <details className="group w-full sm:w-auto">
+          <summary className={`${acaoDeLinha} list-none`}>
+            {current ? "Trocar chave" : "Cadastrar chave"} <span aria-hidden>›</span>
+          </summary>
+          <div className="flex flex-col gap-3 pb-2">
+            <p className="text-texto-medio text-sm">{info.help}</p>
+            <a className={acaoDeLinha} href={info.url} target="_blank" rel="noreferrer">
+              Abrir o site <span aria-hidden>›</span>
+            </a>
+            <form action={action} className="flex flex-col gap-3">
+              <input type="hidden" name="provider" value={provider} />
+              <label className={rotulo}>
+                Chave: {info.name}
+                <input
+                  name="api_key"
+                  type="password"
+                  autoComplete="off"
+                  placeholder="Cole a chave aqui"
+                  className={campo}
+                  required
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={pending}
+                className={`${button.secondary} self-start disabled:opacity-60`}
+              >
+                {pending ? "Validando…" : "Salvar chave"}
+              </button>
+            </form>
+          </div>
+        </details>
+        {current ? (
+          <form action={removeApiKeyAction}>
+            <input type="hidden" name="provider" value={provider} />
+            <PendingButton
+              className={acaoDeLinha}
+              pendingLabel="Removendo…"
+              confirm="Remover esta chave? O que depende dela para de funcionar até você cadastrar outra."
+            >
+              Remover chave
+            </PendingButton>
+          </form>
+        ) : null}
       </div>
-      <p className="text-apagado text-xs leading-5">
-        {info.help}{" "}
-        <a
-          className="underline underline-offset-2"
-          href={info.url}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Abrir site
-        </a>
-      </p>
-      <form action={action} className="flex flex-col gap-2 sm:flex-row">
-        <input type="hidden" name="provider" value={provider} />
-        <input
-          name="api_key"
-          type="password"
-          autoComplete="off"
-          placeholder={current ? "Colar nova chave para substituir" : "Colar chave de API"}
-          className="border-linha-forte bg-superficie flex-1 rounded-lg border px-3 py-2 text-sm"
-          required
-        />
-        <button
-          type="submit"
-          disabled={pending}
-          className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
-        >
-          {pending ? "Validando…" : "Salvar"}
-        </button>
-      </form>
-      {state.provider === provider && state.error ? (
-        <p role="alert" className="text-erro text-sm">
+      {doProvedor && state.error ? (
+        <p role="alert" className="text-erro">
           {state.error}
         </p>
       ) : null}
-      {state.provider === provider && state.ok ? (
-        <p className="text-sucesso text-sm">
+      {doProvedor && state.ok ? (
+        <p role="status" className="text-sucesso">
           {provider === "resend"
             ? "Chave salva. Mandamos um e-mail de teste e ligamos os avisos por e-mail."
             : "Chave salva."}
         </p>
       ) : null}
-      {current ? (
-        <form action={removeApiKeyAction}>
-          <input type="hidden" name="provider" value={provider} />
-          <PendingButton
-            className="text-apagado text-xs underline underline-offset-2"
-            pendingLabel="Removendo…"
-            confirm="Remover esta chave? O que depende dela para de funcionar até você cadastrar outra."
-          >
-            Remover chave
-          </PendingButton>
-        </form>
-      ) : null}
-    </article>
+    </li>
   );
 }

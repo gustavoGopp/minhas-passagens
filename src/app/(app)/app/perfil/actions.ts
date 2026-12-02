@@ -8,6 +8,17 @@ export interface ProfileFormState {
   error?: string;
 }
 
+/** Erro em palavras, pelo campo recusado (o esquema fala a língua do banco). */
+const ERRO_DO_CAMPO: Record<string, string> = {
+  timezone: "Fuso horário desconhecido. Use o formato America/Sao_Paulo.",
+  quiet_hours_start: "Escreva o começo do silêncio como 22:00.",
+  quiet_hours_end: "Escreva o fim do silêncio como 07:00.",
+  home_city: "Escolha a cidade onde você mora na lista.",
+  uf: "Escolha o estado na lista.",
+  holiday_city: "Escolha a cidade dos feriados na lista.",
+  display_name: "O nome pode ter até 80 letras.",
+};
+
 export async function saveProfileAction(
   _prev: ProfileFormState,
   formData: FormData,
@@ -27,9 +38,8 @@ export async function saveProfileAction(
     jewish_israel: formData.get("jewish_israel") === "on",
   });
   if (!parsed.success) {
-    return {
-      error: parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
-    };
+    const campo = String(parsed.error.issues[0]?.path[0] ?? "");
+    return { error: ERRO_DO_CAMPO[campo] ?? "Confira os campos e tente de novo." };
   }
   await updateProfile(user.id, parsed.data);
   revalidatePath("/app/perfil");

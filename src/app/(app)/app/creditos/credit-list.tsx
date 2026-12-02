@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PendingButton } from "@/components/pending-button";
+import { acaoDeLinha } from "@/components/ui";
 import { descricaoDoCredito, situacaoDoCredito, type TomDoCredito } from "@/lib/trips/creditos";
 import type { CreditRow } from "@/lib/trips/rules";
 import { formatMoney } from "@/lib/trips/summary";
@@ -14,8 +15,6 @@ const TOM: Record<TomDoCredito, { desenho: keyof typeof DESENHO; cor: string }> 
   fim: { desenho: "vazio", cor: "text-apagado" },
 };
 
-const acao =
-  "text-apagado hover:text-texto-forte inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1 text-sm";
 const campo =
   "border-linha-forte bg-superficie text-texto-forte min-h-11 w-32 rounded-lg border px-3 text-base";
 
@@ -64,7 +63,7 @@ export function CreditList({
             </div>
             <div className="flex flex-wrap items-start gap-x-5">
               {showBookingLink && c.booking_id ? (
-                <Link className={acao} href={`/app/passagens/${c.booking_id}`}>
+                <Link className={acaoDeLinha} href={`/app/passagens/${c.booking_id}`}>
                   Ver passagem <span aria-hidden>›</span>
                 </Link>
               ) : null}
@@ -73,7 +72,7 @@ export function CreditList({
                 <input type="hidden" name="id" value={c.id} />
                 <input type="hidden" name="booking_id" value={c.booking_id ?? ""} />
                 <PendingButton
-                  className={acao}
+                  className={acaoDeLinha}
                   pendingLabel="Apagando…"
                   confirm="Apagar este registro? Não dá para desfazer."
                 >
@@ -93,7 +92,7 @@ function AtualizarSaldo({ c }: { c: CreditRow }) {
   const saldo = ((c.remaining_cents ?? c.amount_cents) / 100).toFixed(2).replace(".", ",");
   return (
     <details className="group">
-      <summary className={`${acao} list-none`}>Atualizar saldo</summary>
+      <summary className={`${acaoDeLinha} list-none`}>Atualizar saldo</summary>
       <form action={updateRemainingAction} className="flex flex-wrap items-end gap-3 pb-3">
         <input type="hidden" name="id" value={c.id} />
         <label className="text-texto-medio flex flex-col gap-1 text-sm">

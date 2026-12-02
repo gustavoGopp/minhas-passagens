@@ -1,10 +1,8 @@
 "use client";
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
+import { button, campo, Marcar, rotulo } from "@/components/ui";
 import type { Profile } from "@/lib/profiles/repo";
 import { saveProfileAction, type ProfileFormState } from "./actions";
-
-const inputClass = "w-full rounded-lg border border-linha-forte bg-superficie px-3 py-2 text-sm";
-const labelClass = "flex flex-col gap-1 text-sm font-medium";
 
 export interface CityOption {
   code: string;
@@ -12,6 +10,24 @@ export interface CityOption {
   name: string;
 }
 
+const ajuda = "text-apagado text-sm font-normal";
+
+/** Um grupo do formulário: título na letra de placa e os campos embaixo. */
+function Grupo({ id, titulo, children }: { id: string; titulo: string; children: ReactNode }) {
+  return (
+    <fieldset aria-labelledby={id} className="flex flex-col gap-4">
+      <h2 id={id} className="font-placa text-texto-forte text-lg font-semibold">
+        {titulo}
+      </h2>
+      {children}
+    </fieldset>
+  );
+}
+
+/**
+ * Perfil e preferências (visual A3): você, onde mora, feriados e silêncio dos
+ * avisos, com "Salvar" como único botão cheio. O fuso fica em "Mais opções".
+ */
 export function ProfileForm({
   profile,
   ufs,
@@ -23,126 +39,97 @@ export function ProfileForm({
   cities: CityOption[];
   homeCities: string[];
 }) {
-  const [uf, setUf] = useState(profile.uf ?? "");
-  const citiesOfUf = cities.filter((c) => c.uf === uf);
   const [state, action, pending] = useActionState<ProfileFormState, FormData>(
     saveProfileAction,
     {},
   );
   return (
-    <form action={action} className="flex flex-col gap-4">
-      <label className={labelClass}>
-        Nome
-        <input
-          className={inputClass}
-          name="display_name"
-          defaultValue={profile.display_name ?? ""}
-        />
-      </label>
-      <label className={labelClass}>
-        E-mail
-        <input className={inputClass} value={profile.email ?? ""} disabled readOnly />
-      </label>
-      <label className={labelClass}>
-        Fuso horário
-        <input className={inputClass} name="timezone" defaultValue={profile.timezone} />
-      </label>
-      <label className={labelClass}>
-        Cidade onde você mora
-        <select className={inputClass} name="home_city" defaultValue={profile.home_city ?? ""}>
-          <option value="">Não informar</option>
-          {homeCities.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        <span className="text-apagado text-xs font-normal">
-          Usada para avisar quando a volta para casa ainda não foi comprada.
-        </span>
-      </label>
-      <label className={labelClass}>
-        Estado (para feriados estaduais)
-        <select className={inputClass} name="uf" value={uf} onChange={(e) => setUf(e.target.value)}>
-          <option value="">Nenhum</option>
-          {ufs.map((uf) => (
-            <option key={uf} value={uf}>
-              {uf}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className={labelClass}>
-        Cidade (para feriados municipais)
-        <select
-          key={uf}
-          className={inputClass}
-          name="holiday_city"
-          defaultValue={profile.uf === uf ? (profile.holiday_city ?? "") : ""}
-          disabled={citiesOfUf.length === 0}
-        >
-          <option value="">
-            {citiesOfUf.length ? "Nenhuma" : "Sem cidades cadastradas nesta UF"}
-          </option>
-          {citiesOfUf.map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        <span className="text-apagado text-xs font-normal">
-          Sua cidade não está na lista? Cadastre os feriados dela no Calendário.
-        </span>
-      </label>
-      <fieldset className="border-linha flex flex-col gap-2 rounded-lg border p-3">
-        <legend className="px-1 text-sm font-medium">Feriados no calendário</legend>
-        <Check name="show_optional_holidays" defaultChecked={profile.show_optional_holidays}>
-          Pontos facultativos (Carnaval, Corpus Christi)
-        </Check>
-        <Check name="show_christian_holidays" defaultChecked={profile.show_christian_holidays}>
-          Datas cristãs móveis (Ramos, Páscoa, Ascensão, Pentecostes)
-        </Check>
-        <Check name="show_jewish_holidays" defaultChecked={profile.show_jewish_holidays}>
-          Feriados judaicos (começam ao pôr do sol da véspera)
-        </Check>
-        <Check name="jewish_israel" defaultChecked={profile.jewish_israel}>
-          Usar calendário de Israel (um dia de festa em vez de dois)
-        </Check>
-      </fieldset>
-      <div className="grid grid-cols-2 gap-4">
-        <label className={labelClass}>
-          Silêncio: início
-          <input
-            className={inputClass}
-            type="time"
-            name="quiet_hours_start"
-            defaultValue={profile.quiet_hours_start.slice(0, 5)}
-          />
+    <form action={action} className="flex flex-col gap-8">
+      <Grupo id="voce" titulo="Você">
+        <label className={rotulo}>
+          Nome
+          <input className={campo} name="display_name" defaultValue={profile.display_name ?? ""} />
         </label>
-        <label className={labelClass}>
-          Silêncio: fim
-          <input
-            className={inputClass}
-            type="time"
-            name="quiet_hours_end"
-            defaultValue={profile.quiet_hours_end.slice(0, 5)}
-          />
+        {profile.email ? (
+          <p className="text-apagado text-sm">
+            Conta do Google: <span className="text-texto-forte">{profile.email}</span>
+          </p>
+        ) : null}
+        <label className={rotulo}>
+          Cidade onde você mora
+          <select className={campo} name="home_city" defaultValue={profile.home_city ?? ""}>
+            <option value="">Não informar</option>
+            {homeCities.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+          <span className={ajuda}>
+            Para avisar quando a volta para casa ainda não foi comprada.
+          </span>
         </label>
-      </div>
+      </Grupo>
+
+      <Feriados profile={profile} ufs={ufs} cities={cities} />
+
+      <Grupo id="silencio" titulo="Silêncio dos avisos">
+        <div className="grid grid-cols-2 gap-4">
+          <label className={rotulo}>
+            Começa às
+            <input
+              className={campo}
+              type="time"
+              name="quiet_hours_start"
+              defaultValue={profile.quiet_hours_start.slice(0, 5)}
+            />
+          </label>
+          <label className={rotulo}>
+            Termina às
+            <input
+              className={campo}
+              type="time"
+              name="quiet_hours_end"
+              defaultValue={profile.quiet_hours_end.slice(0, 5)}
+            />
+          </label>
+        </div>
+        <p className={ajuda}>
+          Nesse horário só chega o aviso de check-in de 24 horas antes; o resto espera a manhã.
+        </p>
+      </Grupo>
+
+      <details className="group">
+        <summary className="text-apagado hover:text-texto-forte inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm">
+          Mais opções <span aria-hidden>›</span>
+        </summary>
+        <label className={`${rotulo} pt-2`}>
+          Fuso horário
+          <input className={campo} name="timezone" defaultValue={profile.timezone} />
+          <span className={ajuda}>
+            O horário de Brasília é America/Sao_Paulo. Os voos usam sempre a hora do aeroporto.
+          </span>
+        </label>
+      </details>
+
       <p className="text-apagado text-sm">
         O texto, print ou PDF que você envia para ler com IA não fica guardado: vai só para a
         extração, com a sua chave da Anthropic, e é descartado. Ficam só os dados da passagem.
       </p>
       {state.error ? (
-        <p role="alert" className="text-erro text-sm">
+        <p role="alert" className="text-erro">
           {state.error}
         </p>
       ) : null}
-      {state.ok ? <p className="text-sucesso text-sm">Perfil salvo.</p> : null}
+      {state.ok ? (
+        <p role="status" className="text-sucesso">
+          Perfil salvo.
+        </p>
+      ) : null}
       <button
         type="submit"
         disabled={pending}
-        className="bg-marca hover:bg-brand-strong text-sobre-marca rounded-xl px-4 py-2 text-sm font-medium disabled:opacity-60"
+        className={`${button.primary} self-start disabled:opacity-60`}
       >
         {pending ? "Salvando…" : "Salvar"}
       </button>
@@ -150,19 +137,67 @@ export function ProfileForm({
   );
 }
 
-function Check({
-  name,
-  defaultChecked,
-  children,
+/** Estado e cidade dos feriados, e quais datas extras aparecem no calendário. */
+function Feriados({
+  profile,
+  ufs,
+  cities,
 }: {
-  name: string;
-  defaultChecked: boolean;
-  children: React.ReactNode;
+  profile: Profile;
+  ufs: readonly string[];
+  cities: CityOption[];
 }) {
+  const [uf, setUf] = useState(profile.uf ?? "");
+  const citiesOfUf = cities.filter((c) => c.uf === uf);
   return (
-    <label className="flex items-start gap-2 text-sm">
-      <input type="checkbox" name={name} defaultChecked={defaultChecked} className="mt-1" />
-      <span>{children}</span>
-    </label>
+    <Grupo id="feriados" titulo="Feriados no calendário">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <label className={rotulo}>
+          Estado
+          <select className={campo} name="uf" value={uf} onChange={(e) => setUf(e.target.value)}>
+            <option value="">Nenhum</option>
+            {ufs.map((u) => (
+              <option key={u} value={u}>
+                {u}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={rotulo}>
+          Cidade
+          <select
+            key={uf}
+            className={campo}
+            name="holiday_city"
+            defaultValue={profile.uf === uf ? (profile.holiday_city ?? "") : ""}
+            disabled={citiesOfUf.length === 0}
+          >
+            <option value="">{citiesOfUf.length ? "Nenhuma" : "Sem cidades deste estado"}</option>
+            {citiesOfUf.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className={ajuda}>
+        Sua cidade não está na lista? Cadastre os feriados dela no Calendário.
+      </p>
+      <div className="divide-linha border-linha flex flex-col divide-y border-y">
+        <Marcar name="show_optional_holidays" defaultChecked={profile.show_optional_holidays}>
+          Pontos facultativos (Carnaval, Corpus Christi)
+        </Marcar>
+        <Marcar name="show_christian_holidays" defaultChecked={profile.show_christian_holidays}>
+          Datas cristãs móveis (Ramos, Páscoa, Ascensão, Pentecostes)
+        </Marcar>
+        <Marcar name="show_jewish_holidays" defaultChecked={profile.show_jewish_holidays}>
+          Feriados judaicos (começam ao pôr do sol da véspera)
+        </Marcar>
+        <Marcar name="jewish_israel" defaultChecked={profile.jewish_israel}>
+          Usar o calendário de Israel (um dia de festa em vez de dois)
+        </Marcar>
+      </div>
+    </Grupo>
   );
 }
