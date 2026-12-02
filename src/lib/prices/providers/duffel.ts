@@ -15,15 +15,15 @@ import {
 const API = "https://api.duffel.com";
 
 // Resposta conferida na entrada (M6). Campos que o app não usa passam sem olhar.
-const codigoSchema = z.looseObject({ iata_code: z.string().optional() });
+const codigoSchema = z.looseObject({ iata_code: z.string().nullish() });
 const ofertaSchema = z.looseObject({
   // Sem preço: oferta pulada. Preço fora do formato: recusado (precoValido).
-  total_amount: z.unknown().optional(),
+  total_amount: z.unknown().nullish(),
   total_currency: z
     .string()
     .regex(/^[A-Za-z]{3}$/)
-    .optional(),
-  owner: codigoSchema.optional(),
+    .nullish(),
+  owner: codigoSchema.nullish(),
   slices: z
     .array(
       z.looseObject({
@@ -31,20 +31,20 @@ const ofertaSchema = z.looseObject({
         segments: z
           .array(
             z.looseObject({
-              departing_at: z.string().optional(),
-              origin: codigoSchema.optional(),
-              destination: codigoSchema.optional(),
-              marketing_carrier: codigoSchema.optional(),
-              marketing_carrier_flight_number: z.string().optional(),
+              departing_at: z.string().nullish(),
+              origin: codigoSchema.nullish(),
+              destination: codigoSchema.nullish(),
+              marketing_carrier: codigoSchema.nullish(),
+              marketing_carrier_flight_number: z.string().nullish(),
             }),
           )
-          .optional(),
+          .nullish(),
       }),
     )
-    .optional(),
+    .nullish(),
 });
 const respostaSchema = z.looseObject({
-  data: z.looseObject({ offers: z.array(ofertaSchema).optional() }).optional(),
+  data: z.looseObject({ offers: z.array(ofertaSchema).nullish() }).nullish(),
 });
 
 function headers(key: string) {

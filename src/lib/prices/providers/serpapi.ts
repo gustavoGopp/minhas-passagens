@@ -13,25 +13,25 @@ import {
 } from "./types";
 
 // Resposta conferida na entrada (M6). Campos que o app não usa passam sem olhar.
-const aeroportoSchema = z.looseObject({ id: z.string().optional(), time: z.string().optional() });
+const aeroportoSchema = z.looseObject({ id: z.string().nullish(), time: z.string().nullish() });
 const itinerarioSchema = z.looseObject({
   flights: z
     .array(
       z.looseObject({
-        departure_airport: aeroportoSchema.optional(),
-        arrival_airport: aeroportoSchema.optional(),
-        flight_number: z.string().optional(),
+        departure_airport: aeroportoSchema.nullish(),
+        arrival_airport: aeroportoSchema.nullish(),
+        flight_number: z.string().nullish(),
       }),
     )
-    .optional(),
-  total_duration: z.number().optional(),
+    .nullish(),
+  total_duration: z.number().nullish(),
   // Sem preço: voo pulado. Preço que não é número finito e positivo: recusado.
-  price: z.unknown().optional(),
+  price: z.unknown().nullish(),
 });
 const respostaSchema = z.looseObject({
-  best_flights: z.array(itinerarioSchema).optional(),
-  other_flights: z.array(itinerarioSchema).optional(),
-  search_metadata: z.looseObject({ google_flights_url: z.unknown().optional() }).optional(),
+  best_flights: z.array(itinerarioSchema).nullish(),
+  other_flights: z.array(itinerarioSchema).nullish(),
+  search_metadata: z.looseObject({ google_flights_url: z.unknown().nullish() }).nullish(),
 });
 
 export function serpUrl(
@@ -132,8 +132,8 @@ export function serpapi(): PriceProvider {
  * resposta não trouxer o saldo; aí vale só a contagem local.
  */
 const saldoSchema = z.object({
-  total_searches_left: z.unknown().optional(),
-  plan_searches_left: z.unknown().optional(),
+  total_searches_left: z.unknown().nullish(),
+  plan_searches_left: z.unknown().nullish(),
 });
 
 export async function serpapiSearchesLeft(

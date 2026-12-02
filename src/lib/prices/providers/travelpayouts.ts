@@ -17,24 +17,24 @@ const BASE = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates";
 
 /** Item de `prices_for_dates`, conferido na entrada (M6); o resto é ignorado. */
 const itemSchema = z.looseObject({
-  origin: z.string().optional(),
-  destination: z.string().optional(),
-  origin_airport: z.string().optional(),
-  destination_airport: z.string().optional(),
+  origin: z.string().nullish(),
+  destination: z.string().nullish(),
+  origin_airport: z.string().nullish(),
+  destination_airport: z.string().nullish(),
   // Sem preço: voo pulado. Preço fora do formato: recusado (precoValido).
-  price: z.unknown().optional(),
-  airline: z.string().optional(),
+  price: z.unknown().nullish(),
+  airline: z.string().nullish(),
   flight_number: z.union([z.string(), z.number()]).nullish(),
-  departure_at: z.string().optional(),
-  transfers: z.number().optional(),
-  duration_to: z.number().optional(),
-  duration: z.number().optional(),
+  departure_at: z.string().nullish(),
+  transfers: z.number().nullish(),
+  duration_to: z.number().nullish(),
+  duration: z.number().nullish(),
   /** Caminho relativo da busca no Aviasales (ex.: "/search/SDU0911CGH1?t=…"). */
-  link: z.string().optional(),
+  link: z.string().nullish(),
 });
 const dadosSchema = z.looseObject({
-  data: z.array(itemSchema).optional(),
-  currency: z.string().optional(),
+  data: z.array(itemSchema).nullish(),
+  currency: z.string().nullish(),
 });
 
 export function tpUrl(q: {
@@ -99,7 +99,7 @@ export function parseTravelpayouts(json: unknown, q: PriceSearch): Offer[] {
 
 /** Envelope da resposta; os dados seguem para os leitores de cada rota (loose). */
 const respostaSchema = z.looseObject({
-  success: z.unknown().optional(),
+  success: z.unknown().nullish(),
   error: z.string().nullish(),
 });
 
