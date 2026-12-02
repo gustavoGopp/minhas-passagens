@@ -14,7 +14,7 @@ export const PROVIDER_INFO: Record<
   travelpayouts: {
     name: "Travelpayouts (Aviasales)",
     purpose: "Fonte gratuita de preços para o monitor.",
-    help: "Crie uma conta gratuita de parceiro, abra Perfil (ou Ferramentas → API) e copie o token da API. Sem custo.",
+    help: "Crie uma conta gratuita de parceiro, abra Perfil (ou Ferramentas → API) e copie a chave. Sem custo.",
     url: "https://www.travelpayouts.com/",
   },
   resend: {
