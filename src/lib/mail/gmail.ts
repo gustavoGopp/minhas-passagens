@@ -117,6 +117,25 @@ interface Part {
   parts?: Part[];
 }
 
+// Parte do e-mail conferida na entrada (M6); campos que o app não usa passam sem olhar.
+const partSchema: z.ZodType<Part> = z.lazy(() =>
+  z.looseObject({
+    mimeType: z.string().optional(),
+    filename: z.string().optional(),
+    headers: z.array(z.looseObject({ name: z.string(), value: z.string() })).optional(),
+    body: z.looseObject({ data: z.string().optional(), size: z.number().optional() }).optional(),
+    parts: z.array(partSchema).optional(),
+  }),
+);
+
+/** O `payload` da mensagem do Gmail, conferido. Sem payload: parte vazia. */
+function lerPayload(j: Record<string, unknown>): Part {
+  if (j.payload == null) return {};
+  const lido = partSchema.safeParse(j.payload);
+  if (!lido.success) throw new Error("Gmail: resposta fora do formato");
+  return lido.data;
+}
+
 export interface MessageMeta {
   id: string;
   receivedAt: string;
@@ -130,7 +149,7 @@ function header(headers: { name: string; value: string }[] | undefined, name: st
 }
 
 export function parseMeta(j: Record<string, unknown>): MessageMeta {
-  const payload = (j.payload as Part | undefined) ?? {};
+  const payload = lerPayload(j);
   const internal = Number(j.internalDate ?? 0);
   return {
     id: String(j.id ?? ""),
@@ -170,8 +189,7 @@ export function bodyText(payload: Part): string {
 
 export async function getBody(token: string, id: string, f: FetchLike = fetch) {
   const j = await get(`/messages/${encodeURIComponent(id)}?format=full`, token, f);
-  const payload = (j.payload as Part | undefined) ?? {};
-  return { meta: parseMeta(j), text: bodyText(payload) };
+  return { meta: parseMeta(j), text: bodyText(lerPayload(j)) };
 }
 
 /** Link para abrir a mensagem no Gmail (na conta logada). */

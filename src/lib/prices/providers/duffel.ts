@@ -1,6 +1,8 @@
+import { z } from "zod";
 import type { Offer } from "../types";
 import {
   isoDurationMinutes,
+  precoValido,
   ProviderAuthError,
   searchByDate,
   splitLocal,
@@ -12,19 +14,38 @@ import {
 
 const API = "https://api.duffel.com";
 
-interface DuffelSegment {
-  departing_at?: string;
-  origin?: { iata_code?: string };
-  destination?: { iata_code?: string };
-  marketing_carrier?: { iata_code?: string };
-  marketing_carrier_flight_number?: string;
-}
-interface DuffelOffer {
-  total_amount?: string;
-  total_currency?: string;
-  owner?: { iata_code?: string };
-  slices?: { duration?: string; segments?: DuffelSegment[] }[];
-}
+// Resposta conferida na entrada (M6). Campos que o app não usa passam sem olhar.
+const codigoSchema = z.looseObject({ iata_code: z.string().optional() });
+const ofertaSchema = z.looseObject({
+  // Sem preço: oferta pulada. Preço fora do formato: recusado (precoValido).
+  total_amount: z.unknown().optional(),
+  total_currency: z
+    .string()
+    .regex(/^[A-Za-z]{3}$/)
+    .optional(),
+  owner: codigoSchema.optional(),
+  slices: z
+    .array(
+      z.looseObject({
+        duration: z.string().nullish(),
+        segments: z
+          .array(
+            z.looseObject({
+              departing_at: z.string().optional(),
+              origin: codigoSchema.optional(),
+              destination: codigoSchema.optional(),
+              marketing_carrier: codigoSchema.optional(),
+              marketing_carrier_flight_number: z.string().optional(),
+            }),
+          )
+          .optional(),
+      }),
+    )
+    .optional(),
+});
+const respostaSchema = z.looseObject({
+  data: z.looseObject({ offers: z.array(ofertaSchema).optional() }).optional(),
+});
 
 function headers(key: string) {
   return {
@@ -37,8 +58,9 @@ function headers(key: string) {
 
 /** Normaliza offers de `POST /air/offer_requests` (horários locais, sem fuso). */
 export function parseDuffel(json: unknown, q: PriceSearch): Offer[] {
-  const offers = ((json as { data?: { offers?: DuffelOffer[] } }).data?.offers ??
-    []) as DuffelOffer[];
+  const lido = respostaSchema.safeParse(json);
+  if (!lido.success) throw new Error("Duffel: resposta fora do formato");
+  const offers = lido.data.data?.offers ?? [];
   const out: Offer[] = [];
   for (const o of offers) {
     const slice = o.slices?.[0];
@@ -46,7 +68,8 @@ export function parseDuffel(json: unknown, q: PriceSearch): Offer[] {
     const first = segs[0];
     const lastSeg = segs[segs.length - 1];
     const local = first?.departing_at ? splitLocal(first.departing_at) : null;
-    if (!local || !o.total_amount) continue;
+    if (!local || o.total_amount == null || o.total_amount === "") continue;
+    const price = precoValido(o.total_amount, "Duffel", true);
     const airline = (first.marketing_carrier?.iata_code ?? o.owner?.iata_code ?? "").toUpperCase();
     out.push({
       date: local.date,
@@ -57,7 +80,7 @@ export function parseDuffel(json: unknown, q: PriceSearch): Offer[] {
       flightNumber: first.marketing_carrier_flight_number
         ? `${airline} ${first.marketing_carrier_flight_number}`
         : null,
-      priceCents: toCents(o.total_amount),
+      priceCents: toCents(price),
       currency: (o.total_currency ?? "BRL").toUpperCase(),
       transfers: Math.max(0, segs.length - 1),
       durationMin: isoDurationMinutes(slice?.duration),

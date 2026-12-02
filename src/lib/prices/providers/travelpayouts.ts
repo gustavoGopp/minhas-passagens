@@ -3,6 +3,7 @@ import { utcToLocal } from "@/lib/trips/time";
 import { aviasalesUrl } from "../buy-link";
 import type { Offer } from "../types";
 import {
+  precoValido,
   ProviderAuthError,
   searchByDate,
   splitLocal,
@@ -14,22 +15,27 @@ import {
 
 const BASE = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates";
 
-/** Item de `prices_for_dates` (campos usados; o resto é ignorado). */
-interface TpItem {
-  origin?: string;
-  destination?: string;
-  origin_airport?: string;
-  destination_airport?: string;
-  price?: number;
-  airline?: string;
-  flight_number?: string | number;
-  departure_at?: string;
-  transfers?: number;
-  duration_to?: number;
-  duration?: number;
+/** Item de `prices_for_dates`, conferido na entrada (M6); o resto é ignorado. */
+const itemSchema = z.looseObject({
+  origin: z.string().optional(),
+  destination: z.string().optional(),
+  origin_airport: z.string().optional(),
+  destination_airport: z.string().optional(),
+  // Sem preço: voo pulado. Preço fora do formato: recusado (precoValido).
+  price: z.unknown().optional(),
+  airline: z.string().optional(),
+  flight_number: z.union([z.string(), z.number()]).nullish(),
+  departure_at: z.string().optional(),
+  transfers: z.number().optional(),
+  duration_to: z.number().optional(),
+  duration: z.number().optional(),
   /** Caminho relativo da busca no Aviasales (ex.: "/search/SDU0911CGH1?t=…"). */
-  link?: string;
-}
+  link: z.string().optional(),
+});
+const dadosSchema = z.looseObject({
+  data: z.array(itemSchema).optional(),
+  currency: z.string().optional(),
+});
 
 export function tpUrl(q: {
   origin: string;
@@ -56,11 +62,14 @@ export function tpUrl(q: {
 
 /** Normaliza a resposta. O horário vem no fuso local da origem (ex.: "-03:00"). */
 export function parseTravelpayouts(json: unknown, q: PriceSearch): Offer[] {
-  const body = json as { data?: TpItem[]; currency?: string };
+  const lido = dadosSchema.safeParse(json);
+  if (!lido.success) throw new Error("Travelpayouts: resposta fora do formato");
+  const body = lido.data;
   const currency = (body.currency ?? "brl").toUpperCase();
   const offers: Offer[] = [];
   for (const it of body.data ?? []) {
     if (!it.departure_at || it.price == null || !it.airline) continue;
+    const price = precoValido(it.price, "Travelpayouts");
     const local = /Z$/.test(it.departure_at)
       ? splitLocal(utcToLocal(it.departure_at, q.originTimeZone))
       : splitLocal(it.departure_at);
@@ -77,7 +86,7 @@ export function parseTravelpayouts(json: unknown, q: PriceSearch): Offer[] {
       flightNumber: fn
         ? `${airline} ${fn.toUpperCase().replace(new RegExp(`^${airline}\\s*`), "")}`
         : null,
-      priceCents: toCents(it.price),
+      priceCents: toCents(price),
       currency,
       transfers: it.transfers ?? 0,
       durationMin: it.duration_to ?? it.duration ?? null,

@@ -102,6 +102,8 @@ const TRAVA_CONVERSAO = [
   "TSAsExpression > AwaitExpression > CallExpression[callee.property.name='catch'] > MemberExpression > CallExpression[callee.property.name='json']",
   "TSAsExpression > CallExpression[callee.object.name='JSON'][callee.property.name='parse']",
   "TSAsExpression > TSAsExpression[typeAnnotation.type='TSUnknownKeyword']",
+  // Parser de resposta (função parseAlgo): recebe o json já lido e não converte nada (M6).
+  "FunctionDeclaration[id.name=/^parse[A-Z]/] TSAsExpression:not([typeAnnotation.typeName.name='const'])",
 ].map((selector) => ({ selector, message: MSG_CONVERSAO }));
 
 // P27: o navegador não importa código do servidor (só o tipo).
