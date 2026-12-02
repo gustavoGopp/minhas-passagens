@@ -251,6 +251,21 @@ describe("tabela profiles", () => {
       expect(r.erro).toMatch(/permission denied/);
     }));
 
+  // Coluna nova no perfil precisa entrar na lista da migração; senão a tela que grava
+  // nela falha com "permission denied" (revisão em sessão limpa do PR 108).
+  it("permite: A pode alterar toda coluna do perfil menos id, email, created_at e updated_at", () =>
+    emTransacao(async (c) => {
+      await comoServidor(c);
+      const { rows } = await c.query(
+        `select column_name from information_schema.columns
+         where table_schema = 'public' and table_name = 'profiles'
+           and column_name not in ('id', 'email', 'created_at', 'updated_at')
+           and not has_column_privilege('authenticated', 'public.profiles', column_name, 'UPDATE')
+         order by 1`,
+      );
+      expect(rows.map((r) => r.column_name)).toEqual([]);
+    }));
+
   it("permite: A altera as próprias preferências de aviso", () =>
     emTransacao(async (c) => {
       await como(c, A);
