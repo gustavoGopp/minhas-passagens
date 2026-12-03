@@ -1348,6 +1348,45 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
 });
 
 // Apoio à repaginação (não é cenário de aceitação): Importar do Gmail, Lista de ônibus e Conferir.
+// G3 da auditoria de telas: o canal que PODE entregar continua livre para desmarcar e salvar.
+// O e-mail fica pronto com a chave da própria pessoa (Integrações), sem mexer na configuração
+// geral da instalação de teste.
+test("Notificações: desmarcar um canal pronto e salvar", async ({ page, context, baseURL }) => {
+  const bia = await pessoa("Bia");
+  const db = admin();
+  const chave = await db.from("user_integrations").insert({
+    user_id: bia.id,
+    provider: "resend",
+    encrypted_key: "chave-ficticia-de-teste",
+    key_hint: "…FIC",
+  });
+  if (chave.error) throw chave.error;
+  const pref = await db.from("profiles").update({ notify_email: true }).eq("id", bia.id);
+  if (pref.error) throw pref.error;
+  await entrar(context, bia, baseURL!);
+  await page.goto("/app/notificacoes");
+  const email = page.getByRole("checkbox", { name: "E-mail" });
+  await expect(email).toBeEnabled();
+  await expect(email).toBeChecked();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Nenhum aviso vai chegar agora" }),
+  ).toHaveCount(0);
+  await email.uncheck();
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Preferências salvas" })).toBeVisible();
+  const salvo = await db
+    .from("profiles")
+    .select("notify_telegram, notify_push, notify_email")
+    .eq("id", bia.id)
+    .single();
+  // Só o e-mail mudou; os travados (sem bot e sem chave de push aqui) seguem como estavam.
+  expect(salvo.data).toEqual({ notify_telegram: true, notify_push: true, notify_email: false });
+  await expect(email).not.toBeChecked();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Nenhum aviso vai chegar agora" }),
+  ).toBeVisible();
+});
+
 test("Entrada de dados: Importar, Lista de ônibus e Conferir", async ({
   page,
   context,
