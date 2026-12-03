@@ -44,7 +44,6 @@ const TRECHOS = [
 const DA_FONTE: Record<PriceProviderId, string> = {
   travelpayouts: "do Travelpayouts",
   serpapi: "do SerpApi",
-  duffel: "da Duffel",
 };
 
 /** A sugestão aparece enquanto não há monitor de feriadão (nem pausado) e há feriadão pela frente. */

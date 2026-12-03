@@ -121,7 +121,7 @@ describe("planoDosFeriadoes", () => {
     expect(p.nota).toBe("Checam toda segunda, para caber nas 250 consultas grátis do SerpApi.");
   });
 
-  it("cota já gasta por outros monitores, ou fonte paga: usa a fonte grátis", () => {
+  it("cota já gasta por outros monitores: usa a fonte grátis", () => {
     const cheia = planoDosFeriadoes({
       monitors: [semanal("spRio", { provider: "serpapi" })],
       holidays,
@@ -133,15 +133,6 @@ describe("planoDosFeriadoes", () => {
     ]);
     expect(cheia.nota).toBe(
       "Usam a fonte grátis (Travelpayouts), para não gerar custo na sua conta do SerpApi.",
-    );
-    const paga = planoDosFeriadoes({
-      monitors: [semanal("rioSp", { provider: "duffel", active: false })],
-      holidays,
-      today,
-    });
-    expect(paga.monitores[0].provider).toBe("travelpayouts");
-    expect(paga.nota).toBe(
-      "Usam a fonte grátis (Travelpayouts), para não gerar custo na sua conta da Duffel.",
     );
   });
 });

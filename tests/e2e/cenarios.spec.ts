@@ -1311,10 +1311,12 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
   await voltarParaMais();
   await expect(page.getByRole("region", { name: "Gmail" })).toContainText("Não conectado");
   const chaves = page.getByRole("region", { name: "Chaves" }).getByRole("listitem");
-  // SerpApi e Duffel ficam recolhidos em "Outras fontes de preços (opcionais)" (dono, 02/12).
+  // O SerpApi fica recolhido em "Outras fontes de preços (opcionais)" (dono, 02/12).
+  // A Duffel saiu do app em 03/12 (PR 6 do plano de 02/12): eram 5 chaves, agora são 4.
   await expect(chaves).toHaveCount(3);
   await page.locator("summary", { hasText: "Outras fontes de preços (opcionais)" }).click();
-  await expect(chaves).toHaveCount(5);
+  await expect(chaves).toHaveCount(4);
+  await expect(chaves.filter({ hasText: "Duffel" })).toHaveCount(0);
   await expect(chaves.filter({ hasText: "Travelpayouts (Aviasales)" })).toContainText(
     "Ativa, termina em …FIC",
   );

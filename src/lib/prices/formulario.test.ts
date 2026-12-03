@@ -34,18 +34,16 @@ describe("resumoDasOpcoes", () => {
     ).toBe("Azul, Gol e LATAM · só direto · todo dia às 7h · fonte grátis");
   });
 
-  it("sem companhia marcada, com conexão, duração e fonte paga", () => {
+  it("sem companhia marcada, com conexão, duração e outra fonte", () => {
     expect(
       resumoDasOpcoes({
         airlines: [],
         allow_connections: true,
         max_duration_min: 180,
         frequency: "weekly",
-        provider: "duffel",
+        provider: "serpapi",
       }),
-    ).toBe(
-      "Todas as companhias · com conexão · até 180 min de voo · toda segunda às 7h · Duffel (paga)",
-    );
+    ).toBe("Todas as companhias · com conexão · até 180 min de voo · toda segunda às 7h · SerpApi");
   });
 
   it("uma companhia só", () => {
@@ -128,14 +126,6 @@ describe("datasParaChecar", () => {
     expect(r.problema).toBe(true);
     expect(r.texto).toBe(
       "16 datas para checar, cerca de 480 consultas por mês. Passa das 250 grátis do SerpApi: cerca de US$ 5,75 por mês na sua conta.",
-    );
-  });
-
-  it("fonte paga: diz o custo", () => {
-    const r = datasParaChecar({ ...base, provider: "duffel", rule: PONTE_AEREA.rioSp.rule });
-    expect(r.problema).toBe(true);
-    expect(r.texto).toBe(
-      "16 datas para checar, cerca de 480 consultas por mês. Cerca de US$ 2,40 por mês na sua conta da Duffel.",
     );
   });
 });

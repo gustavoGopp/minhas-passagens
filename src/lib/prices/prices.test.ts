@@ -9,10 +9,9 @@ import {
 } from "./alerts";
 import { runCheck } from "./check";
 import { cheapestPerDate, filterOffers, normalizeAirline } from "./filter";
-import { parseDuffel } from "./providers/duffel";
 import { parseSerpApi } from "./providers/serpapi";
 import { parseTravelpayouts, travelpayouts, tpUrl } from "./providers/travelpayouts";
-import { isoDurationMinutes, type PriceProvider, type PriceSearch } from "./providers/types";
+import type { PriceProvider, PriceSearch } from "./providers/types";
 import { describeRule, expandRule, holidayWindows, longWeekends, PONTE_AEREA } from "./rule";
 import { monitorInputSchema } from "./schema";
 import { estimateQuota, nextCheckAt } from "./schedule";
@@ -272,7 +271,6 @@ describe("agenda e cota", () => {
       perMonth: 69,
       usdPerMonth: null,
     });
-    expect(estimateQuota(10, "daily", "duffel").usdPerMonth).toBe(1.5);
   });
 });
 
@@ -368,44 +366,6 @@ describe("provedores", () => {
     );
     expect(calls).toBe(2);
     expect(r.failedDates).toEqual([]);
-  });
-
-  it("Duffel: offers com segmentos", () => {
-    const [o] = parseDuffel(
-      {
-        data: {
-          offers: [
-            {
-              total_amount: "412.30",
-              total_currency: "BRL",
-              slices: [
-                {
-                  duration: "PT1H5M",
-                  segments: [
-                    {
-                      departing_at: "2026-11-09T06:05:00",
-                      origin: { iata_code: "SDU" },
-                      destination: { iata_code: "CGH" },
-                      marketing_carrier: { iata_code: "LA" },
-                      marketing_carrier_flight_number: "3001",
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      },
-      q,
-    );
-    expect(o).toMatchObject({
-      airline: "LA",
-      flightNumber: "LA 3001",
-      priceCents: 41230,
-      durationMin: 65,
-      time: "06:05",
-    });
-    expect(isoDurationMinutes("PT2H")).toBe(120);
   });
 
   it("SerpApi: best_flights e other_flights", () => {
