@@ -58,7 +58,13 @@ async function situacaoAnotada(admin: SupabaseClient, userId: string, key: strin
   return data ?? undefined;
 }
 
-export type Envio = Outcome | { kind: "wait" };
+export type Envio =
+  | Outcome
+  | { kind: "wait" }
+  /** Já estava anotado como enviado (em `em`): nada saiu agora. */
+  | { kind: "already_sent"; channels: Channel[]; em: string | null }
+  /** Ficou em "enviando" até esgotar as tentativas: nada sai mais. */
+  | { kind: "gave_up"; error: string };
 
 /**
  * Envia um aviso no máximo uma vez por tentativa: anota "enviando", entrega e anota o
@@ -67,8 +73,9 @@ export type Envio = Outcome | { kind: "wait" };
  *
  * `antes` é a situação que quem chama já conhece. Com `conferirRegistro`, o registro é
  * lido aqui (avisos de preço, cujo estado principal fica em price_alerts): aviso já
- * anotado como enviado volta como "sent" sem sair de novo; "enviando" recente volta
- * como "wait".
+ * anotado como enviado volta como "already_sent" sem sair de novo; "enviando" recente
+ * volta como "wait"; "enviando" que esgotou as tentativas volta como "gave_up", para
+ * quem chama encerrar o aviso em vez de esperar para sempre.
  */
 export async function enviarUmaVez(
   admin: SupabaseClient,
@@ -83,14 +90,24 @@ export async function enviarUmaVez(
   if (conferirRegistro) {
     const anotada = await situacaoAnotada(admin, recipient.userId, e.key);
     if (anotada?.status === "sent")
-      return { kind: "sent", channels: (anotada.channels ?? []) as Channel[] };
+      return {
+        kind: "already_sent",
+        channels: (anotada.channels ?? []) as Channel[],
+        em: anotada.last_attempt_at ?? null,
+      };
     if (anotada?.status === "sending") {
       const estado: AttemptState = {
         status: "sending",
         attempts: Number(anotada.attempts),
         last_attempt_at: anotada.last_attempt_at ?? null,
       };
-      if (retryDecision(estado, now) !== "attempt") return { kind: "wait" };
+      const decisao = retryDecision(estado, now);
+      if (decisao === "gave_up")
+        return {
+          kind: "gave_up",
+          error: `envio não confirmado depois de ${estado.attempts} tentativas`,
+        };
+      if (decisao !== "attempt") return { kind: "wait" };
     }
     tentativas = Math.max(tentativas, Number(anotada?.attempts ?? 0));
   }

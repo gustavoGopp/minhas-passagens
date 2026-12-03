@@ -62,6 +62,27 @@ export function retryDecision(prev: AttemptState | undefined, nowIso: string): R
   return elapsed >= espera ? "attempt" : "wait";
 }
 
+/**
+ * Alertas de preço que um aviso já anotado como enviado cobre: os criados antes de ele
+ * sair. O registro guarda só a chave do primeiro alerta do grupo, e o grupo pode ter
+ * ganhado alertas depois (inclusive no mesmo ciclo, logo após o envio): esses continuam
+ * pendentes e saem no próximo aviso. O primeiro (o da chave) sempre está coberto; sem
+ * as datas para comparar, vale a regra antiga (cobre).
+ */
+export function alertasCobertos(
+  alertas: { id: string; createdAt: string | null }[],
+  enviadoEm: string | null,
+): string[] {
+  const saiu = enviadoEm ? Date.parse(enviadoEm) : Number.NaN;
+  return alertas
+    .filter((a, i) => {
+      if (i === 0 || Number.isNaN(saiu) || !a.createdAt) return true;
+      const criado = Date.parse(a.createdAt);
+      return Number.isNaN(criado) || criado < saiu;
+    })
+    .map((a) => a.id);
+}
+
 /** Canais que dá para tentar, dadas as preferências e o que está de fato configurado. */
 export function availableChannels(input: {
   notifyTelegram: boolean;

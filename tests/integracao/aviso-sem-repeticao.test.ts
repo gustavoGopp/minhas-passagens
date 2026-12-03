@@ -3,7 +3,7 @@
 // 100 e-mails por dia do plano grátis. Agora ele é anotado como "enviando" antes de
 // sair. E o "Enviar teste" tem limite de 5 por dia por conta.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { SENDING_RETRY_MINUTES } from "@/lib/notify/delivery";
+import { MAX_ATTEMPTS, SENDING_RETRY_MINUTES } from "@/lib/notify/delivery";
 import { admin, instalarRedeFalsa, json, novaPessoa, rede, type PessoaTeste } from "./apoio";
 
 vi.mock("server-only", () => ({}));
@@ -194,6 +194,119 @@ describe("aviso de preço: anotação que falha depois do envio", () => {
     await runTick({ now: depois(AGORA, 10), recordTick: false });
     banco.falharStatus = null;
     expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+  });
+});
+
+/** Monitor parado (não é checado pelo ciclo), só para pendurar avisos de preço. */
+async function novoMonitor(p: PessoaTeste) {
+  const m = await admin()
+    .from("price_monitors")
+    .insert({
+      user_id: p.id,
+      kind: "dates",
+      origin: "SDU",
+      destination: "CGH",
+      rule: {
+        kind: "dates",
+        ranges: [{ start: "2027-03-10", end: "2027-03-12", from: "06:00", to: "10:00" }],
+      },
+      target_cents: 25000,
+      provider: "travelpayouts",
+      frequency: "daily",
+      active: false,
+    })
+    .select("id")
+    .single();
+  expect(m.error).toBeNull();
+  return m.data!.id as string;
+}
+
+async function novoAlerta(p: PessoaTeste, monitorId: string, data: string, criadoEm?: string) {
+  const a = await admin()
+    .from("price_alerts")
+    .insert({
+      monitor_id: monitorId,
+      user_id: p.id,
+      flight_date: data,
+      departs_local: `${data}T07:00`,
+      airline: "G3",
+      flight_number: "G3 1000",
+      price_cents: 24000,
+      signals: ["target"],
+      ...(criadoEm ? { created_at: criadoEm } : {}),
+    })
+    .select("id")
+    .single();
+  expect(a.error).toBeNull();
+  return a.data!.id as string;
+}
+
+async function alerta(id: string) {
+  const { data, error } = await admin()
+    .from("price_alerts")
+    .select("sent_at, channels, last_error")
+    .eq("id", id)
+    .single();
+  expect(error).toBeNull();
+  return data!;
+}
+
+// Revisão limpa do PR 112, achado 1.
+describe("aviso de preço: alerta novo depois de um envio já anotado", () => {
+  it("o alerta que chegou depois do envio não é dado como enviado: ele sai", async () => {
+    const { p, chat } = await pessoaComTelegram("repete-gabi");
+    const monitor = await novoMonitor(p);
+    const a = await novoAlerta(p, monitor, "2027-03-10");
+    await runTick({ now: AGORA, recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+
+    // A marca em price_alerts falhou (o alerta A continua pendente) e, no mesmo ciclo,
+    // a checagem de preços achou outra data (alerta C).
+    const db = admin();
+    expect(
+      (await db.from("price_alerts").update({ sent_at: null, channels: [] }).eq("id", a)).error,
+    ).toBeNull();
+    const c = await novoAlerta(p, monitor, "2027-03-12", AGORA);
+
+    await runTick({ now: depois(AGORA, 5), recordTick: false });
+    // A já saiu: é só marcado, sem sair de novo. C não pode ser marcado junto.
+    expect((await alerta(a)).sent_at).not.toBeNull();
+    expect((await alerta(c)).sent_at).toBeNull();
+
+    await runTick({ now: depois(AGORA, 10), recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(2);
+    expect(await alerta(c)).toMatchObject({ channels: ["telegram"] });
+
+    await runTick({ now: depois(AGORA, 15), recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(2);
+  });
+});
+
+// Revisão limpa do PR 112, achado 2.
+describe("aviso de preço: 'enviando' que esgotou as tentativas", () => {
+  it("é encerrado com o motivo, sem sair de novo e sem ficar pendente para sempre", async () => {
+    const { p, chat } = await pessoaComTelegram("repete-hugo");
+    const a = await novoAlerta(p, await novoMonitor(p), "2027-03-10");
+    const log = await admin()
+      .from("notification_log")
+      .insert({
+        user_id: p.id,
+        event_key: `price:${a}`,
+        title: "Preço SDU → CGH",
+        channels: [],
+        status: "sending",
+        attempts: MAX_ATTEMPTS,
+        last_attempt_at: depois(AGORA, -600),
+        sent_at: depois(AGORA, -600),
+      });
+    expect(log.error).toBeNull();
+
+    await runTick({ now: AGORA, recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(0);
+    const fim = await alerta(a);
+    expect(fim.sent_at).not.toBeNull();
+    expect(fim.channels).toEqual([]);
+    expect(fim.last_error).toMatch(/não confirmado/i);
   });
 });
 

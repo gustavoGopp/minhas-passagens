@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alertasCobertos,
   availableChannels,
   MAX_ATTEMPTS,
   outcomeOf,
@@ -120,5 +121,35 @@ describe("aviso anotado antes de sair", () => {
 
   it("o total de tentativas continua limitado", () => {
     expect(retryDecision(enviando(MAX_ATTEMPTS, 600), now)).toBe("gave_up");
+  });
+});
+
+// Revisão limpa do PR 112, achado 1: o registro "enviado" de um aviso de preço só vale
+// para os alertas que existiam quando ele saiu. Alerta criado depois continua pendente.
+describe("alertas cobertos por um aviso de preço já enviado", () => {
+  const enviadoEm = "2026-11-05T12:00:00.000Z";
+  const a = { id: "a", createdAt: "2026-11-05T09:00:00.000Z" };
+
+  it("alerta criado antes do envio está coberto", () => {
+    expect(alertasCobertos([a], enviadoEm)).toEqual(["a"]);
+  });
+
+  it("alerta criado no mesmo ciclo do envio, ou depois, não está coberto", () => {
+    const noMesmoCiclo = { id: "c", createdAt: enviadoEm };
+    const depois = { id: "d", createdAt: "2026-11-05T12:05:00.000Z" };
+    expect(alertasCobertos([a, noMesmoCiclo, depois], enviadoEm)).toEqual(["a"]);
+  });
+
+  it("o primeiro alerta (o da chave do registro) sempre está coberto", () => {
+    const primeiro = { id: "p", createdAt: "2026-11-05T12:00:30.000Z" };
+    expect(alertasCobertos([primeiro, a], enviadoEm)).toEqual(["p", "a"]);
+  });
+
+  it("sem saber quando saiu, ou quando o alerta foi criado, vale a regra antiga: cobre", () => {
+    expect(alertasCobertos([a, { id: "x", createdAt: "2027-01-01T00:00:00Z" }], null)).toEqual([
+      "a",
+      "x",
+    ]);
+    expect(alertasCobertos([a, { id: "s", createdAt: null }], enviadoEm)).toEqual(["a", "s"]);
   });
 });

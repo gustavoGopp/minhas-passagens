@@ -8,7 +8,12 @@ import { gmailHealth } from "@/lib/mail/accounts";
 import { advanceRunningScans, syncAccounts, syncFoundEvent } from "@/lib/mail/scan";
 import { gmailExpiredEvent } from "@/lib/mail/status";
 import { getConfig, setConfig } from "@/lib/notify/config";
-import { retryDecision, type AttemptState } from "@/lib/notify/delivery";
+import {
+  alertasCobertos,
+  retryDecision,
+  type AttemptState,
+  type Outcome,
+} from "@/lib/notify/delivery";
 import { loadChannelConfig, type Recipient } from "@/lib/notify/dispatch";
 import { dueEvents, isQuietHours, type NotifyEvent } from "@/lib/notify/events";
 import { holidayEvents, type HolidayMonitor } from "@/lib/notify/holiday-events";
@@ -313,16 +318,31 @@ export async function runTick(
 
 /**
  * Aviso de preço: confere o registro antes (o estado principal fica em price_alerts).
- * Já anotado como enviado volta "sent" sem sair de novo; "enviando" recente volta
- * "wait", porque não dá para saber se saiu.
+ * - Já anotado como enviado: não sai de novo; só os alertas que existiam naquele envio
+ *   são marcados. Alerta que chegou depois continua pendente e sai no ciclo seguinte.
+ * - "Enviando" recente: espera, porque não dá para saber se saiu.
+ * - "Enviando" que esgotou as tentativas: o aviso é encerrado com o motivo.
+ * Nesses três casos volta "wait": não há mais nada a marcar neste ciclo.
  */
-const avisarPreco = (
+async function avisarPreco(
   admin: SupabaseClient,
   r: Recipient,
   pe: Awaited<ReturnType<typeof pendingPriceEvents>>[number],
   cfg: Awaited<ReturnType<typeof loadChannelConfig>>,
   now: string,
-) => enviarUmaVez(admin, r, pe.event, cfg, now, pe.attempt, true);
+): Promise<Outcome | { kind: "wait" }> {
+  const envio = await enviarUmaVez(admin, r, pe.event, cfg, now, pe.attempt, true);
+  if (envio.kind === "already_sent") {
+    const ids = alertasCobertos(pe.alertas, envio.em);
+    await markPriceAlertsSent(admin, ids, envio.channels, now);
+    return { kind: "wait" };
+  }
+  if (envio.kind === "gave_up") {
+    await markPriceAlertsFailed(admin, pe.alertIds, pe.attempt, envio.error, now, true);
+    return { kind: "wait" };
+  }
+  return envio;
+}
 
 /**
  * Envia os avisos ainda não entregues (um por evento). Cada um é anotado como
