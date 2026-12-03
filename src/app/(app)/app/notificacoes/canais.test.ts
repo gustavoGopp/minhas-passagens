@@ -57,6 +57,13 @@ describe("canais da tela de Notificações (mesma regra do envio)", () => {
     });
   });
 
+  it("e-mail com chave, mas sem o e-mail da conta, não entrega", () => {
+    expect(canaisDaTela({ ...pronto, email: false }).email).toEqual({
+      pode: false,
+      falta: "sem-email",
+    });
+  });
+
   it("a preferência desligada não impede o canal de poder entregar", () => {
     const c = canaisDaTela({ ...pronto, prefs: { telegram: false, push: true, email: true } });
     expect(c.telegram).toEqual({ pode: true });

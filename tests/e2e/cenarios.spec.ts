@@ -1347,7 +1347,6 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
   await conferirTela(page, info, "integracoes");
 });
 
-// Apoio à repaginação (não é cenário de aceitação): Importar do Gmail, Lista de ônibus e Conferir.
 // G3 da auditoria de telas: o canal que PODE entregar continua livre para desmarcar e salvar.
 // O e-mail fica pronto com a chave da própria pessoa (Integrações), sem mexer na configuração
 // geral da instalação de teste.
@@ -1385,8 +1384,21 @@ test("Notificações: desmarcar um canal pronto e salvar", async ({ page, contex
   await expect(
     page.getByRole("status").filter({ hasText: "Nenhum aviso vai chegar agora" }),
   ).toBeVisible();
+  // E a volta: marcar de novo e salvar grava "ligado" (a caixa liberada vai no formulário).
+  await email.check();
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(email).toBeChecked();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Nenhum aviso vai chegar agora" }),
+  ).toHaveCount(0);
+  await expect
+    .poll(
+      async () => (await db.from("profiles").select("notify_email").eq("id", bia.id).single()).data,
+    )
+    .toEqual({ notify_email: true });
 });
 
+// Apoio à repaginação (não é cenário de aceitação): Importar do Gmail, Lista de ônibus e Conferir.
 test("Entrada de dados: Importar, Lista de ônibus e Conferir", async ({
   page,
   context,
