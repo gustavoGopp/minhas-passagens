@@ -1,6 +1,7 @@
 "use server";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { enviarTeste, guardarCodigoTelegram } from "@/lib/notify/acoes";
@@ -61,8 +62,11 @@ export async function savePushSubscriptionAction(
     },
     { onConflict: "endpoint" },
   );
+  if (error) return { ok: false };
+  // Ligar o aparelho já é dizer "quero no celular": a caixa e o botão são um passo só.
+  const pref = await supabase.from("profiles").update({ notify_push: true }).eq("id", user.id);
   revalidatePath("/app/notificacoes");
-  return { ok: !error };
+  return { ok: !pref.error };
 }
 
 export async function removePushSubscriptionAction(endpoint: string) {
@@ -94,6 +98,7 @@ export async function savePrefsAction(fd: FormData) {
     "Falha ao salvar as preferências de aviso",
   );
   revalidatePath("/app/notificacoes");
+  redirect("/app/notificacoes?salvo=1");
 }
 
 export interface TestState {

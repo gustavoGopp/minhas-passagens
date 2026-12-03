@@ -63,22 +63,24 @@ export function retryDecision(prev: AttemptState | undefined, nowIso: string): R
 }
 
 /**
- * Alertas de preço que um aviso já anotado como enviado cobre: os criados antes de ele
- * sair. O registro guarda só a chave do primeiro alerta do grupo, e o grupo pode ter
- * ganhado alertas depois (inclusive no mesmo ciclo, logo após o envio): esses continuam
- * pendentes e saem no próximo aviso. O primeiro (o da chave) sempre está coberto; sem
- * as datas para comparar, vale a regra antiga (cobre).
+ * Alertas de preço que foram num aviso já anotado no registro (em `anotadoEm`). Cada
+ * alerta é carimbado com a hora da tentativa antes de o aviso sair, e o registro guarda
+ * a mesma hora: está coberto quem tem o carimbo igual. Alerta que entrou no grupo
+ * depois não tem esse carimbo, continua pendente e sai no próximo aviso. A data de
+ * criação não serve para isso: ela é o início da checagem, não a hora da gravação.
+ * O alerta que dá a chave do registro sempre está coberto; sem a hora do registro para
+ * comparar, vale a regra antiga (cobre todos).
  */
 export function alertasCobertos(
-  alertas: { id: string; createdAt: string | null }[],
-  enviadoEm: string | null,
+  alertas: { id: string; tentadoEm: string | null }[],
+  idDaChave: string,
+  anotadoEm: string | null,
 ): string[] {
-  const saiu = enviadoEm ? Date.parse(enviadoEm) : Number.NaN;
+  const anotado = anotadoEm ? Date.parse(anotadoEm) : Number.NaN;
   return alertas
-    .filter((a, i) => {
-      if (i === 0 || Number.isNaN(saiu) || !a.createdAt) return true;
-      const criado = Date.parse(a.createdAt);
-      return Number.isNaN(criado) || criado < saiu;
+    .filter((a) => {
+      if (a.id === idDaChave || Number.isNaN(anotado)) return true;
+      return a.tentadoEm !== null && Date.parse(a.tentadoEm) === anotado;
     })
     .map((a) => a.id);
 }

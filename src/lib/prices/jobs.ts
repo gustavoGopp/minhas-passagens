@@ -87,8 +87,10 @@ export async function claimMonitor(admin: SupabaseClient, id: string, now: strin
 export interface PendingPriceEvent {
   userId: string;
   alertIds: string[];
-  /** Os mesmos alertas, na mesma ordem, com a data de criação (o 1º dá a chave do aviso). */
-  alertas: { id: string; createdAt: string | null }[];
+  /** Os mesmos alertas, com o carimbo da última tentativa em que cada um foi. */
+  alertas: { id: string; tentadoEm: string | null }[];
+  /** Alerta que dá a chave do aviso no registro. */
+  alertaDaChave: string;
   /** Data do voo já passou: marca como resolvido sem enviar. */
   expired: boolean;
   /** Tentativas anteriores (canais que falharam), para a espera crescente. */
@@ -115,6 +117,8 @@ export async function pendingPriceEvents(
     )
     .is("sent_at", null)
     .order("flight_date")
+    .order("created_at")
+    .order("id")
     .limit(200);
   if (error) throw new Error(error.message);
   const alertRows: Record<string, unknown>[] = data ?? [];
@@ -157,8 +161,9 @@ export async function pendingPriceEvents(
     const ids = rows.map((r) => r.id as string);
     const alertas = rows.map((r) => ({
       id: r.id as string,
-      createdAt: (r.created_at as string | null) ?? null,
+      tentadoEm: (r.last_attempt_at as string | null) ?? null,
     }));
+    const alertaDaChave = donoDaChave(rows);
     const attempts = Math.max(0, ...rows.map((r) => Number(r.attempts ?? 0)));
     const lastAttempt = rows
       .map((r) => r.last_attempt_at as string | null)
@@ -169,7 +174,14 @@ export async function pendingPriceEvents(
       ? { status: "failed", attempts, last_attempt_at: lastAttempt ?? null }
       : undefined;
     if (!items.length || !mon) {
-      out.push({ userId, alertIds: ids, alertas, expired: true, event: emptyEvent(monitorId) });
+      out.push({
+        userId,
+        alertIds: ids,
+        alertas,
+        alertaDaChave,
+        expired: true,
+        event: emptyEvent(monitorId),
+      });
       continue;
     }
     const rota = { id: monitorId, origin: mon.origin.trim(), destination: mon.destination.trim() };
@@ -178,12 +190,42 @@ export async function pendingPriceEvents(
       userId,
       alertIds: ids,
       alertas,
+      alertaDaChave,
       expired: false,
       attempt,
-      event: { key: `price:${ids[0]}`, ...msg, urgent: false },
+      event: { key: `price:${alertaDaChave}`, ...msg, urgent: false },
     });
   }
   return out;
+}
+
+/**
+ * Alerta que dá a chave do aviso: quem já foi numa tentativa vem primeiro; depois o mais
+ * antigo, com o id como desempate. Assim um alerta novo, mesmo com voo mais cedo, não
+ * troca a chave de um aviso que já saiu (o que faria ele sair de novo).
+ */
+function donoDaChave(rows: Record<string, unknown>[]): string {
+  const criado = (r: Record<string, unknown>) => Date.parse(String(r.created_at ?? "")) || 0;
+  const primeiro = [...rows].sort(
+    (a, b) =>
+      Number(!a.last_attempt_at) - Number(!b.last_attempt_at) ||
+      criado(a) - criado(b) ||
+      String(a.id).localeCompare(String(b.id)),
+  )[0];
+  return String(primeiro.id);
+}
+
+/**
+ * Carimba os alertas com a hora da tentativa, antes de o aviso sair. O registro do aviso
+ * guarda a mesma hora: é assim que se sabe depois quais alertas foram naquele aviso.
+ */
+export async function carimbarTentativa(admin: SupabaseClient, ids: string[], now: string) {
+  const { error } = await admin
+    .from("price_alerts")
+    .update({ last_attempt_at: now })
+    .in("id", ids)
+    .is("sent_at", null);
+  if (error) throw new Error(`price_alerts: ${error.message}`);
 }
 
 function emptyEvent(monitorId: string): NotifyEvent {
