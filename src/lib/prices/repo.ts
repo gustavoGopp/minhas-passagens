@@ -8,6 +8,7 @@ import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { utcToLocal } from "@/lib/trips/time";
 import type { HistoryPoint } from "./alerts";
+import { rodarPilotoDoCalendario } from "./calendario-piloto";
 import { runCheck, type CheckResult } from "./check";
 import { monthStart, serpapiAllowance } from "./hybrid";
 import { getProvider, ProviderAuthError, type PriceProvider } from "./providers";
@@ -465,6 +466,7 @@ export async function insertWithBookingUrl(
  * Piloto híbrido: decide se as datas próximas também vão à SerpApi. Só com chave
  * do próprio usuário, monitor no Travelpayouts e cota grátis do mês sobrando.
  * Na dúvida (erro ao contar), não usa: nunca passa do plano grátis.
+ * Antes disso roda o piloto do calendário (uma vez por dia), nas mesmas condições.
  */
 async function nearProvider(
   client: SupabaseClient,
@@ -485,8 +487,11 @@ async function nearProvider(
     .gte("checked_at", monthStart(now));
   if (error) return { use: null, skipped: "não deu para contar a cota" };
   const used = (data ?? []).reduce((n, r) => n + Number(r.near_requests ?? 0), 0);
+  // O piloto do calendário roda antes (tem prioridade na cota) e conta no mesmo teto.
+  const doCalendario = await rodarPilotoDoCalendario(client, monitor, key, now, used);
+  if (doCalendario === null) return { use: null, skipped: "não deu para contar a cota" };
   const allowance = serpapiAllowance({
-    usedThisMonth: used,
+    usedThisMonth: used + doCalendario,
     searchesLeft: await serpapiSearchesLeft(key),
   });
   return { use: { provider: getProvider("serpapi"), apiKey: key, allowance }, skipped: null };
@@ -507,7 +512,7 @@ export async function pilotComparison(
 ): Promise<{ rows: PilotComparisonRow[]; serpUsedThisMonth: number; skipped: string[] }> {
   const supabase = await createSupabaseServerClient();
   const since = new Date(Date.parse(now) - 7 * 86_400_000).toISOString();
-  const [recent, month, monitors] = await Promise.all([
+  const [recent, month, monitors, calendario] = await Promise.all([
     supabase
       .from("price_checks")
       .select(
@@ -522,6 +527,12 @@ export async function pilotComparison(
       .eq("near_provider", "serpapi")
       .gte("checked_at", monthStart(now)),
     supabase.from("price_monitors").select("id, origin, destination").eq("user_id", userId),
+    // As buscas do piloto do calendário contam no mesmo teto do mês.
+    supabase
+      .from("price_calendar_pilot")
+      .select("requests")
+      .eq("user_id", userId)
+      .gte("checked_at", monthStart(now)),
   ]);
   if (recent.error) throw new Error(`Falha ao ler o piloto: ${recent.error.message}`);
   const routeOf = new Map(
@@ -543,10 +554,9 @@ export async function pilotComparison(
     row.tpInWindow += Number(c.near_tp_in_window ?? 0);
     by.set(route, row);
   }
-  const serpUsedThisMonth = (month.data ?? []).reduce(
-    (n, r) => n + Number(r.near_requests ?? 0),
-    0,
-  );
+  const serpUsedThisMonth =
+    (month.data ?? []).reduce((n, r) => n + Number(r.near_requests ?? 0), 0) +
+    (calendario.data ?? []).reduce((n, r) => n + Number(r.requests ?? 0), 0);
   return {
     rows: [...by.values()].sort((a, b) => a.route.localeCompare(b.route)),
     serpUsedThisMonth,
