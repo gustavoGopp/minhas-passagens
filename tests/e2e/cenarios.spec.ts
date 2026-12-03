@@ -1278,6 +1278,9 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
   expect(perfil.data).toEqual({ display_name: "Ana Fictícia", show_optional_holidays: true });
 
   // Notificações: os canais em linhas, com a situação; os últimos avisos com palavra.
+  // O e-mail ligado antes, sem chave: "Salvar" não pode desligá-lo.
+  const email = await db.from("profiles").update({ notify_email: true }).eq("id", ana.id);
+  if (email.error) throw email.error;
   await page.goto("/app/notificacoes");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notificações");
   await voltarParaMais();
@@ -1294,16 +1297,30 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
   await expect(ultimos.filter({ hasText: "Crédito vencendo" })).toContainText(
     "Não entregue depois de 6 tentativas",
   );
+  // Canal que não pode entregar (G3 da auditoria de telas): a caixa fica desmarcada e
+  // travada, com o motivo; nesta instalação de teste não há bot, chave de push nem de e-mail.
+  for (const nome of ["Telegram", "Notificação no celular", "E-mail"]) {
+    const caixa = page.getByRole("checkbox", { name: nome });
+    await expect(caixa).toBeDisabled();
+    await expect(caixa).not.toBeChecked();
+  }
+  await expect(canais.filter({ hasText: "Notificação no celular" })).toContainText(
+    "Não configurado nesta instalação",
+  );
+  await expect(
+    page.getByRole("status").filter({ hasText: "Nenhum aviso vai chegar agora" }),
+  ).toBeVisible();
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "notificacoes");
-  await page.getByRole("checkbox", { name: "Telegram" }).uncheck();
+  // "Salvar" com as caixas travadas não apaga o que a pessoa escolheu antes.
   await page.getByRole("button", { name: "Salvar", exact: true }).click();
-  await expect
-    .poll(
-      async () =>
-        (await db.from("profiles").select("notify_telegram").eq("id", ana.id).single()).data,
-    )
-    .toEqual({ notify_telegram: false });
+  await expect(page.getByRole("status").filter({ hasText: "Preferências salvas" })).toBeVisible();
+  const prefs = await db
+    .from("profiles")
+    .select("notify_telegram, notify_push, notify_email")
+    .eq("id", ana.id)
+    .single();
+  expect(prefs.data).toEqual({ notify_telegram: true, notify_push: true, notify_email: true });
 
   // Integrações: Gmail no alto; cada chave numa linha, com a situação em palavra.
   await page.goto("/app/integracoes");

@@ -7,6 +7,7 @@
 const TEXTO = {
   passagem: () => "Passagem salva.",
   monitor: () => "Monitor salvo.",
+  preferencias: () => "Preferências salvas.",
   passagens: (n: number) => (n === 1 ? "1 passagem salva." : `${n} passagens salvas.`),
 } as const;
 
