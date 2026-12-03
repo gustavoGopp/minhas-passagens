@@ -320,6 +320,13 @@ export async function advanceScan(
   return status;
 }
 
+/** A reserva da leitura falhou no banco: o erro sobe para a rodada, não vira erro do e-mail. */
+class ReservaIndisponivel extends Error {
+  constructor(readonly causa: unknown) {
+    super("reserva da leitura indisponível");
+  }
+}
+
 /** Leitura automática (sync) conta no teto diário; a busca completa confirmada pelo dono, não. */
 const origemDe = (scan: ScanRow): OrigemDaExtracao =>
   scan.kind === "sync" ? "automatica" : "varredura";
@@ -346,9 +353,17 @@ async function processMessage(
     const receivedOn = (meta.receivedAt || m.received_at || "").slice(0, 10) || undefined;
     // A leitura é reservada antes da chamada (B4): duas ao mesmo tempo não passam do
     // teto. Sem vaga, o e-mail volta para a fila sem gastar tentativa.
-    const reserva = await reservarLeitura(scan.user_id, origem, agora, admin);
+    const naFila = { status: "candidate", attempts: Number(m.attempts ?? 0) };
+    const reserva = await reservarLeitura(scan.user_id, origem, agora, admin).catch(
+      async (e: unknown) => {
+        // Banco fora na hora da reserva: a IA não foi chamada. O e-mail volta para a
+        // fila sem gastar tentativa e a rodada para (como parava antes da reserva).
+        await done(naFila);
+        throw new ReservaIndisponivel(e);
+      },
+    );
     if (reserva === null) {
-      await done({ status: "candidate", attempts: Number(m.attempts ?? 0) });
+      await done(naFila);
       return "ok";
     }
     const r = await extractBookings(
@@ -383,6 +398,7 @@ async function processMessage(
     await done({ status: "extracted", class: classify(meta.subject, text) });
     return "ok";
   } catch (e) {
+    if (e instanceof ReservaIndisponivel) throw e.causa;
     await done({ status: "error", error: (e as Error).message.slice(0, 300) });
     return "ok";
   }

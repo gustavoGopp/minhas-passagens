@@ -128,10 +128,27 @@ function gmailFalso(url: URL) {
 
 const pessoas: PessoaTeste[] = [];
 
+/**
+ * Falha plantada na função de reserva do banco, para as próximas `vezes` chamadas:
+ * "sem-vaga" responde nulo (outra leitura ficou com a última vaga); "erro" responde 500.
+ */
+const reservaFalsa = { modo: null as "sem-vaga" | "erro" | null, vezes: 0 };
+
 beforeAll(() => {
   instalarRedeFalsa({
     "oauth2.googleapis.com": () => json({ access_token: "acesso-ficticio", expires_in: 3600 }),
     "gmail.googleapis.com": gmailFalso,
+  });
+  const redeFalsa = globalThis.fetch;
+  vi.stubGlobal("fetch", async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(entrada instanceof Request ? entrada.url : entrada);
+    if (reservaFalsa.modo && reservaFalsa.vezes > 0 && url.includes("/rpc/reservar_leitura")) {
+      reservaFalsa.vezes--;
+      return reservaFalsa.modo === "erro"
+        ? json({ message: "falha plantada pelo teste" }, 500)
+        : json(null);
+    }
+    return redeFalsa(entrada, init);
   });
 });
 
@@ -402,6 +419,36 @@ describe("teto reservado antes da chamada", () => {
     });
     expect(r.error?.message).toMatch(/permission denied/);
     expect(await linhas(p)).toHaveLength(0);
+  });
+
+  // Observações da revisão em sessão limpa do PR 137.
+  it("busca do Gmail sem vaga na hora da reserva: o e-mail volta para a fila sem gastar tentativa", async () => {
+    const p = await pessoaComGmail("reserva-sem-vaga");
+    await buscaComEmails(p, "sync", ["LIMITE26"]);
+    extrair.mockClear();
+    // Outra leitura fica com a última vaga entre a conferência e a reserva, uma vez.
+    reservaFalsa.modo = "sem-vaga";
+    reservaFalsa.vezes = 1;
+    expect(await avancar(p)).toBe("review");
+    reservaFalsa.modo = null;
+    // Na volta seguinte o e-mail é lido, e só uma tentativa foi contada.
+    expect(extrair).toHaveBeenCalledTimes(1);
+    expect(await mensagens(p)).toMatchObject([{ status: "extracted", attempts: 1 }]);
+  });
+
+  it("busca do Gmail com o banco falhando na reserva: a rodada para e o e-mail não gasta tentativa", async () => {
+    const p = await pessoaComGmail("reserva-erro");
+    await buscaComEmails(p, "sync", ["LIMITE27"]);
+    extrair.mockClear();
+    reservaFalsa.modo = "erro";
+    reservaFalsa.vezes = 1;
+    await expect(avancar(p)).rejects.toThrow(/extracoes/);
+    reservaFalsa.modo = null;
+    expect(extrair).not.toHaveBeenCalled();
+    expect(await mensagens(p)).toMatchObject([{ status: "candidate", attempts: 0, error: null }]);
+    // Na rodada seguinte, com o banco de volta, o e-mail é lido normalmente.
+    expect(await avancar(p)).toBe("review");
+    expect(await mensagens(p)).toMatchObject([{ status: "extracted", attempts: 1 }]);
   });
 
   it("leitura que termina troca a reserva pelo consumo real, sem linha a mais", async () => {
