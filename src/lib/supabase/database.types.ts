@@ -25,6 +25,22 @@ export type Database = {
         };
         Relationships: [];
       };
+      app_migrations: {
+        Row: {
+          applied_at: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          applied_at?: string;
+          name: string;
+        };
+        Update: {
+          applied_at?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
       bookings: {
         Row: {
           airline: string;
@@ -548,6 +564,99 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "price_alerts_monitor_id_fkey";
+            columns: ["monitor_id"];
+            isOneToOne: false;
+            referencedRelation: "price_monitors";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      price_calendar_pilot: {
+        Row: {
+          cheaper: number;
+          checked_at: string;
+          dates_priced: number;
+          dates_refused: number;
+          dates_returned: number;
+          equal_price: number;
+          error: string | null;
+          fields: string | null;
+          first_date: string | null;
+          id: number;
+          interest_dates: number;
+          interest_priced: number;
+          interest_tp: number;
+          last_date: string | null;
+          median_diff_cents: number | null;
+          monitor_id: string;
+          pricier: number;
+          range_end: string;
+          range_start: string;
+          requests: number;
+          round_date: string;
+          searches_left_after: number | null;
+          searches_left_before: number | null;
+          time_filter: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          cheaper?: number;
+          checked_at?: string;
+          dates_priced?: number;
+          dates_refused?: number;
+          dates_returned?: number;
+          equal_price?: number;
+          error?: string | null;
+          fields?: string | null;
+          first_date?: string | null;
+          id?: never;
+          interest_dates?: number;
+          interest_priced?: number;
+          interest_tp?: number;
+          last_date?: string | null;
+          median_diff_cents?: number | null;
+          monitor_id: string;
+          pricier?: number;
+          range_end: string;
+          range_start: string;
+          requests?: number;
+          round_date: string;
+          searches_left_after?: number | null;
+          searches_left_before?: number | null;
+          time_filter?: string | null;
+          user_id: string;
+        };
+        Update: {
+          cheaper?: number;
+          checked_at?: string;
+          dates_priced?: number;
+          dates_refused?: number;
+          dates_returned?: number;
+          equal_price?: number;
+          error?: string | null;
+          fields?: string | null;
+          first_date?: string | null;
+          id?: never;
+          interest_dates?: number;
+          interest_priced?: number;
+          interest_tp?: number;
+          last_date?: string | null;
+          median_diff_cents?: number | null;
+          monitor_id?: string;
+          pricier?: number;
+          range_end?: string;
+          range_start?: string;
+          requests?: number;
+          round_date?: string;
+          searches_left_after?: number | null;
+          searches_left_before?: number | null;
+          time_filter?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "price_calendar_pilot_monitor_id_fkey";
             columns: ["monitor_id"];
             isOneToOne: false;
             referencedRelation: "price_monitors";

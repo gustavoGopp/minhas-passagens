@@ -1,0 +1,123 @@
+import { z } from "zod";
+import { toCents, type FetchLike } from "./types";
+
+// Busca de calendário do Google Flights pela SerpApi (engine google_flights_calendar):
+// uma busca devolve o menor preço de cada dia num intervalo de datas. Não devolve
+// companhia, horário nem número do voo. Usada só pelo piloto do calendário.
+//
+// A documentação foi lida em resumo, sem chamada de verdade. Por isso a leitura é
+// estrita: resposta que não bate com o formato esperado NÃO vira preço; volta como
+// "formato", só com os nomes dos campos de primeiro nível, para ajustar o leitor depois.
+
+export interface PedidoDeCalendario {
+  origin: string;
+  destination: string;
+  /** Primeiro e último dia do intervalo, YYYY-MM-DD. */
+  inicio: string;
+  fim: string;
+  directOnly: boolean;
+  /** Filtro de horário de partida (`outbound_times`), ou null para qualquer horário. */
+  horarios: string | null;
+}
+
+export type LeituraDoCalendario =
+  | {
+      tipo: "ok";
+      /** Datas com preço aceito, em centavos de real. */
+      precos: { date: string; priceCents: number }[];
+      /** Itens que vieram na resposta. */
+      devolvidas: number;
+      /** Itens recusados: preço ou data fora do formato, data repetida ou fora do pedido. */
+      recusadas: number;
+    }
+  | { tipo: "formato"; campos: string[] }
+  | { tipo: "erro"; mensagem: string };
+
+export function calendarioUrl(q: PedidoDeCalendario, key: string): string {
+  const p = new URLSearchParams({
+    engine: "google_flights_calendar",
+    departure_id: q.origin,
+    arrival_id: q.destination,
+    date_range_start: q.inicio,
+    date_range_end: q.fim,
+    type: "2", // só ida
+    currency: "BRL",
+    hl: "pt",
+    gl: "br",
+    api_key: key,
+  });
+  if (q.directOnly) p.set("stops", "1");
+  if (q.horarios) p.set("outbound_times", q.horarios);
+  return `https://serpapi.com/search.json?${p}`;
+}
+
+const erroSchema = z.looseObject({ error: z.string().min(1) });
+const respostaSchema = z.looseObject({
+  // A moeda pedida precisa voltar confirmada: sem isso o número não é um preço em reais.
+  search_parameters: z.looseObject({ currency: z.literal("BRL") }),
+  prices: z.array(z.unknown()),
+});
+const itemSchema = z.looseObject({
+  outbound_date: z.iso.date(),
+  // Só ida: item com data de volta não é o que foi pedido.
+  return_date: z.undefined().optional(),
+  price: z.number().positive().finite(),
+});
+
+/** Lê a resposta do calendário. Não lança: o que não é preço certo volta como recusa. */
+export function lerCalendario(json: unknown, q: PedidoDeCalendario): LeituraDoCalendario {
+  const campos =
+    typeof json === "object" && json !== null && !Array.isArray(json)
+      ? Object.keys(json).sort()
+      : [];
+  const erro = erroSchema.safeParse(json);
+  if (erro.success) return { tipo: "erro", mensagem: erro.data.error };
+  const lido = respostaSchema.safeParse(json);
+  if (!lido.success) return { tipo: "formato", campos };
+
+  const porData = new Map<string, number | null>();
+  let recusadas = 0;
+  for (const bruto of lido.data.prices) {
+    const item = itemSchema.safeParse(bruto);
+    if (!item.success || item.data.outbound_date < q.inicio || item.data.outbound_date > q.fim) {
+      recusadas++;
+      continue;
+    }
+    const data = item.data.outbound_date;
+    if (porData.has(data)) {
+      // A mesma data duas vezes: não dá para saber qual vale. As duas saem.
+      recusadas += porData.get(data) === null ? 1 : 2;
+      porData.set(data, null);
+      continue;
+    }
+    porData.set(data, toCents(item.data.price));
+  }
+  const precos = [...porData]
+    .flatMap(([date, priceCents]) => (priceCents === null ? [] : [{ date, priceCents }]))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return { tipo: "ok", precos, devolvidas: lido.data.prices.length, recusadas };
+}
+
+/** Faz a busca. Não lança: falha de rede, de chave ou de formato volta no resultado. */
+export async function buscarCalendario(
+  q: PedidoDeCalendario,
+  key: string,
+  f: FetchLike = fetch,
+): Promise<LeituraDoCalendario> {
+  let res: Response;
+  try {
+    res = await f(calendarioUrl(q, key), { signal: AbortSignal.timeout(25_000) });
+  } catch {
+    return { tipo: "erro", mensagem: "sem resposta" };
+  }
+  if (res.status === 401 || res.status === 403) return { tipo: "erro", mensagem: "chave recusada" };
+  const corpo: unknown = await res.json().catch(() => undefined);
+  if (!res.ok) {
+    const erro = erroSchema.safeParse(corpo);
+    return {
+      tipo: "erro",
+      mensagem: erro.success ? erro.data.error : `SerpApi respondeu ${res.status}`,
+    };
+  }
+  return lerCalendario(corpo, q);
+}

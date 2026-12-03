@@ -161,6 +161,20 @@ export const TABELAS: Tabela[] = [
     dono: soLer,
   },
   {
+    nome: "price_calendar_pilot",
+    pk: "id",
+    linha: (c, n) => ({
+      monitor_id: c.monitor,
+      user_id: c.user,
+      round_date: n === "semente" ? "2027-03-01" : "2027-03-02",
+      // Um dia diferente a cada chamada: (monitor, dia da rodada, início) não se repete.
+      range_start: `2027-05-${String(1 + ((Number.parseInt(n.slice(0, 4), 16) || 0) % 28)).padStart(2, "0")}`,
+      range_end: "2027-07-29",
+    }),
+    alterar: { coluna: "error", valor: "alterado" },
+    dono: soLer,
+  },
+  {
     nome: "price_observations",
     pk: "id",
     linha: (c) => ({

@@ -20,6 +20,7 @@ export const EXTRA_EXPORT_COLUMNS = {
   price_checks: "*",
   price_observations: "*",
   price_alerts: "*",
+  price_calendar_pilot: "*",
   notification_log: "*",
   push_subscriptions: "id, user_agent, created_at, last_seen_at",
   telegram_links: "chat_id, linked_at, updated_at",
