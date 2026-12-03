@@ -12,6 +12,8 @@ import {
   staleBackupEmail,
   staleTickEmail,
   unknownBackupEmail,
+  backupFalhouEmail,
+  ultimaExecucaoDoBackup,
 } from "./health";
 
 const now = "2026-11-03T12:00:00.000Z";
@@ -119,5 +121,80 @@ describe("vigia do backup", () => {
     expect(e.text).toContain("há 14 dias");
     expect(e.text).toContain("https://github.com/dono/repo/actions/workflows/supabase-backup.yml");
     expect(staleBackupEmail(null, now, "dono/repo").text).toContain("Não há nenhuma cópia");
+  });
+});
+
+// PR 5 do plano de 02/12 (M1): o ensaio de restauração de 02/12 falhou e ninguém
+// soube. O vigia confere o resultado da última execução do workflow de backup
+// (backup semanal e ensaio mensal), não só a data da cópia.
+describe("resultado da última execução do backup", () => {
+  const run = (conclusion: string | null, created_at: string, status = "completed") => ({
+    status,
+    conclusion,
+    created_at,
+    html_url: "https://github.com/dono/repo/actions/runs/1",
+  });
+  const resp = (...runs: unknown[]) => ({ total_count: runs.length, workflow_runs: runs });
+
+  it("execução com failure gera alerta", () => {
+    expect(ultimaExecucaoDoBackup(resp(run("failure", "2026-12-02T04:29:00Z")))).toEqual({
+      status: "falhou",
+      em: "2026-12-02T04:29:00Z",
+      resultado: "failure",
+      link: "https://github.com/dono/repo/actions/runs/1",
+    });
+  });
+
+  it("execução com success não gera alerta", () => {
+    expect(ultimaExecucaoDoBackup(resp(run("success", "2026-12-02T04:29:00Z")))).toMatchObject({
+      status: "ok",
+    });
+  });
+
+  it("vale a mais recente: falha antiga seguida de sucesso não alerta", () => {
+    const r = resp(run("failure", "2026-12-01T04:00:00Z"), run("success", "2026-12-02T04:00:00Z"));
+    expect(ultimaExecucaoDoBackup(r)).toMatchObject({ status: "ok" });
+  });
+
+  it.each(["cancelled", "timed_out", "startup_failure"])("%s também é falha", (c) => {
+    expect(ultimaExecucaoDoBackup(resp(run(c, "2026-12-02T04:00:00Z")))).toMatchObject({
+      status: "falhou",
+      resultado: c,
+    });
+  });
+
+  it("execução ainda rodando ou pulada não conta: vale a anterior", () => {
+    const r = resp(
+      run("failure", "2026-12-01T04:00:00Z"),
+      run(null, "2026-12-03T04:00:00Z", "in_progress"),
+      run("skipped", "2026-12-02T04:00:00Z"),
+    );
+    expect(ultimaExecucaoDoBackup(r)).toMatchObject({
+      status: "falhou",
+      em: "2026-12-01T04:00:00Z",
+    });
+  });
+
+  it("resposta fora do formato ou sem execução: desconhecido, sem alerta", () => {
+    expect(ultimaExecucaoDoBackup(null)).toEqual({ status: "desconhecido" });
+    expect(ultimaExecucaoDoBackup({ message: "API rate limit exceeded" })).toEqual({
+      status: "desconhecido",
+    });
+    expect(ultimaExecucaoDoBackup(resp())).toEqual({ status: "desconhecido" });
+  });
+
+  it("e-mail da falha diz quando, o resultado e o link da execução, sem dado pessoal", () => {
+    const m = backupFalhouEmail(
+      {
+        em: "2026-12-02T04:29:00Z",
+        resultado: "failure",
+        link: "https://github.com/dono/repo/actions/runs/1",
+      },
+      "dono/repo",
+    );
+    expect(m.subject).toMatch(/backup/i);
+    expect(m.text).toContain("02/12/2026");
+    expect(m.text).toContain("https://github.com/dono/repo/actions/runs/1");
+    expect(m.text).not.toMatch(/@/);
   });
 });

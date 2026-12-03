@@ -4,6 +4,8 @@ import {
   BACKUP_ARTIFACT,
   backupCheck,
   backupCheckOverdue,
+  backupFalhouEmail,
+  ultimaExecucaoDoBackup,
   isTickStale,
   minutesSince,
   RECONCILE_EVERY_MINUTES,
@@ -133,7 +135,7 @@ async function contaDoDono(
  * ALERT_EVERY_HOURS.
  */
 async function alertOwner(
-  claimKey: "watchdog_alert_at" | "backup_alert_at" | "falhas_alert_at",
+  claimKey: "watchdog_alert_at" | "backup_alert_at" | "backup_falha_alert_at" | "falhas_alert_at",
   now: string,
   mail: { subject: string; text: string },
 ): Promise<boolean> {
@@ -156,19 +158,63 @@ async function alertOwner(
   return emailed;
 }
 
+/** Repositório do backup: BACKUP_GITHUB_REPO ("dono/repo") ou as variáveis de sistema da Vercel. */
+function repoDoBackup(): string | null {
+  const env = envOpcional();
+  const owner = env.VERCEL_GIT_REPO_OWNER;
+  const slug = env.VERCEL_GIT_REPO_SLUG;
+  const repo = env.BACKUP_GITHUB_REPO || (owner && slug ? `${owner}/${slug}` : "");
+  return /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : null;
+}
+
+/** Data da última cópia e resultado da última execução do backup (M1). */
+async function checkBackup(now: string) {
+  const copia = await checkCopiaDoBackup(now);
+  const execucao = await checkExecucaoDoBackup(now);
+  return { ...copia, execucao };
+}
+
+/**
+ * Resultado da última execução terminada do workflow de backup (backup semanal e
+ * ensaio mensal), pela API pública do GitHub, sem credencial. Falha, cancelamento
+ * ou tempo esgotado: avisa o dono. Nunca lança.
+ */
+async function checkExecucaoDoBackup(now: string) {
+  try {
+    const repo = repoDoBackup();
+    if (!repo) return { status: "sem repositório" as const };
+    let body: unknown = null;
+    try {
+      const res = await fetch(
+        `https://api.github.com/repos/${repo}/actions/workflows/supabase-backup.yml/runs?per_page=10`,
+        { headers: { accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8_000) },
+      );
+      if (res.ok) body = await res.json();
+    } catch {
+      // rede ou tempo esgotado: fica como "desconhecido"
+    }
+    const execucao = ultimaExecucaoDoBackup(body);
+    if (execucao.status !== "falhou") return execucao;
+    const emailed = await alertOwner(
+      "backup_falha_alert_at",
+      now,
+      backupFalhouEmail(execucao, repo),
+    );
+    return { ...execucao, emailed };
+  } catch {
+    return { status: "erro" as const };
+  }
+}
+
 /**
  * Confere no GitHub (API pública, sem credencial) quando foi feita a última
- * cópia de backup. O repositório vem de BACKUP_GITHUB_REPO ("dono/repo") ou das
- * variáveis de sistema da Vercel. Nunca lança: qualquer falha vira um status.
+ * cópia de backup. Nunca lança: qualquer falha vira um status.
  * Sem conseguir conferir por alguns dias seguidos, avisa o dono.
  */
-async function checkBackup(now: string) {
+async function checkCopiaDoBackup(now: string) {
   try {
-    const env = envOpcional();
-    const owner = env.VERCEL_GIT_REPO_OWNER;
-    const slug = env.VERCEL_GIT_REPO_SLUG;
-    const repo = env.BACKUP_GITHUB_REPO || (owner && slug ? `${owner}/${slug}` : "");
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { status: "sem repositório" as const };
+    const repo = repoDoBackup();
+    if (!repo) return { status: "sem repositório" as const };
     let body: unknown = null;
     try {
       const res = await fetch(
