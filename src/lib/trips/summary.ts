@@ -31,6 +31,18 @@ export function upcomingFlights<F extends FlightLike>(
     .sort((a, b) => a.departs_at.localeCompare(b.departs_at));
 }
 
+/**
+ * Trechos que ainda não terminaram, de qualquer situação, em ordem de partida. Só para a
+ * lista de Passagens: a cancelada ou remarcada antes da data continua à vista, com a
+ * nota da situação, para registrar o reembolso ou reativar.
+ */
+export function futureFlights<F extends FlightLike>(flights: F[], nowIso: string): F[] {
+  const now = Date.parse(nowIso);
+  return flights
+    .filter((f) => Date.parse(f.arrives_at ?? f.departs_at) >= now)
+    .sort((a, b) => a.departs_at.localeCompare(b.departs_at));
+}
+
 export function pastFlights<F extends FlightLike>(flights: F[], nowIso: string): F[] {
   const now = Date.parse(nowIso);
   return flights
