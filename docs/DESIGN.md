@@ -75,7 +75,7 @@ O menu mora só em `src/components/app-nav.tsx`; a moldura, em `src/app/(app)/ap
 - **Item atual:** `aria-current="page"`, fundo `marcado` e letra mais forte. Nunca amarelo nem cor de marca.
 - **A primeira tela se chama "Início".** "Passagens" é a lista de todas as viagens (`/app/passagens`): no menu do computador e como primeira linha de "Mais" no celular. Ela e as telas de uma passagem acendem "Passagens" no computador e "Início" no celular.
 - **Busca na lista** (`?q=`, formulário comum, sem JavaScript): localizador, aeroporto (código ou cidade), companhia ou ponto do ônibus, sem ligar para acentos (`src/lib/trips/busca.ts`). Sem resultado: "Nada encontrado para “…”" e "Limpar busca"; o grupo sem resultado some.
-- **Linha de viagem** (`src/components/linha-de-viagem.tsx`): data, hora e rota, a companhia quando a tela é de procurar, e uma nota embaixo só na exceção (ônibus com os pontos, cancelada). Na lista de Passagens, as próximas viagens ganham, com ícone e palavra, "Compra repetida" (vermelho) e "Check-in aberto" (verde), as duas que pedem ação (`src/lib/trips/notas-da-lista.ts`; decisão do dono em 02/12). Sem filtros: a busca basta.
+- **Linha de viagem** (`src/components/linha-de-viagem.tsx`): data, hora e rota, a companhia quando a tela é de procurar, e uma nota embaixo só na exceção (ônibus com os pontos, cancelada). Na lista de Passagens, as próximas viagens ganham, com ícone e palavra, "Compra repetida" (vermelho) e "Check-in aberto" (verde), as duas que pedem ação (`src/lib/trips/notas-da-lista.ts`; decisão do dono em 02/12). A cancelada ou remarcada antes da data continua em Próximas, com "✕ Cancelada" ou "↻ Remarcada" no lugar dessas notas. Sem filtros: a busca basta.
 
 ## Layout
 

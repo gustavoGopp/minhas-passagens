@@ -6,6 +6,7 @@ import {
   cabeNoTeto,
   MENSAGEM_DO_TETO,
   registrarChamadas,
+  reservarLeitura,
   type OrigemDaExtracao,
 } from "@/lib/extract/consumo";
 import { entradaDoEmail, extractBookings } from "@/lib/extract/extract";
@@ -273,8 +274,8 @@ export async function advanceScan(
       );
 
       // Teto diário: a leitura automática espera o dia seguinte (P25).
-      const origem: OrigemDaExtracao = scan.kind === "sync" ? "automatica" : "varredura";
-      if (!(await cabeNoTeto(scan.user_id, origem, clock(), admin))) {
+      const lei = { origem: origemDe(scan), agora: clock() };
+      if (!(await cabeNoTeto(scan.user_id, lei.origem, lei.agora, admin))) {
         if (scan.last_error !== MENSAGEM_DO_TETO)
           await setScan(admin, scan.id, { last_error: MENSAGEM_DO_TETO });
         return status;
@@ -310,7 +311,7 @@ export async function advanceScan(
         .eq("attempts", m.attempts)
         .select("id");
       if (!claimed.data?.length) continue;
-      const fim = await processMessage(admin, scan, m, token, apiKey, f, origem, deadline);
+      const fim = await processMessage(admin, scan, m, token, apiKey, f, lei, deadline);
       if (fim === "stop") return "error";
       continue;
     }
@@ -319,14 +320,25 @@ export async function advanceScan(
   return status;
 }
 
+/** A reserva da leitura falhou no banco: o erro sobe para a rodada, não vira erro do e-mail. */
+class ReservaIndisponivel extends Error {
+  constructor(readonly causa: unknown) {
+    super("reserva da leitura indisponível");
+  }
+}
+
+/** Leitura automática (sync) conta no teto diário; a busca completa confirmada pelo dono, não. */
+const origemDe = (scan: ScanRow): OrigemDaExtracao =>
+  scan.kind === "sync" ? "automatica" : "varredura";
+
 async function processMessage(
   admin: SupabaseClient,
   scan: ScanRow,
-  m: { id: string; provider_message_id: string; received_at: string | null },
+  m: { id: string; provider_message_id: string; received_at: string | null; attempts?: unknown },
   token: string,
   apiKey: string,
   f: typeof fetch,
-  origem: OrigemDaExtracao,
+  { origem, agora }: { origem: OrigemDaExtracao; agora: number },
   prazo: number,
 ): Promise<"ok" | "stop"> {
   const done = async (patch: Record<string, unknown>) => {
@@ -339,12 +351,27 @@ async function processMessage(
       return "ok";
     }
     const receivedOn = (meta.receivedAt || m.received_at || "").slice(0, 10) || undefined;
+    // A leitura é reservada antes da chamada (B4): duas ao mesmo tempo não passam do
+    // teto. Sem vaga, o e-mail volta para a fila sem gastar tentativa.
+    const naFila = { status: "candidate", attempts: Number(m.attempts ?? 0) };
+    const reserva = await reservarLeitura(scan.user_id, origem, agora, admin).catch(
+      async (e: unknown) => {
+        // Banco fora na hora da reserva: a IA não foi chamada. O e-mail volta para a
+        // fila sem gastar tentativa e a rodada para (como parava antes da reserva).
+        await done(naFila);
+        throw new ReservaIndisponivel(e);
+      },
+    );
+    if (reserva === null) {
+      await done(naFila);
+      return "ok";
+    }
     const r = await extractBookings(
       apiKey,
       entradaDoEmail({ assunto: meta.subject, remetente: meta.from, corpo: text }),
       { allowEmpty: true, receivedOn, prazo },
     );
-    await registrarChamadas(scan.user_id, origem, r.chamadas, admin);
+    await registrarChamadas(scan.user_id, origem, r.chamadas, admin, reserva);
     if (!r.ok) {
       await done({ status: "error", error: r.error.slice(0, 300) });
       // Chave recusada ou sem crédito: para a varredura em vez de errar cada e-mail.
@@ -371,6 +398,7 @@ async function processMessage(
     await done({ status: "extracted", class: classify(meta.subject, text) });
     return "ok";
   } catch (e) {
+    if (e instanceof ReservaIndisponivel) throw e.causa;
     await done({ status: "error", error: (e as Error).message.slice(0, 300) });
     return "ok";
   }

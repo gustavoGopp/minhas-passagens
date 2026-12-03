@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatBRL, monthlySpend, pastFlights, upcomingFlights, type BookingLike } from "./summary";
+import {
+  formatBRL,
+  futureFlights,
+  monthlySpend,
+  pastFlights,
+  upcomingFlights,
+  type BookingLike,
+} from "./summary";
 import { parseMoney } from "./money";
 import { formatInZone, localToUtc, utcToLocal } from "./time";
 
@@ -89,6 +96,14 @@ describe("próximos voos e gastos", () => {
 
   it("voo em andamento ainda conta como próximo", () => {
     expect(upcomingFlights(flights, bookings, "2026-11-05T21:30:00.000Z")[0].id).toBe("2");
+  });
+
+  it("na lista de Passagens, a futura cancelada continua entre as próximas", () => {
+    expect(futureFlights(flights, "2026-11-02T12:00:00.000Z").map((f) => f.id)).toEqual([
+      "2",
+      "3",
+      "1",
+    ]);
   });
 
   it("lista passados do mais recente para o mais antigo, incluindo cancelados", () => {
