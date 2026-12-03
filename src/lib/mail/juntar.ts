@@ -179,24 +179,59 @@ function juntar(membros: Email[], elos: Set<Elo>): Junta {
   };
 }
 
-/** Separa os e-mails em grupos, um por passagem, e junta os que têm mais de um e-mail. */
+/**
+ * Separa os e-mails em grupos, um por passagem, e junta os que têm mais de um e-mail.
+ *
+ * Em duas etapas, para um e-mail não servir de ponte entre passagens diferentes:
+ * 1. e-mails com o mesmo código formam um grupo;
+ * 2. dois grupos só se unem se as passagens JÁ JUNTADAS de cada um puderem ser a mesma
+ *    (a regra de `elo`, aplicada ao grupo inteiro: valor, passageiros, situação). Depois
+ *    de cada união a conta é refeita, então um grupo que ganhou valor não se une a outro
+ *    que também tem.
+ */
 export function agrupar(emails: Email[]): Grupo[] {
   const ordem = [...emails].sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
-  const grupoDe = ordem.map((_, i) => i);
-  const raiz = (i: number): number => (grupoDe[i] === i ? i : (grupoDe[i] = raiz(grupoDe[i])));
-  const elos: { a: number; b: number; elo: Elo }[] = [];
-  for (let a = 0; a < ordem.length; a++)
-    for (let b = a + 1; b < ordem.length; b++) {
-      const e = elo(ordem[a].draft, ordem[b].draft);
-      if (!e) continue;
-      elos.push({ a, b, elo: e });
-      grupoDe[raiz(b)] = raiz(a);
+  interface Monte {
+    membros: Email[];
+    elos: Set<Elo>;
+  }
+  const montes: Monte[] = [];
+  const porCodigo = new Map<string, Monte>();
+  for (const e of ordem) {
+    const codigo = maiusculas(e.draft.locator);
+    const monte = codigo ? porCodigo.get(codigo) : undefined;
+    if (monte) {
+      monte.membros.push(e);
+      monte.elos.add("codigo");
+      continue;
     }
-  const grupos = new Map<number, number[]>();
-  ordem.forEach((_, i) => grupos.set(raiz(i), [...(grupos.get(raiz(i)) ?? []), i]));
-  return [...grupos.values()].map((indices) => {
-    const membros = indices.map((i) => ordem[i]);
-    const dentro = new Set(elos.filter((e) => indices.includes(e.a)).map((e) => e.elo));
-    return { membros, junta: membros.length > 1 ? juntar(membros, dentro) : null };
-  });
+    const novo = { membros: [e], elos: new Set<Elo>() };
+    montes.push(novo);
+    if (codigo) porCodigo.set(codigo, novo);
+  }
+
+  const resumo = (m: Monte) =>
+    m.membros.length > 1 ? juntar(m.membros, m.elos).draft : m.membros[0].draft;
+  const unirUmPar = () => {
+    for (let a = 0; a < montes.length; a++)
+      for (let b = a + 1; b < montes.length; b++) {
+        const e = elo(resumo(montes[a]), resumo(montes[b]));
+        if (!e) continue;
+        montes[a] = {
+          membros: [...montes[a].membros, ...montes[b].membros].sort((x, y) =>
+            x.receivedAt.localeCompare(y.receivedAt),
+          ),
+          elos: new Set([...montes[a].elos, ...montes[b].elos, e]),
+        };
+        montes.splice(b, 1);
+        return true;
+      }
+    return false;
+  };
+  while (unirUmPar());
+
+  return montes.map((m) => ({
+    membros: m.membros,
+    junta: m.membros.length > 1 ? juntar(m.membros, m.elos) : null,
+  }));
 }

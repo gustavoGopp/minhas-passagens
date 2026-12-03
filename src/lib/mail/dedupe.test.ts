@@ -237,6 +237,70 @@ describe("proteções ao juntar e-mails com códigos diferentes", () => {
   });
 });
 
+// Revisão em sessão limpa do PR 148: um e-mail sem valor não pode servir de ponte entre
+// duas passagens que, sozinhas, nunca se juntariam.
+describe("e-mail 'ponte' não junta passagens diferentes", () => {
+  const VOO: Trecho = ["SDU", "CGH", "2026-12-14T07:00"];
+
+  it("duas pessoas no mesmo voo, compras separadas, e o lembrete de uma delas: continuam duas passagens", () => {
+    const d = decidir([
+      email("compra-ana", "2026-11-01T10:00", { locator: "AAA111", amount: "400,00" }, [
+        ["SDU", "CGH", "2026-12-14T07:00", "ANA FICTICIA"],
+      ]),
+      email("compra-bruno", "2026-11-02T10:00", { locator: "BBB222", amount: "350,00" }, [
+        ["SDU", "CGH", "2026-12-14T07:00", "BRUNO FICTICIO"],
+      ]),
+      email("lembrete-ana", "2026-12-12T08:00", { locator: "AAA111" }, [VOO]),
+    ]);
+    expect(d.map((x) => [x.id, x.kind, x.coveredBy])).toEqual([
+      ["compra-ana", "duplicate", "lembrete-ana"],
+      ["compra-bruno", "new", null],
+      ["lembrete-ana", "new", null],
+    ]);
+    expect(d[1].junta).toBeUndefined();
+    expect(d[2].junta!.de.sort()).toEqual(["compra-ana", "lembrete-ana"]);
+    expect(d[2].junta!.draft).toMatchObject({ locator: "AAA111", amount: "400,00" });
+    expect(d[2].junta!.draft.legs.map((l) => l.passenger)).toEqual(["ANA FICTICIA"]);
+  });
+
+  it("cancelou e comprou de novo o mesmo voo: o lembrete do código novo não ressuscita a passagem cancelada", () => {
+    const d = decidir([
+      compra(),
+      email("cancelamento", "2026-11-10T09:00", { locator: "ABC123", status: "cancelled" }, [
+        IDA,
+        VOLTA,
+      ]),
+      email("lembrete-novo", "2026-12-12T08:00", { locator: "NOVO99" }, [IDA]),
+    ]);
+    expect(d.map((x) => [x.id, x.kind, x.coveredBy])).toEqual([
+      ["compra", "duplicate", "cancelamento"],
+      ["cancelamento", "new", null],
+      ["lembrete-novo", "new", null],
+    ]);
+    expect(d[1].junta!.draft).toMatchObject({ status: "cancelled", amount: "800,00" });
+    expect(d[2].junta).toBeUndefined();
+  });
+
+  it("lembrete sem código e sem nome, no mesmo voo de duas compras: entra em uma só, e as compras não se juntam", () => {
+    const d = decidir([
+      email("compra-1", "2026-11-01T10:00", { locator: "AAA111", amount: "400,00" }, [VOO]),
+      email("compra-2", "2026-11-02T10:00", { locator: "BBB222", amount: "350,00" }, [VOO]),
+      email("lembrete", "2026-12-12T08:00", {}, [VOO]),
+    ]);
+    const novas = d.filter((x) => x.kind === "new");
+    expect(novas).toHaveLength(2);
+    expect(novas.map((x) => (x.junta?.draft ?? null)?.amount ?? "350,00").sort()).toEqual([
+      "350,00",
+      "400,00",
+    ]);
+    // Nenhuma passagem juntada tem os dois códigos de compra.
+    for (const x of novas)
+      expect((x.junta?.de ?? []).filter((id) => id.startsWith("compra"))).toHaveLength(
+        x.junta ? 1 : 0,
+      );
+  });
+});
+
 // Fora da tabela 114. Segue a linha 5 da tabela 115 (um e-mail só mexe nos trechos que
 // cita; o que cancela vem desmarcado).
 describe("cancelamento que cita só um dos trechos, nada cadastrado", () => {
