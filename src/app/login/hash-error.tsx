@@ -33,7 +33,7 @@ export function HashError() {
       role="alert"
       className="border-erro-linha bg-erro-fundo text-erro-forte rounded-lg border p-3 text-sm"
     >
-      Detalhe do erro: {message}
+      Não foi possível entrar: {message}
     </p>
   );
 }

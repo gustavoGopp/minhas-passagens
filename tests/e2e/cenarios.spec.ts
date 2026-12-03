@@ -1442,8 +1442,19 @@ test("Páginas soltas: inicial, entrada, privacidade, não encontrada e sem cone
   await expect(page.getByRole("link", { name: "Página inicial" })).toHaveAttribute("href", "/");
   await conferir("entrada");
   await page.goto("/login?erro=access_denied");
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("Não foi possível entrar");
+  const aviso = page.getByRole("main").getByRole("alert");
+  await expect(aviso).toContainText("Não foi possível entrar");
+  // B14: o erro do Google aparece em português, não como "access_denied".
+  await expect(aviso).toContainText("Você cancelou a entrada ou não deu permissão no Google");
+  await expect(aviso).not.toContainText("access_denied");
   await conferir("entrada-com-erro");
+  // O mesmo erro pela volta do login (com a descrição vazia) e pelo trecho depois do "#".
+  await page.goto("/auth/callback?error=access_denied&error_description=");
+  await expect(page).toHaveURL(/\/login\?erro=access_denied$/);
+  await expect(aviso).toContainText("Você cancelou a entrada");
+  await page.goto("/login#error=access_denied");
+  await expect(aviso).toContainText("Não foi possível entrar: Você cancelou a entrada");
+  await expect(aviso).not.toContainText("access_denied");
 
   // Privacidade.
   await page.goto("/privacidade");
