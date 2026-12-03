@@ -94,6 +94,9 @@ describe("vigia e resultado do backup", () => {
   it("a mesma falha não gera um segundo e-mail no mesmo dia", async () => {
     github("failure");
     await chamarVigia();
+    // O primeiro chamado avisa (revisão em sessão limpa: sem isto, o teste passaria
+    // mesmo com o envio quebrado).
+    expect(assuntos()).toEqual(["Minhas Passagens: o backup falhou"]);
     github("failure");
     await chamarVigia();
     expect(assuntos()).toEqual([]);
