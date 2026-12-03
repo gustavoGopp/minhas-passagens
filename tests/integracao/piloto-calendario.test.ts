@@ -31,6 +31,7 @@ vi.mock("web-push", () => ({ default: { sendNotification: enviarPush } }));
 
 const { runTick } = await import("@/lib/jobs/tick");
 const { saveIntegration } = await import("@/lib/integrations/repo");
+const { rodarPilotoDoCalendario } = await import("@/lib/prices/calendario-piloto");
 
 // Segunda-feira, meio-dia em São Paulo. O monitor olha as segundas, das 6h às 10h.
 const DIA_1 = "2027-03-01T15:00:00Z";
@@ -351,7 +352,7 @@ describe("piloto do calendário", () => {
     expect((await pilotComparison(bia.id, noDia(8))).serpUsedThisMonth).toBe(240);
   });
 
-  it("a pessoa lê as próprias linhas do piloto, e só as dela", async () => {
+  it("a pessoa lê as próprias linhas do piloto e não consegue alterá-las", async () => {
     const minhas = await bia.cliente.from("price_calendar_pilot").select("id");
     expect(minhas.error).toBeNull();
     expect((minhas.data ?? []).length).toBeGreaterThan(0);
@@ -361,6 +362,116 @@ describe("piloto do calendário", () => {
       .eq("user_id", bia.id)
       .select("id");
     expect(grava.data ?? []).toEqual([]);
+  });
+});
+
+// Revisão em sessão limpa: o que faltava provar. Abril é mês novo: a cota recomeça.
+describe("piloto do calendário: falhas e corridas", () => {
+  /** Falha plantada nas chamadas ao banco para a tabela do piloto, por método HTTP. */
+  const banco = { falhar: null as "GET" | "POST" | null };
+
+  beforeAll(() => {
+    const redeFalsa = globalThis.fetch;
+    vi.stubGlobal("fetch", async (entrada: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(entrada instanceof Request ? entrada.url : entrada);
+      if (
+        banco.falhar &&
+        url.includes("/rest/v1/price_calendar_pilot") &&
+        (init?.method ?? "GET") === banco.falhar
+      )
+        return json({ message: "falha plantada pelo teste" }, 500);
+      return redeFalsa(entrada, init);
+    });
+  });
+
+  async function monitorDoTeste() {
+    const { data, error } = await admin()
+      .from("price_monitors")
+      .select("*")
+      .eq("id", monitorId)
+      .single();
+    expect(error).toBeNull();
+    return data as Parameters<typeof rodarPilotoDoCalendario>[1];
+  }
+
+  async function checagem(n: number) {
+    const { data, error } = await admin()
+      .from("price_checks")
+      .select("error, dates_with_data, near_skipped, near_requests")
+      .eq("monitor_id", monitorId)
+      .eq("checked_at", noDia(n));
+    expect(error).toBeNull();
+    return data ?? [];
+  }
+
+  it("duas checagens do mesmo monitor ao mesmo tempo: a rodada do dia acontece uma vez só", async () => {
+    rede.chamadas = [];
+    const m = await monitorDoTeste();
+    const chave = "chave-serpapi-ficticia";
+    await Promise.all([
+      rodarPilotoDoCalendario(admin(), m, chave, noDia(40), 0),
+      rodarPilotoDoCalendario(admin(), m, chave, noDia(40), 0),
+    ]);
+    // A última rodada com busca foi em dois pedaços: 2 buscas, e não 4.
+    expect(buscas("google_flights_calendar")).toHaveLength(2);
+    expect((await rodada("2027-04-09")).map((l) => l.requests)).toEqual([1, 1]);
+  });
+
+  it("o piloto não consegue gravar: a checagem normal roda, as buscas por data continuam e a falha fica registrada", async () => {
+    banco.falhar = "POST";
+    await ciclo(41);
+    banco.falhar = null;
+    expect(buscas("google_flights_calendar")).toHaveLength(0);
+    const [c] = await checagem(41);
+    expect(c).toMatchObject({ error: null, near_skipped: null });
+    expect(Number(c.dates_with_data)).toBeGreaterThan(0);
+    expect(buscas("google_flights").length).toBeGreaterThan(0);
+    const falhas = await admin()
+      .from("registro_falhas")
+      .select("origem")
+      .eq("origem", "precos:piloto-do-calendario");
+    expect((falhas.data ?? []).length).toBeGreaterThan(0);
+  });
+
+  it("o piloto não consegue nem contar a cota: a checagem normal roda, sem nenhuma busca na SerpApi", async () => {
+    banco.falhar = "GET";
+    await ciclo(42);
+    banco.falhar = null;
+    const [c] = await checagem(42);
+    expect(c).toMatchObject({ error: null, near_skipped: "não deu para contar a cota" });
+    expect(Number(c.dates_with_data)).toBeGreaterThan(0);
+    expect(rede.para("serpapi.com").filter((x) => x.url.includes("/search.json"))).toEqual([]);
+  });
+
+  it("a busca que não responde fica contada, com o motivo", async () => {
+    serp.calendario = () => {
+      throw new Error("conexão cortada");
+    };
+    await ciclo(43);
+    serp.calendario = (inicio, fim) => calendarioCheio(inicio, fim, 300);
+    const linhas = await rodada("2027-04-12");
+    expect(linhas.length).toBeGreaterThan(0);
+    for (const l of linhas) expect(l).toMatchObject({ requests: 1, error: "sem resposta" });
+    expect((await checagem(43))[0]).toMatchObject({ error: null });
+  });
+
+  it("com a SerpApi lenta, o segundo pedaço fica para outro dia (o piloto não segura a checagem)", async () => {
+    rede.chamadas = [];
+    const m = await monitorDoTeste();
+    // Relógio falso: cada leitura da hora anda 7 segundos.
+    let t = Date.parse(noDia(44));
+    const relogio = () => (t += 7000);
+    await rodarPilotoDoCalendario(
+      admin(),
+      m,
+      "chave-serpapi-ficticia",
+      noDia(44),
+      0,
+      fetch,
+      relogio,
+    );
+    expect(buscas("google_flights_calendar")).toHaveLength(1);
+    expect(await rodada("2027-04-13")).toHaveLength(1);
   });
 });
 

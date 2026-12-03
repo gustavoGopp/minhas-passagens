@@ -35,6 +35,9 @@ export type LeituraDoCalendario =
   | { tipo: "formato"; campos: string[] }
   | { tipo: "erro"; mensagem: string };
 
+/** Espera curta: o piloto roda antes da checagem normal e não pode segurá-la. */
+const ESPERA_DA_BUSCA_MS = 10_000;
+
 export function calendarioUrl(q: PedidoDeCalendario, key: string): string {
   const p = new URLSearchParams({
     engine: "google_flights_calendar",
@@ -121,7 +124,7 @@ export async function buscarCalendario(
 ): Promise<LeituraDoCalendario> {
   let res: Response;
   try {
-    res = await f(calendarioUrl(q, key), { signal: AbortSignal.timeout(25_000) });
+    res = await f(calendarioUrl(q, key), { signal: AbortSignal.timeout(ESPERA_DA_BUSCA_MS) });
   } catch {
     return { tipo: "erro", mensagem: "sem resposta" };
   }

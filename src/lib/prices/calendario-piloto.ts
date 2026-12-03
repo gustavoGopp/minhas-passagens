@@ -31,6 +31,12 @@ const SEMANAS_DO_INTERVALO = 22;
 /** Preço do Travelpayouts serve para comparar se foi visto há no máximo 36 horas. */
 const VALIDADE_DA_OUTRA_FONTE_MS = 36 * 3_600_000;
 
+// O agendador tem 60 s por execução e o piloto roda antes da checagem normal. Por isso
+// as esperas são curtas (a busca tem 10 s, em serpapi-calendario.ts) e o segundo
+// pedaço só sai se o primeiro foi rápido; senão fica para a rodada de outro dia.
+const ESPERA_DO_SALDO_MS = 3_000;
+const PRAZO_DO_SEGUNDO_PEDACO_MS = 6_000;
+
 const linhaSchema = z.object({
   round_date: z.string(),
   requests: z.number(),
@@ -113,7 +119,13 @@ async function rodada(
   now: string,
   usadasPorDataNoMes: number,
   f: FetchLike,
+  relogio: () => number,
 ): Promise<number> {
+  const inicio = relogio();
+  const saldoDe = () =>
+    serpapiSearchesLeft(key, (url, init) =>
+      f(url, { ...init, signal: AbortSignal.timeout(ESPERA_DO_SALDO_MS) }),
+    );
   const today = utcToLocal(now, airportTimeZone(monitor.origin) ?? "America/Sao_Paulo").slice(
     0,
     10,
@@ -141,7 +153,7 @@ async function rodada(
     checked_at: now,
   };
 
-  let saldo = await serpapiSearchesLeft(key, f);
+  let saldo = await saldoDe();
   const hoje = await client
     .from(TABELA)
     .select("requests")
@@ -183,6 +195,7 @@ async function rodada(
   const outra = await precosDaOutraFonte(client, monitor, total, now);
   let feitas = 0;
   for (const intervalo of intervalos) {
+    if (feitas && relogio() - inicio > PRAZO_DO_SEGUNDO_PEDACO_MS) break;
     // A linha é gravada ANTES da busca: se outra checagem do mesmo monitor chegou
     // primeiro, o banco recusa e nada é buscado; e a busca cortada no meio fica contada.
     const reserva = await client
@@ -213,7 +226,7 @@ async function rodada(
       key,
       f,
     );
-    saldo = await serpapiSearchesLeft(key, f);
+    saldo = await saldoDe();
     const interesse = alvos
       .map((t) => t.date)
       .filter((d) => d >= intervalo.inicio && d <= intervalo.fim);
@@ -230,7 +243,8 @@ async function rodada(
 /**
  * Roda o piloto do calendário para o monitor, se ainda não rodou hoje, e devolve quantas
  * buscas de calendário a pessoa já fez no mês (para o teto mensal do app). Nunca lança:
- * se algo falhar, registra a falha e devolve null (quem chama não sabe a cota e não busca).
+ * se algo falhar, registra a falha e devolve só a contagem; se nem contar der, devolve
+ * null (quem chama não sabe a cota e não busca).
  */
 export async function rodarPilotoDoCalendario(
   client: SupabaseClient,
@@ -239,11 +253,12 @@ export async function rodarPilotoDoCalendario(
   now: string,
   usadasPorDataNoMes: number,
   f: FetchLike = fetch,
+  relogio: () => number = Date.now,
 ): Promise<number | null> {
   try {
-    return await rodada(client, monitor, key, now, usadasPorDataNoMes, f);
+    return await rodada(client, monitor, key, now, usadasPorDataNoMes, f, relogio);
   } catch (e) {
     await registrarFalha("precos:piloto-do-calendario", e);
-    return null;
+    return buscasDesde(client, monitor.user_id, monthStart(now)).catch(() => null);
   }
 }
