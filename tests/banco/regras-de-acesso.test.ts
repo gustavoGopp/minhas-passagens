@@ -197,6 +197,88 @@ describe("tabela flights", () => {
     }));
 });
 
+// Regra aprovada pelo dono em 02/12 (PR 4, B2): crédito só se liga a passagem da
+// própria pessoa. Quem barra é a regra por linha, então a prova de quebra (regra
+// aberta) tem de fazer o "nega" falhar.
+describe("tabela refunds_credits", () => {
+  const t = TABELAS.find((x) => x.nome === "refunds_credits")!;
+
+  it("nega: B não cria crédito ligado a uma passagem de A", () =>
+    emTransacao(async (c) => {
+      await concederTudo(c, t.nome);
+      const r = await criar(c, t, B, {
+        ...t.linha(B.ctx, randomUUID()),
+        booking_id: A.ctx.booking,
+      });
+      esperarRecusa(r, "B");
+    }));
+
+  it("nega: B não liga o próprio crédito a uma passagem de A", () =>
+    emTransacao(async (c) => {
+      await concederTudo(c, t.nome);
+      await como(c, B);
+      const r = await tentar(c, `update public.refunds_credits set booking_id = $1 where id = $2`, [
+        A.ctx.booking,
+        B.linhas[t.nome],
+      ]);
+      expect(r.ok && r.linhas, "B ligou o crédito à passagem de A").toBeFalsy();
+    }));
+
+  it("permite: A liga o próprio crédito a uma passagem sua", () =>
+    emTransacao(async (c) => {
+      await como(c, A);
+      const r = await tentar(c, `update public.refunds_credits set booking_id = $1 where id = $2`, [
+        A.ctx.booking,
+        A.linhas[t.nome],
+      ]);
+      expect(r.erro).toBeUndefined();
+      expect(r.linhas).toBe(1);
+    }));
+});
+
+// Regra aprovada pelo dono em 02/12 (PR 4, B2): o e-mail do perfil só muda pelo
+// login (é para ele que vão os avisos). Quem barra é a concessão por coluna, como na
+// chave cifrada: estes testes não chamam concederTudo.
+describe("tabela profiles", () => {
+  it("nega: A não troca o próprio e-mail do perfil pelo navegador", () =>
+    emTransacao(async (c) => {
+      await como(c, A);
+      const r = await tentar(c, `update public.profiles set email = $1 where id = $2`, [
+        "outro@example.com",
+        A.ctx.user,
+      ]);
+      expect(r.ok, "A trocou o e-mail do perfil").toBe(false);
+      expect(r.erro).toMatch(/permission denied/);
+    }));
+
+  // Coluna nova no perfil precisa entrar na lista da migração; senão a tela que grava
+  // nela falha com "permission denied" (revisão em sessão limpa do PR 108).
+  it("permite: A pode alterar toda coluna do perfil menos id, email, created_at e updated_at", () =>
+    emTransacao(async (c) => {
+      await comoServidor(c);
+      const { rows } = await c.query(
+        `select column_name from information_schema.columns
+         where table_schema = 'public' and table_name = 'profiles'
+           and column_name not in ('id', 'email', 'created_at', 'updated_at')
+           and not has_column_privilege('authenticated', 'public.profiles', column_name, 'UPDATE')
+         order by 1`,
+      );
+      expect(rows.map((r) => r.column_name)).toEqual([]);
+    }));
+
+  it("permite: A altera as próprias preferências de aviso", () =>
+    emTransacao(async (c) => {
+      await como(c, A);
+      const r = await tentar(
+        c,
+        `update public.profiles set notify_email = true, display_name = 'Nome fictício' where id = $1`,
+        [A.ctx.user],
+      );
+      expect(r.erro).toBeUndefined();
+      expect(r.linhas).toBe(1);
+    }));
+});
+
 // A chave de API cifrada nunca vai ao navegador, nem para o próprio dono (regra
 // aprovada em 27/11). Aqui quem barra é a concessão por coluna, não a regra por
 // linha: por isso estes testes não chamam concederTudo. A prova de quebra
