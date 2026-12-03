@@ -176,10 +176,40 @@ export class FakeDb {
   set(t: string, rows: Row[]) {
     this.tables.set(t, rows);
   }
+  /**
+   * Funções do banco que o app chama. `reservar_leitura` repete a regra da migração
+   * (20261203130000_reserva_de_leitura.sql): conta as leituras do dia que entram no
+   * teto e, se couber, grava a linha reservada. Um número de sequência faz o papel do id.
+   */
+  private rpc(fn: string, a: Row) {
+    if (fn !== "reservar_leitura")
+      return { data: null, error: { message: `função ${fn} não existe no banco falso` } };
+    const linhas = this.rows("extracoes");
+    const usadas = linhas.filter(
+      (r) =>
+        r.user_id === a.p_user &&
+        r.reforco === false &&
+        (a.p_contam as string[]).includes(r.origem as string) &&
+        String(r.criado_em) >= String(a.p_inicio),
+    ).length;
+    if (a.p_teto != null && usadas >= Number(a.p_teto)) return { data: null, error: null };
+    const id = linhas.length + 1;
+    linhas.push({
+      id,
+      user_id: a.p_user,
+      origem: a.p_origem,
+      modelo: a.p_modelo,
+      reforco: false,
+      resultado: "reservada",
+      criado_em: new Date().toISOString(),
+    });
+    return { data: id, error: null };
+  }
   /** Cliente com a mesma forma do supabase-js (o suficiente para o código do app). */
   client() {
     return {
       from: (t: string) => new Query(this, t),
+      rpc: async (fn: string, args: Row) => this.rpc(fn, args),
     } as unknown as import("@supabase/supabase-js").SupabaseClient;
   }
 }
