@@ -1798,6 +1798,47 @@ test("Lista de Passagens: notas de check-in aberto e compra repetida", async ({
   await conferirTela(page, info, "lista-com-notas");
 });
 
+// Apoio (não é cenário de aceitação): passagem cancelada antes da data continua em
+// Passagens, com ícone e palavra, e a busca mostra o que conta. Antes, sumia até a data
+// passar, e a busca dizia "1 trecho encontrado" sem mostrar nada.
+test("Lista de Passagens: cancelada continua à vista", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const cancelada = await semearVoo(ana, {
+    localizador: "TESTECAN1",
+    origem: "SDU",
+    destino: "CNF",
+    partidaUtc: emDias(20, 7),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTECAN2",
+    origem: "CGH",
+    destino: "SDU",
+    partidaUtc: emDias(25, 19),
+  });
+  await entrar(context, ana, baseURL!);
+
+  await page.goto(`/app/passagens/${cancelada}`);
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Marcar como cancelada" }).click();
+  await expect(page.getByRole("button", { name: "Reativar" })).toBeVisible();
+
+  await page.goto("/app/passagens");
+  const proximas = page.getByRole("region", { name: "Próximas" }).getByRole("listitem");
+  await expect(proximas).toHaveCount(2);
+  const linha = proximas.filter({ hasText: "SDU → CNF" });
+  await expect(linha).toContainText("Cancelada");
+  await expect(proximas.filter({ hasText: "CGH → SDU" })).not.toContainText("Cancelada");
+
+  await page.goto("/app/passagens?q=TESTECAN1");
+  await expect(page.getByText("1 trecho encontrado")).toBeVisible();
+  await expect(page.getByRole("link", { name: /SDU → CNF/ })).toHaveAttribute(
+    "href",
+    `/app/passagens/${cancelada}`,
+  );
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "lista-com-cancelada");
+});
+
 // Apoio (não é cenário de aceitação): "Adicionar passagem nesta data", do dia aberto no
 // Calendário. Decisão do dono: abre com a data e exige conferir a hora antes de salvar.
 test("Adicionar passagem nesta data", async ({ page, context, baseURL }, info) => {

@@ -42,3 +42,4 @@ Faxina (uma vez por mês, mais ou menos): sessão nova, colar "Rode a skill faxi
 - "Antes de abrir para outras pessoas" (P39) ficou fora da etapa 4: estado conferido na issue 41.
 - Não verificado em tela: o aviso de moeda estrangeira no formulário só tem teste de desenho.
 - A versão do npm usada na CI e no início de sessão (11.21.2) é fixada à mão em quatro arquivos; a do Supabase CLI (3.2.0), em `scripts/banco-teste/instalar-supabase-cli.sh`.
+- Frente de telas (03/12): auditoria com capturas em https://claude.ai/artifact/MEzs1Vsw8WFaYymc1FNjDq; os 3 graves entram um PR por vez (G1 cancelada some de Passagens, G2 erro cru em inglês no monitor, G3 aviso marcado que não entrega); médios e leves depois.
