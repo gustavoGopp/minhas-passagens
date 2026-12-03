@@ -97,6 +97,13 @@ export async function importCandidatesAction(
   for (const d of decisions) {
     if (!selected.has(d.id)) continue;
     const c = candidates.find((x) => x.id === d.id)!;
+    // Vários e-mails da mesma passagem: o que se importa é a passagem juntada.
+    const draft = d.junta?.draft ?? c.draft;
+    /** Os outros e-mails que entraram na passagem juntada saem da lista junto com ela. */
+    const fecharGrupo = async (bookingId: string) => {
+      for (const outro of d.junta?.de ?? [])
+        if (outro !== d.id) await marcarCandidato(user.id, outro, "dismissed", bookingId, now);
+    };
     const mark = (status: "imported" | "dismissed", bookingId: string | null) =>
       marcarCandidato(user.id, d.id, status, bookingId, now);
     try {
@@ -111,6 +118,7 @@ export async function importCandidatesAction(
       if (d.kind === "cancel" && d.bookingId) {
         await setTripStatus(user.id, d.bookingId, "cancelled");
         await mark("imported", d.bookingId);
+        await fecharGrupo(d.bookingId);
         out.cancelled++;
         continue;
       }
@@ -119,7 +127,7 @@ export async function importCandidatesAction(
         const current = await getTrip(user.id, d.bookingId);
         if (!current) throw new Recusa("A passagem a atualizar não existe mais.");
         const used = new Set<string>();
-        const legs = c.draft.legs.map((l) => {
+        const legs = draft.legs.map((l) => {
           const same = current.flights.find(
             (f) =>
               !used.has(f.id) &&
@@ -135,21 +143,23 @@ export async function importCandidatesAction(
           throw new Recusa(parsed.error.issues[0]?.message ?? "Confira esta passagem.");
         await updateTrip(user.id, d.bookingId, rowsFromDraft(parsed.data));
         await mark("imported", d.bookingId);
+        await fecharGrupo(d.bookingId);
         out.updated++;
         continue;
       }
-      const parsed = draftSchema.safeParse(c.draft);
+      const parsed = draftSchema.safeParse(draft);
       if (!parsed.success)
         throw new Recusa(parsed.error.issues[0]?.message ?? "Confira esta passagem.");
       const id = await createTrip(user.id, rowsFromDraft(parsed.data));
       await mark("imported", id);
+      await fecharGrupo(id);
       out.imported++;
     } catch (e) {
       // Recusa da conferência vai para a tela; falha técnica vai para o registro (G2).
       let motivo = "não deu para gravar agora. Tente de novo.";
       if (e instanceof Recusa) motivo = importMessage(e.message);
       else await registrarFalha("tela:importar", e);
-      out.errors.push(`${c.draft.locator || "sem localizador"}: ${motivo}`);
+      out.errors.push(`${draft.locator || "sem localizador"}: ${motivo}`);
     }
   }
   revalidatePath(PATH);

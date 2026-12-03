@@ -1,0 +1,256 @@
+// Tabela 114, aprovada pelo dono em 03/12 ("Aprovo as 7 tabelas e as decisões da
+// importação"): nada cadastrado, e a mesma leitura do Gmail pega vários e-mails da
+// mesma passagem. Uma linha da tabela = um teste com o número da linha. Mudar uma linha
+// pede a aprovação do dono.
+//
+// Regra em uma frase: com vários e-mails da mesma passagem, o mais novo decide HORÁRIO e
+// SITUAÇÃO só dos trechos que cita; VALOR e DATA DA COMPRA vêm do e-mail de compra;
+// trecho que só o e-mail antigo cita continua.
+//
+// Passagem de exemplo (fictícia): ida SDU→CGH seg 14/12 07:00; volta CGH→SDU qui 17/12
+// 19:00; R$ 800,00; comprada em 01/11.
+import { describe, expect, it } from "vitest";
+import { emptyDraft, type BookingDraft } from "@/lib/trips/draft";
+import { decideCandidates, type Candidate } from "./dedupe";
+
+type Trecho = [origem: string, destino: string, partida: string, passageiro?: string];
+
+const IDA: Trecho = ["SDU", "CGH", "2026-12-14T07:00"];
+const VOLTA: Trecho = ["CGH", "SDU", "2026-12-17T19:00"];
+
+function email(
+  id: string,
+  recebidoEm: string,
+  campos: Partial<BookingDraft>,
+  trechos: Trecho[],
+): Candidate {
+  return {
+    id,
+    receivedAt: `${recebidoEm}:00Z`,
+    draft: {
+      ...emptyDraft(),
+      source: "email",
+      airline: "G3",
+      // Sem data de compra no texto, a leitura usa a data do e-mail.
+      purchased_on: recebidoEm.slice(0, 10),
+      ...campos,
+      legs: trechos.map(([origin, destination, departure_local, passenger]) => ({
+        airline: "G3",
+        flight_number: "",
+        origin,
+        destination,
+        departure_local,
+        arrival_local: "",
+        passenger: passenger ?? "",
+      })),
+    },
+  };
+}
+
+const compra = (trechos: Trecho[] = [IDA, VOLTA], campos: Partial<BookingDraft> = {}) =>
+  email("compra", "2026-11-01T10:00", { locator: "ABC123", amount: "800,00", ...campos }, trechos);
+
+const decidir = (candidates: Candidate[]) =>
+  decideCandidates({ candidates, bookings: [], flights: [] });
+
+/** A única passagem que sobra para importar (as outras linhas são "já cadastrada"). */
+function aUnica(candidates: Candidate[]) {
+  const novas = decidir(candidates).filter((d) => d.kind !== "duplicate");
+  expect(novas).toHaveLength(1);
+  return novas[0];
+}
+
+const trechosDe = (d: BookingDraft) =>
+  d.legs.map((l) => `${l.origin}-${l.destination} ${l.departure_local}`);
+
+describe("tabela 114: vários e-mails da mesma passagem, nada cadastrado", () => {
+  it("linha 1: compra (ida e volta, R$ 800) + lembrete de check-in da ida → uma passagem, ida e volta, R$ 800, comprada em 01/11", () => {
+    const lembrete = email("lembrete", "2026-12-12T08:00", { locator: "ABC123" }, [IDA]);
+    const d = decidir([compra(), lembrete]);
+    expect(d.map((x) => [x.id, x.kind, x.coveredBy])).toEqual([
+      ["compra", "duplicate", "lembrete"],
+      ["lembrete", "new", null],
+    ]);
+    const junta = d[1].junta!;
+    expect(junta.de.sort()).toEqual(["compra", "lembrete"]);
+    expect(trechosDe(junta.draft)).toEqual([
+      "SDU-CGH 2026-12-14T07:00",
+      "CGH-SDU 2026-12-17T19:00",
+    ]);
+    expect(junta.draft).toMatchObject({
+      locator: "ABC123",
+      amount: "800,00",
+      purchased_on: "2026-11-01",
+      status: "active",
+    });
+    expect(junta.aviso).toBeNull();
+  });
+
+  it("linha 2: compra + lembrete da ida + lembrete da volta → igual à linha 1", () => {
+    const unica = aUnica([
+      compra(),
+      email("lembrete-ida", "2026-12-12T08:00", { locator: "ABC123" }, [IDA]),
+      email("lembrete-volta", "2026-12-15T08:00", { locator: "ABC123" }, [VOLTA]),
+    ]);
+    expect(unica.id).toBe("lembrete-volta");
+    expect(trechosDe(unica.junta!.draft)).toEqual([
+      "SDU-CGH 2026-12-14T07:00",
+      "CGH-SDU 2026-12-17T19:00",
+    ]);
+    expect(unica.junta!.draft).toMatchObject({ amount: "800,00", purchased_on: "2026-11-01" });
+  });
+
+  it("linha 3: compra de um trecho só (R$ 412) + lembrete do mesmo trecho → um trecho, R$ 412, data da compra do e-mail de compra", () => {
+    const unica = aUnica([
+      compra([IDA], { amount: "412,00" }),
+      email("lembrete", "2026-12-12T08:00", { locator: "ABC123" }, [IDA]),
+    ]);
+    expect(trechosDe(unica.junta!.draft)).toEqual(["SDU-CGH 2026-12-14T07:00"]);
+    expect(unica.junta!.draft).toMatchObject({ amount: "412,00", purchased_on: "2026-11-01" });
+  });
+
+  it("linha 4: compra (ida e volta) + remarcação que cita os dois trechos (ida 09:00) → ida 09:00, volta 19:00, R$ 800, comprada em 01/11", () => {
+    const unica = aUnica([
+      compra(),
+      email("remarcacao", "2026-11-20T15:00", { locator: "ABC123" }, [
+        ["SDU", "CGH", "2026-12-14T09:00"],
+        VOLTA,
+      ]),
+    ]);
+    expect(trechosDe(unica.junta!.draft)).toEqual([
+      "SDU-CGH 2026-12-14T09:00",
+      "CGH-SDU 2026-12-17T19:00",
+    ]);
+    expect(unica.junta!.draft).toMatchObject({ amount: "800,00", purchased_on: "2026-11-01" });
+  });
+
+  it("linha 5: agência (pedido, R$ 800) + confirmação da companhia (outro código, sem valor), mesmos horários → 2 trechos, R$ 800, vendedor = agência, código da companhia e pedido nas notas", () => {
+    const unica = aUnica([
+      email(
+        "agencia",
+        "2026-11-01T10:00",
+        { locator: "PED998877", amount: "800,00", channel: "agency", seller: "Agência Fictícia" },
+        [IDA, VOLTA],
+      ),
+      email("companhia", "2026-11-01T10:05", { locator: "ABC123" }, [IDA, VOLTA]),
+    ]);
+    expect(unica.junta!.draft.legs).toHaveLength(2);
+    expect(unica.junta!.draft).toMatchObject({
+      locator: "ABC123",
+      amount: "800,00",
+      channel: "agency",
+      seller: "Agência Fictícia",
+      purchased_on: "2026-11-01",
+    });
+    expect(unica.junta!.draft.notes).toContain("PED998877");
+    expect(unica.junta!.aviso).toBe("Juntado por voo igual, códigos diferentes.");
+  });
+
+  it("linha 6: agência (ida e volta, R$ 800) + lembrete da companhia só da ida (outro código) → uma passagem, ida e volta, R$ 800", () => {
+    const unica = aUnica([
+      email(
+        "agencia",
+        "2026-11-01T10:00",
+        { locator: "PED998877", amount: "800,00", channel: "agency", seller: "Agência Fictícia" },
+        [IDA, VOLTA],
+      ),
+      email("lembrete", "2026-12-12T08:00", { locator: "ABC123" }, [IDA]),
+    ]);
+    expect(trechosDe(unica.junta!.draft)).toEqual([
+      "SDU-CGH 2026-12-14T07:00",
+      "CGH-SDU 2026-12-17T19:00",
+    ]);
+    expect(unica.junta!.draft).toMatchObject({ amount: "800,00", locator: "ABC123" });
+    expect(unica.junta!.aviso).toBe("Juntado por voo igual, códigos diferentes.");
+  });
+
+  it("linha 6 (decisão 2): se o horário do lembrete difere do da compra da agência, vale o do e-mail mais novo, com pedido de conferência", () => {
+    const unica = aUnica([
+      email(
+        "agencia",
+        "2026-11-01T10:00",
+        { locator: "PED998877", amount: "800,00", channel: "agency", seller: "Agência Fictícia" },
+        [IDA, VOLTA],
+      ),
+      email("lembrete", "2026-12-12T08:00", { locator: "ABC123" }, [
+        ["SDU", "CGH", "2026-12-14T07:40"],
+      ]),
+    ]);
+    expect(trechosDe(unica.junta!.draft)).toEqual([
+      "SDU-CGH 2026-12-14T07:40",
+      "CGH-SDU 2026-12-17T19:00",
+    ]);
+    expect(unica.junta!.draft.amount).toBe("800,00");
+    expect(unica.junta!.aviso).toBe("Juntado por rota e dia; horário diferente: confira.");
+  });
+
+  it("linha 7: compra (ida e volta) + cancelamento mais novo que cita os dois trechos → uma passagem cancelada, com R$ 800 e a data da compra, DESMARCADA", () => {
+    const unica = aUnica([
+      compra(),
+      email("cancelamento", "2026-11-25T09:00", { locator: "ABC123", status: "cancelled" }, [
+        IDA,
+        VOLTA,
+      ]),
+    ]);
+    expect(unica.kind).toBe("new");
+    expect(unica.junta!.draft).toMatchObject({
+      status: "cancelled",
+      amount: "800,00",
+      purchased_on: "2026-11-01",
+    });
+    expect(unica.junta!.draft.legs).toHaveLength(2);
+    expect(unica.desmarcada).toBe(true);
+  });
+});
+
+describe("proteções ao juntar e-mails com códigos diferentes", () => {
+  const outra = (campos: Partial<BookingDraft>, trechos: Trecho[]) =>
+    email("outra", "2026-11-02T10:00", { locator: "XYZ789", ...campos }, trechos);
+
+  it("mesmo voo com nomes de passageiro diferentes não se junta", () => {
+    const d = decidir([
+      compra([["SDU", "CGH", "2026-12-14T07:00", "ANA FICTICIA"]]),
+      outra({}, [["SDU", "CGH", "2026-12-14T07:00", "BRUNO FICTICIO"]]),
+    ]);
+    expect(d.map((x) => x.kind)).toEqual(["new", "new"]);
+    expect(d.every((x) => !x.junta)).toBe(true);
+  });
+
+  it("dois e-mails do mesmo voo, cada um com o seu valor, não se juntam (são duas compras)", () => {
+    const d = decidir([compra([IDA]), outra({ amount: "350,00" }, [IDA])]);
+    expect(d.map((x) => x.kind)).toEqual(["new", "new"]);
+  });
+
+  it("companhias diferentes na mesma rota e hora não se juntam", () => {
+    const d = decidir([compra([IDA]), outra({ airline: "LA" }, [IDA])]);
+    expect(d.map((x) => x.kind)).toEqual(["new", "new"]);
+  });
+
+  it("fora de agência × companhia, horário diferente com código diferente não se junta", () => {
+    const d = decidir([compra([IDA]), outra({}, [["SDU", "CGH", "2026-12-14T07:40"]])]);
+    expect(d.map((x) => x.kind)).toEqual(["new", "new"]);
+  });
+
+  it("passagem sozinha continua como veio, sem 'junta'", () => {
+    const d = decidir([compra()]);
+    expect(d).toEqual([{ id: "compra", kind: "new", bookingId: null, coveredBy: null }]);
+  });
+});
+
+// Fora da tabela 114. Segue a linha 5 da tabela 115 (um e-mail só mexe nos trechos que
+// cita; o que cancela vem desmarcado).
+describe("cancelamento que cita só um dos trechos, nada cadastrado", () => {
+  it("não cancela a passagem inteira: o trecho citado sai, com nota, e a linha vem desmarcada com aviso", () => {
+    const unica = aUnica([
+      compra(),
+      email("cancelamento", "2026-11-25T09:00", { locator: "ABC123", status: "cancelled" }, [
+        VOLTA,
+      ]),
+    ]);
+    expect(unica.junta!.draft.status).toBe("active");
+    expect(trechosDe(unica.junta!.draft)).toEqual(["SDU-CGH 2026-12-14T07:00"]);
+    expect(unica.junta!.draft.notes).toMatch(/CGH → SDU.*17\/12\/2026.*cancelado/);
+    expect(unica.junta!.aviso).toBe("O e-mail mais novo cancela só um trecho: confira.");
+    expect(unica.desmarcada).toBe(true);
+  });
+});

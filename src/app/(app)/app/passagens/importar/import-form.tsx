@@ -15,8 +15,12 @@ export interface CandidateView {
   apoio: string;
   receivedOn: string;
   gmailUrl: string | null;
-  /** Ano suspeito (voo antes do e-mail ou quase um ano depois). */
+  /** Ano suspeito, ou o motivo de conferir uma passagem juntada de vários e-mails. */
   warning: string | null;
+  /** Quantos e-mails entraram nesta passagem (1 = só este). */
+  emails: number;
+  /** Vem desmarcada mesmo sendo nova (passagem cancelada ou com trecho cancelado). */
+  desmarcada: boolean;
 }
 
 const KIND: Record<CandidateView["kind"], string> = {
@@ -29,7 +33,7 @@ const KIND: Record<CandidateView["kind"], string> = {
 /**
  * Revisão em lote (visual A3): uma passagem por linha, com a caixa de importar, a
  * rota e o dia; o ano suspeito vira "confira" com ícone. Novas, remarcações e
- * cancelamentos vêm marcados; as já cadastradas, não.
+ * cancelamentos vêm marcados; as já cadastradas e as novas que já chegam canceladas, não.
  */
 export function ImportForm({ items }: { items: CandidateView[] }) {
   const [state, action, pending] = useActionState<ImportState, FormData>(
@@ -50,7 +54,7 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
                 type="checkbox"
                 name="candidate"
                 value={c.id}
-                defaultChecked={c.kind !== "duplicate"}
+                defaultChecked={c.kind !== "duplicate" && !c.desmarcada}
                 className="accent-marca mt-1 h-5 w-5"
               />
               <span className="flex flex-col gap-0.5">
@@ -60,6 +64,7 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
                 <span className="text-apagado text-sm">
                   <span className="text-texto-medio font-medium">{KIND[c.kind]}</span>, e-mail de{" "}
                   {c.receivedOn}
+                  {c.emails > 1 ? ` (junta ${c.emails} e-mails desta passagem)` : null}
                 </span>
               </span>
             </label>
