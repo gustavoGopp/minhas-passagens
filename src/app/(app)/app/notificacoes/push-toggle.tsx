@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { acaoDeLinha, button, Estado } from "@/components/ui";
@@ -16,11 +17,18 @@ function urlBase64ToUint8Array(base64: string): Uint8Array<ArrayBuffer> {
 
 type Status = "checking" | "unsupported" | "needs-install" | "off" | "on" | "denied" | "error";
 
-export function PushToggle() {
+/**
+ * Notificação neste aparelho. Ligar já marca o canal (a caixa e o botão são um passo
+ * só); a página se atualiza para a caixa e o aviso do topo mudarem junto.
+ * `configurado`: a instalação tem a chave de push; sem ela, não há o que ligar.
+ */
+export function PushToggle({ configurado }: { configurado: boolean }) {
+  const router = useRouter();
   const [status, setStatus] = useState<Status>("checking");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!configurado) return;
     void (async () => {
       if (
         !("serviceWorker" in navigator) ||
@@ -37,7 +45,7 @@ export function PushToggle() {
       const sub = await reg.pushManager.getSubscription();
       setStatus(sub ? "on" : "off");
     })().catch(() => setStatus("error"));
-  }, []);
+  }, [configurado]);
 
   async function enable() {
     setBusy(true);
@@ -50,8 +58,10 @@ export function PushToggle() {
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(key),
       });
-      await savePushSubscriptionAction(sub.toJSON(), navigator.userAgent);
+      const salvo = await savePushSubscriptionAction(sub.toJSON(), navigator.userAgent);
+      if (!salvo.ok) throw new Error("não salvou");
       setStatus("on");
+      router.refresh();
     } catch {
       setStatus(Notification.permission === "denied" ? "denied" : "error");
     } finally {
@@ -69,6 +79,7 @@ export function PushToggle() {
     }
     setStatus("off");
     setBusy(false);
+    router.refresh();
   }
 
   const texto: Record<Status, { tom: "ok" | "neutro" | "problema"; palavra: string }> = {
@@ -84,10 +95,12 @@ export function PushToggle() {
     denied: {
       tom: "problema",
       palavra:
-        "Permissão negada. Libere as notificações deste site nas configurações do navegador.",
+        "Permissão negada neste aparelho. Libere as notificações deste site nas configurações do navegador.",
     },
     error: { tom: "problema", palavra: "Não foi possível ligar agora. Tente de novo." },
   };
+
+  if (!configurado) return <Estado tom="neutro">Não configurado nesta instalação</Estado>;
 
   return (
     <div className="flex flex-col items-start gap-1">

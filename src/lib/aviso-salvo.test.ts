@@ -7,6 +7,10 @@ describe("texto do aviso de salvo, a partir do endereço", () => {
     expect(avisoDeSalvo("monitor", "1")).toBe("Monitor salvo.");
   });
 
+  it("preferências de aviso", () => {
+    expect(avisoDeSalvo("preferencias", "1")).toBe("Preferências salvas.");
+  });
+
   it("várias passagens de uma vez", () => {
     expect(avisoDeSalvo("passagens", "1")).toBe("1 passagem salva.");
     expect(avisoDeSalvo("passagens", "3")).toBe("3 passagens salvas.");
