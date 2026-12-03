@@ -13,6 +13,7 @@ import { vistaDoCandidato, resumoDaRevisao } from "@/lib/mail/revisao";
 import { rascunhoGuardado } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
 import { Confirmar, FaltaAnthropic, Ocioso, SemGmail, Varrendo } from "./_partes/blocos";
+import { motivoDaBuscaParada } from "./_partes/busca-parada";
 import { dismissPendingAction } from "./actions";
 import { ImportForm, type CandidateView } from "./import-form";
 
@@ -124,7 +125,7 @@ async function ImportState() {
               </Estado>
             ) : scan?.status === "error" ? (
               <p role="alert" className="text-erro">
-                A última busca parou: {scan.last_error}
+                {motivoDaBuscaParada(scan.last_error, MENSAGEM_DO_TETO)}
               </p>
             ) : null
           }

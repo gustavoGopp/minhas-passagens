@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { registrarFalha } from "@/lib/falhas";
 import { enviarTeste, guardarCodigoTelegram } from "@/lib/notify/acoes";
 import { getConfig } from "@/lib/notify/config";
 import { endpointDePushConhecido } from "@/lib/notify/push-endpoint";
@@ -23,7 +24,8 @@ export async function telegramLinkAction(): Promise<LinkState> {
   try {
     await guardarCodigoTelegram(user.id, token, new Date(Date.now() + 15 * 60_000).toISOString());
   } catch (e) {
-    return { error: (e as Error).message };
+    await registrarFalha("tela:telegram", e);
+    return { error: "Não deu para gerar o link agora. Tente de novo em alguns minutos." };
   }
   return { url: `https://t.me/${telegram_bot_username}?start=${token}` };
 }

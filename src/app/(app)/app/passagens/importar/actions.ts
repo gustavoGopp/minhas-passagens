@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { registrarFalha } from "@/lib/falhas";
 import { decideCandidates } from "@/lib/mail/dedupe";
 import {
   avancarBusca,
@@ -17,6 +18,9 @@ import { draftFromRows, draftSchema, rowsFromDraft } from "@/lib/trips/draft";
 import { createTrip, getTrip, listTrips, setTripStatus, updateTrip } from "@/lib/trips/repo";
 
 const PATH = "/app/passagens/importar";
+
+/** Recusa da conferência do rascunho (texto em português feito pelo app): vai para a tela. */
+class Recusa extends Error {}
 
 export async function startScanAction() {
   const user = await getCurrentUser();
@@ -76,7 +80,8 @@ export async function importCandidatesAction(
   try {
     candidates = await candidatosPendentes(user.id);
   } catch (e) {
-    return { errors: [(e as Error).message] };
+    await registrarFalha("tela:importar", e);
+    return { errors: ["Não deu para ler as passagens encontradas agora. Tente de novo."] };
   }
   const trips = await listTrips(user.id);
   const decisions = decideCandidates({ candidates, ...trips });
@@ -112,7 +117,7 @@ export async function importCandidatesAction(
       if (d.kind === "update" && d.bookingId) {
         // Remarcação: troca só os trechos e mantém valores e etiquetas da compra.
         const current = await getTrip(user.id, d.bookingId);
-        if (!current) throw new Error("passagem não encontrada");
+        if (!current) throw new Recusa("A passagem a atualizar não existe mais.");
         const used = new Set<string>();
         const legs = c.draft.legs.map((l) => {
           const same = current.flights.find(
@@ -127,21 +132,24 @@ export async function importCandidatesAction(
         const merged = { ...draftFromRows(current.booking, current.flights), legs };
         const parsed = draftSchema.safeParse(merged);
         if (!parsed.success)
-          throw new Error(parsed.error.issues[0]?.message ?? "rascunho inválido");
+          throw new Recusa(parsed.error.issues[0]?.message ?? "Confira esta passagem.");
         await updateTrip(user.id, d.bookingId, rowsFromDraft(parsed.data));
         await mark("imported", d.bookingId);
         out.updated++;
         continue;
       }
       const parsed = draftSchema.safeParse(c.draft);
-      if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "rascunho inválido");
+      if (!parsed.success)
+        throw new Recusa(parsed.error.issues[0]?.message ?? "Confira esta passagem.");
       const id = await createTrip(user.id, rowsFromDraft(parsed.data));
       await mark("imported", id);
       out.imported++;
     } catch (e) {
-      out.errors.push(
-        `${c.draft.locator || "sem localizador"}: ${importMessage((e as Error).message)}`,
-      );
+      // Recusa da conferência vai para a tela; falha técnica vai para o registro (G2).
+      let motivo = "não deu para gravar agora. Tente de novo.";
+      if (e instanceof Recusa) motivo = importMessage(e.message);
+      else await registrarFalha("tela:importar", e);
+      out.errors.push(`${c.draft.locator || "sem localizador"}: ${motivo}`);
     }
   }
   revalidatePath(PATH);

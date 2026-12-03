@@ -923,6 +923,64 @@ test("Lista de Preços", async ({ page, context, baseURL }, info) => {
   await expect(feriadoes.getByRole("button", { name: "Monitorar este feriadão" })).toHaveCount(0);
 });
 
+// G2 da auditoria de telas: a checagem que falhou aparece em português, com o que fazer,
+// na lista e dentro do monitor; o erro técnico continua gravado como estava.
+test("Monitor que falhou: frase em português", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const chave = await db.from("user_integrations").insert({
+    user_id: ana.id,
+    provider: "travelpayouts",
+    encrypted_key: "chave-ficticia-de-teste",
+    key_hint: "…FIC",
+  });
+  if (chave.error) throw chave.error;
+  const monitor = async (name: string, last_error: string) => {
+    const r = await db
+      .from("price_monitors")
+      .insert({
+        user_id: ana.id,
+        name,
+        kind: "weekly",
+        rule: { kind: "weekly", slots: [{ weekday: 1, from: "00:00", to: "08:00" }] },
+        origin: "SDU",
+        destination: "CGH",
+        target_cents: 25000,
+        margin_cents: 5000,
+        last_error,
+      })
+      .select("id")
+      .single();
+    if (r.error) throw r.error;
+    return r.data.id as string;
+  };
+  const recusada = await monitor("Chave recusada", "Travelpayouts HTTP 401: Unauthorized");
+  await monitor("Fonte fora do ar", "Falha na consulta: fetch failed");
+  await entrar(context, ana, baseURL!);
+
+  await page.goto("/app/monitor");
+  const linhas = page.getByRole("region", { name: "Seus monitores" }).getByRole("listitem");
+  await expect(linhas.filter({ hasText: "Chave recusada" })).toContainText(
+    "A fonte de preços recusou a chave. Cadastre outra em Integrações.",
+  );
+  await expect(linhas.filter({ hasText: "Fonte fora do ar" })).toContainText(
+    "A fonte de preços não respondeu. O app tenta de novo na próxima checagem.",
+  );
+  await expect(page.getByText(/HTTP 401|Unauthorized|fetch failed/)).toHaveCount(0);
+
+  await page.goto(`/app/monitor/${recusada}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chave recusada");
+  await expect(page.getByRole("main")).toContainText(
+    "A fonte de preços recusou a chave. Cadastre outra em Integrações.",
+  );
+  await expect(page.getByText(/HTTP 401|Unauthorized/)).toHaveCount(0);
+  await conferirTela(page, info, "monitor-falhou");
+
+  // Só a tela muda: o banco guarda o erro técnico, para diagnóstico.
+  const gravado = await db.from("price_monitors").select("last_error").eq("id", recusada).single();
+  expect(gravado.data).toEqual({ last_error: "Travelpayouts HTTP 401: Unauthorized" });
+});
+
 // Apoio à repaginação (não é cenário de aceitação): a tela de um monitor.
 test("Monitor por dentro", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");

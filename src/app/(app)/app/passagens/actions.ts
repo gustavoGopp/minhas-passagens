@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { registrarFalha } from "@/lib/falhas";
 import { MENSAGEM_DO_TETO, registrarChamadas, reservarLeitura } from "@/lib/extract/consumo";
 import { extractBookings, type ExtractInput } from "@/lib/extract/extract";
 import { getDecryptedKey } from "@/lib/integrations/repo";
@@ -114,7 +115,14 @@ export async function saveBookingAction(_prev: SaveState, formData: FormData): P
     if (id) await updateTrip(user.id, id, rows);
     else id = await createTrip(user.id, rows);
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Falha ao salvar." };
+    // O detalhe técnico vai para o registro de falhas; a tela diz o que fazer (G2).
+    await registrarFalha("tela:salvar-passagem", e);
+    const semTrechos = e instanceof Error && /ficou gravada sem trechos/.test(e.message);
+    return {
+      error: semTrechos
+        ? "Não deu para salvar os trechos. A passagem ficou gravada sem trechos: apague-a na lista e cadastre de novo."
+        : "Não deu para salvar agora. Confira a passagem e tente de novo.",
+    };
   }
   revalidatePath("/app");
   revalidatePath(`/app/passagens/${id}`);
@@ -158,9 +166,9 @@ export async function colarOnibusAction(
       gravadas++;
     }
   } catch (e) {
-    const motivo = e instanceof Error ? e.message : "Falha ao salvar.";
+    await registrarFalha("tela:colar-onibus", e);
     return {
-      error: `${motivo} ${gravadas} de ${rascunhos.length} foram gravadas. Cole a lista de novo: as já gravadas são puladas.`,
+      error: `Não deu para gravar agora. ${gravadas} de ${rascunhos.length} foram gravadas. Cole a lista de novo: as já gravadas são puladas.`,
     };
   } finally {
     if (gravadas) revalidatePath("/app");

@@ -3,8 +3,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { registrarFalha } from "@/lib/falhas";
 import { getDecryptedKey } from "@/lib/integrations/repo";
 import { runPilot, type PilotReport } from "@/lib/prices/pilot";
+import { ProviderAuthError } from "@/lib/prices/providers/types";
 import { verificarAgora } from "@/lib/prices/verificar-agora";
 import { deleteMonitor, getMonitor, saveMonitor, setMonitorActive } from "@/lib/prices/repo";
 import { loadHolidayContext } from "@/lib/holidays/context";
@@ -14,6 +16,7 @@ import { horizonFor, longWeekendPlan, PONTE_AEREA } from "@/lib/prices/rule";
 import { monitorInputSchema, type MonitorInput } from "@/lib/prices/schema";
 import { getProfile } from "@/lib/profiles/repo";
 import { parseMoney } from "@/lib/trips/money";
+import { CHAVE_RECUSADA, erroDaChecagem } from "./erro-da-checagem";
 
 export interface MonitorFormState {
   ok?: boolean;
@@ -132,7 +135,7 @@ export async function checkNowAction(
   }
   const r = await verificarAgora(user.id, monitor);
   refresh(id);
-  if (!r.ok) return { error: r.error };
+  if (!r.ok) return { error: erroDaChecagem(r.error) ?? undefined };
   const s = r.result.summary;
   return {
     ok: true,
@@ -171,7 +174,9 @@ export async function runPilotAction(_prev: PilotState, fd: FormData): Promise<P
   try {
     return { report: await runPilot({ token: key, today, weeks }) };
   } catch (e) {
-    return { error: (e as Error).message };
+    if (e instanceof ProviderAuthError) return { error: CHAVE_RECUSADA };
+    await registrarFalha("tela:piloto", e);
+    return { error: "A fonte de preços não respondeu. Tente de novo em alguns minutos." };
   }
 }
 
