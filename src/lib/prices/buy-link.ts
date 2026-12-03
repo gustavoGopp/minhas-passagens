@@ -50,7 +50,7 @@ export function buyUrlFor(input: {
 }
 
 /**
- * Link da página do monitor: sempre o Google Flights (pedido do dono em 03/12).
+ * Link da página do monitor e dos avisos: sempre o Google Flights (pedido do dono em 03/12).
  * Mantém o link da fonte quando ele já é do Google Flights (SerpApi); no resto
  * (Aviasales, sem link, link inseguro), a busca com rota e data.
  */

@@ -64,7 +64,7 @@ describe("safeBuyUrl", () => {
 });
 
 // Pedido do dono em 03/12: na página do monitor, "Ver onde comprar" abre sempre o
-// Google Flights. Os avisos continuam com o link da fonte (buyUrlFor).
+// Google Flights. Os avisos seguem a mesma regra (veja "avisos com o link").
 describe("página do monitor: sempre o Google Flights", () => {
   const base = { origin: "SDU", destination: "CGH", date: "2026-11-09" };
   const AVIASALES = "https://www.aviasales.com/search/SDU0911CGH1?t=abc";
@@ -94,7 +94,7 @@ describe("página do monitor: sempre o Google Flights", () => {
     }
   });
 
-  it("nos avisos nada muda: buyUrlFor continua levando ao Aviasales", () => {
+  it("buyUrlFor (link da fonte) continua levando ao Aviasales", () => {
     expect(buyUrlFor({ ...base, bookingUrl: AVIASALES })).toBe(AVIASALES);
   });
 });
@@ -212,6 +212,26 @@ describe("avisos com o link", () => {
     ]);
     expect(msg.buyUrl).toBe(GF);
     expect(msg.path).toBe("/app/monitor/m1");
+  });
+
+  // Pedido do dono em 03/12: "quero google flights também nos avisos".
+  it("link do Aviasales (preço do Travelpayouts) vira a busca do Google Flights com rota e data da melhor oferta", () => {
+    const AVIASALES = "https://www.aviasales.com/search/SDU1611CGH1?t=abc";
+    const msg = alertMessage(mon, [
+      { date: "2026-11-09", signals: ["near_target"], offer: offer({ priceCents: 45000 }) },
+      {
+        date: "2026-11-16",
+        signals: ["at_target"],
+        offer: offer({ date: "2026-11-16", priceCents: 30000, bookingUrl: AVIASALES }),
+      },
+    ]);
+    expect(msg.buyUrl).toBe(
+      googleFlightsSearchUrl({ origin: "SDU", destination: "CGH", date: "2026-11-16" }),
+    );
+    expect(new URL(msg.buyUrl).hostname).toBe("www.google.com");
+    expect(new URL(msg.buyUrl).searchParams.get("q")).toBe(
+      "Voos de SDU para CGH em 2026-11-16 só ida",
+    );
   });
 
   it("sem link da fonte, alertMessage usa a busca do Google Flights", () => {

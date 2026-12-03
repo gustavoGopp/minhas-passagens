@@ -2,7 +2,7 @@ import { airlineName } from "@/lib/trips/airlines";
 import { formatBRL } from "@/lib/trips/summary";
 import { weekday } from "@/lib/holidays/dates";
 import { holidaysNear, type HolidayEvent } from "@/lib/holidays";
-import { buyUrlFor } from "./buy-link";
+import { googleFlightsUrlFor } from "./buy-link";
 import { normalizeAirline } from "./filter";
 import { avisoDeOnibus } from "./onibus-no-dia";
 import type { MonitorConfig, Offer } from "./types";
@@ -140,8 +140,9 @@ export function alertMessage(
     return `${formatFlightDate(i.date, o.time)} · ${flight} · ${formatBRL(o.priceCents)} · ${i.signals.map((s) => SIGNAL_LABEL[s]).join(", ")}${troca}`;
   });
   if (items.length > 5) lines.push(`+${items.length - 5} datas`);
-  // Link da melhor oferta: o da fonte ou, sem ele, a busca do Google Flights.
-  const buyUrl = buyUrlFor({
+  // Link da melhor oferta: sempre o Google Flights (pedido do dono em 03/12), a
+  // mesma regra da página do monitor. O `booking_url` guardado não muda.
+  const buyUrl = googleFlightsUrlFor({
     bookingUrl: best.offer.bookingUrl,
     origin: monitor.origin,
     destination: monitor.destination,
