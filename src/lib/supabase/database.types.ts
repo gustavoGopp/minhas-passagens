@@ -1048,6 +1048,17 @@ export type Database = {
     };
     Functions: {
       is_valid_timezone: { Args: { tz: string }; Returns: boolean };
+      reservar_leitura: {
+        Args: {
+          p_contam: string[];
+          p_inicio: string;
+          p_modelo: string;
+          p_origem: string;
+          p_teto?: number;
+          p_user: string;
+        };
+        Returns: number;
+      };
     };
     Enums: {
       [_ in never]: never;

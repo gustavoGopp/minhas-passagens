@@ -12,6 +12,7 @@ import {
 } from "./consumo-resumo";
 import type { Chamada } from "./extract";
 import { TETO_DIARIO_EXTRACOES } from "./limites";
+import { MODELOS_PADRAO } from "./modelos";
 
 // Consumo da leitura com IA (P25). A tabela `extracoes` só o servidor grava
 // (docs/regras-de-acesso.md): por isso a chave de serviço, sempre filtrando pela
@@ -23,28 +24,74 @@ export const DIAS_DE_CONSUMO = 400;
 
 export const MENSAGEM_DO_TETO = `Teto diário de ${TETO_DIARIO_EXTRACOES} leituras com IA atingido. Continua amanhã.`;
 
-/** Grava uma linha por chamada à API. Nunca lança: o registro não derruba a leitura. */
+/**
+ * Reserva uma leitura ANTES da chamada à IA (B4; issue 62, item 1). A contagem e a
+ * gravação acontecem juntas no banco, com a pessoa travada: duas leituras ao mesmo
+ * tempo nunca passam juntas do teto, e a chamada cortada no meio continua contada.
+ * Devolve o id da reserva, ou null se o teto do dia acabou. Origem fora do teto
+ * (busca completa confirmada pelo dono) também reserva, só para ficar registrada.
+ */
+export async function reservarLeitura(
+  userId: string,
+  origem: OrigemDaExtracao,
+  agora: number = Date.now(),
+  admin: SupabaseClient = createSupabaseAdminClient(),
+): Promise<number | null> {
+  const { data, error } = await admin.rpc("reservar_leitura", {
+    p_user: userId,
+    p_origem: origem,
+    // Só um rótulo até a chamada terminar: a troca pelo consumo real grava o modelo usado.
+    p_modelo: MODELOS_PADRAO.padrao,
+    p_contam: CONTAM_NO_TETO,
+    p_inicio: inicioDoDiaEmSaoPaulo(agora),
+    ...(CONTAM_NO_TETO.includes(origem) ? { p_teto: TETO_DIARIO_EXTRACOES } : {}),
+  });
+  if (error) throw new Error(`extracoes: ${error.message}`);
+  return data == null ? null : Number(data);
+}
+
+const linhaDaChamada = (userId: string, origem: OrigemDaExtracao, c: Chamada) => ({
+  user_id: userId,
+  origem,
+  modelo: c.modelo.slice(0, 100),
+  reforco: c.reforco,
+  resultado: c.resultado,
+  motivo_parada: c.motivoParada?.slice(0, 40) ?? null,
+  tokens_entrada: c.tokensEntrada,
+  tokens_saida: c.tokensSaida,
+  tokens_cache_leitura: c.tokensCacheLeitura,
+  tokens_cache_escrita: c.tokensCacheEscrita,
+});
+
+/**
+ * Grava uma linha por chamada à API. Com `reserva`, a primeira chamada troca a linha
+ * reservada pelo consumo real e as outras (reforço) entram como linhas novas; se a IA
+ * nem chegou a ser chamada, a reserva é devolvida. Nunca lança: o registro não derruba
+ * a leitura (a reserva que sobrar continua contando no teto).
+ */
 export async function registrarChamadas(
   userId: string,
   origem: OrigemDaExtracao,
   chamadas: Chamada[],
   admin: SupabaseClient = createSupabaseAdminClient(),
+  reserva?: number,
 ): Promise<void> {
-  if (!chamadas.length) return;
-  const { error } = await admin.from("extracoes").insert(
-    chamadas.map((c) => ({
-      user_id: userId,
-      origem,
-      modelo: c.modelo.slice(0, 100),
-      reforco: c.reforco,
-      resultado: c.resultado,
-      motivo_parada: c.motivoParada?.slice(0, 40) ?? null,
-      tokens_entrada: c.tokensEntrada,
-      tokens_saida: c.tokensSaida,
-      tokens_cache_leitura: c.tokensCacheLeitura,
-      tokens_cache_escrita: c.tokensCacheEscrita,
-    })),
-  );
+  const [primeira, ...outras] = chamadas;
+  const novas = reserva === undefined ? chamadas : outras;
+  if (reserva !== undefined) {
+    const troca = primeira
+      ? await admin
+          .from("extracoes")
+          .update(linhaDaChamada(userId, origem, primeira))
+          .eq("id", reserva)
+          .eq("user_id", userId)
+      : await admin.from("extracoes").delete().eq("id", reserva).eq("user_id", userId);
+    if (troca.error) await registrarFalha("extracao:registrar-consumo", troca.error);
+  }
+  if (!novas.length) return;
+  const { error } = await admin
+    .from("extracoes")
+    .insert(novas.map((c) => linhaDaChamada(userId, origem, c)));
   if (error) await registrarFalha("extracao:registrar-consumo", error);
 }
 

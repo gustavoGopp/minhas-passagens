@@ -22,7 +22,18 @@ vi.mock("@/lib/auth/current-user", async () => {
 });
 
 // Extração falsa. "trava": nunca responde (a função da Vercel morreu no meio).
-const estado = vi.hoisted(() => ({ modo: "responde" as "responde" | "trava" }));
+// "espera": só responde depois de `estado.liberar()` (duas leituras ficam em andamento juntas).
+const estado = vi.hoisted(() => {
+  const e = {
+    modo: "responde" as "responde" | "trava" | "espera",
+    liberar: () => {},
+    porta: Promise.resolve(),
+    fecharPorta() {
+      e.porta = new Promise<void>((r) => (e.liberar = r));
+    },
+  };
+  return e;
+});
 const { extrair } = vi.hoisted(() => ({
   extrair: vi.fn(
     async (
@@ -31,6 +42,7 @@ const { extrair } = vi.hoisted(() => ({
       _opcoes?: object,
     ) => {
       if (estado.modo === "trava") return new Promise<never>(() => {});
+      if (estado.modo === "espera") await estado.porta;
       const locator = /LIMITE[0-9]+/.exec(input.email?.corpo ?? input.text ?? "")?.[0] ?? "";
       const data: Extraction = { bookings: locator ? [reserva(locator)] : [], warnings: [] };
       const r: ExtractResult = {
@@ -66,7 +78,7 @@ const { advanceScan, latestScan } = await import("@/lib/mail/scan");
 const { iniciarBusca, confirmarBusca } = await import("@/lib/mail/importacao");
 const { extractAction } = await import("@/app/(app)/app/passagens/actions");
 const { TETO_DIARIO_EXTRACOES, MAX_TENTATIVAS_POR_EMAIL } = await import("@/lib/extract/limites");
-const { limparConsumoAntigo } = await import("@/lib/extract/consumo");
+const { limparConsumoAntigo, reservarLeitura } = await import("@/lib/extract/consumo");
 
 function reserva(locator: string): Extraction["bookings"][number] {
   return {
@@ -209,6 +221,9 @@ describe("C9 — E-mail com problema não é pago para sempre", () => {
       // Cada rodada do agendador acontece 11 minutos depois da anterior.
       void avancar(p, (n - 1) * 11 * MIN);
       await esperarAte(async () => (await mensagens(p))[0]?.attempts === n);
+      // A leitura é reservada no banco antes da chamada (PR 8): a IA é chamada logo
+      // depois de a tentativa ser contada, não no mesmo instante.
+      await esperarAte(async () => extrair.mock.calls.length === n);
     };
     await tentativa(1);
     await tentativa(2);
@@ -303,6 +318,113 @@ describe("C10 — Teto diário da leitura com IA", () => {
       .eq("user_id", p.id)
       .eq("origem", "varredura");
     expect(data).toHaveLength(2);
+  });
+});
+
+// PR 8 do plano de 02/12 (B4; issue 62, item 1): o teto era conferido antes da
+// chamada e a leitura só era anotada depois. Duas leituras ao mesmo tempo passavam
+// juntas do teto, e a chamada cortada pela Vercel não era contada. Agora a leitura é
+// reservada no banco antes da chamada.
+describe("teto reservado antes da chamada", () => {
+  const enviar = (locator: string) => {
+    const f = new FormData();
+    f.append("text", `Localizador ${locator}, voo AD 4512 SDU para CGH, R$ 300,00`);
+    return extractAction({}, f);
+  };
+  const linhas = async (p: PessoaTeste) => {
+    const { data, error } = await admin()
+      .from("extracoes")
+      .select("origem, resultado, reforco, tokens_entrada")
+      .eq("user_id", p.id);
+    expect(error).toBeNull();
+    return data ?? [];
+  };
+
+  it("com 29 leituras usadas, dois envios ao mesmo tempo: só um passa", async () => {
+    const p = await pessoaComGmail("reserva-dois");
+    await leiturasDeHoje(p, TETO_DIARIO_EXTRACOES - 1, "envio");
+    entrarComo(p);
+    extrair.mockClear();
+    // As duas ficam em andamento ao mesmo tempo: a IA só responde depois da espera.
+    estado.modo = "espera";
+    estado.fecharPorta();
+    const juntas = Promise.all([enviar("LIMITE20"), enviar("LIMITE21")]);
+    await esperarAte(async () => extrair.mock.calls.length >= 1);
+    await new Promise((r) => setTimeout(r, 500));
+    estado.liberar();
+    const [a, b] = await juntas;
+    estado.modo = "responde";
+    expect([a, b].filter((r) => /teto/i.test(r.error ?? ""))).toHaveLength(1);
+    expect([a, b].filter((r) => r.drafts?.length === 1)).toHaveLength(1);
+    expect(extrair).toHaveBeenCalledTimes(1);
+    expect(await linhas(p)).toHaveLength(TETO_DIARIO_EXTRACOES);
+  });
+
+  it("chamada interrompida continua contada no teto", async () => {
+    const p = await pessoaComGmail("reserva-cortada");
+    await leiturasDeHoje(p, TETO_DIARIO_EXTRACOES - 1, "envio");
+    entrarComo(p);
+    extrair.mockClear();
+    estado.modo = "trava";
+    // A função "morre" no meio: a chamada nunca responde.
+    void enviar("LIMITE22");
+    await esperarAte(async () => extrair.mock.calls.length === 1);
+    estado.modo = "responde";
+
+    const reservadas = (await linhas(p)).filter((l) => l.resultado === "reservada");
+    expect(reservadas).toEqual([
+      { origem: "envio", resultado: "reservada", reforco: false, tokens_entrada: 0 },
+    ]);
+    // A reserva conta: o envio seguinte bate no teto e não chama a IA.
+    extrair.mockClear();
+    expect((await enviar("LIMITE23")).error).toMatch(/teto/i);
+    expect(extrair).not.toHaveBeenCalled();
+  });
+
+  it("10 reservas ao mesmo tempo com 5 vagas: exatamente 5 passam", async () => {
+    const p = await pessoaComGmail("reserva-dez");
+    await leiturasDeHoje(p, TETO_DIARIO_EXTRACOES - 5, "automatica");
+    const r = await Promise.all(
+      Array.from({ length: 10 }, () => reservarLeitura(p.id, "automatica", Date.now(), admin())),
+    );
+    expect(r.filter((id) => id !== null)).toHaveLength(5);
+    expect(await linhas(p)).toHaveLength(TETO_DIARIO_EXTRACOES);
+  });
+
+  it("só o servidor reserva: a pessoa logada não executa a função do banco", async () => {
+    const p = await pessoaComGmail("reserva-pessoa");
+    const r = await p.cliente.rpc("reservar_leitura", {
+      p_user: p.id,
+      p_origem: "envio",
+      p_modelo: "modelo-falso",
+      p_contam: ["automatica", "envio"],
+      p_inicio: "2026-01-01T00:00:00Z",
+    });
+    expect(r.error?.message).toMatch(/permission denied/);
+    expect(await linhas(p)).toHaveLength(0);
+  });
+
+  it("leitura que termina troca a reserva pelo consumo real, sem linha a mais", async () => {
+    const p = await pessoaComGmail("reserva-ok");
+    entrarComo(p);
+    const r = await enviar("LIMITE24");
+    expect(r.drafts).toHaveLength(1);
+    expect(await linhas(p)).toEqual([
+      { origem: "envio", resultado: "ok", reforco: false, tokens_entrada: 4000 },
+    ]);
+  });
+
+  it("busca completa (fora do teto): a chamada interrompida também fica registrada", async () => {
+    const p = await pessoaComGmail("reserva-completa");
+    await buscaComEmails(p, "full", ["LIMITE25"]);
+    extrair.mockClear();
+    estado.modo = "trava";
+    void avancar(p);
+    await esperarAte(async () => extrair.mock.calls.length === 1);
+    estado.modo = "responde";
+    expect(await linhas(p)).toEqual([
+      { origem: "varredura", resultado: "reservada", reforco: false, tokens_entrada: 0 },
+    ]);
   });
 });
 
