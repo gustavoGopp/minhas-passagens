@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { authErrorFromParams } from "@/lib/auth/parse-auth-hash";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /** Troca o código do OAuth por uma sessão e segue para o app. */
@@ -9,7 +10,7 @@ export async function GET(request: NextRequest) {
   const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/app";
 
   // O Supabase devolve falhas (ex.: trigger do banco, provedor) como parâmetros.
-  const providerError = searchParams.get("error_description") ?? searchParams.get("error");
+  const providerError = authErrorFromParams(searchParams);
   if (providerError) {
     return NextResponse.redirect(`${origin}/login?erro=${encodeURIComponent(providerError)}`);
   }

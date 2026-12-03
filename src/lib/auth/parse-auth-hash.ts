@@ -27,7 +27,23 @@ export function friendlyAuthError(message: string): string {
   if (/database error saving new user/i.test(message)) {
     return "O banco recusou a criação do usuário. As migrações do Supabase precisam ser aplicadas.";
   }
+  // O Google devolve só este código quando a pessoa cancela ou nega a permissão.
+  if (/^access_denied$/i.test(message.trim())) {
+    return "Você cancelou a entrada ou não deu permissão no Google. Toque em “Entrar com Google” para tentar de novo.";
+  }
   return message;
+}
+
+/**
+ * O erro que o Supabase devolve no endereço (parâmetros ou fragmento): a descrição
+ * e, sem ela, o código. Descrição vazia conta como ausente, para não esconder o código.
+ */
+export function authErrorFromParams(params: URLSearchParams): string | null {
+  for (const nome of ["error_description", "error"]) {
+    const texto = decode(params.get(nome) ?? "").trim();
+    if (texto) return texto;
+  }
+  return null;
 }
 
 /**
@@ -36,8 +52,8 @@ export function friendlyAuthError(message: string): string {
  */
 export function parseAuthHash(hash: string): AuthHash {
   const params = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
-  const error = params.get("error_description") ?? params.get("error");
-  if (error) return { type: "error", message: decode(error) };
+  const error = authErrorFromParams(params);
+  if (error) return { type: "error", message: error };
   const accessToken = params.get("access_token");
   const refreshToken = params.get("refresh_token");
   if (accessToken && refreshToken) return { type: "session", accessToken, refreshToken };
