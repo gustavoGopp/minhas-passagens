@@ -973,6 +973,8 @@ test("Monitor por dentro", async ({ page, context, baseURL }, info) => {
       flight_number: "G3 1020",
       price_cents: preco,
       near_holiday: true,
+      // O Travelpayouts devolve o link do Aviasales; a página abre o Google Flights.
+      booking_url: "https://www.aviasales.com/search/SDU0911CGH1?t=teste",
     });
     if (o.error) throw o.error;
   }
@@ -991,9 +993,17 @@ test("Monitor por dentro", async ({ page, context, baseURL }, info) => {
   await expect(page.getByText(/No alvo/).first()).toBeVisible();
   await expect(page.getByText("avisa “perto do alvo” até")).toBeVisible();
   await expect(page.getByText(/1 de 8 datas com preço nos seus horários/)).toBeVisible();
-  await expect(page.getByRole("link", { name: /Ver onde comprar/ })).toBeVisible();
+  // Pedido do dono (03/12): mesmo com o preço vindo do Travelpayouts, os dois links
+  // de compra da página abrem o Google Flights, com a rota e a data.
+  const googleFlights = new RegExp(
+    `^https://www\\.google\\.com/travel/flights\\?q=Voos\\+de\\+SDU\\+para\\+CGH\\+em\\+${dia}\\+`,
+  );
+  const comprar = page.getByRole("link", { name: /Ver onde comprar/ });
+  await expect(comprar).toBeVisible();
+  await expect(comprar).toHaveAttribute("href", googleFlights);
   const linha = page.getByRole("region", { name: "Preço por data" }).getByRole("link");
   await expect(linha).toHaveCount(1);
+  await expect(linha).toHaveAttribute("href", googleFlights);
   await expect(linha).toContainText("às 06:10");
   await expect(linha).toContainText("Feriado perto: o preço tende a subir");
   for (const jargao of ["requisições", "provedor", "±"]) {
