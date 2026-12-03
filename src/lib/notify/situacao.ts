@@ -22,10 +22,12 @@ function emLista(itens: string[]) {
 }
 
 export function situacaoDoAviso(l: {
-  status: "sent" | "failed";
+  status: "sent" | "failed" | "sending";
   attempts: number;
   channels: string[];
 }): SituacaoDoAviso {
+  // Anotado antes de sair e sem resultado: pode ter chegado ou não.
+  if (l.status === "sending") return { palavra: "Envio não confirmado", tom: "pendente" };
   if (l.status === "sent") {
     const onde = emLista(l.channels.map((c) => POR_ONDE[c] ?? c));
     return { palavra: onde ? `Entregue ${onde}` : "Entregue", tom: "ok" };

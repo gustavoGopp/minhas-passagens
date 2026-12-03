@@ -166,7 +166,7 @@ async function Settings() {
           <ul className="divide-linha border-linha flex flex-col divide-y border-y">
             {log.map((l) => {
               const s = situacaoDoAviso({
-                status: l.status === "failed" ? "failed" : "sent",
+                status: l.status === "failed" || l.status === "sending" ? l.status : "sent",
                 attempts: Number(l.attempts),
                 channels: l.channels ?? [],
               });

@@ -87,6 +87,8 @@ export async function claimMonitor(admin: SupabaseClient, id: string, now: strin
 export interface PendingPriceEvent {
   userId: string;
   alertIds: string[];
+  /** Os mesmos alertas, na mesma ordem, com a data de criação (o 1º dá a chave do aviso). */
+  alertas: { id: string; createdAt: string | null }[];
   /** Data do voo já passou: marca como resolvido sem enviar. */
   expired: boolean;
   /** Tentativas anteriores (canais que falharam), para a espera crescente. */
@@ -109,7 +111,7 @@ export async function pendingPriceEvents(
   const { data, error } = await admin
     .from("price_alerts")
     .select(
-      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, booking_url, price_monitors(origin, destination)",
+      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(origin, destination)",
     )
     .is("sent_at", null)
     .order("flight_date")
@@ -153,6 +155,10 @@ export async function pendingPriceEvents(
       },
     }));
     const ids = rows.map((r) => r.id as string);
+    const alertas = rows.map((r) => ({
+      id: r.id as string,
+      createdAt: (r.created_at as string | null) ?? null,
+    }));
     const attempts = Math.max(0, ...rows.map((r) => Number(r.attempts ?? 0)));
     const lastAttempt = rows
       .map((r) => r.last_attempt_at as string | null)
@@ -163,7 +169,7 @@ export async function pendingPriceEvents(
       ? { status: "failed", attempts, last_attempt_at: lastAttempt ?? null }
       : undefined;
     if (!items.length || !mon) {
-      out.push({ userId, alertIds: ids, expired: true, event: emptyEvent(monitorId) });
+      out.push({ userId, alertIds: ids, alertas, expired: true, event: emptyEvent(monitorId) });
       continue;
     }
     const rota = { id: monitorId, origin: mon.origin.trim(), destination: mon.destination.trim() };
@@ -171,6 +177,7 @@ export async function pendingPriceEvents(
     out.push({
       userId,
       alertIds: ids,
+      alertas,
       expired: false,
       attempt,
       event: { key: `price:${ids[0]}`, ...msg, urgent: false },
