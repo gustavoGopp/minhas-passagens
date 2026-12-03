@@ -63,8 +63,15 @@ export type Envio =
   | { kind: "wait" }
   /** Já estava anotado como enviado (em `em`): nada saiu agora. */
   | { kind: "already_sent"; channels: Channel[]; em: string | null }
-  /** Ficou em "enviando" até esgotar as tentativas: nada sai mais. */
-  | { kind: "gave_up"; error: string };
+  /** Ficou em "enviando" (desde `em`) até esgotar as tentativas: nada sai mais. */
+  | { kind: "gave_up"; error: string; em: string | null };
+
+export interface OpcoesDeEnvio {
+  /** Lê o registro antes de decidir (avisos de preço). */
+  conferirRegistro?: boolean;
+  /** Roda logo antes de anotar "enviando". Se lançar, nada sai. */
+  antesDeSair?: () => Promise<void>;
+}
 
 /**
  * Envia um aviso no máximo uma vez por tentativa: anota "enviando", entrega e anota o
@@ -75,7 +82,8 @@ export type Envio =
  * lido aqui (avisos de preço, cujo estado principal fica em price_alerts): aviso já
  * anotado como enviado volta como "already_sent" sem sair de novo; "enviando" recente
  * volta como "wait"; "enviando" que esgotou as tentativas volta como "gave_up", para
- * quem chama encerrar o aviso em vez de esperar para sempre.
+ * quem chama encerrar o aviso em vez de esperar para sempre. `antesDeSair` só roda
+ * quando o aviso vai mesmo sair nesta chamada.
  */
 export async function enviarUmaVez(
   admin: SupabaseClient,
@@ -84,7 +92,7 @@ export async function enviarUmaVez(
   cfg: ChannelConfig,
   now: string,
   antes?: AttemptState,
-  conferirRegistro = false,
+  { conferirRegistro = false, antesDeSair }: OpcoesDeEnvio = {},
 ): Promise<Envio> {
   let tentativas = antes?.attempts ?? 0;
   if (conferirRegistro) {
@@ -106,6 +114,7 @@ export async function enviarUmaVez(
         return {
           kind: "gave_up",
           error: `envio não confirmado depois de ${estado.attempts} tentativas`,
+          em: estado.last_attempt_at,
         };
       if (decisao !== "attempt") return { kind: "wait" };
     }
@@ -114,6 +123,7 @@ export async function enviarUmaVez(
   if (!channelsFor(recipient, cfg).length) return { kind: "no_channel" };
 
   const attempts = tentativas + 1;
+  await antesDeSair?.();
   await anotarAviso(admin, recipient.userId, e, { status: "sending" }, attempts, now);
   const outcome = outcomeOf(await deliver(recipient, e, cfg));
   await anotarAviso(

@@ -19,6 +19,7 @@ import { dueEvents, isQuietHours, type NotifyEvent } from "@/lib/notify/events";
 import { holidayEvents, type HolidayMonitor } from "@/lib/notify/holiday-events";
 import { enviarUmaVez } from "@/lib/notify/registro";
 import {
+  carimbarTentativa,
   markPriceAlertsFailed,
   markPriceAlertsSent,
   pendingPriceEvents,
@@ -331,14 +332,19 @@ async function avisarPreco(
   cfg: Awaited<ReturnType<typeof loadChannelConfig>>,
   now: string,
 ): Promise<Outcome | { kind: "wait" }> {
-  const envio = await enviarUmaVez(admin, r, pe.event, cfg, now, pe.attempt, true);
+  const envio = await enviarUmaVez(admin, r, pe.event, cfg, now, pe.attempt, {
+    conferirRegistro: true,
+    antesDeSair: () => carimbarTentativa(admin, pe.alertIds, now),
+  });
+  // O registro vale só para os alertas que foram naquela tentativa. Os outros seguem
+  // pendentes e saem no próximo aviso.
+  const cobertos = (em: string | null) => alertasCobertos(pe.alertas, pe.alertaDaChave, em);
   if (envio.kind === "already_sent") {
-    const ids = alertasCobertos(pe.alertas, envio.em);
-    await markPriceAlertsSent(admin, ids, envio.channels, now);
+    await markPriceAlertsSent(admin, cobertos(envio.em), envio.channels, now);
     return { kind: "wait" };
   }
   if (envio.kind === "gave_up") {
-    await markPriceAlertsFailed(admin, pe.alertIds, pe.attempt, envio.error, now, true);
+    await markPriceAlertsFailed(admin, cobertos(envio.em), pe.attempt, envio.error, now, true);
     return { kind: "wait" };
   }
   return envio;

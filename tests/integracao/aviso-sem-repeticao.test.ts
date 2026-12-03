@@ -310,6 +310,102 @@ describe("aviso de preço: 'enviando' que esgotou as tentativas", () => {
   });
 });
 
+// Revisão do commit 4323899 (PR 112), caso 1: `created_at` do alerta é o início da
+// checagem, não a hora em que a linha foi gravada. Ele pode ser anterior ao envio.
+describe("aviso de preço: alerta gravado depois do envio, com data de criação anterior", () => {
+  it("não é dado como enviado: ele sai no ciclo seguinte", async () => {
+    const { p, chat } = await pessoaComTelegram("repete-iris");
+    const monitor = await novoMonitor(p);
+    const a = await novoAlerta(p, monitor, "2027-03-10", depois(AGORA, -2));
+    await runTick({ now: AGORA, recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+
+    // A marca em price_alerts falhou. Uma checagem que começou antes do envio gravou
+    // o alerta C só agora: a data de criação dele é anterior à hora do envio.
+    const db = admin();
+    expect(
+      (await db.from("price_alerts").update({ sent_at: null, channels: [] }).eq("id", a)).error,
+    ).toBeNull();
+    const c = await novoAlerta(p, monitor, "2027-03-12", depois(AGORA, -1));
+
+    await runTick({ now: depois(AGORA, 5), recordTick: false });
+    expect((await alerta(a)).sent_at).not.toBeNull();
+    expect((await alerta(c)).sent_at).toBeNull();
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+
+    await runTick({ now: depois(AGORA, 10), recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(2);
+    expect(await alerta(c)).toMatchObject({ channels: ["telegram"] });
+  });
+});
+
+// Caso 2: a chave do aviso vinha do alerta com o voo mais cedo. Um alerta novo com
+// voo anterior trocava a chave, e o que já tinha saído saía de novo.
+describe("aviso de preço: alerta novo com voo anterior ao que já saiu", () => {
+  it("o que já saiu não sai de novo; só o novo sai", async () => {
+    const { p, chat } = await pessoaComTelegram("repete-joao");
+    const monitor = await novoMonitor(p);
+    const a = await novoAlerta(p, monitor, "2027-03-12", depois(AGORA, -2));
+    await runTick({ now: AGORA, recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+
+    const db = admin();
+    expect(
+      (await db.from("price_alerts").update({ sent_at: null, channels: [] }).eq("id", a)).error,
+    ).toBeNull();
+    const b = await novoAlerta(p, monitor, "2027-03-10", depois(AGORA, 1));
+
+    await runTick({ now: depois(AGORA, 5), recordTick: false });
+    // A só é marcado. Nenhuma mensagem nova neste ciclo.
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+    expect((await alerta(a)).sent_at).not.toBeNull();
+    expect((await alerta(b)).sent_at).toBeNull();
+
+    await runTick({ now: depois(AGORA, 10), recordTick: false });
+    const todas = mensagens(chat, "Preço SDU → CGH");
+    expect(todas).toHaveLength(2);
+    expect(todas[1].text).toContain("10/03");
+    expect(todas[1].text).not.toContain("12/03");
+    expect(await alerta(b)).toMatchObject({ channels: ["telegram"] });
+  });
+});
+
+// Caso 3: ao desistir de um "enviando", o grupo inteiro era encerrado, inclusive um
+// alerta novo que nunca foi tentado.
+describe("aviso de preço: desistência não leva junto o alerta que nunca foi tentado", () => {
+  it("só o alerta daquela tentativa é encerrado; o novo sai", async () => {
+    const { p, chat } = await pessoaComTelegram("repete-karen");
+    const monitor = await novoMonitor(p);
+    const tentadoEm = depois(AGORA, -600);
+    const a = await novoAlerta(p, monitor, "2027-03-10", depois(AGORA, -700));
+    const db = admin();
+    expect(
+      (await db.from("price_alerts").update({ last_attempt_at: tentadoEm }).eq("id", a)).error,
+    ).toBeNull();
+    const log = await db.from("notification_log").insert({
+      user_id: p.id,
+      event_key: `price:${a}`,
+      title: "Preço SDU → CGH",
+      channels: [],
+      status: "sending",
+      attempts: MAX_ATTEMPTS,
+      last_attempt_at: tentadoEm,
+      sent_at: tentadoEm,
+    });
+    expect(log.error).toBeNull();
+    const c = await novoAlerta(p, monitor, "2027-03-12", depois(AGORA, -1));
+
+    await runTick({ now: AGORA, recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(0);
+    expect((await alerta(a)).last_error).toMatch(/não confirmado/i);
+    expect(await alerta(c)).toMatchObject({ sent_at: null, last_error: null });
+
+    await runTick({ now: depois(AGORA, 5), recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+    expect(await alerta(c)).toMatchObject({ channels: ["telegram"] });
+  });
+});
+
 describe("'Enviar teste': limite por dia", () => {
   it(`os ${TESTES_POR_DIA} primeiros do dia saem; o seguinte é recusado; no outro dia volta`, async () => {
     const { p, chat } = await pessoaComTelegram("repete-duda");
