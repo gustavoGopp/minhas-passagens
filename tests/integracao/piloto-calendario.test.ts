@@ -209,7 +209,8 @@ describe("piloto do calendário", () => {
       interest_tp: 0,
       median_diff_cents: null,
       error: null,
-      fields: null,
+      // Nomes dos campos da resposta, para saber depois se veio link do Google Flights.
+      fields: "prices, search_metadata, search_parameters",
     });
   });
 

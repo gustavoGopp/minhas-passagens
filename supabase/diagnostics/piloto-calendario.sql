@@ -5,6 +5,8 @@
 --   (c) quantas datas vieram com preço em reais;
 --   (d) nos dias de interesse do monitor, como o preço do calendário ficou em relação
 --       ao do Travelpayouts (mais barato, igual, mais caro; diferença mediana em reais).
+--   (e) os nomes dos campos que vieram na resposta (campos_da_resposta), para saber se
+--       há link do Google Flights (search_metadata.google_flights_url).
 select case when to_regclass('public.price_calendar_pilot') is null then '[]'::json else json_build_object(
   'rodadas', (
     select coalesce(json_agg(r order by r.dia desc, r.rota, r.pedido_de), '[]'::json) from (

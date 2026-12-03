@@ -102,6 +102,7 @@ function resultadoDaBusca(
     last_date: lido.precos.at(-1)?.date ?? null,
     ...compararComOutraFonte(lido.precos, interesse, outra),
     error: null,
+    fields: lido.campos.join(", ").slice(0, 300),
   };
 }
 

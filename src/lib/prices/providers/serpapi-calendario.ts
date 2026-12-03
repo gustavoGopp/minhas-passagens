@@ -29,6 +29,8 @@ export type LeituraDoCalendario =
       devolvidas: number;
       /** Itens recusados: preço ou data fora do formato, data repetida ou fora do pedido. */
       recusadas: number;
+      /** Nomes dos campos que vieram (sem valores), para saber se há link do Google Flights. */
+      campos: string[];
     }
   | { tipo: "formato"; campos: string[] }
   | { tipo: "erro"; mensagem: string };
@@ -64,12 +66,25 @@ const itemSchema = z.looseObject({
   price: z.number().positive().finite(),
 });
 
+const ehObjeto = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/**
+ * Nomes dos campos de primeiro nível e, dentro de `search_metadata`, os que terminam em
+ * `_url` (é onde a busca por data traz o link do Google Flights). Só nomes, nunca valores.
+ */
+function camposDaResposta(json: unknown): string[] {
+  if (!ehObjeto(json)) return [];
+  const meta = ehObjeto(json.search_metadata) ? Object.keys(json.search_metadata) : [];
+  return [
+    ...Object.keys(json),
+    ...meta.filter((k) => k.endsWith("_url")).map((k) => `search_metadata.${k}`),
+  ].sort();
+}
+
 /** Lê a resposta do calendário. Não lança: o que não é preço certo volta como recusa. */
 export function lerCalendario(json: unknown, q: PedidoDeCalendario): LeituraDoCalendario {
-  const campos =
-    typeof json === "object" && json !== null && !Array.isArray(json)
-      ? Object.keys(json).sort()
-      : [];
+  const campos = camposDaResposta(json);
   const erro = erroSchema.safeParse(json);
   if (erro.success) return { tipo: "erro", mensagem: erro.data.error };
   const lido = respostaSchema.safeParse(json);
@@ -95,7 +110,7 @@ export function lerCalendario(json: unknown, q: PedidoDeCalendario): LeituraDoCa
   const precos = [...porData]
     .flatMap(([date, priceCents]) => (priceCents === null ? [] : [{ date, priceCents }]))
     .sort((a, b) => a.date.localeCompare(b.date));
-  return { tipo: "ok", precos, devolvidas: lido.data.prices.length, recusadas };
+  return { tipo: "ok", precos, devolvidas: lido.data.prices.length, recusadas, campos };
 }
 
 /** Faz a busca. Não lança: falha de rede, de chave ou de formato volta no resultado. */

@@ -57,7 +57,7 @@ describe("leitura da resposta do calendário", () => {
       ]),
       pedido,
     );
-    expect(lido).toEqual({
+    expect(lido).toMatchObject({
       tipo: "ok",
       precos: [
         { date: "2027-05-03", priceCents: 31200 },
@@ -69,7 +69,7 @@ describe("leitura da resposta do calendário", () => {
   });
 
   it("lista vazia é resposta válida, sem preço", () => {
-    expect(lerCalendario(resposta([]), pedido)).toEqual({
+    expect(lerCalendario(resposta([]), pedido)).toMatchObject({
       tipo: "ok",
       precos: [],
       devolvidas: 0,
@@ -94,7 +94,7 @@ describe("leitura da resposta do calendário", () => {
       resposta([item, { outbound_date: "2027-05-05", price: 300 }]),
       pedido,
     );
-    expect(lido).toEqual({
+    expect(lido).toMatchObject({
       tipo: "ok",
       precos: [{ date: "2027-05-05", priceCents: 30000 }],
       devolvidas: 2,
@@ -111,7 +111,7 @@ describe("leitura da resposta do calendário", () => {
       ]),
       pedido,
     );
-    expect(lido).toEqual({
+    expect(lido).toMatchObject({
       tipo: "ok",
       precos: [{ date: "2027-05-04", priceCents: 28000 }],
       devolvidas: 3,
@@ -152,6 +152,30 @@ describe("leitura da resposta do calendário", () => {
     expect(
       lerCalendario({ search_metadata: { status: "Error" }, error: "Invalid date range." }, pedido),
     ).toEqual({ tipo: "erro", mensagem: "Invalid date range." });
+  });
+});
+
+describe("campos da resposta (para saber se vem link do Google Flights)", () => {
+  it("devolve os nomes dos campos de primeiro nível e os de endereço em search_metadata, sem valores", () => {
+    const lido = lerCalendario(
+      resposta([{ outbound_date: "2027-05-03", price: 300 }], {
+        search_metadata: {
+          status: "Success",
+          google_flights_url: "https://www.google.com/travel/flights?tfs=abc",
+          json_endpoint: "https://serpapi.com/searches/1.json",
+        },
+      }),
+      pedido,
+    );
+    expect(lido).toMatchObject({
+      tipo: "ok",
+      campos: [
+        "prices",
+        "search_metadata",
+        "search_metadata.google_flights_url",
+        "search_parameters",
+      ],
+    });
   });
 });
 

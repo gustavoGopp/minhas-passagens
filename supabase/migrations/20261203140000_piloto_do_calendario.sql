@@ -44,7 +44,8 @@ create table if not exists public.price_calendar_pilot (
   pricier integer not null default 0 check (pricier >= 0),
   median_diff_cents integer,
   error text check (char_length(error) <= 200),
-  -- Resposta fora do formato: só os nomes dos campos de primeiro nível, sem valores.
+  -- Nomes dos campos que vieram na resposta, sem valores (para ajustar o leitor e saber
+  -- se a resposta traz link do Google Flights).
   fields text check (char_length(fields) <= 300)
 );
 
