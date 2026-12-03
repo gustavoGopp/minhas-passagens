@@ -124,32 +124,30 @@ describe("aviso anotado antes de sair", () => {
   });
 });
 
-// Revisão limpa do PR 112, achado 1: o registro "enviado" de um aviso de preço só vale
-// para os alertas que existiam quando ele saiu. Alerta criado depois continua pendente.
-describe("alertas cobertos por um aviso de preço já enviado", () => {
-  const enviadoEm = "2026-11-05T12:00:00.000Z";
-  const a = { id: "a", createdAt: "2026-11-05T09:00:00.000Z" };
+// Revisão limpa do PR 112 e do commit 4323899: o registro de um aviso de preço só vale
+// para os alertas que foram naquela tentativa, reconhecidos pelo carimbo com a mesma hora.
+describe("alertas cobertos por um aviso de preço já anotado", () => {
+  const anotadoEm = "2026-11-05T12:00:00.000Z";
+  const a = { id: "a", tentadoEm: anotadoEm };
 
-  it("alerta criado antes do envio está coberto", () => {
-    expect(alertasCobertos([a], enviadoEm)).toEqual(["a"]);
+  it("alerta carimbado com a hora do registro está coberto", () => {
+    const outro = { id: "b", tentadoEm: "2026-11-05T12:00:00+00:00" };
+    expect(alertasCobertos([a, outro], "a", anotadoEm)).toEqual(["a", "b"]);
   });
 
-  it("alerta criado no mesmo ciclo do envio, ou depois, não está coberto", () => {
-    const noMesmoCiclo = { id: "c", createdAt: enviadoEm };
-    const depois = { id: "d", createdAt: "2026-11-05T12:05:00.000Z" };
-    expect(alertasCobertos([a, noMesmoCiclo, depois], enviadoEm)).toEqual(["a"]);
+  it("alerta sem carimbo, ou carimbado em outra tentativa, não está coberto", () => {
+    const novo = { id: "c", tentadoEm: null };
+    const antes = { id: "d", tentadoEm: "2026-11-05T11:00:00.000Z" };
+    const depois = { id: "e", tentadoEm: "2026-11-05T12:05:00.000Z" };
+    expect(alertasCobertos([novo, a, antes, depois], "a", anotadoEm)).toEqual(["a"]);
   });
 
-  it("o primeiro alerta (o da chave do registro) sempre está coberto", () => {
-    const primeiro = { id: "p", createdAt: "2026-11-05T12:00:30.000Z" };
-    expect(alertasCobertos([primeiro, a], enviadoEm)).toEqual(["p", "a"]);
+  it("o alerta que dá a chave do registro sempre está coberto, em qualquer posição", () => {
+    const daChave = { id: "p", tentadoEm: null };
+    expect(alertasCobertos([a, daChave], "p", anotadoEm)).toEqual(["a", "p"]);
   });
 
-  it("sem saber quando saiu, ou quando o alerta foi criado, vale a regra antiga: cobre", () => {
-    expect(alertasCobertos([a, { id: "x", createdAt: "2027-01-01T00:00:00Z" }], null)).toEqual([
-      "a",
-      "x",
-    ]);
-    expect(alertasCobertos([a, { id: "s", createdAt: null }], enviadoEm)).toEqual(["a", "s"]);
+  it("sem saber a hora do registro, vale a regra antiga: cobre todos", () => {
+    expect(alertasCobertos([a, { id: "x", tentadoEm: null }], "a", null)).toEqual(["a", "x"]);
   });
 });
