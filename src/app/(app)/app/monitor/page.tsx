@@ -5,6 +5,7 @@ import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { proximosFeriadoes, sugerirFeriadoes } from "@/lib/prices/feriadoes";
 import { linhaDoMonitor } from "@/lib/prices/lista";
+import { erroDaChecagem } from "./erro-da-checagem";
 import {
   listChecks,
   listMonitors,
@@ -100,7 +101,7 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
               const { ultima, anterior } = porMonitor.get(m.id) ?? { ultima: null, anterior: null };
               const barato = ultima ? baratos.get(ultima.id) : undefined;
               const linha = linhaDoMonitor({
-                monitor: m,
+                monitor: { ...m, last_error: erroDaChecagem(m.last_error) },
                 temChave: chaves.has(m.provider),
                 datas: expandRule(m.rule, { today, horizonWeeks: m.horizon_weeks, holidays })
                   .length,

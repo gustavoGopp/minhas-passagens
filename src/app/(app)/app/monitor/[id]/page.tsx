@@ -15,6 +15,7 @@ import {
 } from "@/lib/prices/detalhe";
 import { datasParaChecar } from "@/lib/prices/formulario";
 import { linhaDoMonitor } from "@/lib/prices/lista";
+import { erroDaChecagem } from "../erro-da-checagem";
 import { datasComOnibus } from "@/lib/prices/onibus-no-dia";
 import { getMonitor, listChecks, listObservations, type MonitorRow } from "@/lib/prices/repo";
 import { describeRule } from "@/lib/prices/rule";
@@ -117,7 +118,7 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
     holidays: ctx.holidays,
   });
   const linha = linhaDoMonitor({
-    monitor: m,
+    monitor: { ...m, last_error: erroDaChecagem(m.last_error) },
     temChave: integrations.some((i) => i.provider === m.provider),
     datas: datas.n,
     ultima: ok[0]
