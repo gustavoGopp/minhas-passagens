@@ -749,6 +749,38 @@ async function toquesPequenos(page: import("@playwright/test").Page) {
   });
 }
 
+// M1 da auditoria de telas: o erro ao salvar diz qual campo, marca o campo e põe o foco nele.
+test("Formulário de passagem: erro junto do campo", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/passagens/nova");
+  const salvar = page.getByRole("button", { name: "Salvar passagem" });
+  const de = page.getByLabel("De", { exact: true });
+  const para = page.getByLabel("Para", { exact: true });
+
+  await salvar.click();
+  // Embaixo do campo, a mensagem diz qual é; no fim do formulário, a mensagem de sempre (C2).
+  const motivo = "Use o código de 3 letras do aeroporto (ex.: SDU)";
+  const erro = `Trecho 1, De: ${motivo}`;
+  await expect(page.getByRole("alert").filter({ hasText: motivo })).toHaveText(motivo);
+  await expect(page.getByText(erro, { exact: true })).toBeVisible();
+  await expect(de).toBeFocused();
+  await expect(de).toHaveAttribute("aria-invalid", "true");
+  await expect(de).toHaveAccessibleDescription(erro);
+  await expect(para).not.toHaveAttribute("aria-invalid", "true");
+  await conferirTela(page, info, "erro-no-campo");
+
+  // Outro erro, outro campo: a marca sai do primeiro e vai para o novo.
+  await de.fill("SDU");
+  await para.fill("SDU");
+  await page.getByLabel("Partida (hora local)").fill(`${new Date().getFullYear() + 1}-03-10T08:00`);
+  await salvar.click();
+  await expect(page.getByText(/^Trecho 1, Para: Origem e destino/)).toBeVisible();
+  await expect(para).toBeFocused();
+  await expect(para).toHaveAttribute("aria-invalid", "true");
+  await expect(de).not.toHaveAttribute("aria-invalid", "true");
+});
+
 // Apoio à repaginação (não é cenário de aceitação): o formulário de monitor.
 test("Formulário de monitor", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");

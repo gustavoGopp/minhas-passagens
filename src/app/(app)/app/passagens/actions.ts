@@ -16,6 +16,7 @@ import {
   type BookingDraft,
 } from "@/lib/trips/draft";
 import { jaCadastrada, lerListaDeOnibus, type ErroDeLinha } from "@/lib/trips/colar";
+import { campoDoErro, mensagemNoCampo } from "./campo-do-erro";
 import {
   createTrip,
   deleteTrip,
@@ -88,6 +89,10 @@ export async function extractAction(
 
 export interface SaveState {
   error?: string;
+  /** Chave do campo com o erro (`data-campo` no formulário), para marcar e pôr o foco. */
+  campo?: string;
+  /** A mensagem com o nome do campo ("Trecho 1, De: …"), mostrada logo embaixo dele. */
+  erroNoCampo?: string;
   savedId?: string;
 }
 
@@ -102,11 +107,22 @@ export async function saveBookingAction(_prev: SaveState, formData: FormData): P
   const parsed = draftSchema.safeParse(raw);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return { error: issue ? `${issue.message}` : "Verifique os campos." };
+    if (!issue) return { error: "Verifique os campos." };
+    // M1: a tela marca e foca o campo, e embaixo dele diz qual é ("Trecho 1, De: …").
+    // A mensagem do fim do formulário continua a mesma (cenário C2).
+    const campo = campoDoErro(issue.path);
+    return campo
+      ? {
+          error: issue.message,
+          campo: campo.chave,
+          erroNoCampo: mensagemNoCampo(campo.nome, issue.message),
+        }
+      : { error: issue.message };
   }
   if (purchaseAfterFlight(parsed.data)) {
     return {
       error: "A compra não pode ser depois do voo. Confira a data da compra e o ano do voo.",
+      campo: "purchased_on",
     };
   }
   const rows = rowsFromDraft(parsed.data);
