@@ -6,7 +6,7 @@ export type MonitorKind = (typeof MONITOR_KINDS)[number];
 export const FREQUENCIES = ["daily", "twice_daily", "weekly"] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
 
-export const PRICE_PROVIDERS = ["travelpayouts", "duffel", "serpapi"] as const;
+export const PRICE_PROVIDERS = ["travelpayouts", "serpapi"] as const;
 export type PriceProviderId = (typeof PRICE_PROVIDERS)[number];
 
 /** Janela de horário local "HH:MM"–"HH:MM" (inclusiva) no aeroporto de origem. */

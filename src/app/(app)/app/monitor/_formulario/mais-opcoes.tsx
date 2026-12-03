@@ -12,7 +12,6 @@ const COMPANHIAS = [
 const FONTES: Record<PriceProviderId, string> = {
   travelpayouts: "Travelpayouts (grátis)",
   serpapi: "SerpApi (250 grátis por mês)",
-  duffel: "Duffel (cobra por consulta)",
 };
 const caixa = "text-texto-forte flex min-h-11 items-center gap-2 text-base";
 

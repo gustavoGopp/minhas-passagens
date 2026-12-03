@@ -23,12 +23,6 @@ export const PROVIDER_INFO: Record<
     help: "Entre com o Google usando o mesmo Gmail do app, clique em Create API Key (permissão Sending access), copie e cole aqui. Ao salvar, mandamos um e-mail de teste e ligamos o canal de e-mail.",
     url: "https://resend.com/api-keys",
   },
-  duffel: {
-    name: "Duffel",
-    purpose: "Preços reais por voo (opcional; cobra por busca).",
-    help: "Exige ativação do modo live com verificação de identidade.",
-    url: "https://duffel.com/",
-  },
   serpapi: {
     name: "SerpApi (Google Flights)",
     purpose:

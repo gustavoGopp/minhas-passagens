@@ -74,32 +74,17 @@ export function splitLocal(iso: string): { date: string; time: string } | null {
   return m ? { date: m[1], time: m[2] } : null;
 }
 
-/** "PT1H05M" → 65. */
-export function isoDurationMinutes(d: string | null | undefined): number | null {
-  if (!d) return null;
-  const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?/.exec(d);
-  if (!m) return null;
-  return Number(m[1] ?? 0) * 1440 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
-}
-
 export function toCents(amount: number | string): number {
   return Math.round(Number(amount) * 100);
 }
 
 /**
- * Preço vindo de um provedor: número finito e maior que zero, ou, se `aceitaTexto`,
- * texto decimal ("289.90", formato da Duffel). Qualquer outra coisa é recusada com
- * mensagem: a data vira falha, nunca um preço gravado errado. Zero também é recusado
- * (decisão do dono em 02/12): passagem a R$ 0,00 é erro do provedor e viraria um
- * aviso falso de "preço caiu".
+ * Preço vindo de um provedor: número finito e maior que zero. Qualquer outra coisa é
+ * recusada com mensagem: a data vira falha, nunca um preço gravado errado. Zero também
+ * é recusado (decisão do dono em 02/12): passagem a R$ 0,00 é erro do provedor e
+ * viraria um aviso falso de "preço caiu".
  */
-export function precoValido(valor: unknown, provedor: string, aceitaTexto = false): number {
-  const n =
-    typeof valor === "number"
-      ? valor
-      : aceitaTexto && typeof valor === "string" && /^\d+(\.\d+)?$/.test(valor)
-        ? Number(valor)
-        : Number.NaN;
-  if (Number.isFinite(n) && n > 0) return n;
+export function precoValido(valor: unknown, provedor: string): number {
+  if (typeof valor === "number" && Number.isFinite(valor) && valor > 0) return valor;
   throw new Error(`${provedor}: preço fora do formato`);
 }

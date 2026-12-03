@@ -63,7 +63,6 @@ export const PROVIDER_QUOTA: Record<
     note: "Grátis, sem limite por mês",
   },
   serpapi: { freePerMonth: 250, usdPerRequest: 0.025, note: "250 consultas grátis por mês" },
-  duffel: { freePerMonth: null, usdPerRequest: 0.005, note: "US$ 0,005 por consulta" },
 };
 
 export interface QuotaEstimate {

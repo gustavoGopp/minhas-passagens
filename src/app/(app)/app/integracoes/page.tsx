@@ -47,7 +47,7 @@ async function IntegrationsList() {
   const byProvider = new Map(current.map((c) => [c.provider, c]));
   const principais: Provider[] = ["travelpayouts", "resend", "anthropic"];
   // As fontes de preço opcionais ficam recolhidas (decisão do dono em 02/12).
-  const opcionais: Provider[] = ["duffel", "serpapi"];
+  const opcionais: Provider[] = ["serpapi"];
   const linha = (p: Provider) => (
     <IntegrationCard
       key={p}

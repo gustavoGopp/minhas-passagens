@@ -5,7 +5,7 @@ import { decryptSecret, encryptSecret, keyHint, secretContext } from "@/lib/cryp
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export const PROVIDERS = ["anthropic", "travelpayouts", "resend", "duffel", "serpapi"] as const;
+export const PROVIDERS = ["anthropic", "travelpayouts", "resend", "serpapi"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 /** Segredos guardados em user_integrations: chaves coladas e o acesso ao Gmail (OAuth). */
 export type SecretProvider = Provider | "gmail";

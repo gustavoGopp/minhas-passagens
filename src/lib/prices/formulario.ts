@@ -31,7 +31,6 @@ export const FREQUENCIA: Record<Frequency, string> = {
 const FONTE: Record<PriceProviderId, string> = {
   travelpayouts: "fonte grátis",
   serpapi: "SerpApi",
-  duffel: "Duffel (paga)",
 };
 
 /** "Azul, Gol e LATAM" */
@@ -61,7 +60,6 @@ export function resumoDasOpcoes(o: {
 const NOME_DA_FONTE: Record<PriceProviderId, string> = {
   travelpayouts: "Travelpayouts",
   serpapi: "SerpApi",
-  duffel: "Duffel",
 };
 
 const dolares = (v: number) => `US$ ${v.toFixed(2).replace(".", ",")}`;
@@ -108,10 +106,7 @@ export function datasParaChecar(input: {
     return {
       n,
       problema: true,
-      texto:
-        gratis != null
-          ? `${conta} Passa das ${gratis} grátis do ${nome}: ${custo}.`
-          : `${conta} Cerca de ${dolares(q.usdPerMonth)} por mês na sua conta da ${nome}.`,
+      texto: `${conta} Passa das ${gratis} grátis do ${nome}: ${custo}.`,
     };
   }
   return { n, problema: false, texto: `${conta} Grátis.` };
