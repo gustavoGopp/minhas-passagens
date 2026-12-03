@@ -1,0 +1,228 @@
+// Fluxo (PR 7 do plano de 02/12, M5 e B5): o aviso era enviado e só depois anotado.
+// Se a anotação falhasse, o mesmo aviso saía de novo a cada 5 minutos e gastava os
+// 100 e-mails por dia do plano grátis. Agora ele é anotado como "enviando" antes de
+// sair. E o "Enviar teste" tem limite de 5 por dia por conta.
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { SENDING_RETRY_MINUTES } from "@/lib/notify/delivery";
+import { admin, instalarRedeFalsa, json, novaPessoa, rede, type PessoaTeste } from "./apoio";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
+const { enviarPush } = vi.hoisted(() => ({ enviarPush: vi.fn(async () => ({ statusCode: 201 })) }));
+vi.mock("web-push", () => ({ default: { sendNotification: enviarPush } }));
+
+const { runTick } = await import("@/lib/jobs/tick");
+const { enviarTeste, TESTES_POR_DIA } = await import("@/lib/notify/acoes");
+
+// Meio-dia em São Paulo (fora da janela silenciosa).
+const AGORA = "2027-03-01T15:00:00Z";
+const PARTIDA = "2027-03-03T10:00:00Z";
+const depois = (iso: string, min: number) => new Date(Date.parse(iso) + min * 60_000).toISOString();
+
+/** Falha plantada: a gravação em notification_log com este status responde 500. */
+const banco = { falharStatus: null as string | null };
+
+const pessoas: PessoaTeste[] = [];
+let chatSeguinte = 7000;
+
+beforeAll(() => {
+  instalarRedeFalsa({
+    "api.telegram.org": () => json({ ok: true, result: { message_id: 1 } }),
+    "oauth2.googleapis.com": () => json({ error: "invalid_grant" }, 400),
+  });
+  const redeFalsa = globalThis.fetch;
+  vi.stubGlobal("fetch", async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(entrada instanceof Request ? entrada.url : entrada);
+    const corpo = typeof init?.body === "string" ? init.body : "";
+    if (
+      banco.falharStatus &&
+      url.includes("/rest/v1/notification_log") &&
+      corpo.includes(`"status":"${banco.falharStatus}"`)
+    )
+      return json({ message: "falha plantada pelo teste" }, 500);
+    return redeFalsa(entrada, init);
+  });
+});
+
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  for (const p of pessoas) await admin().auth.admin.deleteUser(p.id);
+});
+
+async function pessoaComTelegram(prefixo: string) {
+  const p = await novaPessoa(prefixo);
+  pessoas.push(p);
+  const chat = chatSeguinte++;
+  const db = admin();
+  expect(
+    (await db.from("profiles").update({ notify_telegram: true }).eq("id", p.id)).error,
+  ).toBeNull();
+  expect(
+    (await db.from("telegram_links").insert({ user_id: p.id, chat_id: chat, linked_at: AGORA }))
+      .error,
+  ).toBeNull();
+  return { p, chat };
+}
+
+/** Passagem da Gol com check-in aberto: gera um aviso de check-in. */
+async function comVoo(p: PessoaTeste, locator: string) {
+  const db = admin();
+  const b = await db
+    .from("bookings")
+    .insert({ user_id: p.id, locator, airline: "G3", amount_cents: 50000 })
+    .select("id")
+    .single();
+  expect(b.error).toBeNull();
+  const f = await db.from("flights").insert({
+    booking_id: b.data!.id,
+    user_id: p.id,
+    airline: "G3",
+    flight_number: "G31000",
+    origin: "SDU",
+    destination: "CGH",
+    departs_at: PARTIDA,
+    arrives_at: depois(PARTIDA, 65),
+  });
+  expect(f.error).toBeNull();
+}
+
+const mensagens = (chat: number, comeco: string) =>
+  rede
+    .para("api.telegram.org")
+    .map((c) => JSON.parse(c.corpo) as { chat_id: number; text: string })
+    .filter((m) => m.chat_id === chat && m.text.startsWith(comeco));
+
+async function registros(userId: string, chave: string) {
+  const { data, error } = await admin()
+    .from("notification_log")
+    .select("event_key, status, attempts, channels")
+    .eq("user_id", userId)
+    .like("event_key", chave);
+  expect(error).toBeNull();
+  return data ?? [];
+}
+
+describe("aviso de check-in: anotação que falha depois do envio", () => {
+  let ana: PessoaTeste;
+  let chat = 0;
+  const CHECKIN = "Check-in aberto: SDU → CGH";
+
+  beforeAll(async () => {
+    ({ p: ana, chat } = await pessoaComTelegram("repete-ana"));
+    await comVoo(ana, "TESTE7");
+  });
+
+  it("1º ciclo: o aviso sai uma vez; a anotação do resultado falha e fica 'enviando'", async () => {
+    banco.falharStatus = "sent";
+    await runTick({ now: AGORA, recordTick: false });
+    banco.falharStatus = null;
+    expect(mensagens(chat, CHECKIN)).toHaveLength(1);
+    const log = await registros(ana.id, "checkin-open:%");
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ status: "sending", attempts: 1 });
+  });
+
+  it("ciclos seguintes (5, 10 e 30 min depois): nada é reenviado", async () => {
+    for (const min of [5, 10, 30]) await runTick({ now: depois(AGORA, min), recordTick: false });
+    expect(mensagens(chat, CHECKIN)).toHaveLength(1);
+  });
+
+  it(`só depois de ${SENDING_RETRY_MINUTES} min o app tenta mais uma vez, e aí anota 'sent'`, async () => {
+    await runTick({ now: depois(AGORA, SENDING_RETRY_MINUTES), recordTick: false });
+    expect(mensagens(chat, CHECKIN)).toHaveLength(2);
+    const log = await registros(ana.id, "checkin-open:%");
+    expect(log[0]).toMatchObject({ status: "sent", attempts: 2, channels: ["telegram"] });
+    await runTick({ now: depois(AGORA, SENDING_RETRY_MINUTES + 5), recordTick: false });
+    expect(mensagens(chat, CHECKIN)).toHaveLength(2);
+  });
+});
+
+describe("aviso de check-in: sem conseguir anotar antes, nada sai", () => {
+  it("a anotação 'enviando' falha: nenhuma mensagem, nenhum registro", async () => {
+    const { p, chat } = await pessoaComTelegram("repete-bia");
+    await comVoo(p, "TESTE8");
+    banco.falharStatus = "sending";
+    await runTick({ now: AGORA, recordTick: false });
+    banco.falharStatus = null;
+    expect(mensagens(chat, "Check-in aberto")).toHaveLength(0);
+    expect(await registros(p.id, "checkin-open:%")).toHaveLength(0);
+  });
+});
+
+describe("aviso de preço: anotação que falha depois do envio", () => {
+  it("o aviso de preço sai uma vez e não é reenviado no ciclo seguinte", async () => {
+    const { p, chat } = await pessoaComTelegram("repete-caio");
+    const db = admin();
+    const m = await db
+      .from("price_monitors")
+      .insert({
+        user_id: p.id,
+        kind: "dates",
+        origin: "SDU",
+        destination: "CGH",
+        rule: {
+          kind: "dates",
+          ranges: [{ start: "2027-03-10", end: "2027-03-10", from: "06:00", to: "10:00" }],
+        },
+        target_cents: 25000,
+        provider: "travelpayouts",
+        frequency: "daily",
+        active: false,
+      })
+      .select("id")
+      .single();
+    expect(m.error).toBeNull();
+    const a = await db.from("price_alerts").insert({
+      monitor_id: m.data!.id,
+      user_id: p.id,
+      flight_date: "2027-03-10",
+      departs_local: "2027-03-10T07:00",
+      airline: "G3",
+      flight_number: "G3 1000",
+      price_cents: 24000,
+      signals: ["target"],
+    });
+    expect(a.error).toBeNull();
+
+    // Falham as duas anotações do resultado: em notification_log (plantada aqui) e,
+    // por consequência, nada garante a de price_alerts. O que segura é o "enviando".
+    banco.falharStatus = "sent";
+    await runTick({ now: AGORA, recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+    await db.from("price_alerts").update({ sent_at: null, channels: [] }).eq("user_id", p.id);
+    await runTick({ now: depois(AGORA, 5), recordTick: false });
+    await runTick({ now: depois(AGORA, 10), recordTick: false });
+    banco.falharStatus = null;
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+  });
+});
+
+describe("'Enviar teste': limite por dia", () => {
+  it(`os ${TESTES_POR_DIA} primeiros do dia saem; o seguinte é recusado; no outro dia volta`, async () => {
+    const { p, chat } = await pessoaComTelegram("repete-duda");
+    for (let i = 0; i < TESTES_POR_DIA; i++)
+      expect(await enviarTeste(p.id, AGORA)).toBe("Enviado por: telegram.");
+    expect(mensagens(chat, "Teste do Minhas Passagens")).toHaveLength(TESTES_POR_DIA);
+
+    const recusa = await enviarTeste(p.id, depois(AGORA, 60));
+    expect(recusa).toMatch(/limite de 5 testes por dia/i);
+    expect(mensagens(chat, "Teste do Minhas Passagens")).toHaveLength(TESTES_POR_DIA);
+
+    expect(await enviarTeste(p.id, depois(AGORA, 24 * 60))).toBe("Enviado por: telegram.");
+  });
+
+  it("dois testes ao mesmo tempo no fim da cota: só um sai", async () => {
+    const { p, chat } = await pessoaComTelegram("repete-edu");
+    for (let i = 0; i < TESTES_POR_DIA - 1; i++) await enviarTeste(p.id, AGORA);
+    const r = await Promise.all([enviarTeste(p.id, AGORA), enviarTeste(p.id, AGORA)]);
+    expect(r.filter((t) => t === "Enviado por: telegram.")).toHaveLength(1);
+    expect(mensagens(chat, "Teste do Minhas Passagens")).toHaveLength(TESTES_POR_DIA);
+  });
+
+  it("sem canal configurado, o teste não gasta a cota", async () => {
+    const p = await novaPessoa("repete-fabi");
+    pessoas.push(p);
+    expect(await enviarTeste(p.id, AGORA)).toMatch(/Nenhum canal configurado/);
+    expect(await registros(p.id, "teste:%")).toHaveLength(0);
+  });
+});

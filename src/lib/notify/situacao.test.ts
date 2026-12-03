@@ -23,6 +23,14 @@ describe("situação de um aviso já enviado", () => {
     });
   });
 
+  // PR 7 do plano de 02/12 (M5): o aviso é anotado como "enviando" antes de sair.
+  it("enviando: saiu, mas o resultado não foi anotado", () => {
+    expect(situacaoDoAviso({ status: "sending", attempts: 1, channels: [] })).toEqual({
+      palavra: "Envio não confirmado",
+      tom: "pendente",
+    });
+  });
+
   it("falha final, depois de todas as tentativas", () => {
     expect(situacaoDoAviso({ status: "failed", attempts: 6, channels: [] })).toEqual({
       palavra: "Não entregue depois de 6 tentativas",

@@ -10,6 +10,13 @@ export type Channel = "telegram" | "push" | "email";
 /** Tentativas antes de desistir (5, 10, 20, 40 e 80 min: cerca de 2,5 h no total). */
 export const MAX_ATTEMPTS = 6;
 export const FIRST_RETRY_MINUTES = 5;
+/**
+ * Um aviso anotado como "enviando" e que ficou assim (a anotação do resultado falhou,
+ * ou a função foi cortada no meio) só ganha nova tentativa depois deste tempo. Não dá
+ * para saber se ele saiu: esperar evita repetir a cada ciclo, e tentar de novo depois
+ * evita perder o aviso. O total continua limitado por MAX_ATTEMPTS.
+ */
+export const SENDING_RETRY_MINUTES = 60;
 
 export interface DeliveryResult {
   /** Canais que entregaram. */
@@ -32,7 +39,7 @@ export function outcomeOf(r: DeliveryResult): Outcome {
 }
 
 export interface AttemptState {
-  status: "sent" | "failed";
+  status: "sent" | "failed" | "sending";
   attempts: number;
   last_attempt_at: string | null;
 }
@@ -50,7 +57,9 @@ export function retryDecision(prev: AttemptState | undefined, nowIso: string): R
   if (prev.attempts >= MAX_ATTEMPTS) return "gave_up";
   if (!prev.last_attempt_at) return "attempt";
   const elapsed = (Date.parse(nowIso) - Date.parse(prev.last_attempt_at)) / 60_000;
-  return elapsed >= retryDelayMinutes(prev.attempts) ? "attempt" : "wait";
+  const espera =
+    prev.status === "sending" ? SENDING_RETRY_MINUTES : retryDelayMinutes(prev.attempts);
+  return elapsed >= espera ? "attempt" : "wait";
 }
 
 /** Canais que dá para tentar, dadas as preferências e o que está de fato configurado. */

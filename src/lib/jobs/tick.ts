@@ -8,10 +8,11 @@ import { gmailHealth } from "@/lib/mail/accounts";
 import { advanceRunningScans, syncAccounts, syncFoundEvent } from "@/lib/mail/scan";
 import { gmailExpiredEvent } from "@/lib/mail/status";
 import { getConfig, setConfig } from "@/lib/notify/config";
-import { outcomeOf, retryDecision, type AttemptState, type Channel } from "@/lib/notify/delivery";
-import { deliver, loadChannelConfig, type Recipient } from "@/lib/notify/dispatch";
+import { retryDecision, type AttemptState } from "@/lib/notify/delivery";
+import { loadChannelConfig, type Recipient } from "@/lib/notify/dispatch";
 import { dueEvents, isQuietHours, type NotifyEvent } from "@/lib/notify/events";
 import { holidayEvents, type HolidayMonitor } from "@/lib/notify/holiday-events";
+import { enviarUmaVez } from "@/lib/notify/registro";
 import {
   markPriceAlertsFailed,
   markPriceAlertsSent,
@@ -261,17 +262,10 @@ export async function runTick(
           priceDeferred++;
           continue;
         }
-        const outcome = outcomeOf(await deliver(recipientFor(p), pe.event, cfg));
+        const outcome = await avisarPreco(admin, recipientFor(p), pe, cfg, now);
+        if (outcome.kind === "wait") continue;
         if (outcome.kind === "sent") {
           await markPriceAlertsSent(admin, pe.alertIds, outcome.channels, now);
-          await recordAttempt(
-            admin,
-            pe.userId,
-            pe.event,
-            { status: "sent", channels: outcome.channels },
-            1,
-            now,
-          );
           priceSent++;
         } else if (outcome.kind === "no_channel") {
           // Preço é perecível: sem canal, o aviso é resolvido (fica a marca "sem canal").
@@ -317,39 +311,24 @@ export async function runTick(
   };
 }
 
-type Attempt = { status: "sent"; channels: Channel[] } | { status: "failed"; error: string };
-
-/** Registra a tentativa em notification_log (um registro por evento, atualizado a cada tentativa). */
-async function recordAttempt(
+/**
+ * Aviso de preço: confere o registro antes (o estado principal fica em price_alerts).
+ * Já anotado como enviado volta "sent" sem sair de novo; "enviando" recente volta
+ * "wait", porque não dá para saber se saiu.
+ */
+const avisarPreco = (
   admin: SupabaseClient,
-  userId: string,
-  e: NotifyEvent,
-  a: Attempt,
-  attempts: number,
+  r: Recipient,
+  pe: Awaited<ReturnType<typeof pendingPriceEvents>>[number],
+  cfg: Awaited<ReturnType<typeof loadChannelConfig>>,
   now: string,
-) {
-  const { error } = await admin.from("notification_log").upsert(
-    {
-      user_id: userId,
-      event_key: e.key,
-      title: e.title,
-      channels: a.status === "sent" ? a.channels : [],
-      status: a.status,
-      attempts,
-      last_error: a.status === "failed" ? a.error : null,
-      last_attempt_at: now,
-      sent_at: now,
-    },
-    { onConflict: "user_id,event_key" },
-  );
-  // Sem registro, o aviso sairia de novo no próximo tick: melhor falhar alto.
-  if (error) throw new Error(`notification_log: ${error.message}`);
-}
+) => enviarUmaVez(admin, r, pe.event, cfg, now, pe.attempt, true);
 
 /**
- * Envia os avisos ainda não entregues (um por evento). Só registra como enviado
- * se algum canal funcionou; sem canal configurado não registra nada (o aviso sai
- * quando houver canal, se ainda valer); com falha, tenta de novo com espera crescente.
+ * Envia os avisos ainda não entregues (um por evento). Cada um é anotado como
+ * "enviando" antes de sair (M5) e só conta como enviado se algum canal funcionou; sem
+ * canal configurado não registra nada (o aviso sai quando houver canal, se ainda
+ * valer); com falha, tenta de novo com espera crescente.
  */
 async function deliverNew(
   admin: SupabaseClient,
@@ -393,30 +372,9 @@ async function deliverNew(
       deferred++;
       continue; // tenta de novo depois da janela silenciosa
     }
-    const outcome = outcomeOf(await deliver(recipient, e, cfg));
-    if (outcome.kind === "no_channel") continue;
-    const attempts = (before?.attempts ?? 0) + 1;
-    if (outcome.kind === "sent") {
-      await recordAttempt(
-        admin,
-        userId,
-        e,
-        { status: "sent", channels: outcome.channels },
-        attempts,
-        now,
-      );
-      sent++;
-    } else {
-      await recordAttempt(
-        admin,
-        userId,
-        e,
-        { status: "failed", error: outcome.error },
-        attempts,
-        now,
-      );
-      failed++;
-    }
+    const outcome = await enviarUmaVez(admin, recipient, e, cfg, now, before);
+    if (outcome.kind === "sent") sent++;
+    else if (outcome.kind === "failed") failed++;
   }
   return { sent, deferred, failed };
 }

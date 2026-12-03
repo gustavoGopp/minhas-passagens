@@ -5,6 +5,7 @@ import {
   outcomeOf,
   retryDecision,
   retryDelayMinutes,
+  SENDING_RETRY_MINUTES,
 } from "./delivery";
 
 describe("outcomeOf", () => {
@@ -96,5 +97,28 @@ describe("availableChannels", () => {
         notifyEmail: true,
       }),
     ).toEqual(["telegram", "push", "email"]);
+  });
+});
+
+// PR 7 do plano de 02/12 (M5): o aviso é anotado como "enviando" antes de sair. Se a
+// anotação do resultado falhar depois do envio, o ciclo seguinte (5 min) não reenvia.
+describe("aviso anotado antes de sair", () => {
+  const now = "2026-11-05T12:00:00.000Z";
+  const minutesAgo = (m: number) => new Date(Date.parse(now) - m * 60_000).toISOString();
+  const enviando = (attempts: number, min: number) =>
+    ({ status: "sending", attempts, last_attempt_at: minutesAgo(min) }) as const;
+
+  it("'enviando' não é reenviado no ciclo seguinte nem na espera curta das falhas", () => {
+    expect(retryDecision(enviando(1, 5), now)).toBe("wait");
+    expect(retryDecision(enviando(1, 30), now)).toBe("wait");
+    expect(retryDecision(enviando(1, SENDING_RETRY_MINUTES - 1), now)).toBe("wait");
+  });
+
+  it("'enviando' parado há muito tempo (função cortada no meio) ganha nova tentativa", () => {
+    expect(retryDecision(enviando(1, SENDING_RETRY_MINUTES), now)).toBe("attempt");
+  });
+
+  it("o total de tentativas continua limitado", () => {
+    expect(retryDecision(enviando(MAX_ATTEMPTS, 600), now)).toBe("gave_up");
   });
 });
