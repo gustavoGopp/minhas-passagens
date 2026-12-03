@@ -1,4 +1,6 @@
 /** Saúde do agendador e retenção de dados (lógica pura, testada). */
+import { z } from "zod";
+import { DEFAULT_TZ } from "@/lib/trips/draft";
 
 /** Último tick mais velho que isto = agendador parado. */
 export const STALE_TICK_MINUTES = 30;
@@ -170,6 +172,67 @@ export function staleBackupEmail(lastBackup: string | null, nowIso: string, repo
       `1. Abra https://github.com/${repo}/actions/workflows/supabase-backup.yml`,
       "2. Se houver um aviso de que o workflow foi desligado por inatividade (60 dias sem commits), clique em “Enable workflow”.",
       "3. Clique em “Run workflow” para fazer um backup agora.",
+    ].join("\n"),
+  };
+}
+
+/**
+ * Lista de GET /repos/{dono}/{repo}/actions/workflows/supabase-backup.yml/runs
+ * (API pública do GitHub), conferida na entrada. Campos não usados passam sem olhar.
+ */
+const execucoesSchema = z.looseObject({
+  workflow_runs: z.array(
+    z.looseObject({
+      status: z.string().nullish(),
+      conclusion: z.string().nullish(),
+      created_at: z.string(),
+      html_url: z.string().nullish(),
+    }),
+  ),
+});
+
+/** Resultados que não dizem nada sobre o backup: a execução não conta. */
+const NAO_CONTA = new Set(["skipped", "neutral"]);
+
+export type ExecucaoDoBackup =
+  | { status: "desconhecido" }
+  | { status: "ok"; em: string }
+  | { status: "falhou"; em: string; resultado: string; link: string | null };
+
+/**
+ * Resultado da última execução terminada do workflow de backup (backup semanal e
+ * ensaio mensal de restauração), M1. Sem a lista (limite de uso, erro) ou sem
+ * execução terminada: "desconhecido", que nunca gera alerta.
+ */
+export function ultimaExecucaoDoBackup(response: unknown): ExecucaoDoBackup {
+  const lido = execucoesSchema.safeParse(response);
+  if (!lido.success) return { status: "desconhecido" };
+  const terminadas = lido.data.workflow_runs
+    .filter((r) => r.status === "completed" && r.conclusion && !NAO_CONTA.has(r.conclusion))
+    .filter((r) => !Number.isNaN(Date.parse(r.created_at)))
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const ultima = terminadas[0];
+  if (!ultima?.conclusion) return { status: "desconhecido" };
+  if (ultima.conclusion === "success") return { status: "ok", em: ultima.created_at };
+  const link = ultima.html_url?.startsWith("https://github.com/") ? ultima.html_url : null;
+  return { status: "falhou", em: ultima.created_at, resultado: ultima.conclusion, link };
+}
+
+/** Texto do e-mail quando a última execução do backup não deu certo (sem dado pessoal). */
+export function backupFalhouEmail(
+  falha: { em: string; resultado: string; link: string | null },
+  repo: string,
+) {
+  const dia = new Intl.DateTimeFormat("pt-BR", { timeZone: DEFAULT_TZ }).format(new Date(falha.em));
+  return {
+    subject: "Minhas Passagens: o backup falhou",
+    text: [
+      `A última execução do backup (ou do ensaio de restauração), de ${dia}, terminou com "${falha.resultado}".`,
+      "Enquanto não houver uma execução que dê certo, não dá para confiar que o backup volta.",
+      "",
+      "O que fazer:",
+      `1. Abra ${falha.link ?? `https://github.com/${repo}/actions/workflows/supabase-backup.yml`} e veja o passo em vermelho.`,
+      "2. Abra uma sessão do Claude Code e cole este e-mail.",
     ].join("\n"),
   };
 }
