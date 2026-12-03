@@ -5,9 +5,13 @@
 --   (c) quantas datas vieram com preço em reais;
 --   (d) nos dias de interesse do monitor, como o preço do calendário ficou em relação
 --       ao do Travelpayouts (mais barato, igual, mais caro; diferença mediana em reais).
+--       ATENÇÃO: sem filtro de horário (filtro_de_horario vazio), a comparação é "menor
+--       preço do dia inteiro (Google) x menor preço na janela do monitor (Travelpayouts)".
+--       Os dois números não são equivalentes.
 --   (e) os nomes dos campos que vieram na resposta (campos_da_resposta), para saber se
 --       há link do Google Flights (search_metadata.google_flights_url).
 select case when to_regclass('public.price_calendar_pilot') is null then '[]'::json else json_build_object(
+  'como_ler', 'Sem filtro de horario, a comparacao e: menor preco do dia inteiro (Google) x menor preco na janela do monitor (Travelpayouts). Nao sao equivalentes.',
   'rodadas', (
     select coalesce(json_agg(r order by r.dia desc, r.rota, r.pedido_de), '[]'::json) from (
       select
