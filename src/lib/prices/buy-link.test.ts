@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { eventText } from "@/lib/notify/events";
 import { alertMessage } from "./alerts";
-import { aviasalesUrl, buyUrlFor, googleFlightsSearchUrl, safeBuyUrl } from "./buy-link";
+import {
+  aviasalesUrl,
+  buyUrlFor,
+  googleFlightsSearchUrl,
+  googleFlightsUrlFor,
+  safeBuyUrl,
+} from "./buy-link";
 import { runCheck } from "./check";
 import { parseSerpApi } from "./providers/serpapi";
 import { parseTravelpayouts } from "./providers/travelpayouts";
@@ -54,6 +60,42 @@ describe("safeBuyUrl", () => {
     expect(safeBuyUrl(`https://www.google.com/${"a".repeat(1000)}`)).toBeNull();
     expect(safeBuyUrl("não é url")).toBeNull();
     expect(safeBuyUrl(null)).toBeNull();
+  });
+});
+
+// Pedido do dono em 03/12: na página do monitor, "Ver onde comprar" abre sempre o
+// Google Flights. Os avisos continuam com o link da fonte (buyUrlFor).
+describe("página do monitor: sempre o Google Flights", () => {
+  const base = { origin: "SDU", destination: "CGH", date: "2026-11-09" };
+  const AVIASALES = "https://www.aviasales.com/search/SDU0911CGH1?t=abc";
+
+  it("link do Aviasales (preço do Travelpayouts) vira a busca do Google Flights com rota e data", () => {
+    const url = googleFlightsUrlFor({ ...base, bookingUrl: AVIASALES });
+    expect(url).toBe(googleFlightsSearchUrl(base));
+    expect(new URL(url).hostname).toBe("www.google.com");
+    expect(new URL(url).searchParams.get("q")).toBe("Voos de SDU para CGH em 2026-11-09 só ida");
+  });
+
+  it("link que já é do Google Flights (preço da SerpApi) continua o mesmo", () => {
+    expect(googleFlightsUrlFor({ ...base, bookingUrl: GF })).toBe(GF);
+  });
+
+  it("sem link, link inseguro ou do Google fora do Google Flights: a busca com rota e data", () => {
+    for (const bookingUrl of [
+      null,
+      undefined,
+      "",
+      "https://evil.com/",
+      "http://www.google.com/travel/flights?tfs=abc",
+      "https://www.google.com/search?q=voos",
+      "https://www.google.com/travel/flightsfalso",
+    ]) {
+      expect(googleFlightsUrlFor({ ...base, bookingUrl })).toBe(googleFlightsSearchUrl(base));
+    }
+  });
+
+  it("nos avisos nada muda: buyUrlFor continua levando ao Aviasales", () => {
+    expect(buyUrlFor({ ...base, bookingUrl: AVIASALES })).toBe(AVIASALES);
   });
 });
 
