@@ -7,7 +7,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import type { Signal } from "@/lib/prices/alerts";
-import { buyUrlFor } from "@/lib/prices/buy-link";
+import { googleFlightsUrlFor } from "@/lib/prices/buy-link";
 import {
   alvoEmPalavras,
   frequenciaEmPalavras,
@@ -82,7 +82,7 @@ async function precosPorData(userId: string, m: MonitorRow, checkId: string | un
   const porData = new Map<string, PrecoDoDia>();
   for (const o of obs) {
     if (porData.has(o.flight_date)) continue;
-    const url = buyUrlFor({
+    const url = googleFlightsUrlFor({
       bookingUrl: o.booking_url,
       origin: m.origin,
       destination: m.destination,

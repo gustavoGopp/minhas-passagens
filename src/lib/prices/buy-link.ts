@@ -7,7 +7,8 @@
 
 export const MAX_BUY_URL = 1000;
 
-const ALLOWED_HOSTS = [/^(www\.)?google\.com(\.br)?$/, /^(www\.)?aviasales\.[a-z.]+$/];
+const GOOGLE_HOST = /^(www\.)?google\.com(\.br)?$/;
+const ALLOWED_HOSTS = [GOOGLE_HOST, /^(www\.)?aviasales\.[a-z.]+$/];
 
 /** Devolve a URL se for https num domínio permitido; senão, null. */
 export function safeBuyUrl(url: string | null | undefined): string | null {
@@ -46,6 +47,26 @@ export function buyUrlFor(input: {
   date: string;
 }): string {
   return safeBuyUrl(input.bookingUrl) ?? googleFlightsSearchUrl(input);
+}
+
+/**
+ * Link da página do monitor: sempre o Google Flights (pedido do dono em 03/12).
+ * Mantém o link da fonte quando ele já é do Google Flights (SerpApi); no resto
+ * (Aviasales, sem link, link inseguro), a busca com rota e data.
+ */
+export function googleFlightsUrlFor(input: {
+  bookingUrl?: string | null;
+  origin: string;
+  destination: string;
+  date: string;
+}): string {
+  const safe = safeBuyUrl(input.bookingUrl);
+  if (safe) {
+    const u = new URL(safe);
+    const noFlights = u.pathname === "/travel/flights" || u.pathname.startsWith("/travel/flights/");
+    if (GOOGLE_HOST.test(u.hostname) && noFlights) return safe;
+  }
+  return googleFlightsSearchUrl(input);
 }
 
 /** `link` relativo do Travelpayouts (ex.: "/search/SDU0911CGH1?t=…") → URL do Aviasales. */
