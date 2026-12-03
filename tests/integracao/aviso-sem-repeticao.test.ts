@@ -20,7 +20,7 @@ const PARTIDA = "2027-03-03T10:00:00Z";
 const depois = (iso: string, min: number) => new Date(Date.parse(iso) + min * 60_000).toISOString();
 
 /** Falha plantada: a gravação em notification_log com este status responde 500. */
-const banco = { falharStatus: null as string | null };
+const banco = { falharStatus: null as string | null, falharCarimbo: false };
 
 const pessoas: PessoaTeste[] = [];
 let chatSeguinte = 7000;
@@ -38,6 +38,14 @@ beforeAll(() => {
       banco.falharStatus &&
       url.includes("/rest/v1/notification_log") &&
       corpo.includes(`"status":"${banco.falharStatus}"`)
+    )
+      return json({ message: "falha plantada pelo teste" }, 500);
+    // O carimbo é a única gravação em price_alerts que leva só a hora da tentativa.
+    if (
+      banco.falharCarimbo &&
+      url.includes("/rest/v1/price_alerts") &&
+      init?.method === "PATCH" &&
+      /^\{"last_attempt_at":"[^"]+"\}$/.test(corpo)
     )
       return json({ message: "falha plantada pelo teste" }, 500);
     return redeFalsa(entrada, init);
@@ -403,6 +411,59 @@ describe("aviso de preço: desistência não leva junto o alerta que nunca foi t
     await runTick({ now: depois(AGORA, 5), recordTick: false });
     expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
     expect(await alerta(c)).toMatchObject({ channels: ["telegram"] });
+  });
+});
+
+// Revisão limpa do PR 141, ponto 4: os dois caminhos que ainda não tinham teste próprio.
+describe("aviso de preço: sem conseguir carimbar os alertas, nada sai", () => {
+  it("o carimbo falha: nenhuma mensagem, nenhum registro; no ciclo seguinte o aviso sai", async () => {
+    const { p, chat } = await pessoaComTelegram("repete-lia");
+    const a = await novoAlerta(p, await novoMonitor(p), "2027-03-10");
+
+    banco.falharCarimbo = true;
+    await runTick({ now: AGORA, recordTick: false });
+    banco.falharCarimbo = false;
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(0);
+    expect(await registros(p.id, "price:%")).toEqual([]);
+    expect(await alerta(a)).toMatchObject({ sent_at: null, last_error: null });
+
+    await runTick({ now: depois(AGORA, 5), recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+    expect(await alerta(a)).toMatchObject({ channels: ["telegram"] });
+  });
+});
+
+describe("aviso de preço: nova tentativa de um 'enviando', com alerta novo no grupo", () => {
+  it(`só depois de ${SENDING_RETRY_MINUTES} min sai de novo, uma vez, com os dois alertas; depois nada`, async () => {
+    const { p, chat } = await pessoaComTelegram("repete-mauro");
+    const monitor = await novoMonitor(p);
+    const a = await novoAlerta(p, monitor, "2027-03-10", depois(AGORA, -2));
+    banco.falharStatus = "sent";
+    await runTick({ now: AGORA, recordTick: false });
+    banco.falharStatus = null;
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+    expect(await registros(p.id, "price:%")).toMatchObject([{ status: "sending", attempts: 1 }]);
+
+    const c = await novoAlerta(p, monitor, "2027-03-12", depois(AGORA, 1));
+    await runTick({ now: depois(AGORA, 5), recordTick: false });
+    await runTick({ now: depois(AGORA, 30), recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(1);
+    expect((await alerta(c)).sent_at).toBeNull();
+
+    await runTick({ now: depois(AGORA, SENDING_RETRY_MINUTES), recordTick: false });
+    const todas = mensagens(chat, "Preço SDU → CGH");
+    expect(todas).toHaveLength(2);
+    expect(todas[1].text).toContain("10/03");
+    expect(todas[1].text).toContain("12/03");
+    // Um registro só, com a mesma chave: o alerta novo não abriu outro aviso.
+    expect(await registros(p.id, "price:%")).toMatchObject([
+      { event_key: `price:${a}`, status: "sent", attempts: 2, channels: ["telegram"] },
+    ]);
+    expect(await alerta(a)).toMatchObject({ channels: ["telegram"] });
+    expect(await alerta(c)).toMatchObject({ channels: ["telegram"] });
+
+    await runTick({ now: depois(AGORA, SENDING_RETRY_MINUTES + 5), recordTick: false });
+    expect(mensagens(chat, "Preço SDU → CGH")).toHaveLength(2);
   });
 });
 
