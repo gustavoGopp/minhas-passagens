@@ -426,3 +426,52 @@ describe("revisão, rodada 1", () => {
     });
   });
 });
+
+// Linha nova aprovada pelo dono em 04/12 (registro M3 da revisão): e-mail mais antigo que
+// a última mudança da passagem cadastrada não mexe nela sozinho. Vale para remarcação e
+// cancelamento, inclusive com o mesmo código.
+describe("e-mail mais antigo que a última mudança da passagem", () => {
+  const AVISO = "E-mail mais antigo que a última mudança desta passagem: confira antes de aplicar.";
+  // Os e-mails de exemplo são de 10/12 às 08:00.
+  const mudadaDepois = new Map([["b1", "2026-12-11T09:00:00Z"]]);
+  const mudadaAntes = new Map([["b1", "2026-12-09T09:00:00Z"]]);
+  const com = (c: Candidate, alteradaEm: Map<string, string>) =>
+    decideCandidates({ candidates: [c], bookings: [passagem()], flights: VOOS, alteradaEm })[0];
+  const remarcacao = email({ locator: "ABC123" }, [["SDU", "CGH", "2026-12-14T09:00"]]);
+  const cancelamento = email({ locator: "ABC123", status: "cancelled" }, [IDA, VOLTA]);
+
+  it("remarcação com o mesmo código → DESMARCADA, com aviso", () => {
+    expect(com(remarcacao, mudadaDepois)).toMatchObject({
+      kind: "update",
+      bookingId: "b1",
+      desmarcada: true,
+      aviso: AVISO,
+    });
+  });
+
+  it("cancelamento com o mesmo código, todos os trechos → DESMARCADO, com aviso", () => {
+    expect(com(cancelamento, mudadaDepois)).toMatchObject({
+      kind: "cancel",
+      bookingId: "b1",
+      desmarcada: true,
+      aviso: AVISO,
+    });
+  });
+
+  it("e-mail mais novo que a última mudança → continua marcado, sem esse aviso", () => {
+    for (const c of [remarcacao, cancelamento]) {
+      const d = com(c, mudadaAntes);
+      expect(d.desmarcada).toBeUndefined();
+      expect(d.aviso).toBeUndefined();
+    }
+  });
+
+  it("o aviso se soma a outro aviso da linha", () => {
+    const d = com(email({ locator: "ABC123", status: "cancelled" }, [VOLTA]), mudadaDepois);
+    expect(d.aviso).toBe(`O e-mail mais novo cancela só um trecho: confira. ${AVISO}`);
+  });
+
+  it("e-mail que não muda nada continua 'Já cadastrada', sem aviso", () => {
+    expect(com(email({ locator: "ABC123" }, [IDA]), mudadaDepois)).toEqual(JA_CADASTRADA);
+  });
+});

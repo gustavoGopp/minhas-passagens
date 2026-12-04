@@ -94,6 +94,8 @@ type Decisao = Omit<CandidateDecision, "id">;
 
 export const AVISO_CANCELA_OUTRO_TRECHO =
   "O cancelamento tem o código desta passagem, mas cita outro trecho: confira antes de cancelar.";
+export const AVISO_EMAIL_ANTIGO =
+  "E-mail mais antigo que a última mudança desta passagem: confira antes de aplicar.";
 const avisoMaisDeUmaComOCodigo = (codigo: string) =>
   `Há mais de uma passagem cadastrada com o código ${codigo}: confira antes de importar.`;
 const avisoPareceACadastrada = (codigo: string) =>
@@ -223,6 +225,8 @@ export function decideCandidates(input: {
   candidates: Candidate[];
   bookings: BookingRow[];
   flights: FlightRow[];
+  /** Última mudança de cada passagem cadastrada (dela ou de um trecho dela), por id. */
+  alteradaEm?: Map<string, string>;
 }): CandidateDecision[] {
   const flightsBy = new Map<string, FlightRow[]>();
   for (const f of input.flights)
@@ -248,6 +252,20 @@ export function decideCandidates(input: {
       const aviso = pareceCadastrada(junta?.draft ?? c.draft, cadastradas);
       if (aviso) decisao = { ...decisao, desmarcada: true, aviso };
     }
+    // Linha aprovada pelo dono em 04/12: e-mail mais antigo que a última mudança da
+    // passagem não a remarca nem a cancela sozinho, nem com o mesmo código.
+    const mudadaEm = Date.parse(input.alteradaEm?.get(decisao.bookingId ?? "") ?? "");
+    const mexe = decisao.kind === "update" || decisao.kind === "cancel";
+    if (
+      mexe &&
+      !Number.isNaN(mudadaEm) &&
+      reais.some((e) => !(Date.parse(e.receivedAt) >= mudadaEm))
+    )
+      decisao = {
+        ...decisao,
+        desmarcada: true,
+        aviso: [decisao.aviso, AVISO_EMAIL_ANTIGO].filter(Boolean).join(" "),
+      };
     out.set(c.id, { id: c.id, ...decisao });
   }
   return input.candidates.map((c) => out.get(c.id)!);

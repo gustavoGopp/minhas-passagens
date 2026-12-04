@@ -15,7 +15,13 @@ import {
   type Progresso,
 } from "@/lib/mail/importacao";
 import { draftSchema, rowsFromDraft } from "@/lib/trips/draft";
-import { createTrip, listTrips, setTripStatus, updateTrip } from "@/lib/trips/repo";
+import {
+  createTrip,
+  listTrips,
+  setTripStatus,
+  ultimasMudancas,
+  updateTrip,
+} from "@/lib/trips/repo";
 
 const PATH = "/app/passagens/importar";
 
@@ -83,8 +89,8 @@ export async function importCandidatesAction(
     await registrarFalha("tela:importar", e);
     return { errors: ["Não deu para ler as passagens encontradas agora. Tente de novo."] };
   }
-  const trips = await listTrips(user.id);
-  const decisions = decideCandidates({ candidates, ...trips });
+  const [trips, alteradaEm] = await Promise.all([listTrips(user.id), ultimasMudancas(user.id)]);
+  const decisions = decideCandidates({ candidates, ...trips, alteradaEm });
   const out: Required<ImportState> = {
     imported: 0,
     updated: 0,

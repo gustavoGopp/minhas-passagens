@@ -17,6 +17,8 @@
 //   código da passagem; entrar MARCADA como nova uma linha com exatamente os mesmos voos
 //   de uma passagem cadastrada ativa; um cancelamento com o código de uma única passagem
 //   ativa terminar em "Já cadastrada" sem aviso.
+// - (linha aprovada em 04/12) entrar MARCADA uma remarcação ou um cancelamento em que algum
+//   e-mail do grupo é mais antigo que a última mudança da passagem.
 // Não cobre: se a passagem escolhida é a "certa" quando duas servem (aí a regra é não
 // escolher), nem e-mails de verdade.
 import { expect, it } from "vitest";
@@ -126,8 +128,12 @@ it("importação contra passagens cadastradas: nenhuma garantia quebra em 3.000 
   for (let k = 0; k < 3000; k++) {
     const { bookings, flights } = cadastradas(1 + Math.floor(r() * 2));
     const lote = emails(1 + Math.floor(r() * 3));
+    // Metade das passagens mudou pela última vez no meio do período dos e-mails.
+    const alteradaEm = new Map(
+      bookings.map((b) => [b.id, r() < 0.5 ? "2026-11-01T00:00:00Z" : "2026-12-03T10:30:00Z"]),
+    );
     const decidir = (lista: Candidate[]) =>
-      decideCandidates({ candidates: lista, bookings, flights });
+      decideCandidates({ candidates: lista, bookings, flights, alteradaEm });
     const ver = (lista: Candidate[]) =>
       JSON.stringify(
         decidir(lista)
@@ -195,6 +201,9 @@ it("importação contra passagens cadastradas: nenhuma garantia quebra em 3.000 
         continue;
       }
       const grupo = (x.junta?.de ?? [x.id]).map((id) => porId.get(id)!);
+      const mudadaEm = Date.parse(alteradaEm.get(passagem.id)!);
+      if (!x.desmarcada && grupo.some((e) => Date.parse(e.receivedAt) < mudadaEm))
+        problema("E-MAIL ANTIGO MEXEU MARCADO");
       const cancelamentos = grupo.filter((e) => e.draft.status === "cancelled");
       const dia = (origin: string, local: string) => `${origin}${local.slice(0, 10)}`;
       const cancelados = new Set(
@@ -217,7 +226,7 @@ it("importação contra passagens cadastradas: nenhuma garantia quebra em 3.000 
         );
         // Exceção: o cancelamento do mesmo código que cita outro trecho aparece, sempre
         // desmarcado e com aviso, para o dono decidir.
-        const outroTrecho = x.aviso === AVISO_CANCELA_OUTRO_TRECHO && x.desmarcada;
+        const outroTrecho = x.aviso?.startsWith(AVISO_CANCELA_OUTRO_TRECHO) && x.desmarcada;
         if (!todos && !outroTrecho) problema("CANCELOU SEM CITAR TODOS OS TRECHOS");
         const peloCodigo = cancelamentos.every(
           (e) => passagem.locator && e.draft.locator === passagem.locator,

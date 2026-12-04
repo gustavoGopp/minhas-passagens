@@ -21,7 +21,9 @@ vi.mock("@/lib/auth/current-user", async () => {
 });
 
 const { importCandidatesAction } = await import("@/app/(app)/app/passagens/importar/actions");
-const { createTrip } = await import("@/lib/trips/repo");
+const { createTrip, listTrips, ultimasMudancas } = await import("@/lib/trips/repo");
+const { decideCandidates } = await import("@/lib/mail/dedupe");
+const { candidatosPendentes } = await import("@/lib/mail/importacao");
 
 let dora: PessoaTeste;
 let passagem: string;
@@ -50,7 +52,11 @@ function rascunho(campos: Partial<BookingDraft>, trechos: Trecho[]): BookingDraf
 }
 
 /** Grava o e-mail lido e manda importar a linha dele, como se o dono a tivesse marcado. */
-async function chegaEImporta(draft: BookingDraft) {
+// O e-mail chega DEPOIS da última mudança da passagem (uma hora à frente de agora).
+const DEPOIS = new Date(Date.now() + 3_600_000).toISOString();
+const ddmmaaaa = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
+
+async function chegaEImporta(draft: BookingDraft, recebidoEm = DEPOIS) {
   const db = admin();
   const m = await db
     .from("mail_messages")
@@ -63,7 +69,7 @@ async function chegaEImporta(draft: BookingDraft) {
     .insert({
       user_id: dora.id,
       message_id: m.data!.id,
-      received_at: "2026-12-10T08:00:00Z",
+      received_at: recebidoEm,
       draft,
     })
     .select("id")
@@ -140,7 +146,7 @@ describe("importar um e-mail de passagem já cadastrada", () => {
       { locator: "ABC123", amount_cents: 80000, purchased_on: "2026-11-01", status: "active" },
     ]);
     expect(depois.passagens[0].notes).toContain(
-      "Trecho CGH → SDU de 17/12/2026 cancelado pelo e-mail de 10/12/2026.",
+      `Trecho CGH → SDU de 17/12/2026 cancelado pelo e-mail de ${ddmmaaaa(DEPOIS)}.`,
     );
     expect(depois.voos).toEqual([antes.voos[0]]);
   });
@@ -158,6 +164,40 @@ describe("importar um e-mail de passagem já cadastrada", () => {
       "2026-12-14T12:00:00+00:00",
       "2026-12-17T22:00:00+00:00",
     ]);
+  });
+
+  it("linha aprovada em 04/12: e-mail mais ANTIGO que a última mudança da passagem → a tela o traz desmarcado, com aviso", async () => {
+    const db = admin();
+    const m = await db
+      .from("mail_messages")
+      .insert({ user_id: dora.id, provider_message_id: `msg-115-${++n}` })
+      .select("id")
+      .single();
+    expect(m.error).toBeNull();
+    // E-mail de compra antigo (01/11), lido só agora: a passagem foi gravada depois dele.
+    const c = await db.from("import_candidates").insert({
+      user_id: dora.id,
+      message_id: m.data!.id,
+      received_at: "2026-11-01T10:00:00Z",
+      draft: rascunho({ locator: "ABC123" }, [["SDU", "CGH", "2026-12-14T09:00"]]),
+    });
+    expect(c.error).toBeNull();
+    const [trips, alteradaEm, candidates] = await Promise.all([
+      listTrips(dora.id),
+      ultimasMudancas(dora.id),
+      candidatosPendentes(dora.id),
+    ]);
+    expect(alteradaEm.has(passagem)).toBe(true);
+    expect(decideCandidates({ candidates, ...trips, alteradaEm })).toMatchObject([
+      {
+        kind: "update",
+        bookingId: passagem,
+        desmarcada: true,
+        aviso: "E-mail mais antigo que a última mudança desta passagem: confira antes de aplicar.",
+      },
+    ]);
+    // Sem a data da última mudança, a mesma linha viria marcada.
+    expect(decideCandidates({ candidates, ...trips })[0].desmarcada).toBeUndefined();
   });
 
   it("cancelamento com o mesmo código que cita os dois trechos → a passagem fica cancelada, com os dois trechos", async () => {

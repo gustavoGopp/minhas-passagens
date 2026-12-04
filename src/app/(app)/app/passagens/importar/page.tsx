@@ -21,7 +21,7 @@ import {
   resumoDaRevisao,
 } from "@/lib/mail/revisao";
 import { rascunhoGuardado } from "@/lib/trips/draft";
-import { listTrips } from "@/lib/trips/repo";
+import { listTrips, ultimasMudancas } from "@/lib/trips/repo";
 import { Confirmar, FaltaAnthropic, Ocioso, SemGmail, Varrendo } from "./_partes/blocos";
 import { motivoDaBuscaParada } from "./_partes/busca-parada";
 import { dismissPendingAction } from "./actions";
@@ -184,8 +184,8 @@ async function Review({
   userId: string;
   candidates: (Candidate & { messageId: string | null })[];
 }) {
-  const trips = await listTrips(userId);
-  const decisions = decideCandidates({ candidates, ...trips });
+  const [trips, alteradaEm] = await Promise.all([listTrips(userId), ultimasMudancas(userId)]);
+  const decisions = decideCandidates({ candidates, ...trips, alteradaEm });
   const decisaoDe = new Map(decisions.map((d) => [d.id, d]));
   const ids = new Set(candidates.map((c) => c.id));
   const items = candidates.map((c) => {
