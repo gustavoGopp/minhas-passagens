@@ -17,6 +17,7 @@ import {
 } from "@/lib/trips/draft";
 import { jaCadastrada, lerListaDeOnibus, type ErroDeLinha } from "@/lib/trips/colar";
 import { campoDoErro, faltaCompanhia, mensagemNoCampo } from "./campo-do-erro";
+import { cidadeNoLugarDoCodigo } from "./cidade-no-campo";
 import {
   createTrip,
   deleteTrip,
@@ -112,6 +113,15 @@ export async function saveBookingAction(_prev: SaveState, formData: FormData): P
       error,
       campo: semCompanhia.chave,
       erroNoCampo: mensagemNoCampo(semCompanhia.nome, error),
+    };
+  }
+  // M3: "Rio" em De vira "RIO", que não é aeroporto; a tela pergunta qual e aqui recusa.
+  const cidade = cidadeNoLugarDoCodigo(raw);
+  if (cidade) {
+    return {
+      error: cidade.mensagem,
+      campo: cidade.chave,
+      erroNoCampo: mensagemNoCampo(cidade.nome, cidade.mensagem),
     };
   }
   const parsed = draftSchema.safeParse(raw);

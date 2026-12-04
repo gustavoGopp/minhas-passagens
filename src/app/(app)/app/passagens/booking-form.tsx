@@ -13,6 +13,7 @@ import { button, Estado } from "@/components/ui";
 import { listAirports } from "@/lib/airports";
 import { AIRLINES, BUS, CHANNELS, isBus } from "@/lib/trips/airlines";
 import { emptyLeg, unknownAirports, type BookingDraft, type LegDraft } from "@/lib/trips/draft";
+import { aeroportosDaCidade, perguntaDaCidade } from "./cidade-no-campo";
 import { saveBookingAction, type SaveState } from "./actions";
 
 /**
@@ -105,7 +106,8 @@ export function BookingForm({
       confirm_unknown_airports: false,
     }));
   const bus = isBus(d.airline);
-  const unknown = unknownAirports(d);
+  // Cidade no lugar do código (M3): a pergunta embaixo do campo vale no lugar do aviso.
+  const unknown = unknownAirports(d).filter((c) => !aeroportosDaCidade(c).length);
 
   return (
     <ErroDoCampo.Provider
@@ -280,15 +282,18 @@ function Trecho({
           "De",
           "origin",
           (id, m) => (
-            <input
-              {...m}
-              id={id}
-              className={input}
-              list="aeroportos"
-              placeholder="SDU"
-              value={l.origin}
-              onChange={(e) => setLeg({ origin: e.target.value.toUpperCase().slice(0, 3) })}
-            />
+            <>
+              <input
+                {...m}
+                id={id}
+                className={input}
+                list="aeroportos"
+                placeholder="SDU"
+                value={l.origin}
+                onChange={(e) => setLeg({ origin: e.target.value.toUpperCase().slice(0, 3) })}
+              />
+              <PerguntaDaCidade texto={l.origin} escolher={(iata) => setLeg({ origin: iata })} />
+            </>
           ),
           true,
         )}
@@ -296,15 +301,21 @@ function Trecho({
           "Para",
           "destination",
           (id, m) => (
-            <input
-              {...m}
-              id={id}
-              className={input}
-              list="aeroportos"
-              placeholder="CGH"
-              value={l.destination}
-              onChange={(e) => setLeg({ destination: e.target.value.toUpperCase().slice(0, 3) })}
-            />
+            <>
+              <input
+                {...m}
+                id={id}
+                className={input}
+                list="aeroportos"
+                placeholder="CGH"
+                value={l.destination}
+                onChange={(e) => setLeg({ destination: e.target.value.toUpperCase().slice(0, 3) })}
+              />
+              <PerguntaDaCidade
+                texto={l.destination}
+                escolher={(iata) => setLeg({ destination: iata })}
+              />
+            </>
           ),
           true,
         )}
@@ -373,6 +384,42 @@ function CampoDoTrecho({
       </span>
       {children(id, marca(chave))}
       <ErroAqui chave={chave} />
+    </div>
+  );
+}
+
+/**
+ * "RIO não é código de aeroporto. Qual destes?" com um botão por aeroporto da cidade (M3).
+ * Um toque troca as 3 letras pelo código. Nada quando o texto é código ou não é cidade.
+ */
+function PerguntaDaCidade({
+  texto,
+  escolher,
+}: {
+  texto: string;
+  escolher: (iata: string) => void;
+}) {
+  const pergunta = useId();
+  const opcoes = aeroportosDaCidade(texto);
+  if (!opcoes.length) return null;
+  return (
+    <div role="group" aria-labelledby={pergunta} className="flex flex-col gap-2">
+      <p id={pergunta} className="text-texto-medio text-sm font-normal">
+        {perguntaDaCidade(texto, opcoes)}
+      </p>
+      {opcoes.map((a) => (
+        <button
+          key={a.iata}
+          type="button"
+          onClick={() => escolher(a.iata)}
+          className="border-linha-forte text-texto-forte hover:border-texto-forte flex min-h-11 flex-col items-start rounded-lg border px-3 py-2 text-left"
+        >
+          <span className="font-semibold">{a.iata}</span>
+          <span className="text-texto-medio text-sm font-normal">
+            {a.nome.startsWith(a.cidade) ? a.nome : `${a.cidade}, ${a.nome}`}
+          </span>
+        </button>
+      ))}
     </div>
   );
 }
