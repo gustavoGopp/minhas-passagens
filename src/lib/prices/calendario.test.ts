@@ -1,147 +1,264 @@
 import { describe, expect, it } from "vitest";
 import {
-  compararComOutraFonte,
-  horariosDaJanela,
-  intervalosDoCalendario,
-  pedacosDaRodada,
-  type RodadaAnterior,
+  candidatas,
+  datasComVoo,
+  escolherDatas,
+  faixaDasDatas,
+  intervaloDoCalendario,
+  lerMarca,
+  marcaDaBusca,
+  rodizio,
+  vagasDaRota,
+  type BuscaAnterior,
+  type Candidata,
 } from "./calendario";
 
-describe("intervalo do calendário: de 60 a 150 dias à frente", () => {
-  it("numa busca só, pede o intervalo inteiro", () => {
-    expect(intervalosDoCalendario("2027-03-01", 1)).toEqual([
-      { inicio: "2027-04-30", fim: "2027-07-29" },
-    ]);
+// Regra aprovada pelo dono em 04/12 (busca do Google de 2 a 5 meses à frente). Cada
+// teste "linha N" é uma linha da tabela aprovada. As linhas 1, 7, 8, 9 (segunda
+// tentativa) e 10 dependem de banco e rede: estão em tests/integracao/piloto-calendario.
+
+const HOJE = "2027-03-01";
+const precos = (lista: [string, number][]) => new Map(lista);
+const c = (date: string, calCents: number | null, monitorId = "m1"): Candidata => ({
+  monitorId,
+  date,
+  calCents,
+});
+const anterior = (
+  date: string,
+  roundDate: string,
+  calCents: number | null,
+  monitorId = "m1",
+): BuscaAnterior => ({ monitorId, date, roundDate, calCents });
+
+describe("faixa do calendário", () => {
+  it("linha 1: a busca de calendário vai de hoje+60 a hoje+150", () => {
+    expect(intervaloDoCalendario(HOJE)).toEqual({ inicio: "2027-04-30", fim: "2027-07-29" });
   });
 
-  it("em dois pedaços, cobre as mesmas datas sem buraco e sem repetir dia", () => {
-    expect(intervalosDoCalendario("2027-03-01", 2)).toEqual([
-      { inicio: "2027-04-30", fim: "2027-06-14" },
-      { inicio: "2027-06-15", fim: "2027-07-29" },
-    ]);
+  it("as datas candidatas vão de hoje+61 a hoje+150 (o dia hoje+60 fica só no calendário)", () => {
+    expect(faixaDasDatas(HOJE)).toEqual({ inicio: "2027-05-01", fim: "2027-07-29" });
   });
 });
 
-describe("quantos pedaços a rodada pede", () => {
-  const boa: RodadaAnterior = {
-    requests: 1,
-    error: null,
-    range_start: "2027-04-30",
-    range_end: "2027-07-29",
-    first_date: "2027-04-30",
-    last_date: "2027-07-29",
-  };
+describe("datas candidatas", () => {
+  const faixa = faixaDasDatas(HOJE);
 
-  it("sem rodada anterior, uma busca", () => {
-    expect(pedacosDaRodada([])).toBe(1);
-  });
-
-  it("a anterior veio inteira: continua com uma busca", () => {
-    expect(pedacosDaRodada([boa])).toBe(1);
-    // Um ou outro dia sem voo na ponta não é corte.
-    expect(pedacosDaRodada([{ ...boa, first_date: "2027-05-02", last_date: "2027-07-25" }])).toBe(
-      1,
-    );
-  });
-
-  it("a anterior veio com erro: divide em duas", () => {
-    expect(
-      pedacosDaRodada([{ ...boa, error: "Unsupported range.", first_date: null, last_date: null }]),
-    ).toBe(2);
-    expect(pedacosDaRodada([{ ...boa, error: "formato inesperado" }])).toBe(2);
-  });
-
-  it("a anterior veio cortada (faltou mais de uma semana numa ponta): divide em duas", () => {
-    expect(pedacosDaRodada([{ ...boa, last_date: "2027-06-30" }])).toBe(2);
-    expect(pedacosDaRodada([{ ...boa, first_date: "2027-05-20" }])).toBe(2);
-  });
-
-  it("a anterior veio sem nenhuma data: divide em duas", () => {
-    expect(pedacosDaRodada([{ ...boa, first_date: null, last_date: null }])).toBe(2);
-  });
-
-  it("a anterior já foi em dois pedaços: continua em dois", () => {
-    expect(pedacosDaRodada([boa, boa])).toBe(2);
-  });
-
-  it("rodada pulada (sem busca) não decide nada", () => {
-    expect(pedacosDaRodada([{ ...boa, requests: 0, error: "cota do mês" }])).toBe(1);
-  });
-});
-
-describe("filtro de horário do calendário", () => {
-  const dia = (date: string, from: string, to: string) => ({ date, windows: [{ from, to }] });
-
-  it("uma janela só, em horas cheias, vira o filtro (a hora final é a última hora de partida)", () => {
-    expect(
-      horariosDaJanela([dia("2027-05-03", "06:00", "10:00"), dia("2027-05-10", "06:00", "10:00")]),
-    ).toBe("6,9");
-    expect(horariosDaJanela([dia("2027-05-03", "12:00", "23:59")])).toBe("12,23");
-    expect(horariosDaJanela([dia("2027-05-03", "00:00", "08:00")])).toBe("0,7");
-  });
-
-  it("janelas diferentes entre os dias, mais de uma janela no dia ou hora quebrada: sem filtro", () => {
-    expect(
-      horariosDaJanela([dia("2027-05-03", "00:00", "08:00"), dia("2027-05-02", "12:00", "23:59")]),
-    ).toBeNull();
-    expect(
-      horariosDaJanela([
-        {
-          date: "2027-05-03",
-          windows: [
-            { from: "06:00", to: "10:00" },
-            { from: "18:00", to: "22:00" },
-          ],
-        },
+  it("linha 2: candidatas são as datas-alvo dentro da faixa que vieram com preço no calendário", () => {
+    const r = candidatas({
+      monitorId: "m1",
+      // Antes da faixa, sem preço, duas boas e depois da faixa.
+      alvos: ["2027-04-26", "2027-05-03", "2027-05-10", "2027-05-17", "2027-08-02"],
+      faixa,
+      precos: precos([
+        ["2027-04-26", 20000],
+        ["2027-05-10", 31000],
+        ["2027-05-17", 29000],
+        ["2027-08-02", 15000],
+        // Tem preço, mas não é data-alvo do monitor.
+        ["2027-05-11", 10000],
       ]),
-    ).toBeNull();
-    expect(horariosDaJanela([dia("2027-05-03", "06:30", "10:00")])).toBeNull();
-    expect(horariosDaJanela([dia("2027-05-03", "06:00", "10:15")])).toBeNull();
-    expect(horariosDaJanela([])).toBeNull();
+      comVoo: new Set(),
+    });
+    expect(r).toEqual([c("2027-05-10", 31000), c("2027-05-17", 29000)]);
+  });
+
+  it("linha 3: data em que a pessoa já tem voo ativo no mesmo trecho não é candidata", () => {
+    const r = candidatas({
+      monitorId: "m1",
+      alvos: ["2027-05-10", "2027-05-17"],
+      faixa,
+      precos: precos([
+        ["2027-05-10", 31000],
+        ["2027-05-17", 29000],
+      ]),
+      comVoo: new Set(["2027-05-17"]),
+    });
+    expect(r).toEqual([c("2027-05-10", 31000)]);
+  });
+
+  it("linha 3: voo ativo conta pelo dia local da partida, no mesmo trecho; cancelado, ônibus e outro trecho não contam", () => {
+    const voo = {
+      airline: "G3",
+      origin: "SDU",
+      destination: "CGH",
+      departs_at: "2027-05-17T10:00:00Z",
+      status: "active",
+    };
+    const datas = datasComVoo(
+      [
+        voo,
+        // 01:30 UTC de 25/05 ainda é 24/05 à noite no Rio.
+        { ...voo, departs_at: "2027-05-25T01:30:00Z" },
+        { ...voo, departs_at: "2027-06-07T10:00:00Z", status: "cancelled" },
+        { ...voo, departs_at: "2027-06-14T10:00:00Z", airline: "BUS" },
+        { ...voo, departs_at: "2027-06-21T10:00:00Z", origin: "GIG" },
+        { ...voo, departs_at: "2027-06-28T10:00:00Z", origin: "CGH", destination: "SDU" },
+      ],
+      { origin: "SDU", destination: "CGH" },
+    );
+    expect([...datas].sort()).toEqual(["2027-05-17", "2027-05-24"]);
   });
 });
 
-describe("comparação com a outra fonte nos dias de interesse", () => {
-  const precos = [
-    { date: "2027-05-03", priceCents: 30000 },
-    { date: "2027-05-04", priceCents: 10000 }, // não é dia de interesse
-    { date: "2027-05-10", priceCents: 24000 },
-    { date: "2027-05-17", priceCents: 26000 },
-    { date: "2027-05-24", priceCents: 50000 },
+describe("escolha das datas que ganham busca por data", () => {
+  const cinco = [
+    c("2027-05-03", 40000),
+    c("2027-05-10", 31000),
+    c("2027-05-17", 29000),
+    c("2027-05-24", 35000),
+    c("2027-05-31", 33000),
   ];
-  const interesse = ["2027-05-03", "2027-05-10", "2027-05-17", "2027-05-24", "2027-05-31"];
 
-  it("conta só os dias de interesse e separa mais barato, igual e mais caro", () => {
-    const tp = new Map([
-      ["2027-05-03", 24000], // calendário 6000 mais caro
-      ["2027-05-04", 99999], // fora do interesse
-      ["2027-05-10", 24000], // igual
-      ["2027-05-17", 30000], // calendário 4000 mais barato
-      ["2027-05-31", 20000], // o calendário não trouxe
+  it("linha 4: as até 4 mais baratas do calendário, da mais barata para a mais cara", () => {
+    expect(escolherDatas(cinco, [], HOJE, 4).map((x) => x.date)).toEqual([
+      "2027-05-17",
+      "2027-05-10",
+      "2027-05-31",
+      "2027-05-24",
     ]);
-    expect(compararComOutraFonte(precos, interesse, tp)).toEqual({
-      interest_dates: 5,
-      interest_priced: 4,
-      interest_tp: 3,
-      cheaper: 1,
-      equal_price: 1,
-      pricier: 1,
-      median_diff_cents: 0,
+    expect(escolherDatas(cinco.slice(0, 2), [], HOJE, 4)).toHaveLength(2);
+    expect(escolherDatas(cinco, [], HOJE, 0)).toEqual([]);
+  });
+
+  it("linha 4: no empate de preço, ganha a data mais próxima", () => {
+    const empate = [c("2027-06-07", 30000), c("2027-05-10", 30000), c("2027-05-24", 30000)];
+    expect(escolherDatas(empate, [], HOJE, 2).map((x) => x.date)).toEqual([
+      "2027-05-10",
+      "2027-05-24",
+    ]);
+  });
+
+  it("linha 4: o teto de 4 por pessoa por dia é dividido entre as rotas que ainda não buscaram hoje", () => {
+    // Duas rotas, nada feito: 2 para cada.
+    expect(vagasDaRota(0, 2)).toBe(2);
+    // A primeira rota só usou 1: a segunda fica com as 3 que sobraram.
+    expect(vagasDaRota(1, 1)).toBe(3);
+    // Uma rota só: as 4.
+    expect(vagasDaRota(0, 1)).toBe(4);
+    // Três rotas: 2, depois 1, depois 1.
+    expect(vagasDaRota(0, 3)).toBe(2);
+    expect(vagasDaRota(2, 2)).toBe(1);
+    expect(vagasDaRota(3, 1)).toBe(1);
+    // Teto alcançado: nenhuma.
+    expect(vagasDaRota(4, 1)).toBe(0);
+    expect(vagasDaRota(7, 2)).toBe(0);
+  });
+
+  it("linha 5: data buscada nos últimos 3 dias só volta se o calendário caiu 10% ou mais; a vaga vai para a próxima", () => {
+    const antes = [
+      // Buscada ontem a R$ 290: hoje também R$ 290, não volta.
+      anterior("2027-05-17", "2027-02-28", 29000),
+      // Buscada há 3 dias a R$ 345: hoje R$ 310 (queda de 10,1%), volta.
+      anterior("2027-05-10", "2027-02-26", 34500),
+      // Buscada há 2 dias a R$ 360: hoje R$ 330 (queda de 8,3%), não volta.
+      anterior("2027-05-31", "2027-02-27", 36000),
+    ];
+    expect(escolherDatas(cinco, antes, HOJE, 4).map((x) => x.date)).toEqual([
+      "2027-05-10",
+      "2027-05-24",
+      "2027-05-03",
+    ]);
+  });
+
+  it("linha 5: queda de exatamente 10% volta; busca de 4 dias atrás não segura a data", () => {
+    const antes = [
+      anterior("2027-05-17", "2027-02-28", 32223),
+      anterior("2027-05-10", "2027-02-25", 31000),
+    ];
+    expect(
+      escolherDatas([c("2027-05-17", 29000), c("2027-05-10", 31000)], antes, HOJE, 4).map(
+        (x) => x.date,
+      ),
+    ).toEqual(["2027-05-17", "2027-05-10"]);
+    // Um centavo a menos de queda: não volta.
+    expect(
+      escolherDatas(
+        [c("2027-05-17", 29000)],
+        [anterior("2027-05-17", "2027-02-28", 32222)],
+        HOJE,
+        4,
+      ),
+    ).toEqual([]);
+  });
+
+  it("linha 5: vale a busca mais recente da data; sem o preço do calendário daquela busca, na dúvida não volta", () => {
+    const antes = [
+      // A mais recente (ontem) foi a R$ 300; a de 3 dias atrás, a R$ 400, não conta.
+      anterior("2027-05-17", "2027-02-26", 40000),
+      anterior("2027-05-17", "2027-02-28", 30000),
+      // Buscada no rodízio, sem preço de calendário.
+      anterior("2027-05-10", "2027-02-28", null),
+      // Busca de outro monitor na mesma data não segura a deste.
+      anterior("2027-05-24", "2027-02-28", 35000, "m2"),
+    ];
+    expect(escolherDatas(cinco, antes, HOJE, 4).map((x) => x.date)).toEqual([
+      "2027-05-31",
+      "2027-05-24",
+      "2027-05-03",
+    ]);
+  });
+});
+
+describe("rodízio da rota sem calendário", () => {
+  const alvos = ["2027-05-06", "2027-05-07", "2027-05-13", "2027-05-14", "2027-05-20"].map(
+    (date) => ({ monitorId: "m1", date }),
+  );
+
+  it("linha 9: até 4 datas-alvo por dia, primeiro as nunca buscadas, depois as buscadas há mais tempo", () => {
+    expect(rodizio(alvos, [], HOJE, 4).map((x) => x.date)).toEqual([
+      "2027-05-06",
+      "2027-05-07",
+      "2027-05-13",
+      "2027-05-14",
+    ]);
+    const antes = [
+      anterior("2027-05-06", "2027-02-27", null),
+      anterior("2027-05-07", "2027-02-25", null),
+      anterior("2027-05-13", "2027-02-28", null),
+      // Vale a busca mais recente da data.
+      anterior("2027-05-13", "2027-02-20", null),
+    ];
+    expect(rodizio(alvos, antes, HOJE, 4)).toEqual([
+      c("2027-05-14", null),
+      c("2027-05-20", null),
+      c("2027-05-07", null),
+      c("2027-05-06", null),
+    ]);
+    expect(rodizio(alvos, antes, HOJE, 2).map((x) => x.date)).toEqual(["2027-05-14", "2027-05-20"]);
+  });
+
+  it("linha 9: data já buscada hoje não entra de novo no rodízio", () => {
+    expect(
+      rodizio(alvos.slice(0, 2), [anterior("2027-05-06", HOJE, null)], HOJE, 4).map((x) => x.date),
+    ).toEqual(["2027-05-07"]);
+  });
+});
+
+describe("marca da busca por data na tabela do piloto", () => {
+  it("guarda o preço do calendário na hora da busca e lê de volta", () => {
+    expect(marcaDaBusca(31000)).toBe("busca por data; calendario_centavos=31000");
+    expect(lerMarca("busca por data; calendario_centavos=31000")).toEqual({
+      porData: true,
+      calCents: 31000,
     });
+    expect(marcaDaBusca(null)).toBe("busca por data; rodizio");
+    expect(lerMarca("busca por data; rodizio")).toEqual({ porData: true, calCents: null });
   });
 
-  it("mediana com número par de dias é a média das duas do meio, arredondada", () => {
-    const tp = new Map([
-      ["2027-05-03", 24000], // +6000
-      ["2027-05-10", 23999], // +1
-    ]);
-    expect(compararComOutraFonte(precos, interesse, tp).median_diff_cents).toBe(3001);
-  });
-
-  it("sem nenhum dia nas duas fontes, não há diferença a informar", () => {
-    expect(compararComOutraFonte(precos, interesse, new Map())).toMatchObject({
-      interest_tp: 0,
-      median_diff_cents: null,
+  it("linha de calendário (nomes dos campos da resposta) não é busca por data; valor estranho não vira preço", () => {
+    expect(lerMarca("prices, search_metadata, search_parameters")).toEqual({
+      porData: false,
+      calCents: null,
+    });
+    expect(lerMarca(null)).toEqual({ porData: false, calCents: null });
+    expect(lerMarca("busca por data; calendario_centavos=-5")).toEqual({
+      porData: true,
+      calCents: null,
+    });
+    expect(lerMarca("busca por data; calendario_centavos=12abc")).toEqual({
+      porData: true,
+      calCents: null,
     });
   });
 });

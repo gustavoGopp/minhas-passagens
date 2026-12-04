@@ -151,7 +151,7 @@ describe("leitura da resposta do calendário", () => {
   it("erro informado pela SerpApi volta como erro, com o texto dela", () => {
     expect(
       lerCalendario({ search_metadata: { status: "Error" }, error: "Invalid date range." }, pedido),
-    ).toEqual({ tipo: "erro", mensagem: "Invalid date range." });
+    ).toEqual({ tipo: "erro", mensagem: "Invalid date range.", semResultado: true });
   });
 });
 
@@ -198,21 +198,35 @@ describe("busca do calendário", () => {
     expect(await buscarCalendario(pedido, "chave", responde({ error: "x" }, 401))).toEqual({
       tipo: "erro",
       mensagem: "chave recusada",
+      semResultado: false,
     });
     expect(
       await buscarCalendario(pedido, "chave", responde({ error: "Unsupported range." }, 400)),
-    ).toEqual({ tipo: "erro", mensagem: "Unsupported range." });
+    ).toEqual({ tipo: "erro", mensagem: "Unsupported range.", semResultado: true });
     expect(await buscarCalendario(pedido, "chave", responde("<html>", 502))).toEqual({
       tipo: "erro",
       mensagem: "SerpApi respondeu 502",
+      semResultado: false,
     });
+  });
+
+  it("linha 9: 'sem resultado' é só a resposta da própria SerpApi; limite de uso, pane e rede não são", async () => {
+    const semResultado = async (corpo: unknown, status: number) => {
+      const lido = await buscarCalendario(pedido, "chave", responde(corpo, status));
+      return lido.tipo === "erro" && lido.semResultado;
+    };
+    const texto = "Google Flights Calendar hasn't returned any results for this query.";
+    expect(await semResultado({ error: texto }, 200)).toBe(true);
+    expect(await semResultado({ error: texto }, 400)).toBe(true);
+    expect(await semResultado({ error: "Too many requests" }, 429)).toBe(false);
+    expect(await semResultado({ error: "Internal error" }, 500)).toBe(false);
   });
 
   it("falha de rede vira erro, sem lançar", async () => {
     const lido = await buscarCalendario(pedido, "chave", async () => {
       throw new Error("timeout");
     });
-    expect(lido).toEqual({ tipo: "erro", mensagem: "sem resposta" });
+    expect(lido).toEqual({ tipo: "erro", mensagem: "sem resposta", semResultado: false });
   });
 
   it("resposta 200 que não é JSON vira formato inesperado", async () => {

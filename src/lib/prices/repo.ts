@@ -8,11 +8,15 @@ import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { utcToLocal } from "@/lib/trips/time";
 import type { HistoryPoint } from "./alerts";
-import { rodarPilotoDoCalendario } from "./calendario-piloto";
-import { runCheck, type CheckResult } from "./check";
-import { monthStart, serpapiAllowance } from "./hybrid";
-import { getProvider, ProviderAuthError, type PriceProvider } from "./providers";
-import { serpapiSearchesLeft } from "./providers/serpapi";
+import {
+  anotarBuscasPorData,
+  ESPERA_DA_BUSCA_POR_DATA_MS,
+  rodarGoogleDoDia,
+  type DataEscolhida,
+} from "./calendario-piloto";
+import { runCheck, type BuscasDoGoogle, type CheckResult } from "./check";
+import { monthStart } from "./hybrid";
+import { getProvider, ProviderAuthError } from "./providers";
 import { lerLinhaDoMonitor } from "./linha";
 import { nextCheckAt } from "./schedule";
 import type { MonitorInput } from "./schema";
@@ -334,13 +338,13 @@ export async function performCheck(
     if (!lastAlerted.has(d)) lastAlerted.set(d, Number(a.price_cents));
   }
 
-  const near = await nearProvider(client, monitor, now);
+  const google = await googleDoDia(client, monitor, now, holidays);
 
   let result: CheckResult;
   try {
     result = await runCheck({
-      near: near.use,
-      nearSkipped: near.skipped,
+      google: google.use,
+      googleSkipped: google.skipped,
       monitor,
       provider: getProvider(monitor.provider),
       apiKey,
@@ -370,6 +374,7 @@ export async function performCheck(
     return { ok: false, error };
   }
 
+  await anotarBuscasPorData(client, monitor.user_id, google.datas, result.google);
   const s = result.summary;
   const base = {
     monitor_id: monitor.id,
@@ -390,7 +395,6 @@ export async function performCheck(
     client.from("price_checks").insert(row).select("id").single();
   let { data: check, error: checkErr } = await insertCheck({
     ...base,
-    ...(s.near ?? {}),
     near_skipped: s.near_skipped,
   });
   // Deploy antes da migração do piloto: grava sem as colunas novas em vez de perder a checagem.
@@ -412,7 +416,6 @@ export async function performCheck(
         monitor_id: monitor.id,
         check_id: checkId,
         user_id: monitor.user_id,
-        provider: s.provider,
         observed_at: now,
       })),
     );
@@ -463,38 +466,43 @@ export async function insertWithBookingUrl(
 }
 
 /**
- * Piloto híbrido: decide se as datas próximas também vão à SerpApi. Só com chave
- * do próprio usuário, monitor no Travelpayouts e cota grátis do mês sobrando.
- * Na dúvida (erro ao contar), não usa: nunca passa do plano grátis.
- * Antes disso roda o piloto do calendário (uma vez por dia), nas mesmas condições.
+ * Busca do Google de 2 a 5 meses à frente (regra de 04/12): o calendário da rota, uma vez
+ * por dia, e as datas que este monitor busca agora. Só com chave da SerpApi do próprio
+ * usuário, monitor no Travelpayouts e cota grátis do mês sobrando. Na dúvida (erro ao
+ * contar), não busca: nunca passa do plano grátis.
  */
-async function nearProvider(
+async function googleDoDia(
   client: SupabaseClient,
   monitor: MonitorRow,
   now: string,
-): Promise<{
-  use: { provider: PriceProvider; apiKey: string; allowance: number } | null;
-  skipped: string | null;
-}> {
-  if (monitor.provider !== "travelpayouts") return { use: null, skipped: null };
+  holidays: HolidayEvent[],
+): Promise<{ use: BuscasDoGoogle | null; skipped: string | null; datas: DataEscolhida[] }> {
+  const nada = { use: null, skipped: null, datas: [] };
+  if (monitor.provider !== "travelpayouts") return nada;
   const key = await getDecryptedKeyWith(client, monitor.user_id, "serpapi").catch(() => null);
-  if (!key) return { use: null, skipped: null };
+  if (!key) return nada;
+  // Buscas por data do piloto antigo (até 04/12) ficaram em price_checks e contam no teto.
   const { data, error } = await client
     .from("price_checks")
     .select("near_requests")
     .eq("user_id", monitor.user_id)
     .eq("near_provider", "serpapi")
     .gte("checked_at", monthStart(now));
-  if (error) return { use: null, skipped: "não deu para contar a cota" };
+  if (error) return { ...nada, skipped: "não deu para contar a cota" };
   const used = (data ?? []).reduce((n, r) => n + Number(r.near_requests ?? 0), 0);
-  // O piloto do calendário roda antes (tem prioridade na cota) e conta no mesmo teto.
-  const doCalendario = await rodarPilotoDoCalendario(client, monitor, key, now, used);
-  if (doCalendario === null) return { use: null, skipped: "não deu para contar a cota" };
-  const allowance = serpapiAllowance({
-    usedThisMonth: used + doCalendario,
-    searchesLeft: await serpapiSearchesLeft(key),
-  });
-  return { use: { provider: getProvider("serpapi"), apiKey: key, allowance }, skipped: null };
+  const { datas, motivo } = await rodarGoogleDoDia(client, monitor, key, now, used, holidays);
+  return {
+    use: {
+      provider: getProvider("serpapi"),
+      apiKey: key,
+      targets: datas.map((d) => d.target),
+      // Espera curta por busca: o agendador tem 60 s para tudo.
+      fetchImpl: (url, init) =>
+        fetch(url, { ...init, signal: AbortSignal.timeout(ESPERA_DA_BUSCA_POR_DATA_MS) }),
+    },
+    skipped: motivo,
+    datas,
+  };
 }
 
 export interface PilotComparisonRow {

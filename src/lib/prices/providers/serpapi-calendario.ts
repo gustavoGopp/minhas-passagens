@@ -3,11 +3,11 @@ import { toCents, type FetchLike } from "./types";
 
 // Busca de calendário do Google Flights pela SerpApi (engine google_flights_calendar):
 // uma busca devolve o menor preço de cada dia num intervalo de datas. Não devolve
-// companhia, horário nem número do voo. Usada só pelo piloto do calendário.
+// companhia, horário nem número do voo. Serve para escolher as datas que ganham busca
+// por data (calendario-piloto.ts).
 //
-// A documentação foi lida em resumo, sem chamada de verdade. Por isso a leitura é
-// estrita: resposta que não bate com o formato esperado NÃO vira preço; volta como
-// "formato", só com os nomes dos campos de primeiro nível, para ajustar o leitor depois.
+// A leitura é estrita: resposta que não bate com o formato esperado NÃO vira preço;
+// volta como "formato", só com os nomes dos campos de primeiro nível.
 
 export interface PedidoDeCalendario {
   origin: string;
@@ -33,9 +33,14 @@ export type LeituraDoCalendario =
       campos: string[];
     }
   | { tipo: "formato"; campos: string[] }
-  | { tipo: "erro"; mensagem: string };
+  | {
+      tipo: "erro";
+      mensagem: string;
+      /** A SerpApi respondeu e disse que não há resultado (não é falha de rede nem de chave). */
+      semResultado: boolean;
+    };
 
-/** Espera curta: o piloto roda antes da checagem normal e não pode segurá-la. */
+/** Espera curta: a busca roda antes da checagem normal e não pode segurá-la. */
 const ESPERA_DA_BUSCA_MS = 10_000;
 
 export function calendarioUrl(q: PedidoDeCalendario, key: string): string {
@@ -89,7 +94,7 @@ function camposDaResposta(json: unknown): string[] {
 export function lerCalendario(json: unknown, q: PedidoDeCalendario): LeituraDoCalendario {
   const campos = camposDaResposta(json);
   const erro = erroSchema.safeParse(json);
-  if (erro.success) return { tipo: "erro", mensagem: erro.data.error };
+  if (erro.success) return { tipo: "erro", mensagem: erro.data.error, semResultado: true };
   const lido = respostaSchema.safeParse(json);
   if (!lido.success) return { tipo: "formato", campos };
 
@@ -126,15 +131,18 @@ export async function buscarCalendario(
   try {
     res = await f(calendarioUrl(q, key), { signal: AbortSignal.timeout(ESPERA_DA_BUSCA_MS) });
   } catch {
-    return { tipo: "erro", mensagem: "sem resposta" };
+    return { tipo: "erro", mensagem: "sem resposta", semResultado: false };
   }
-  if (res.status === 401 || res.status === 403) return { tipo: "erro", mensagem: "chave recusada" };
+  if (res.status === 401 || res.status === 403)
+    return { tipo: "erro", mensagem: "chave recusada", semResultado: false };
   const corpo: unknown = await res.json().catch(() => undefined);
   if (!res.ok) {
     const erro = erroSchema.safeParse(corpo);
     return {
       tipo: "erro",
       mensagem: erro.success ? erro.data.error : `SerpApi respondeu ${res.status}`,
+      // Recusa com texto da própria SerpApi (4xx) é resposta dela; limite (429) e pane (5xx), não.
+      semResultado: erro.success && res.status < 500 && res.status !== 429,
     };
   }
   return lerCalendario(corpo, q);
