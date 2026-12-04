@@ -83,6 +83,9 @@ test("C2 — Passagem em reais", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
   await entrar(context, ana, baseURL!);
   await page.goto("/app/passagens/nova");
+  await page
+    .getByRole("combobox", { name: "Companhia", exact: true })
+    .selectOption({ label: "Azul" });
   await page.getByLabel("Localizador").fill("TESTE2");
   await preencherTrecho(page, 0, {
     de: "SDU",
@@ -128,6 +131,9 @@ test("C3 — Aeroporto desconhecido", async ({ page, context, baseURL }, info) =
   const ana = await pessoa("Ana");
   await entrar(context, ana, baseURL!);
   await page.goto("/app/passagens/nova");
+  await page
+    .getByRole("combobox", { name: "Companhia", exact: true })
+    .selectOption({ label: "Azul" });
   await page.getByLabel("Localizador").fill("TESTE3");
   await page.getByRole("textbox", { name: "Valor pago" }).fill("300,00");
   await preencherTrecho(page, 0, {
@@ -754,6 +760,9 @@ test("Formulário de passagem: erro junto do campo", async ({ page, context, bas
   const ana = await pessoa("Ana");
   await entrar(context, ana, baseURL!);
   await page.goto("/app/passagens/nova");
+  await page
+    .getByRole("combobox", { name: "Companhia", exact: true })
+    .selectOption({ label: "Azul" });
   const salvar = page.getByRole("button", { name: "Salvar passagem" });
   const de = page.getByLabel("De", { exact: true });
   const para = page.getByLabel("Para", { exact: true });
@@ -779,6 +788,42 @@ test("Formulário de passagem: erro junto do campo", async ({ page, context, bas
   await expect(para).toBeFocused();
   await expect(para).toHaveAttribute("aria-invalid", "true");
   await expect(de).not.toHaveAttribute("aria-invalid", "true");
+});
+
+// M2 da auditoria de telas: no Manual a companhia começa sem escolha e precisa ser escolhida.
+test("Nova passagem: a companhia começa sem escolha", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/passagens/nova");
+  const companhia = page.getByRole("combobox", { name: "Companhia", exact: true });
+  await expect(companhia).toHaveValue("");
+  await expect(companhia.locator("option").first()).toHaveText("Escolha a companhia");
+  await preencherTrecho(page, 0, {
+    de: "SDU",
+    para: "CGH",
+    partida: localDaqui(15, "07:00"),
+    chegada: localDaqui(15, "08:05"),
+  });
+  const salvar = page.getByRole("button", { name: "Salvar passagem" });
+  await salvar.click();
+  await expect(page.getByRole("alert").filter({ hasText: "Escolha a companhia." })).toHaveText(
+    "Escolha a companhia.",
+  );
+  await expect(companhia).toBeFocused();
+  await expect(companhia).toHaveAttribute("aria-invalid", "true");
+  await expect(companhia).toHaveAccessibleDescription("Companhia: Escolha a companhia.");
+  await conferirTela(page, info, "companhia-sem-escolha");
+  const nada = await admin().from("bookings").select("id").eq("user_id", ana.id);
+  expect(nada.data).toEqual([]);
+
+  await companhia.selectOption({ label: "Gol" });
+  await salvar.click();
+  await expect(page).toHaveURL(/\/app\/passagens\/[0-9a-f-]{36}$/);
+  const salvas = await admin()
+    .from("bookings")
+    .select("airline, flights(airline)")
+    .eq("user_id", ana.id);
+  expect(salvas.data).toEqual([{ airline: "G3", flights: [{ airline: "G3" }] }]);
 });
 
 // Apoio à repaginação (não é cenário de aceitação): o formulário de monitor.
@@ -2044,6 +2089,9 @@ test("Adicionar passagem nesta data", async ({ page, context, baseURL }, info) =
   await expect(page.getByRole("tab", { name: "Manual" })).toHaveAttribute("aria-selected", "true");
   const partida = page.getByLabel("Partida (hora local)").first();
   await expect(partida).toHaveValue(`${dia}T00:00`);
+  await page
+    .getByRole("combobox", { name: "Companhia", exact: true })
+    .selectOption({ label: "Azul" });
   const salvar = page.getByRole("button", { name: "Salvar passagem" });
   // Sem conferir a hora, não salva.
   await expect(salvar).toBeDisabled();

@@ -40,3 +40,21 @@ export function mensagemNoCampo(nome: string, mensagem: string): string {
   if (mensagem.startsWith(`${curto}:`)) return `${nome}${mensagem.slice(curto.length)}`;
   return `${nome}: ${mensagem}`;
 }
+
+const vazia = (v: unknown) => typeof v === "string" && v.trim() === "";
+
+/**
+ * A companhia que falta escolher (M2 da auditoria de telas): no Manual ela começa sem
+ * escolha. Devolve o campo (da passagem ou de um trecho) ou null. Dado sem a forma de uma
+ * passagem fica para o esquema recusar.
+ */
+export function faltaCompanhia(raw: unknown): { chave: string; nome: string } | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const d = raw as { airline?: unknown; legs?: unknown };
+  if (vazia(d.airline)) return campoDoErro(["airline"]);
+  if (!Array.isArray(d.legs)) return null;
+  const i = d.legs.findIndex(
+    (l) => typeof l === "object" && l !== null && vazia((l as { airline?: unknown }).airline),
+  );
+  return i < 0 ? null : campoDoErro(["legs", i, "airline"]);
+}

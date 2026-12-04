@@ -55,7 +55,8 @@ function ErroAqui({ chave }: { chave: string }) {
   const { campo, mensagem, id } = useContext(ErroDoCampo);
   if (campo !== chave || !mensagem) return null;
   return (
-    <span id={id} className="text-erro text-sm font-normal">
+    // Fora do nome do campo (alguns ficam dentro do rótulo); o campo a lê como descrição.
+    <span id={id} aria-hidden="true" className="text-erro text-sm font-normal">
       {mensagem}
     </span>
   );
@@ -203,6 +204,15 @@ export function BookingForm({
   );
 }
 
+/** "Escolha a companhia", só enquanto nenhuma foi escolhida (M2: no Manual ela começa vazia). */
+function SemEscolha({ valor }: { valor: string }) {
+  return valor ? null : (
+    <option value="" disabled>
+      Escolha a companhia
+    </option>
+  );
+}
+
 /** A companhia da passagem; trocar entre ônibus e voo troca todos os trechos. */
 function Companhia({
   d,
@@ -233,6 +243,7 @@ function Companhia({
           }));
         }}
       >
+        <SemEscolha valor={d.airline} />
         {AIRLINES.map((a) => (
           <option key={a.code} value={a.code}>
             {a.name}
@@ -441,6 +452,7 @@ function DetalhesDoTrecho({
           value={l.airline}
           onChange={(e) => setLeg({ airline: e.target.value })}
         >
+          <SemEscolha valor={l.airline} />
           {AIRLINES.map((a) => (
             <option key={a.code} value={a.code}>
               {a.name}
