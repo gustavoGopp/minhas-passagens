@@ -1,11 +1,13 @@
 import { airportTimeZone } from "@/lib/airports";
 import { DEFAULT_TZ, type BookingDraft, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { utcToLocal } from "@/lib/trips/time";
+import { agrupar, type Junta } from "./juntar";
 
 /**
  * Deduplicação da importação (pura): compara cada passagem extraída com o que já
  * existe e com as outras extraídas. Chave: localizador + trechos (origem, destino,
  * dia local). Mesmo localizador com outros horários = atualização (remarcação).
+ * Vários e-mails da mesma passagem são juntados antes (juntar.ts).
  */
 
 export type CandidateKind = "new" | "update" | "duplicate" | "cancel";
@@ -23,6 +25,12 @@ export interface CandidateDecision {
   bookingId: string | null;
   /** Para duplicadas: o que já cobre esta (passagem existente ou outro candidato). */
   coveredBy: string | null;
+  /** Vários e-mails da mesma passagem: a passagem juntada, que é a que se importa. */
+  junta?: Junta;
+  /** Vem desmarcada na tela, para o dono decidir. */
+  desmarcada?: true;
+  /** Por que conferir uma linha que não foi juntada a nenhuma outra. */
+  aviso?: string;
 }
 
 const legKey = (origin: string, destination: string, localDeparture: string) =>
@@ -112,42 +120,38 @@ export function decideCandidates(input: {
       timed: timedRows(flightsBy.get(b.id) ?? []),
     }));
 
-  // O e-mail mais recente de cada localizador vale (remarcação depois da compra).
-  const sorted = [...input.candidates].sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
-  const seenLocator = new Map<string, string>();
-  const seenLegs = new Map<string, string>();
-  const seenTimed = new Map<string, string>();
+  // Vários e-mails da mesma passagem viram um grupo (juntar.ts): o mais novo representa
+  // o grupo, com a passagem já juntada; os outros são "já cadastrada" por ele.
   const out = new Map<string, CandidateDecision>();
-
-  for (const c of sorted) {
-    const loc = c.draft.locator.trim().toUpperCase();
-    const legs = draftLegs(c.draft).join("|");
+  for (const g of agrupar(input.candidates)) {
+    const c = g.membros[g.membros.length - 1];
+    for (const m of g.membros.slice(0, -1))
+      out.set(m.id, { id: m.id, kind: "duplicate", bookingId: null, coveredBy: c.id });
+    const draft = g.junta?.draft ?? c.draft;
+    const loc = draft.locator.trim().toUpperCase();
+    const legs = draftLegs(draft).join("|");
+    const timed = timedDraft(draft);
     const decide = (kind: CandidateKind, bookingId: string | null, coveredBy: string | null) =>
-      out.set(c.id, { id: c.id, kind, bookingId, coveredBy });
+      out.set(c.id, {
+        id: c.id,
+        kind,
+        bookingId,
+        coveredBy,
+        ...(g.junta ? { junta: g.junta } : {}),
+        // Passagem nova que já chega cancelada, com um trecho cancelado, ou que parece a
+        // mesma de outra linha: vem desmarcada, e o dono decide.
+        ...(kind === "new" && (draft.status === "cancelled" || g.junta?.parcial || g.desmarcada)
+          ? { desmarcada: true }
+          : {}),
+        ...(kind === "new" && g.aviso ? { aviso: g.aviso } : {}),
+      });
 
-    const timed = timedDraft(c.draft);
-    if (loc && seenLocator.has(loc)) {
-      decide("duplicate", null, seenLocator.get(loc)!);
-      continue;
-    }
-    // Mesmo voo e horário com outro código (pedido da agência × localizador da companhia).
-    if (c.draft.status !== "cancelled" && seenTimed.has(timed)) {
-      decide("duplicate", null, seenTimed.get(timed)!);
-      continue;
-    }
-    if (!loc && seenLegs.has(legs)) {
-      decide("duplicate", null, seenLegs.get(legs)!);
-      continue;
-    }
-    if (loc) seenLocator.set(loc, c.id);
-    seenLegs.set(legs, c.id);
-    if (c.draft.status !== "cancelled") seenTimed.set(timed, c.id);
-
-    const existing = loc ? byLocator.get(loc) : undefined;
+    const codigos = g.membros.map((m) => m.draft.locator.trim().toUpperCase()).filter(Boolean);
+    const existing = [loc, ...codigos].map((k) => byLocator.get(k)).find(Boolean);
     if (existing) {
-      if (c.draft.status === "cancelled") {
+      if (draft.status === "cancelled") {
         decide(existing.status === "cancelled" ? "duplicate" : "cancel", existing.id, existing.id);
-      } else if (sameTimes(c.draft, flightsBy.get(existing.id) ?? [])) {
+      } else if (sameTimes(draft, flightsBy.get(existing.id) ?? [])) {
         decide("duplicate", null, existing.id);
       } else {
         decide("update", existing.id, null);
@@ -155,7 +159,7 @@ export function decideCandidates(input: {
       continue;
     }
     const sameTimed =
-      c.draft.status !== "cancelled" && existingLegSets.find((e) => e.timed === timed);
+      draft.status !== "cancelled" && existingLegSets.find((e) => e.timed === timed);
     if (sameTimed) {
       decide("duplicate", null, sameTimed.id);
       continue;

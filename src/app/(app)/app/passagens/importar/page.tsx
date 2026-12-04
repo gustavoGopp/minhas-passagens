@@ -5,7 +5,12 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { MENSAGEM_DO_TETO } from "@/lib/extract/consumo";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { getMailAccount, googleClient } from "@/lib/mail/accounts";
-import { decideCandidates, yearWarning, type Candidate } from "@/lib/mail/dedupe";
+import {
+  decideCandidates,
+  yearWarning,
+  type Candidate,
+  type CandidateDecision,
+} from "@/lib/mail/dedupe";
 import { gmailLink } from "@/lib/mail/gmail";
 import { latestScan, RUNNING_STATUSES, scanCounts } from "@/lib/mail/scan";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -53,15 +58,23 @@ const ddmmyyyy = (iso: string | null) =>
 
 function view(
   c: Candidate & { messageId: string | null },
-  kind: CandidateView["kind"],
+  d: CandidateDecision | undefined,
 ): CandidateView {
+  // Vários e-mails da mesma passagem: a linha mostra a passagem já juntada.
+  const draft = d?.junta?.draft ?? c.draft;
+  const avisos = [
+    d?.aviso ?? d?.junta?.aviso,
+    c.receivedAt ? yearWarning(draft, c.receivedAt) : null,
+  ];
   return {
     id: c.id,
-    kind,
-    ...vistaDoCandidato(c.draft),
+    kind: d?.kind ?? "new",
+    ...vistaDoCandidato(draft),
     receivedOn: ddmmyyyy(c.receivedAt),
     gmailUrl: c.messageId ? gmailLink(c.messageId) : null,
-    warning: c.receivedAt ? yearWarning(c.draft, c.receivedAt) : null,
+    warning: avisos.filter(Boolean).join(" ") || null,
+    emails: d?.junta?.de.length ?? 1,
+    desmarcada: d?.desmarcada ?? false,
   };
 }
 
@@ -145,8 +158,8 @@ async function Review({
 }) {
   const trips = await listTrips(userId);
   const decisions = decideCandidates({ candidates, ...trips });
-  const kindOf = new Map(decisions.map((d) => [d.id, d.kind]));
-  const items = candidates.map((c) => view(c, kindOf.get(c.id) ?? "new"));
+  const decisaoDe = new Map(decisions.map((d) => [d.id, d]));
+  const items = candidates.map((c) => view(c, decisaoDe.get(c.id)));
   const count = (k: CandidateView["kind"]) => items.filter((i) => i.kind === k).length;
   return (
     <section aria-labelledby="revisar" className="flex flex-col gap-3">
@@ -159,7 +172,7 @@ async function Review({
         })}
       </SectionTitle>
       <p className="text-texto-medio">
-        Confira e desmarque o que não quiser. As já cadastradas vêm desmarcadas.
+        Confira e desmarque o que não quiser. As já cadastradas e as canceladas vêm desmarcadas.
       </p>
       <ImportForm items={items} />
       <form action={dismissPendingAction}>
