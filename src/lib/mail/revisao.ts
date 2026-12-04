@@ -91,3 +91,16 @@ export function linhasDaMudanca(m: Mudanca | undefined): string[] {
     ...m.sai.map((t) => `${t.rota} de ${quando(t.antes)}: sai da passagem.`),
   ];
 }
+
+/**
+ * Texto da linha de um e-mail que entrou na passagem de outra linha do mesmo lote
+ * (resposta do dono em 04/12: diz o código; sem código, a rota e o dia).
+ */
+export function textoDoJunto(d: Pick<BookingDraft, "locator" | "legs"> | undefined): string {
+  if (!d) return "Junto com outra linha";
+  const codigo = d.locator.trim().toUpperCase();
+  if (codigo) return `Junto com a passagem ${codigo}`;
+  const l = d.legs[0];
+  if (!l) return "Junto com outra linha";
+  return `Junto com a passagem de ${l.origin} → ${l.destination}, ${quando(l.departure_local).split(" às ")[0]}`;
+}

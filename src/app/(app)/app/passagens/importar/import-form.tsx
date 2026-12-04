@@ -26,6 +26,8 @@ export interface CandidateView {
   mudancas: string[];
   /** Remarcação sem código para outro dia: "Isto substitui a passagem de 14/12/2026?". */
   pergunta: string | null;
+  /** Para "junto": "Junto com a passagem ABC123". */
+  junto: string | null;
 }
 
 const KIND: Record<CandidateView["kind"], string> = {
@@ -33,7 +35,7 @@ const KIND: Record<CandidateView["kind"], string> = {
   update: "Remarcação",
   cancel: "Cancelamento",
   duplicate: "Já cadastrada",
-  junto: "Junto com a linha acima",
+  junto: "Junto com outra linha",
 };
 
 /**
@@ -69,8 +71,8 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
                 <span className="text-texto-forte">{c.quando}</span>
                 <span className="text-apagado text-sm">{c.apoio}</span>
                 <span className="text-apagado text-sm">
-                  <span className="text-texto-medio font-medium">{KIND[c.kind]}</span>, e-mail de{" "}
-                  {c.receivedOn}
+                  <span className="text-texto-medio font-medium">{c.junto ?? KIND[c.kind]}</span>,
+                  e-mail de {c.receivedOn}
                   {c.emails > 1 ? ` (junta ${c.emails} e-mails desta passagem)` : null}
                 </span>
               </span>

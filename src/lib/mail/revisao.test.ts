@@ -4,7 +4,18 @@ import {
   resumoDaRevisao,
   vistaDoCandidato,
   linhasDaMudanca,
+  textoDoJunto,
 } from "./revisao";
+
+const perna = (origin: string, destination: string, departure_local: string) => ({
+  airline: "G3",
+  flight_number: "G31020",
+  origin,
+  destination,
+  departure_local,
+  arrival_local: "",
+  passenger: "",
+});
 
 describe("resumo da revisão, sem 'nova(s)'", () => {
   it("só as categorias que existem, no singular ou no plural", () => {
@@ -35,16 +46,6 @@ describe("resultado da importação", () => {
 });
 
 describe("cada passagem encontrada no e-mail", () => {
-  const perna = (origin: string, destination: string, departure_local: string) => ({
-    airline: "G3",
-    flight_number: "G31020",
-    origin,
-    destination,
-    departure_local,
-    arrival_local: "",
-    passenger: "",
-  });
-
   it("rota com →, dia da semana, data com ano e hora do aeroporto", () => {
     expect(
       vistaDoCandidato({
@@ -108,5 +109,24 @@ describe("o que muda na passagem cadastrada", () => {
   it("sem mudança, nenhuma frase", () => {
     expect(linhasDaMudanca({ muda: [], entra: [], sai: [] })).toEqual([]);
     expect(linhasDaMudanca(undefined)).toEqual([]);
+  });
+});
+
+// Resposta do dono em 04/12: o e-mail que entrou em outra linha diz o código da passagem.
+describe("texto do e-mail que entrou junto com outra linha", () => {
+  it("com código: diz o código da passagem", () => {
+    expect(
+      textoDoJunto({ locator: "abc123", legs: [perna("SDU", "CGH", "2026-12-14T07:00")] }),
+    ).toBe("Junto com a passagem ABC123");
+  });
+
+  it("sem código: diz a rota e o dia do primeiro trecho", () => {
+    expect(textoDoJunto({ locator: " ", legs: [perna("SDU", "CGH", "2026-12-14T07:00")] })).toBe(
+      "Junto com a passagem de SDU → CGH, seg 14/12/2026",
+    );
+  });
+
+  it("sem a passagem: texto geral", () => {
+    expect(textoDoJunto(undefined)).toBe("Junto com outra linha");
   });
 });

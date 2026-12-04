@@ -14,7 +14,12 @@ import {
 import { gmailLink } from "@/lib/mail/gmail";
 import { latestScan, RUNNING_STATUSES, scanCounts } from "@/lib/mail/scan";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { linhasDaMudanca, vistaDoCandidato, resumoDaRevisao } from "@/lib/mail/revisao";
+import {
+  linhasDaMudanca,
+  textoDoJunto,
+  vistaDoCandidato,
+  resumoDaRevisao,
+} from "@/lib/mail/revisao";
 import { rascunhoGuardado } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
 import { Confirmar, FaltaAnthropic, Ocioso, SemGmail, Varrendo } from "./_partes/blocos";
@@ -61,6 +66,8 @@ function view(
   d: CandidateDecision | undefined,
   /** O e-mail entrou na linha de outra passagem deste lote (não está "já cadastrada"). */
   juntoComOutraLinha: boolean,
+  /** A passagem da linha em que este e-mail entrou, quando entrou em outra. */
+  passagemDaOutraLinha: Pick<Candidate["draft"], "locator" | "legs"> | undefined,
   /** A passagem cadastrada em que esta linha mexe está cancelada. */
   estaCancelada: boolean,
 ): CandidateView {
@@ -87,6 +94,8 @@ function view(
       ...linhasDaMudanca(d?.mudanca),
     ],
     pergunta: d?.pergunta ?? null,
+    junto:
+      d?.kind === "duplicate" && juntoComOutraLinha ? textoDoJunto(passagemDaOutraLinha) : null,
   };
 }
 
@@ -174,11 +183,13 @@ async function Review({
   const ids = new Set(candidates.map((c) => c.id));
   const items = candidates.map((c) => {
     const d = decisaoDe.get(c.id);
+    const outra = d?.coveredBy ? decisaoDe.get(d.coveredBy) : undefined;
     const cadastrada = trips.bookings.find((b) => b.id === d?.bookingId);
     return view(
       c,
       d,
       Boolean(d?.coveredBy && ids.has(d.coveredBy)),
+      outra?.junta?.draft ?? candidates.find((x) => x.id === outra?.id)?.draft,
       cadastrada?.status === "cancelled",
     );
   });
