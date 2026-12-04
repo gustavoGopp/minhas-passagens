@@ -2314,7 +2314,7 @@ test("Monitor sem nome e piloto: leves", async ({ page, context, baseURL }, info
   await expect(explicacao).toContainText("de 2 a 5 meses à frente");
   await expect(explicacao).not.toContainText(/SerpApi|Aviasales|mercados|14 dias|2 semanas/);
   const detalhes = page.getByRole("main").locator("details").first();
-  await expect(detalhes.locator("summary")).toHaveText("Detalhes");
+  await expect(detalhes.locator("summary")).toHaveText(/^›?\s*Detalhes$/);
   await expect(detalhes.getByText(/SerpApi/)).toBeHidden();
   await detalhes.locator("summary").click();
   await expect(detalhes).toContainText("até 4 buscas por data");
