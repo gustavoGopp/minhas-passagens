@@ -22,6 +22,10 @@ export interface CandidateView {
   emails: number;
   /** Vem desmarcada mesmo sendo nova (passagem cancelada ou com trecho cancelado). */
   desmarcada: boolean;
+  /** Issue 115: o que muda na passagem já cadastrada, uma frase por trecho. */
+  mudancas: string[];
+  /** Remarcação sem código para outro dia: "Isto substitui a passagem de 14/12/2026?". */
+  pergunta: string | null;
 }
 
 const KIND: Record<CandidateView["kind"], string> = {
@@ -71,6 +75,18 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
                 </span>
               </span>
             </label>
+            {c.mudancas.length ? (
+              <ul className="text-texto-medio flex flex-col gap-0.5 pl-8 text-sm">
+                {c.mudancas.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            ) : null}
+            {c.pergunta ? (
+              <span className="pl-8">
+                <Estado tom="confira">{c.pergunta} Se sim, marque esta linha.</Estado>
+              </span>
+            ) : null}
             {c.warning ? (
               <span className="pl-8">
                 <Estado tom="confira">{c.warning}</Estado>

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { resultadoDaImportacao, resumoDaRevisao, vistaDoCandidato } from "./revisao";
+import {
+  resultadoDaImportacao,
+  resumoDaRevisao,
+  vistaDoCandidato,
+  linhasDaMudanca,
+} from "./revisao";
 
 describe("resumo da revisão, sem 'nova(s)'", () => {
   it("só as categorias que existem, no singular ou no plural", () => {
@@ -79,5 +84,29 @@ describe("e-mails que entraram junto com outra linha", () => {
     expect(resumoDaRevisao({ new: 1, update: 0, cancel: 0, duplicate: 0, junto: 1 })).toBe(
       "1 passagem encontrada: 1 nova; mais 1 e-mail da mesma passagem",
     );
+  });
+});
+
+// Issue 115: o "antes e depois" de um e-mail que mexe em passagem já cadastrada.
+describe("o que muda na passagem cadastrada", () => {
+  it("uma frase por trecho: o que muda de horário, o que entra e o que sai", () => {
+    expect(
+      linhasDaMudanca({
+        muda: [
+          { id: "a", rota: "SDU → CGH", antes: "2026-12-14T07:00", depois: "2026-12-15T09:00" },
+        ],
+        entra: [{ rota: "CGH → BSB", depois: "2026-12-16T08:00" }],
+        sai: [{ id: "b", rota: "CGH → SDU", antes: "2026-12-17T19:00" }],
+      }),
+    ).toEqual([
+      "SDU → CGH: antes seg 14/12/2026 às 07:00; depois ter 15/12/2026 às 09:00.",
+      "CGH → BSB: trecho novo, qua 16/12/2026 às 08:00.",
+      "CGH → SDU de qui 17/12/2026 às 19:00: sai da passagem.",
+    ]);
+  });
+
+  it("sem mudança, nenhuma frase", () => {
+    expect(linhasDaMudanca({ muda: [], entra: [], sai: [] })).toEqual([]);
+    expect(linhasDaMudanca(undefined)).toEqual([]);
   });
 });

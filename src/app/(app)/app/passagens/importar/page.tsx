@@ -14,7 +14,7 @@ import {
 import { gmailLink } from "@/lib/mail/gmail";
 import { latestScan, RUNNING_STATUSES, scanCounts } from "@/lib/mail/scan";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { vistaDoCandidato, resumoDaRevisao } from "@/lib/mail/revisao";
+import { linhasDaMudanca, vistaDoCandidato, resumoDaRevisao } from "@/lib/mail/revisao";
 import { rascunhoGuardado } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
 import { Confirmar, FaltaAnthropic, Ocioso, SemGmail, Varrendo } from "./_partes/blocos";
@@ -61,6 +61,8 @@ function view(
   d: CandidateDecision | undefined,
   /** O e-mail entrou na linha de outra passagem deste lote (não está "já cadastrada"). */
   juntoComOutraLinha: boolean,
+  /** A passagem cadastrada em que esta linha mexe está cancelada. */
+  estaCancelada: boolean,
 ): CandidateView {
   // Vários e-mails da mesma passagem: a linha mostra a passagem já juntada.
   const draft = d?.junta?.draft ?? c.draft;
@@ -77,6 +79,14 @@ function view(
     warning: avisos.filter(Boolean).join(" ") || null,
     emails: d?.junta?.de.length ?? 1,
     desmarcada: d?.desmarcada ?? false,
+    mudancas: [
+      // Passagem cadastrada como cancelada que um e-mail mais novo cita de novo.
+      ...(d?.kind === "update" && estaCancelada
+        ? ["A passagem está cancelada no app; ao importar, volta a valer."]
+        : []),
+      ...linhasDaMudanca(d?.mudanca),
+    ],
+    pergunta: d?.pergunta ?? null,
   };
 }
 
@@ -164,7 +174,13 @@ async function Review({
   const ids = new Set(candidates.map((c) => c.id));
   const items = candidates.map((c) => {
     const d = decisaoDe.get(c.id);
-    return view(c, d, Boolean(d?.coveredBy && ids.has(d.coveredBy)));
+    const cadastrada = trips.bookings.find((b) => b.id === d?.bookingId);
+    return view(
+      c,
+      d,
+      Boolean(d?.coveredBy && ids.has(d.coveredBy)),
+      cadastrada?.status === "cancelled",
+    );
   });
   const count = (k: CandidateView["kind"]) => items.filter((i) => i.kind === k).length;
   return (
@@ -179,7 +195,8 @@ async function Review({
         })}
       </SectionTitle>
       <p className="text-texto-medio">
-        Confira e desmarque o que não quiser. As já cadastradas e as canceladas vêm desmarcadas.
+        Confira e desmarque o que não quiser. As já cadastradas, as canceladas e as que tiram trecho
+        de uma passagem sua vêm desmarcadas.
       </p>
       <ImportForm items={items} />
       <form action={dismissPendingAction}>

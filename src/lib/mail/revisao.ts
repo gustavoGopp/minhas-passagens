@@ -1,5 +1,6 @@
 import { airlineName } from "@/lib/trips/airlines";
 import type { BookingDraft } from "@/lib/trips/draft";
+import type { Mudanca } from "./dedupe";
 
 /**
  * Textos da revisão do que veio do Gmail (visual A3): contagens em palavras, sem
@@ -79,4 +80,14 @@ export function vistaDoCandidato(
       .filter(Boolean)
       .join(", "),
   };
+}
+
+/** O "antes e depois" de um e-mail que mexe em passagem já cadastrada: uma frase por trecho. */
+export function linhasDaMudanca(m: Mudanca | undefined): string[] {
+  if (!m) return [];
+  return [
+    ...m.muda.map((t) => `${t.rota}: antes ${quando(t.antes)}; depois ${quando(t.depois)}.`),
+    ...m.entra.map((t) => `${t.rota}: trecho novo, ${quando(t.depois)}.`),
+    ...m.sai.map((t) => `${t.rota} de ${quando(t.antes)}: sai da passagem.`),
+  ];
 }

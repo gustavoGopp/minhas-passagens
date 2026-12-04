@@ -14,8 +14,8 @@ import {
   marcarCandidato,
   type Progresso,
 } from "@/lib/mail/importacao";
-import { draftFromRows, draftSchema, rowsFromDraft } from "@/lib/trips/draft";
-import { createTrip, getTrip, listTrips, setTripStatus, updateTrip } from "@/lib/trips/repo";
+import { draftSchema, rowsFromDraft } from "@/lib/trips/draft";
+import { createTrip, listTrips, setTripStatus, updateTrip } from "@/lib/trips/repo";
 
 const PATH = "/app/passagens/importar";
 
@@ -123,21 +123,11 @@ export async function importCandidatesAction(
         continue;
       }
       if (d.kind === "update" && d.bookingId) {
-        // Remarcação: troca só os trechos e mantém valores e etiquetas da compra.
-        const current = await getTrip(user.id, d.bookingId);
-        if (!current) throw new Recusa("A passagem a atualizar não existe mais.");
-        const used = new Set<string>();
-        const legs = draft.legs.map((l) => {
-          const same = current.flights.find(
-            (f) =>
-              !used.has(f.id) &&
-              f.origin === l.origin.toUpperCase() &&
-              f.destination === l.destination.toUpperCase(),
-          );
-          if (same) used.add(same.id);
-          return { ...l, id: same?.id };
-        });
-        const merged = { ...draftFromRows(current.booking, current.flights), legs };
+        // Remarcação (issue 115): grava a passagem cadastrada com o que os e-mails
+        // mudaram. Os trechos cadastrados vêm com o id; o que o e-mail não cita fica como
+        // está. O valor, a data da compra e a etiqueta são os da passagem cadastrada.
+        if (!d.junta) throw new Recusa("Confira esta passagem.");
+        const merged = d.junta.draft;
         const parsed = draftSchema.safeParse(merged);
         if (!parsed.success)
           throw new Recusa(parsed.error.issues[0]?.message ?? "Confira esta passagem.");
