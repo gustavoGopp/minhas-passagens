@@ -131,7 +131,7 @@ async function Reports() {
         id="por-companhia"
         titulo="Por companhia"
         lines={spendByAirline(bookings)}
-        nota="Sem canceladas."
+        nota="Não conta passagens canceladas."
       />
       <Grupos id="por-canal" titulo="Por canal de compra" lines={spendByChannel(bookings)} />
       <Grupos id="pessoal-trabalho" titulo="Pessoal e trabalho" lines={spendByTag(bookings)} />
