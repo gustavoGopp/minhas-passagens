@@ -1128,6 +1128,30 @@ test("Novo monitor: ponte aérea já criada", async ({ page, context, baseURL },
   await conferirTela(page, info, "ponte-ja-criada");
 });
 
+// M6 da auditoria de telas: pelo teclado, o primeiro Tab oferece pular o menu.
+test("Teclado: pular para o conteúdo", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  for (const [i, tela] of ["/app", "/app/passagens"].entries()) {
+    await page.goto(tela);
+    // Espera a tela terminar de carregar: com o conteúdo ainda em "Carregando…", não há
+    // item com foco depois do pulo, e o Tab sai da página.
+    await expect(page.getByRole("main").getByRole("link").first()).toBeVisible();
+    await page.keyboard.press("Tab");
+    const pular = page.getByRole("link", { name: "Pular para o conteúdo" });
+    await expect(pular).toBeFocused();
+    await expect(pular).toBeInViewport();
+    if (i === 0) await conferirTela(page, info, "pular-conteudo");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    // O próximo item com foco é da tela, não do menu.
+    const foco = page.locator(":focus");
+    await expect(foco).toHaveCount(1);
+    expect(await foco.evaluate((el) => Boolean(el.closest("nav")))).toBe(false);
+    expect(await foco.evaluate((el) => Boolean(el.closest("#conteudo")))).toBe(true);
+  }
+});
+
 // Apoio à repaginação (não é cenário de aceitação): a tela de um monitor.
 test("Monitor por dentro", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");

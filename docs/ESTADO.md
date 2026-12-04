@@ -45,3 +45,4 @@ Faxina (uma vez por mês, mais ou menos): sessão nova, colar "Rode a skill faxi
 - Não verificado em tela: o aviso de moeda estrangeira no formulário só tem teste de desenho.
 - A versão do npm usada na CI e no início de sessão (11.21.2) é fixada à mão em quatro arquivos; a do Supabase CLI (3.2.0), em `scripts/banco-teste/instalar-supabase-cli.sh`.
 - Frente de telas (03/12): auditoria com capturas em https://claude.ai/artifact/MEzs1Vsw8WFaYymc1FNjDq; os 3 graves entram um PR por vez (G1 cancelada some de Passagens, G2 erro cru em inglês no monitor, G3 aviso marcado que não entrega); médios e leves depois.
+- Frente de telas (04/12): graves no ar; médios entregues, um PR por vez: M1 erro junto do campo (PR 146), M5 monitor que falhou (147), M2 companhia sem escolha (149), M4 atalho da ponte aérea (150) e M6 "Pular para o conteúdo" (PR deste branch); M3 ("Rio" no campo De) espera decisão do dono; leves (L1 a L10) depois.
