@@ -1023,6 +1023,66 @@ test("Monitor que falhou: frase em português", async ({ page, context, baseURL 
   expect(gravado.data).toEqual({ last_error: "Travelpayouts HTTP 401: Unauthorized" });
 });
 
+// M4 da auditoria de telas: com os dois sentidos criados, o atalho não convida a duplicar.
+test("Novo monitor: ponte aérea já criada", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/monitor/novo");
+  const criar = page.getByRole("button", { name: "Criar ponte aérea semanal" });
+  await expect(criar).toBeVisible();
+
+  const sentidos = [
+    {
+      name: "Ponte aérea RJ → SP",
+      origin: "SDU",
+      destination: "CGH",
+      rule: {
+        kind: "weekly",
+        slots: [
+          { weekday: 1, from: "00:00", to: "08:00" },
+          { weekday: 0, from: "12:00", to: "23:59" },
+        ],
+      },
+    },
+    {
+      name: "Ponte aérea SP → RJ",
+      origin: "CGH",
+      destination: "SDU",
+      rule: {
+        kind: "weekly",
+        slots: [
+          { weekday: 4, from: "18:00", to: "23:59" },
+          { weekday: 5, from: "00:00", to: "13:00" },
+        ],
+      },
+    },
+  ];
+  const gravados = await admin()
+    .from("price_monitors")
+    .insert(
+      sentidos.map((m) => ({
+        ...m,
+        user_id: ana.id,
+        kind: "weekly",
+        target_cents: 25000,
+        margin_cents: 5000,
+      })),
+    );
+  if (gravados.error) throw gravados.error;
+
+  await page.reload();
+  // Espera a tela carregar (o atalho do piloto fica) antes de conferir que o botão sumiu.
+  await expect(
+    page.getByRole("link", { name: "Conferir quantas datas a fonte grátis cobre" }),
+  ).toBeVisible();
+  await expect(criar).toHaveCount(0);
+  const jaTem = page.getByRole("link", {
+    name: "Você já monitora a ponte aérea nos dois sentidos",
+  });
+  await expect(jaTem).toHaveAttribute("href", "/app/monitor");
+  await conferirTela(page, info, "ponte-ja-criada");
+});
+
 // Apoio à repaginação (não é cenário de aceitação): a tela de um monitor.
 test("Monitor por dentro", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");

@@ -6,9 +6,11 @@ import { dataParaMonitor } from "@/lib/calendar/dia";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { diaComSemana } from "@/lib/prices/formulario";
+import { listMonitors } from "@/lib/prices/repo";
 import type { MonitorInput } from "@/lib/prices/schema";
 import { PRICE_PROVIDERS, type PriceProviderId } from "@/lib/prices/types";
 import { MonitorForm } from "../monitor-form";
+import { temPonteAerea } from "../ponte-aerea";
 import { PonteAereaForm } from "../ponte-aerea-form";
 
 export const metadata = { title: "Novo monitor" };
@@ -51,10 +53,11 @@ export default function NovoMonitorPage({ searchParams }: { searchParams: Params
 
 async function Form({ searchParams }: { searchParams: Params }) {
   const user = await getCurrentUser();
-  const [integrations, ctx, params] = await Promise.all([
+  const [integrations, ctx, params, monitores] = await Promise.all([
     listIntegrationsPublic(user.id),
     loadHolidayContext(user.id),
     searchParams,
+    listMonitors(user.id),
   ]);
   const providers = integrations
     .map((i) => i.provider)
@@ -80,22 +83,37 @@ async function Form({ searchParams }: { searchParams: Params }) {
         today={ctx.today}
         holidays={ctx.holidays}
       />
-      {naData ? null : <Atalhos />}
+      {naData ? null : <Atalhos jaTemPonte={temPonteAerea(monitores)} />}
     </>
   );
 }
 
-/** Atalhos que moravam na tela Preços: a ponte aérea de uma vez e o piloto da fonte grátis. */
-function Atalhos() {
+/**
+ * Atalhos que moravam na tela Preços: a ponte aérea de uma vez e o piloto da fonte grátis.
+ * Com os dois sentidos já criados, o atalho da ponte vira um link para eles (M4).
+ */
+function Atalhos({ jaTemPonte }: { jaTemPonte: boolean }) {
   return (
     <section className="border-linha flex flex-col gap-3 border-t pt-4" aria-labelledby="ponte">
       <SectionTitle id="ponte">Ponte aérea semanal, de uma vez</SectionTitle>
-      <p className="text-apagado text-sm">
-        Cria dois monitores: SDU → CGH (segunda até 8h ou domingo a partir de 12h) e CGH → SDU
-        (quinta a partir de 18h ou sexta até 13h), Azul, Gol e LATAM, só voos diretos, pelas
-        próximas 8 semanas, checando todo dia às 7h.
-      </p>
-      <PonteAereaForm />
+      {jaTemPonte ? (
+        <Link
+          href="/app/monitor"
+          className="text-texto-medio hover:text-texto-forte inline-flex min-h-11 items-center self-start underline underline-offset-4"
+        >
+          Você já monitora a ponte aérea nos dois sentidos
+          <span aria-hidden="true">&nbsp;›</span>
+        </Link>
+      ) : (
+        <>
+          <p className="text-apagado text-sm">
+            Cria dois monitores: SDU → CGH (segunda até 8h ou domingo a partir de 12h) e CGH → SDU
+            (quinta a partir de 18h ou sexta até 13h), Azul, Gol e LATAM, só voos diretos, pelas
+            próximas 8 semanas, checando todo dia às 7h.
+          </p>
+          <PonteAereaForm />
+        </>
+      )}
       <Link
         href="/app/monitor/piloto"
         className="text-apagado hover:text-texto-forte inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4"
