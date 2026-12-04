@@ -16,7 +16,7 @@ import {
   type BookingDraft,
 } from "@/lib/trips/draft";
 import { jaCadastrada, lerListaDeOnibus, type ErroDeLinha } from "@/lib/trips/colar";
-import { campoDoErro, mensagemNoCampo } from "./campo-do-erro";
+import { campoDoErro, faltaCompanhia, mensagemNoCampo } from "./campo-do-erro";
 import {
   createTrip,
   deleteTrip,
@@ -103,6 +103,16 @@ export async function saveBookingAction(_prev: SaveState, formData: FormData): P
     raw = JSON.parse(String(formData.get("payload") ?? ""));
   } catch {
     return { error: "Dados do formulário inválidos." };
+  }
+  // M2: no Manual a companhia começa sem escolha; a mensagem diz isso em português.
+  const semCompanhia = faltaCompanhia(raw);
+  if (semCompanhia) {
+    const error = "Escolha a companhia.";
+    return {
+      error,
+      campo: semCompanhia.chave,
+      erroNoCampo: mensagemNoCampo(semCompanhia.nome, error),
+    };
   }
   const parsed = draftSchema.safeParse(raw);
   if (!parsed.success) {
