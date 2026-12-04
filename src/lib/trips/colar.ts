@@ -30,7 +30,7 @@ function par(texto: string): [string, string] | null {
 function lerLinha(texto: string, hoje: string): BookingDraft | string {
   const partes = texto.split("|").map((s) => s.trim());
   if (partes.length < 3 || partes.length > 5)
-    return `Esperava de 3 partes a 5 partes separadas por "|", como em: ${EXEMPLO_DE_LINHA}`;
+    return `Esperava de 3 a 5 partes separadas por |, como em: ${EXEMPLO_DE_LINHA}`;
   const [quando, rota, pontos, codigo = "", empresa = ""] = partes;
   const m = QUANDO.exec(quando);
   if (!m) return "Use data com dia, mês e ano e a hora, como 14/01/2027 22:50";

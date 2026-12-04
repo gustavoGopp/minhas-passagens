@@ -866,6 +866,50 @@ test("Nova passagem: cidade no lugar do código", async ({ page, context, baseUR
   expect(voos.data).toEqual([{ origin: "SDU", destination: "CGH" }]);
 });
 
+// Leves L3, L5 e L6 da auditoria de telas, na Nova passagem.
+test("Nova passagem: chave, dica de ônibus e mais sobre a compra", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  const celular = info.project.name.startsWith("celular");
+  await page.goto("/app/passagens/nova");
+  const principal = page.getByRole("main");
+  const dica = principal.getByText(/^Ônibus: escolha/);
+
+  // L6: no Manual fica só o link da lista de ônibus; a dica é das outras abas.
+  await expect(principal.getByRole("tab", { name: "Manual" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(
+    principal.getByRole("link", { name: "Colar uma lista de passagens de ônibus" }),
+  ).toBeVisible();
+  await expect(dica).toHaveCount(0);
+
+  // L5: a explicação de "Mais sobre a compra" fica embaixo do título, que cabe numa linha.
+  const titulo = principal.getByText("Mais sobre a compra", { exact: true });
+  const explicacao = principal.getByText("Onde comprou, vendedor, etiqueta e observações");
+  const t = (await titulo.boundingBox())!;
+  const e = (await explicacao.boundingBox())!;
+  expect(e.y).toBeGreaterThanOrEqual(t.y + t.height - 1);
+  expect(t.height).toBeLessThan(30);
+  await conferirTela(page, info, "nova-passagem-manual");
+
+  // L3: sem a chave da Anthropic, o caminho para cadastrá-la é uma linha de 44 px.
+  await principal.getByRole("tab", { name: "Print ou PDF" }).click();
+  await expect(dica).toBeVisible();
+  const chave = principal.getByRole("link", { name: "Cadastrar chave em Integrações" });
+  await expect(chave).toHaveAttribute("href", "/app/integracoes");
+  expect((await chave.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "nova-passagem-sem-chave");
+  await principal.getByRole("tab", { name: "Colar texto" }).click();
+  await expect(dica).toBeVisible();
+});
+
 // Apoio à repaginação (não é cenário de aceitação): o formulário de monitor.
 test("Formulário de monitor", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");

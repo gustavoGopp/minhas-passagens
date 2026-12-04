@@ -59,7 +59,7 @@ describe("lista colada de passagens de ônibus", () => {
     ["14/01/2027 | CGH > SDU | A > B", "data com dia, mês e ano"],
     ["14/01/2027 22:50 | São Paulo > Rio | A > B", "código de 3 letras"],
     ["14/01/2027 22:50 | CGH > CGH | A > B", "mesmo aeroporto"],
-    ["14/01/2027 22:50 | CGH > SDU", "3 partes"],
+    ["14/01/2027 22:50 | CGH > SDU", "Esperava de 3 a 5 partes separadas por |, como em:"],
     ["14/01/2027 22:50 | CGH > SDU | Barra Funda", "embarque > desembarque"],
     ["14/01/2027 22:50 | CGH > SDU | A > B | UMCODIGOGRANDEDEMAIS12345", "código"],
     ["14/01/2020 22:50 | CGH > SDU | A > B", "já passou"],

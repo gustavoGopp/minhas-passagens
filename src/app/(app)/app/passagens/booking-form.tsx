@@ -629,12 +629,16 @@ function MaisSobreACompra({ d, set, bus }: { d: BookingDraft; set: Set; bus: boo
   const isMiles = d.channel === "miles";
   return (
     <details className="group border-linha border-t pt-1" open={isMiles || undefined}>
-      <summary className="text-texto-forte flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
+      <summary className="text-texto-forte flex min-h-11 cursor-pointer list-none items-center gap-2 py-1 text-sm font-medium">
         <span aria-hidden className="text-apagado transition-transform group-open:rotate-90">
           ›
         </span>
-        Mais sobre a compra
-        <span className="text-apagado font-normal">· onde comprou, etiqueta, observações</span>
+        <span className="flex flex-col">
+          <span>Mais sobre a compra</span>
+          <span className="text-apagado font-normal">
+            Onde comprou, vendedor, etiqueta e observações
+          </span>
+        </span>
       </summary>
       <div className="grid grid-cols-2 gap-3 pt-2">
         <label className={label}>

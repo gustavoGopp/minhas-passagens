@@ -94,22 +94,29 @@ export function NewBookingFlow({
       </div>
 
       <div className="flex flex-col items-start">
-        <p className="text-apagado text-sm">
-          Ônibus: escolha “Ônibus” em Companhia no modo Manual, ou cole várias de uma vez.
-        </p>
+        {mode !== "manual" ? (
+          <p className="text-apagado text-sm">
+            Ônibus: escolha “Ônibus” em Companhia no modo Manual, ou cole várias de uma vez.
+          </p>
+        ) : null}
         <Link className={acaoDeLinha} href="/app/passagens/onibus">
           Colar uma lista de passagens de ônibus <span aria-hidden>›</span>
         </Link>
       </div>
 
       {mode !== "manual" && !hasKey ? (
-        <p className="border-linha-forte bg-fundo-sutil text-texto-forte rounded-lg border p-3 text-sm">
-          A leitura automática usa sua chave da Anthropic (custa centavos).{" "}
-          <Link className="underline underline-offset-2" href="/app/integracoes">
-            Cadastrar chave
-          </Link>{" "}
-          ou use o modo Manual.
-        </p>
+        <div className="border-linha-forte bg-fundo-sutil text-texto-forte flex flex-col items-start rounded-lg border px-3 pt-3 text-sm">
+          <p>
+            A leitura automática usa sua chave da Anthropic (custa centavos). Sem ela, use o modo
+            Manual.
+          </p>
+          <Link
+            className="inline-flex min-h-11 items-center gap-1 font-medium underline underline-offset-2"
+            href="/app/integracoes"
+          >
+            Cadastrar chave em Integrações <span aria-hidden>›</span>
+          </Link>
+        </div>
       ) : null}
 
       {mode === "texto" && hasKey ? (
