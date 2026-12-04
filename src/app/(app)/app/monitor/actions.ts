@@ -17,6 +17,7 @@ import { monitorInputSchema, type MonitorInput } from "@/lib/prices/schema";
 import { getProfile } from "@/lib/profiles/repo";
 import { parseMoney } from "@/lib/trips/money";
 import { CHAVE_RECUSADA, erroDaChecagem } from "./erro-da-checagem";
+import { temPonteAerea } from "./ponte-aerea";
 
 export interface MonitorFormState {
   ok?: boolean;
@@ -76,6 +77,9 @@ export async function createPonteAereaAction(
   fd: FormData,
 ): Promise<MonitorFormState> {
   const user = await getCurrentUser();
+  // M4: com os dois sentidos já criados (outra aba, toque duplo), não cria dois iguais.
+  if (temPonteAerea(await listMonitors(user.id)))
+    return { error: "Você já monitora a ponte aérea nos dois sentidos." };
   const targetInput = parseMoney(String(fd.get("target") ?? ""));
   if (!targetInput.ok) return { error: `Preço-alvo: ${targetInput.message}` };
   const target = targetInput.cents;
