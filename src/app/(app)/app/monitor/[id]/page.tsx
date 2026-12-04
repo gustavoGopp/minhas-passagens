@@ -8,11 +8,7 @@ import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import type { Signal } from "@/lib/prices/alerts";
 import { googleFlightsUrlFor } from "@/lib/prices/buy-link";
-import {
-  alvoEmPalavras,
-  frequenciaEmPalavras,
-  ultimaChecagemEmPalavras,
-} from "@/lib/prices/detalhe";
+import { alvoEmPalavras, frequenciaEmPalavras } from "@/lib/prices/detalhe";
 import { datasParaChecar } from "@/lib/prices/formulario";
 import { linhaDoMonitor } from "@/lib/prices/lista";
 import { erroDaChecagem } from "../erro-da-checagem";
@@ -25,6 +21,7 @@ import { listTrips } from "@/lib/trips/repo";
 import { Acoes, Apagar } from "./_partes/acoes";
 import { Avisos, type Aviso } from "./_partes/avisos";
 import { MaisBarato, PrecosPorData, type PrecoDoDia } from "./_partes/precos";
+import { precosAgoraEmPalavras } from "./_partes/precos-agora";
 import { Situacao } from "./_partes/situacao";
 
 export const metadata = { title: "Monitor" };
@@ -154,7 +151,14 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
       <section aria-labelledby="ultima" className="flex flex-col gap-2">
         <SectionTitle id="ultima">Preços agora</SectionTitle>
         <p className="text-apagado text-sm">
-          {ok[0] ? ultimaChecagemEmPalavras(ok[0], tz) : "Ainda não houve checagem."}
+          {precosAgoraEmPalavras(
+            {
+              falhou: Boolean(m.last_error),
+              checadoEm: m.last_checked_at,
+              ultimaComPreco: ok[0] ?? null,
+            },
+            tz,
+          )}
         </p>
         {barato ? <MaisBarato p={barato} /> : null}
       </section>

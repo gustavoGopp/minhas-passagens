@@ -967,7 +967,7 @@ test("Monitor que falhou: frase em português", async ({ page, context, baseURL 
     key_hint: "…FIC",
   });
   if (chave.error) throw chave.error;
-  const monitor = async (name: string, last_error: string) => {
+  const monitor = async (name: string, last_error: string, last_checked_at?: string) => {
     const r = await db
       .from("price_monitors")
       .insert({
@@ -980,13 +980,18 @@ test("Monitor que falhou: frase em português", async ({ page, context, baseURL 
         target_cents: 25000,
         margin_cents: 5000,
         last_error,
+        last_checked_at,
       })
       .select("id")
       .single();
     if (r.error) throw r.error;
     return r.data.id as string;
   };
-  const recusada = await monitor("Chave recusada", "Travelpayouts HTTP 401: Unauthorized");
+  const recusada = await monitor(
+    "Chave recusada",
+    "Travelpayouts HTTP 401: Unauthorized",
+    "2026-12-03T14:16:00Z",
+  );
   await monitor("Fonte fora do ar", "Falha na consulta: fetch failed");
   await entrar(context, ana, baseURL!);
 
@@ -1006,6 +1011,11 @@ test("Monitor que falhou: frase em português", async ({ page, context, baseURL 
     "A fonte de preços recusou a chave. Cadastre outra em Integrações.",
   );
   await expect(page.getByText(/HTTP 401|Unauthorized/)).toHaveCount(0);
+  // M5: "Preços agora" diz quando falhou, sem "Ainda não houve checagem".
+  await expect(page.getByRole("region", { name: "Preços agora" })).toContainText(
+    "A última checagem, em qui 03/12 às 11:16, falhou. Nenhum preço novo.",
+  );
+  await expect(page.getByText("Ainda não houve checagem")).toHaveCount(0);
   await conferirTela(page, info, "monitor-falhou");
 
   // Só a tela muda: o banco guarda o erro técnico, para diagnóstico.
