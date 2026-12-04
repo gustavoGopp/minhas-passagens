@@ -14,9 +14,14 @@ import {
 import { gmailLink } from "@/lib/mail/gmail";
 import { latestScan, RUNNING_STATUSES, scanCounts } from "@/lib/mail/scan";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { vistaDoCandidato, resumoDaRevisao } from "@/lib/mail/revisao";
+import {
+  linhasDaMudanca,
+  textoDoJunto,
+  vistaDoCandidato,
+  resumoDaRevisao,
+} from "@/lib/mail/revisao";
 import { rascunhoGuardado } from "@/lib/trips/draft";
-import { listTrips } from "@/lib/trips/repo";
+import { listTrips, ultimasMudancas } from "@/lib/trips/repo";
 import { Confirmar, FaltaAnthropic, Ocioso, SemGmail, Varrendo } from "./_partes/blocos";
 import { motivoDaBuscaParada } from "./_partes/busca-parada";
 import { dismissPendingAction } from "./actions";
@@ -61,9 +66,15 @@ function view(
   d: CandidateDecision | undefined,
   /** O e-mail entrou na linha de outra passagem deste lote (não está "já cadastrada"). */
   juntoComOutraLinha: boolean,
+  /** A passagem da linha em que este e-mail entrou, quando entrou em outra. */
+  passagemDaOutraLinha: Pick<Candidate["draft"], "locator" | "legs"> | undefined,
+  /** A passagem cadastrada em que esta linha mexe. */
+  cadastrada: { locator: string | null; status: string } | undefined,
 ): CandidateView {
   // Vários e-mails da mesma passagem: a linha mostra a passagem já juntada.
   const draft = d?.junta?.draft ?? c.draft;
+  const codigoMudou =
+    (cadastrada?.locator ?? "").trim().toUpperCase() !== draft.locator.trim().toUpperCase();
   const avisos = [
     d?.aviso ?? d?.junta?.aviso,
     c.receivedAt ? yearWarning(draft, c.receivedAt) : null,
@@ -77,6 +88,21 @@ function view(
     warning: avisos.filter(Boolean).join(" ") || null,
     emails: d?.junta?.de.length ?? 1,
     desmarcada: d?.desmarcada ?? false,
+    mudancas: [
+      // Passagem cadastrada como cancelada que um e-mail mais novo cita de novo.
+      ...(d?.kind === "update" && cadastrada?.status === "cancelled"
+        ? ["A passagem está cancelada no app; ao importar, volta a valer."]
+        : []),
+      ...(d?.kind === "update" && codigoMudou
+        ? [
+            `O código da passagem passa de ${cadastrada?.locator || "nenhum"} para ${draft.locator}.`,
+          ]
+        : []),
+      ...linhasDaMudanca(d?.mudanca),
+    ],
+    pergunta: d?.pergunta ?? null,
+    junto:
+      d?.kind === "duplicate" && juntoComOutraLinha ? textoDoJunto(passagemDaOutraLinha) : null,
   };
 }
 
@@ -158,13 +184,21 @@ async function Review({
   userId: string;
   candidates: (Candidate & { messageId: string | null })[];
 }) {
-  const trips = await listTrips(userId);
-  const decisions = decideCandidates({ candidates, ...trips });
+  const [trips, alteradaEm] = await Promise.all([listTrips(userId), ultimasMudancas(userId)]);
+  const decisions = decideCandidates({ candidates, ...trips, alteradaEm });
   const decisaoDe = new Map(decisions.map((d) => [d.id, d]));
   const ids = new Set(candidates.map((c) => c.id));
   const items = candidates.map((c) => {
     const d = decisaoDe.get(c.id);
-    return view(c, d, Boolean(d?.coveredBy && ids.has(d.coveredBy)));
+    const outra = d?.coveredBy ? decisaoDe.get(d.coveredBy) : undefined;
+    const cadastrada = trips.bookings.find((b) => b.id === d?.bookingId);
+    return view(
+      c,
+      d,
+      Boolean(d?.coveredBy && ids.has(d.coveredBy)),
+      outra?.junta?.draft ?? candidates.find((x) => x.id === outra?.id)?.draft,
+      cadastrada,
+    );
   });
   const count = (k: CandidateView["kind"]) => items.filter((i) => i.kind === k).length;
   return (
@@ -179,7 +213,8 @@ async function Review({
         })}
       </SectionTitle>
       <p className="text-texto-medio">
-        Confira e desmarque o que não quiser. As já cadastradas e as canceladas vêm desmarcadas.
+        Confira e desmarque o que não quiser. As já cadastradas, as canceladas e as que tiram trecho
+        de uma passagem sua vêm desmarcadas.
       </p>
       <ImportForm items={items} />
       <form action={dismissPendingAction}>

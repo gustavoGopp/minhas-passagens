@@ -1,13 +1,20 @@
-import { airportTimeZone } from "@/lib/airports";
-import { DEFAULT_TZ, type BookingDraft, type BookingRow, type FlightRow } from "@/lib/trips/draft";
-import { utcToLocal } from "@/lib/trips/time";
-import { agrupar, type Junta } from "./juntar";
+import {
+  draftFromRows,
+  type BookingDraft,
+  type BookingRow,
+  type FlightRow,
+  type LegDraft,
+} from "@/lib/trips/draft";
+import { agrupar, type Email, type Grupo, type Junta } from "./juntar";
 
 /**
- * Deduplicação da importação (pura): compara cada passagem extraída com o que já
- * existe e com as outras extraídas. Chave: localizador + trechos (origem, destino,
- * dia local). Mesmo localizador com outros horários = atualização (remarcação).
- * Vários e-mails da mesma passagem são juntados antes (juntar.ts).
+ * Deduplicação da importação (pura): diz, para cada e-mail lido, se é passagem nova, já
+ * cadastrada, remarcação ou cancelamento.
+ *
+ * Os e-mails da mesma passagem são juntados antes (juntar.ts). A passagem JÁ cadastrada
+ * entra nessa conta como o item mais antigo (issue 115; tabela aprovada pelo dono em
+ * 03/12, em dedupe-cadastrada.test.ts): um e-mail só mexe nos trechos que cita; nunca
+ * apaga nem cancela trecho que não cita; o que remove ou cancela vem desmarcado.
  */
 
 export type CandidateKind = "new" | "update" | "duplicate" | "cancel";
@@ -29,60 +36,20 @@ export interface CandidateDecision {
   junta?: Junta;
   /** Vem desmarcada na tela, para o dono decidir. */
   desmarcada?: true;
-  /** Por que conferir uma linha que não foi juntada a nenhuma outra. */
+  /** Por que conferir a linha (parece outra passagem, cancelamento de um trecho…). */
   aviso?: string;
+  /** Remarcação sem código para outro dia: o dono confirma se substitui. */
+  pergunta?: string;
+  /** O que muda na passagem cadastrada: o "antes e depois" que a tela mostra. */
+  mudanca?: Mudanca;
 }
 
-const legKey = (origin: string, destination: string, localDeparture: string) =>
-  `${origin.trim().toUpperCase()}-${destination.trim().toUpperCase()}-${localDeparture.slice(0, 10)}`;
-
-const draftLegs = (d: BookingDraft) =>
-  d.legs.map((l) => legKey(l.origin, l.destination, l.departure_local)).sort();
-
-const rowLegs = (flights: FlightRow[]) =>
-  flights
-    .map((f) =>
-      legKey(
-        f.origin,
-        f.destination,
-        utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ),
-      ),
-    )
-    .sort();
-
-const sameTimes = (d: BookingDraft, flights: FlightRow[]) => {
-  const a = d.legs
-    .map(
-      (l) =>
-        `${legKey(l.origin, l.destination, l.departure_local)}T${l.departure_local.slice(11, 16)}`,
-    )
-    .sort();
-  const b = flights
-    .map((f) => {
-      const local = utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ);
-      return `${legKey(f.origin, f.destination, local)}T${local.slice(11, 16)}`;
-    })
-    .sort();
-  return a.join("|") === b.join("|");
-};
-
-/** Trechos com horário (rota + data e hora local): igual = mesmo voo, mesmo com outro código. */
-const timedDraft = (d: BookingDraft) =>
-  d.legs
-    .map(
-      (l) =>
-        `${legKey(l.origin, l.destination, l.departure_local)}T${l.departure_local.slice(11, 16)}`,
-    )
-    .sort()
-    .join("|");
-const timedRows = (flights: FlightRow[]) =>
-  flights
-    .map((f) => {
-      const local = utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ);
-      return `${legKey(f.origin, f.destination, local)}T${local.slice(11, 16)}`;
-    })
-    .sort()
-    .join("|");
+/** Horários locais do aeroporto, como "2026-12-14T07:00". */
+export interface Mudanca {
+  muda: { id: string; rota: string; antes: string; depois: string }[];
+  entra: { rota: string; depois: string }[];
+  sai: { id: string; rota: string; antes: string }[];
+}
 
 /**
  * Ano suspeito: voo antes do e-mail (mais de 1 dia) ou mais de 330 dias depois.
@@ -102,74 +69,204 @@ export function yearWarning(d: BookingDraft, receivedAt: string): string | null 
   return null;
 }
 
+const rotaDe = (l: LegDraft) =>
+  `${l.origin.trim().toUpperCase()} → ${l.destination.trim().toUpperCase()}`;
+const hora = (l: LegDraft) => l.departure_local.slice(0, 16);
+
+/** O que a passagem juntada muda na cadastrada. Os trechos cadastrados guardam o id. */
+function mudancaDe(cadastrada: BookingDraft, juntada: BookingDraft): Mudanca {
+  const ficam = new Map(juntada.legs.flatMap((l) => (l.id ? [[l.id, l] as const] : [])));
+  return {
+    muda: cadastrada.legs.flatMap((l) => {
+      const depois = l.id ? ficam.get(l.id) : undefined;
+      return l.id && depois && hora(depois) !== hora(l)
+        ? [{ id: l.id, rota: rotaDe(depois), antes: hora(l), depois: hora(depois) }]
+        : [];
+    }),
+    entra: juntada.legs.filter((l) => !l.id).map((l) => ({ rota: rotaDe(l), depois: hora(l) })),
+    sai: cadastrada.legs.flatMap((l) =>
+      l.id && !ficam.has(l.id) ? [{ id: l.id, rota: rotaDe(l), antes: hora(l) }] : [],
+    ),
+  };
+}
+
+type Decisao = Omit<CandidateDecision, "id">;
+
+export const AVISO_CANCELA_OUTRO_TRECHO =
+  "O cancelamento tem o código desta passagem, mas cita outro trecho: confira antes de cancelar.";
+export const AVISO_EMAIL_ANTIGO =
+  "E-mail mais antigo que a última mudança desta passagem: confira antes de aplicar.";
+const avisoMaisDeUmaComOCodigo = (codigo: string) =>
+  `Há mais de uma passagem cadastrada com o código ${codigo}: confira antes de importar.`;
+const avisoPareceACadastrada = (codigo: string) =>
+  codigo
+    ? `Parece a passagem já cadastrada com o código ${codigo}: confira antes de importar.`
+    : "Parece uma passagem já cadastrada sem código: confira antes de importar.";
+
+/**
+ * Linha nova que parece uma passagem JÁ cadastrada e não foi juntada a ela: tem o código
+ * de mais de uma cadastrada, ou tem exatamente os mesmos voos de uma cadastrada ativa da
+ * mesma companhia. Não entra marcada: o dono decide.
+ */
+function pareceCadastrada(draft: BookingDraft, cadastradas: Email[]): string | null {
+  const maiusculas = (t: string) => t.trim().toUpperCase();
+  const codigo = maiusculas(draft.locator);
+  if (codigo && cadastradas.some((c) => maiusculas(c.draft.locator) === codigo))
+    return avisoMaisDeUmaComOCodigo(codigo);
+  if (draft.status === "cancelled" || !draft.legs.length) return null;
+  const voos = (d: BookingDraft) => new Set(d.legs.map((l) => `${rotaDe(l)} ${hora(l)}`));
+  const meus = voos(draft);
+  const igual = cadastradas.find((c) => {
+    const dela = voos(c.draft);
+    return (
+      c.draft.status !== "cancelled" &&
+      maiusculas(c.draft.airline) === maiusculas(draft.airline) &&
+      dela.size === meus.size &&
+      [...meus].every((v) => dela.has(v))
+    );
+  });
+  return igual ? avisoPareceACadastrada(maiusculas(igual.draft.locator)) : null;
+}
+const semMudanca = (m: Mudanca) => !m.muda.length && !m.entra.length && !m.sai.length;
+
+/** A linha do grupo que tem uma passagem cadastrada dentro. */
+function contraACadastrada(cadastrada: Email, junta: Junta, reais: Email[]): Decisao {
+  const id = cadastrada.cadastrada ?? "";
+  const base = { bookingId: id, coveredBy: null, junta };
+  const jaCadastrada: Decisao = { kind: "duplicate", bookingId: null, coveredBy: id };
+  const codigo = cadastrada.draft.locator.trim().toUpperCase();
+  if (junta.draft.status === "cancelled") {
+    if (cadastrada.draft.status === "cancelled") return jaCadastrada;
+    // Decisão do dono de 04/12: com o MESMO código, citando todos os trechos, o
+    // cancelamento vem marcado, como sempre foi. Sem código ou por outro caminho, não.
+    const peloCodigo = reais
+      .filter((e) => e.draft.status === "cancelled")
+      .every((e) => codigo && e.draft.locator.trim().toUpperCase() === codigo);
+    return { ...base, kind: "cancel", coveredBy: id, ...(peloCodigo ? {} : { desmarcada: true }) };
+  }
+  const mudanca = mudancaDe(cadastrada.draft, junta.draft);
+  // Cancelamento que entrou no grupo mas não bate com nenhum trecho cadastrado (aeroporto
+  // lido diferente, trecho que a passagem não tem): não some como "Já cadastrada".
+  if (cadastrada.draft.status !== "cancelled" && junta.parcial && semMudanca(mudanca))
+    return {
+      ...base,
+      kind: "cancel",
+      coveredBy: id,
+      desmarcada: true,
+      aviso: AVISO_CANCELA_OUTRO_TRECHO,
+    };
+  // A passagem cadastrada está cancelada e um e-mail mais novo a cita de novo: não é
+  // reativada sozinha (linha aprovada pelo dono em 04/12).
+  if (cadastrada.draft.status === "cancelled")
+    return { ...base, kind: "update", mudanca, desmarcada: true, aviso: junta.aviso ?? undefined };
+  // Nada muda; mas se houve um cancelamento antes do e-mail mais novo, o dono fica sabendo.
+  if (semMudanca(mudanca))
+    return junta.reativada && junta.aviso
+      ? { ...jaCadastrada, desmarcada: true, aviso: junta.aviso }
+      : jaCadastrada;
+  // Marcada só a mudança que vem com o MESMO código da passagem (linhas 3 e 4 da tabela).
+  const peloCodigo = reais.every((e) => codigo && e.draft.locator.trim().toUpperCase() === codigo);
+  const duvida =
+    !peloCodigo || mudanca.sai.length > 0 || junta.parcial || junta.pergunta || junta.reativada;
+  return {
+    ...base,
+    kind: "update",
+    mudanca,
+    ...(duvida ? { desmarcada: true } : {}),
+    ...(junta.aviso ? { aviso: junta.aviso } : {}),
+    ...(junta.pergunta ? { pergunta: junta.pergunta } : {}),
+  };
+}
+
+/** A linha de um grupo sem passagem cadastrada: é passagem nova. */
+function passagemNova(g: Grupo, draft: BookingDraft): Decisao {
+  // Vem desmarcada: a que já chega cancelada, com trecho cancelado, com pergunta, com
+  // cancelamento anterior, ou a que parece a mesma de outra linha. O dono decide.
+  const duvida =
+    draft.status === "cancelled" ||
+    g.junta?.parcial ||
+    g.junta?.pergunta ||
+    g.junta?.reativada ||
+    g.desmarcada;
+  const aviso = g.aviso ?? (g.junta?.reativada ? g.junta.aviso : null);
+  return {
+    kind: "new",
+    bookingId: null,
+    coveredBy: null,
+    ...(g.junta ? { junta: g.junta } : {}),
+    ...(duvida ? { desmarcada: true } : {}),
+    ...(aviso ? { aviso } : {}),
+    ...(g.junta?.pergunta ? { pergunta: g.junta.pergunta } : {}),
+  };
+}
+
+/** Só as cadastradas que podem ter a ver com algum e-mail: mesmo código ou mesma rota. */
+function cadastradasQueImportam(
+  candidates: Candidate[],
+  bookings: BookingRow[],
+  flightsBy: Map<string, FlightRow[]>,
+): Email[] {
+  const maiusculas = (t: string | null) => (t ?? "").trim().toUpperCase();
+  const codigos = new Set(candidates.map((c) => maiusculas(c.draft.locator)).filter(Boolean));
+  const rotas = new Set(candidates.flatMap((c) => c.draft.legs.map(rotaDe)));
+  return bookings.flatMap((b) => {
+    const draft = draftFromRows(b, flightsBy.get(b.id) ?? []);
+    const importa =
+      codigos.has(maiusculas(b.locator)) || draft.legs.some((l) => rotas.has(rotaDe(l)));
+    // Data vazia não serve (o cancelamento guarda a data de quem cancelou): a cadastrada
+    // é sempre o item mais antigo.
+    return importa
+      ? [{ id: `cadastrada:${b.id}`, receivedAt: "0000", cadastrada: b.id, draft }]
+      : [];
+  });
+}
+
 export function decideCandidates(input: {
   candidates: Candidate[];
   bookings: BookingRow[];
   flights: FlightRow[];
+  /** Última mudança de cada passagem cadastrada (dela ou de um trecho dela), por id. */
+  alteradaEm?: Map<string, string>;
 }): CandidateDecision[] {
   const flightsBy = new Map<string, FlightRow[]>();
   for (const f of input.flights)
     flightsBy.set(f.booking_id, [...(flightsBy.get(f.booking_id) ?? []), f]);
-  const byLocator = new Map<string, BookingRow>();
-  for (const b of input.bookings) if (b.locator) byLocator.set(b.locator.trim().toUpperCase(), b);
-  const existingLegSets = input.bookings
-    .filter((b) => b.status !== "cancelled")
-    .map((b) => ({
-      id: b.id,
-      legs: rowLegs(flightsBy.get(b.id) ?? []).join("|"),
-      timed: timedRows(flightsBy.get(b.id) ?? []),
-    }));
+  const cadastradas = cadastradasQueImportam(input.candidates, input.bookings, flightsBy);
 
-  // Vários e-mails da mesma passagem viram um grupo (juntar.ts): o mais novo representa
-  // o grupo, com a passagem já juntada; os outros são "já cadastrada" por ele.
   const out = new Map<string, CandidateDecision>();
-  for (const g of agrupar(input.candidates)) {
-    const c = g.membros[g.membros.length - 1];
-    for (const m of g.membros.slice(0, -1))
+  for (const g of agrupar([...cadastradas, ...input.candidates])) {
+    const reais = g.membros.filter((m) => !m.cadastrada);
+    const c = reais[reais.length - 1];
+    if (!c) continue;
+    // O e-mail mais novo representa o grupo; os outros entram junto com ele.
+    for (const m of reais.slice(0, -1))
       out.set(m.id, { id: m.id, kind: "duplicate", bookingId: null, coveredBy: c.id });
-    const draft = g.junta?.draft ?? c.draft;
-    const loc = draft.locator.trim().toUpperCase();
-    const legs = draftLegs(draft).join("|");
-    const timed = timedDraft(draft);
-    const decide = (kind: CandidateKind, bookingId: string | null, coveredBy: string | null) =>
-      out.set(c.id, {
-        id: c.id,
-        kind,
-        bookingId,
-        coveredBy,
-        ...(g.junta ? { junta: g.junta } : {}),
-        // Passagem nova que já chega cancelada, com um trecho cancelado, ou que parece a
-        // mesma de outra linha: vem desmarcada, e o dono decide.
-        ...(kind === "new" && (draft.status === "cancelled" || g.junta?.parcial || g.desmarcada)
-          ? { desmarcada: true }
-          : {}),
-        ...(kind === "new" && g.aviso ? { aviso: g.aviso } : {}),
-      });
-
-    const codigos = g.membros.map((m) => m.draft.locator.trim().toUpperCase()).filter(Boolean);
-    const existing = [loc, ...codigos].map((k) => byLocator.get(k)).find(Boolean);
-    if (existing) {
-      if (draft.status === "cancelled") {
-        decide(existing.status === "cancelled" ? "duplicate" : "cancel", existing.id, existing.id);
-      } else if (sameTimes(draft, flightsBy.get(existing.id) ?? [])) {
-        decide("duplicate", null, existing.id);
-      } else {
-        decide("update", existing.id, null);
-      }
-      continue;
+    const cadastrada = g.membros.find((m) => m.cadastrada);
+    // Na lista de e-mails da passagem juntada só entram e-mails de verdade.
+    const junta = g.junta && { ...g.junta, de: reais.map((m) => m.id) };
+    let decisao =
+      cadastrada && junta
+        ? contraACadastrada(cadastrada, junta, reais)
+        : passagemNova({ ...g, junta: junta ?? null }, junta?.draft ?? c.draft);
+    if (decisao.kind === "new" && !decisao.aviso) {
+      const aviso = pareceCadastrada(junta?.draft ?? c.draft, cadastradas);
+      if (aviso) decisao = { ...decisao, desmarcada: true, aviso };
     }
-    const sameTimed =
-      draft.status !== "cancelled" && existingLegSets.find((e) => e.timed === timed);
-    if (sameTimed) {
-      decide("duplicate", null, sameTimed.id);
-      continue;
-    }
-    const sameLegs = !loc && existingLegSets.find((e) => e.legs === legs);
-    if (sameLegs) {
-      decide("duplicate", null, sameLegs.id);
-      continue;
-    }
-    decide("new", null, null);
+    // Linha aprovada pelo dono em 04/12: e-mail mais antigo que a última mudança da
+    // passagem não a remarca nem a cancela sozinho, nem com o mesmo código.
+    const mudadaEm = Date.parse(input.alteradaEm?.get(decisao.bookingId ?? "") ?? "");
+    const mexe = decisao.kind === "update" || decisao.kind === "cancel";
+    if (
+      mexe &&
+      !Number.isNaN(mudadaEm) &&
+      reais.some((e) => !(Date.parse(e.receivedAt) >= mudadaEm))
+    )
+      decisao = {
+        ...decisao,
+        desmarcada: true,
+        aviso: [decisao.aviso, AVISO_EMAIL_ANTIGO].filter(Boolean).join(" "),
+      };
+    out.set(c.id, { id: c.id, ...decisao });
   }
   return input.candidates.map((c) => out.get(c.id)!);
 }

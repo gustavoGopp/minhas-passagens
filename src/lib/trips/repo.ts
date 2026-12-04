@@ -22,6 +22,29 @@ export async function listTrips(
   return { bookings: (b.data ?? []) as BookingRow[], flights: (f.data ?? []) as FlightRow[] };
 }
 
+/**
+ * Quando cada passagem mudou pela última vez (ela ou um trecho dela), por id. O banco
+ * carimba `updated_at` sozinho a cada gravação. A importação usa para não deixar um
+ * e-mail antigo desfazer uma mudança mais nova.
+ */
+export async function ultimasMudancas(userId: string): Promise<Map<string, string>> {
+  const supabase = await createSupabaseServerClient();
+  const [b, f] = await Promise.all([
+    supabase.from("bookings").select("id, updated_at").eq("user_id", userId),
+    supabase.from("flights").select("booking_id, updated_at").eq("user_id", userId),
+  ]);
+  if (b.error) throw new Error(`Falha ao ler passagens: ${b.error.message}`);
+  if (f.error) throw new Error(`Falha ao ler trechos: ${f.error.message}`);
+  const out = new Map<string, string>();
+  const anota = (id: string, quando: string) => {
+    const atual = out.get(id);
+    if (!atual || Date.parse(quando) > Date.parse(atual)) out.set(id, quando);
+  };
+  for (const x of b.data ?? []) anota(x.id, x.updated_at);
+  for (const x of f.data ?? []) anota(x.booking_id, x.updated_at);
+  return out;
+}
+
 export async function getTrip(userId: string, id: string) {
   const supabase = await createSupabaseServerClient();
   const [b, f] = await Promise.all([

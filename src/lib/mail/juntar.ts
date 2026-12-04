@@ -14,6 +14,11 @@ export interface Email {
   id: string;
   receivedAt: string;
   draft: BookingDraft;
+  /**
+   * Não é um e-mail: é uma passagem JÁ cadastrada (issue 115), que entra na conta como o
+   * item mais antigo. Vale o id dela. Duas cadastradas nunca se juntam entre si.
+   */
+  cadastrada?: string;
 }
 
 export interface Junta {
@@ -25,6 +30,10 @@ export interface Junta {
   aviso: string | null;
   /** O e-mail mais novo cancela só parte dos trechos. */
   parcial: boolean;
+  /** Um e-mail sem código troca o dia de um trecho: o dono confirma se substitui. */
+  pergunta: string | null;
+  /** Um trecho que tinha sido cancelado foi citado de novo por um e-mail mais novo. */
+  reativada: boolean;
 }
 
 export interface Grupo {
@@ -45,6 +54,10 @@ export const AVISO_COMPANHIA_MUDOU =
   "A companhia mandou cancelamento ou remarcação desta viagem com outro código: confira antes de importar.";
 export const AVISO_PARECE_MAIS_DE_UMA =
   "Parece a mesma passagem de mais de uma linha: confira antes de importar.";
+export const avisoCancelamentoAnterior = (codigo: string) =>
+  codigo
+    ? `Há um cancelamento anterior do código ${codigo}: confira antes de importar.`
+    : "Há um cancelamento anterior desta passagem: confira antes de importar.";
 export const avisoHaCancelamento = (codigo: string) =>
   codigo
     ? `Há um cancelamento (código ${codigo}) que parece desta passagem: confira antes de importar.`
@@ -73,7 +86,7 @@ function passageirosDiferentes(a: BookingDraft, b: BookingDraft) {
   return na.size > 0 && nb.size > 0 && !emComum(na, nb);
 }
 
-type Elo = "codigo" | "sem-codigo" | "voo" | "rota-e-dia";
+type Elo = "codigo" | "sem-codigo" | "voo" | "rota-e-dia" | "substitui";
 
 /**
  * Código de companhia (localizador): 6 letras ou números, num e-mail que não é de
@@ -88,35 +101,52 @@ interface TrechoJuntado {
   trecho: LegDraft;
   /** O e-mail mais novo que cita este trecho é um cancelamento. */
   cancelado: string | null;
+  /** Já foi cancelado e um e-mail mais novo, que não é cancelamento, o citou de novo. */
+  reativado?: boolean;
+  /** Cancelado só porque a passagem cadastrada está cancelada: nenhum e-mail o tirou. */
+  herdado?: boolean;
+  /** Dia que o trecho tinha antes de um e-mail sem código trocá-lo pela rota. */
+  diaTrocado?: string;
 }
 
-/** Junta os trechos, do e-mail mais velho ao mais novo. */
-function juntarTrechos(membros: Email[]): TrechoJuntado[] {
+/**
+ * Junta os trechos, do e-mail mais velho ao mais novo. `porRota`: e-mails sem código que
+ * entraram como remarcação para outro dia (tabela 115, linha 9).
+ */
+function juntarTrechos(membros: Email[], porRota: Set<string> = new Set()): TrechoJuntado[] {
   const out: TrechoJuntado[] = [];
   const codigosVistos = new Set<string>();
   for (const m of membros) {
     const codigo = maiusculas(m.draft.locator);
     for (const l of m.draft.legs) {
       let i = out.findIndex((t) => rotaEDia(t.trecho) === rotaEDia(l));
-      // Remarcação para outro dia: só com o mesmo código, e quando a rota é única dos
-      // dois lados (não dá para confundir com outro trecho).
-      if (i < 0 && codigo && codigosVistos.has(codigo)) {
+      // Remarcação para outro dia: com o mesmo código, ou sem código quando a passagem
+      // foi reconhecida por outro trecho igual; e só quando a rota é única dos dois
+      // lados (não dá para confundir com outro trecho).
+      const pelaRota = (codigo && codigosVistos.has(codigo)) || porRota.has(m.id);
+      const trocaDeDia = i < 0 && pelaRota;
+      if (trocaDeDia) {
         const mesmos = out.filter((t) => rota(t.trecho) === rota(l));
         if (mesmos.length === 1 && m.draft.legs.filter((x) => rota(x) === rota(l)).length === 1)
           i = out.indexOf(mesmos[0]);
       }
       const cancelado = m.draft.status === "cancelled" ? m.receivedAt : null;
       if (i < 0) {
-        out.push({ trecho: l, cancelado });
+        out.push({ trecho: l, cancelado, ...(m.cadastrada && cancelado ? { herdado: true } : {}) });
         continue;
       }
       const antes = out[i].trecho;
       const mudou = antes.departure_local !== l.departure_local;
       out[i] = {
         cancelado,
+        reativado: out[i].reativado || (Boolean(out[i].cancelado) && !cancelado),
+        diaTrocado:
+          trocaDeDia && porRota.has(m.id) ? antes.departure_local.slice(0, 10) : out[i].diaTrocado,
         trecho: {
           ...antes,
           ...l,
+          // O trecho cadastrado guarda o id, para a troca não recriar o voo.
+          ...(antes.id ? { id: antes.id } : {}),
           flight_number: l.flight_number || (mudou ? "" : antes.flight_number),
           arrival_local: l.arrival_local || (mudou ? "" : antes.arrival_local),
           passenger: l.passenger || antes.passenger,
@@ -128,13 +158,18 @@ function juntarTrechos(membros: Email[]): TrechoJuntado[] {
   return out;
 }
 
-function juntar(membros: Email[], elos: Set<Elo>): Junta {
-  const compra = membros.find((m) => temValor(m.draft)) ?? membros[0];
+function juntar(membros: Email[], elos: Set<Elo>, porRota: Set<string> = new Set()): Junta {
+  // A passagem cadastrada é a base (valor, data da compra, etiqueta, notas dela).
+  const compra =
+    membros.find((m) => m.cadastrada) ?? membros.find((m) => temValor(m.draft)) ?? membros[0];
   const doMaisNovo = [...membros].reverse();
-  const trechos = juntarTrechos(membros);
+  const trechos = juntarTrechos(membros, porRota);
   const ativos = trechos.filter((t) => !t.cancelado);
   const tudoCancelado = ativos.length === 0;
-  const parcial = !tudoCancelado && ativos.length < trechos.length;
+  // Trecho de passagem cadastrada cancelada que nenhum e-mail citou fica onde está: um
+  // e-mail nunca apaga trecho cadastrado que não cita.
+  const ficam = tudoCancelado ? trechos : trechos.filter((t) => !t.cancelado || t.herdado);
+  const parcial = !tudoCancelado && ficam.length < trechos.length;
 
   // Código da companhia vence; o pedido da agência vai para as notas (decisão 1).
   const comCodigo = doMaisNovo.filter((m) => m.draft.locator.trim());
@@ -160,13 +195,17 @@ function juntar(membros: Email[], elos: Set<Elo>): Junta {
   const situacao = tudoCancelado
     ? "cancelled"
     : (doMaisNovo.find((m) => m.draft.status !== "cancelled")?.draft.status ?? "active");
+  const reativada = !tudoCancelado && trechos.some((t) => t.reativado && !t.cancelado);
+  const diaTrocado = trechos.find((t) => t.diaTrocado)?.diaTrocado;
   const aviso = parcial
     ? AVISO_CANCELA_PARTE
-    : elos.has("rota-e-dia")
-      ? AVISO_ROTA_E_DIA
-      : elos.has("voo")
-        ? AVISO_VOO_IGUAL
-        : null;
+    : reativada
+      ? avisoCancelamentoAnterior(codigo ?? "")
+      : elos.has("rota-e-dia")
+        ? AVISO_ROTA_E_DIA
+        : elos.has("voo")
+          ? AVISO_VOO_IGUAL
+          : null;
   return {
     draft: {
       ...compra.draft,
@@ -175,11 +214,13 @@ function juntar(membros: Email[], elos: Set<Elo>): Junta {
       seller: agencia?.draft.seller || compra.draft.seller,
       status: situacao,
       notes: [...new Set(notas)].join("\n"),
-      legs: (tudoCancelado ? trechos : ativos).map((t) => t.trecho),
+      legs: ficam.map((t) => t.trecho),
     },
     de: membros.map((m) => m.id),
     aviso,
     parcial,
+    pergunta: diaTrocado ? `Isto substitui a passagem de ${ddmmaaaa(diaTrocado)}?` : null,
+    reativada,
   };
 }
 
@@ -187,13 +228,16 @@ interface Monte {
   /** Do mais velho ao mais novo. */
   membros: Email[];
   elos: Set<Elo>;
+  /** E-mails sem código que entraram como remarcação para outro dia. */
+  porRota?: Set<string>;
 }
 
 const antes = (a: Email, b: Email) =>
   a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id);
 const rascunhos = (m: Monte) => m.membros.map((x) => x.draft);
 const resumo = (m: Monte) =>
-  m.membros.length > 1 ? juntar(m.membros, m.elos).draft : m.membros[0].draft;
+  m.membros.length > 1 ? juntar(m.membros, m.elos, m.porRota).draft : m.membros[0].draft;
+const temCadastrada = (m: Monte) => m.membros.some((x) => x.cadastrada);
 const comValor = (m: Monte) => rascunhos(m).some(temValor);
 const cias = (m: Monte) => new Set(rascunhos(m).map((d) => maiusculas(d.airline)));
 const codigoDe = (m: Monte) => resumo(m).locator.trim();
@@ -212,7 +256,7 @@ const tipos = (m: Monte) =>
 function comoEstava(m: Monte, e: Email): BookingDraft {
   const ate = m.membros.filter((x) => antes(x, e) < 0);
   if (ate.length < 2) return (ate[0] ?? m.membros[0]).draft;
-  return juntar(ate, m.elos).draft;
+  return juntar(ate, m.elos, m.porRota).draft;
 }
 
 /**
@@ -231,6 +275,8 @@ function nomesNaoBatem(u: Monte, v: Monte) {
 
 /** Travas que valem para a passagem inteira, com qualquer tipo de elo. */
 function podemSerAMesma(u: Monte, v: Monte) {
+  // Duas passagens já cadastradas nunca viram uma por causa de um e-mail.
+  if (temCadastrada(u) && temCadastrada(v)) return false;
   // Duas compras de verdade têm valor cada uma: ficam separadas.
   if (comValor(u) && comValor(v)) return false;
   if (rascunhos(u).some((a) => rascunhos(v).some((b) => passageirosDiferentes(a, b)))) return false;
@@ -307,7 +353,31 @@ function semCodigoEntra(e: Email, v: Monte): Elo | null {
   return iguais(re, rv) ? "rota-e-dia" : null;
 }
 
+/**
+ * Tabela 115, linha 9: remarcação SEM código para outro dia. O e-mail tem pelo menos um
+ * trecho igual ao da passagem (rota, dia e hora) e cada um dos outros trechos dele tem
+ * uma rota que aparece uma vez só nos dois lados. Quem chama exige candidata única; a
+ * linha vem desmarcada, com a pergunta "Isto substitui a passagem de …?".
+ */
+function substituiPorRota(e: Email, v: Monte) {
+  const sozinho: Monte = { membros: [e], elos: new Set() };
+  if (e.draft.status === "cancelled" || !podemSerAMesma(sozinho, v)) return false;
+  // Uma remarcação vem DEPOIS da passagem que ela muda.
+  if (!v.membros.some((x) => antes(x, e) < 0)) return false;
+  const era = comoEstava(v, e);
+  if (era.status === "cancelled" || !emComum(conjunto(e.draft, voo), conjunto(era, voo)))
+    return false;
+  const outros = e.draft.legs.filter((l) => !conjunto(era, voo).has(voo(l)));
+  const umaVez = (legs: LegDraft[], r: string) => legs.filter((l) => rota(l) === r).length === 1;
+  return (
+    outros.length > 0 &&
+    outros.every((l) => umaVez(e.draft.legs, rota(l)) && umaVez(era.legs, rota(l)))
+  );
+}
+
 function unir(montes: Monte[], a: Monte, b: Monte, elo: Elo) {
+  if (elo === "substitui")
+    a.porRota = new Set([...(a.porRota ?? []), ...b.membros.map((x) => x.id)]);
   a.membros = [...a.membros, ...b.membros].sort(antes);
   a.elos = new Set([...a.elos, ...b.elos, elo]);
   montes.splice(montes.indexOf(b), 1);
@@ -425,10 +495,20 @@ function avisosDosSeparados(montes: Monte[]): Map<Monte, string> {
 export function agrupar(emails: Email[]): Grupo[] {
   const ordem = [...emails].sort(antes);
   const montes: Monte[] = [];
-  const porCodigo = new Map<string, Monte>();
+  const porCodigo = new Map<string, Monte[]>();
   for (const e of ordem) {
     const codigo = maiusculas(e.draft.locator);
-    const monte = codigo ? porCodigo.get(codigo) : undefined;
+    const doCodigo = (codigo && porCodigo.get(codigo)) || [];
+    // Duas passagens cadastradas com o mesmo código continuam duas (elas vêm primeiro).
+    // O e-mail vai para a única que tem um trecho dele (rota e dia); se nenhuma ou mais
+    // de uma tem, o app não escolhe: o e-mail fica à parte.
+    const batem =
+      doCodigo.length > 1
+        ? doCodigo.filter((m) =>
+            emComum(conjunto(e.draft, rotaEDia), conjunto(resumo(m), rotaEDia)),
+          )
+        : doCodigo;
+    const monte = !e.cadastrada && batem.length === 1 ? batem[0] : undefined;
     if (monte) {
       monte.membros.push(e);
       monte.elos.add("codigo");
@@ -436,7 +516,7 @@ export function agrupar(emails: Email[]): Grupo[] {
     }
     const novo = { membros: [e], elos: new Set<Elo>() };
     montes.push(novo);
-    if (codigo) porCodigo.set(codigo, novo);
+    if (codigo) porCodigo.set(codigo, [...doCodigo, novo]);
   }
 
   // Agência × companhia: só pares em que cada lado tem uma única candidata.
@@ -449,7 +529,7 @@ export function agrupar(emails: Email[]): Grupo[] {
   for (const [u, v] of pares) unir(montes, u, v, "voo");
 
   // E-mails sem código, do mais velho ao mais novo.
-  for (const e of ordem.filter((x) => !x.draft.locator.trim())) {
+  for (const e of ordem.filter((x) => !x.draft.locator.trim() && !x.cadastrada)) {
     const proprio = montes.find((m) => m.membros.includes(e));
     if (!proprio || proprio.membros.length > 1) continue;
     // Um e-mail nunca puxa outro e-mail sem código MAIS NOVO: o mais novo, na vez dele,
@@ -459,7 +539,9 @@ export function agrupar(emails: Email[]): Grupo[] {
     const solto = (v: Monte) => v.membros.length === 1 && !v.membros[0].draft.locator.trim();
     const todas = montes.flatMap((v) => {
       if (v === proprio || (solto(v) && antes(e, v.membros[0]) < 0)) return [];
-      const elo = semCodigoEntra(e, v);
+      // A remarcação para outro dia (linha 9) só vale contra passagem JÁ cadastrada.
+      const substitui = temCadastrada(v) && substituiPorRota(e, v);
+      const elo: Elo | null = semCodigoEntra(e, v) ?? (substitui ? "substitui" : null);
       const fraca = solto(v) && !temValor(v.membros[0].draft);
       // Sem código e sem valor dos dois lados só se juntam pelo MESMO voo: em horários
       // diferentes podem ser dois voos de verdade.
@@ -473,7 +555,7 @@ export function agrupar(emails: Email[]): Grupo[] {
   const avisos = avisosDosSeparados(montes);
   return montes.map((m) => ({
     membros: m.membros,
-    junta: m.membros.length > 1 ? juntar(m.membros, m.elos) : null,
+    junta: m.membros.length > 1 ? juntar(m.membros, m.elos, m.porRota) : null,
     ...(avisos.has(m) ? { aviso: avisos.get(m), desmarcada: true as const } : {}),
   }));
 }

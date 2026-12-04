@@ -14,8 +14,14 @@ import {
   marcarCandidato,
   type Progresso,
 } from "@/lib/mail/importacao";
-import { draftFromRows, draftSchema, rowsFromDraft } from "@/lib/trips/draft";
-import { createTrip, getTrip, listTrips, setTripStatus, updateTrip } from "@/lib/trips/repo";
+import { draftSchema, rowsFromDraft } from "@/lib/trips/draft";
+import {
+  createTrip,
+  listTrips,
+  setTripStatus,
+  ultimasMudancas,
+  updateTrip,
+} from "@/lib/trips/repo";
 
 const PATH = "/app/passagens/importar";
 
@@ -83,8 +89,8 @@ export async function importCandidatesAction(
     await registrarFalha("tela:importar", e);
     return { errors: ["Não deu para ler as passagens encontradas agora. Tente de novo."] };
   }
-  const trips = await listTrips(user.id);
-  const decisions = decideCandidates({ candidates, ...trips });
+  const [trips, alteradaEm] = await Promise.all([listTrips(user.id), ultimasMudancas(user.id)]);
+  const decisions = decideCandidates({ candidates, ...trips, alteradaEm });
   const out: Required<ImportState> = {
     imported: 0,
     updated: 0,
@@ -123,21 +129,17 @@ export async function importCandidatesAction(
         continue;
       }
       if (d.kind === "update" && d.bookingId) {
-        // Remarcação: troca só os trechos e mantém valores e etiquetas da compra.
-        const current = await getTrip(user.id, d.bookingId);
-        if (!current) throw new Recusa("A passagem a atualizar não existe mais.");
-        const used = new Set<string>();
-        const legs = draft.legs.map((l) => {
-          const same = current.flights.find(
-            (f) =>
-              !used.has(f.id) &&
-              f.origin === l.origin.toUpperCase() &&
-              f.destination === l.destination.toUpperCase(),
-          );
-          if (same) used.add(same.id);
-          return { ...l, id: same?.id };
-        });
-        const merged = { ...draftFromRows(current.booking, current.flights), legs };
+        // Remarcação (issue 115): grava a passagem cadastrada com o que os e-mails
+        // mudaram. Os trechos cadastrados vêm com o id; o que o e-mail não cita fica como
+        // está. O valor, a data da compra e a etiqueta são os da passagem cadastrada.
+        if (!d.junta) throw new Recusa("Confira esta passagem.");
+        // "Remarcada" é uma marca do dono na passagem: um e-mail não a tira.
+        const eraRemarcada =
+          trips.bookings.find((b) => b.id === d.bookingId)?.status === "rebooked";
+        const merged =
+          eraRemarcada && d.junta.draft.status === "active"
+            ? { ...d.junta.draft, status: "rebooked" as const }
+            : d.junta.draft;
         const parsed = draftSchema.safeParse(merged);
         if (!parsed.success)
           throw new Recusa(parsed.error.issues[0]?.message ?? "Confira esta passagem.");
