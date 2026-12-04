@@ -1,5 +1,5 @@
 // Teste de propriedade da regra que junta e-mails da mesma passagem (issue 114), com
-// sorteio de semente fixa: 3.000 conjuntos de 2 a 4 e-mails fictícios, cada um em todas as
+// sorteio de semente fixa: 4.000 conjuntos de 2 a 4 e-mails fictícios, cada um em todas as
 // ordens de chegada. Nasceu das revisões em sessão limpa do PR 148, que acharam passagens
 // diferentes juntadas por um e-mail "ponte". O que nunca pode acontecer:
 // - o resultado (inclusive trechos, horários e avisos) mudar com a ordem dos e-mails;
@@ -18,7 +18,8 @@
 //   diferentes, e a compra (com valor ou código) feita depois do cancelamento.
 // - uma linha ativa e marcada conter um cancelamento (com ou sem código) que cita todos os
 //   trechos dela, sem um e-mail mais novo que ele com valor ou com código (7ª revisão).
-//   O sorteio gera muitos e-mails sem código de propósito: é o que alcança esse caso.
+//   Quem alcança esse caso é o sorteio estreito (um em cada quatro conjuntos: só e-mails
+//   sem código, sem nome, quase sempre do mesmo voo).
 // Não cobre: passagens já cadastradas, nem se o cancelamento sem código escolheu a
 // passagem "certa" quando só uma serve.
 import { expect, it } from "vitest";
@@ -67,6 +68,39 @@ function gerar(n: number): Candidate[] {
     };
   });
 }
+/**
+ * Sorteio estreito: só e-mails sem código, sem nome, da mesma companhia, quase sempre do
+ * mesmo voo. É o que alcança o caso da 7ª revisão do PR 148 (compra sem código +
+ * cancelamento sem código + e-mail sem código mais novo).
+ */
+function gerarEstreito(n: number): Candidate[] {
+  return Array.from({ length: n }, (_, i) => {
+    const [origin, destination, departure_local] = r() < 0.85 ? TRECHOS[0] : TRECHOS[1];
+    return {
+      id: `e${i}`,
+      receivedAt: `2026-11-0${1 + Math.floor(r() * 5)}T1${Math.floor(r() * 3)}:00:00Z`,
+      draft: {
+        ...emptyDraft(),
+        source: "email" as const,
+        airline: "G3",
+        locator: "",
+        amount: r() < 0.35 ? um(["400,00", "350,00"]) : "",
+        status: r() < 0.3 ? ("cancelled" as const) : ("active" as const),
+        legs: [
+          {
+            airline: "G3",
+            flight_number: "",
+            origin,
+            destination,
+            departure_local,
+            arrival_local: "",
+            passenger: "",
+          },
+        ],
+      },
+    };
+  });
+}
 const cia6 = (c: Candidate) =>
   c.draft.channel !== "agency" && /^[A-Z0-9]{6}$/.test(c.draft.locator);
 function permutacoes<T>(xs: T[]): T[][] {
@@ -76,10 +110,14 @@ function permutacoes<T>(xs: T[]): T[][] {
         permutacoes([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p]),
       );
 }
-it("juntar e-mails: nenhuma das garantias quebra em 3.000 conjuntos sorteados", () => {
+it("juntar e-mails: nenhuma das garantias quebra em 4.000 conjuntos sorteados", () => {
+  // Até 2 exemplos por tipo de falha (um tipo não esconde os outros).
   const ruins: string[] = [];
-  for (let k = 0; k < 3000; k++) {
-    const emails = gerar(2 + Math.floor(r() * 3));
+  const porTipo = new Map<string, number>();
+  for (let k = 0; k < 4000; k++) {
+    // Um em cada quatro conjuntos vem do sorteio estreito.
+    const tamanho = 2 + Math.floor(r() * 3);
+    const emails = k % 4 === 3 ? gerarEstreito(tamanho) : gerar(tamanho);
     const ver = (lista: Candidate[]) => {
       const d = decideCandidates({ candidates: lista, bookings: [], flights: [] });
       return JSON.stringify(
@@ -103,11 +141,13 @@ it("juntar e-mails: nenhuma das garantias quebra em 3.000 conjuntos sorteados", 
     const base = ver(emails);
     const d = decideCandidates({ candidates: emails, bookings: [], flights: [] });
     const por = new Map(emails.map((e) => [e.id, e]));
-    const problema = (m: string) =>
-      ruins.length < 8 &&
+    const problema = (m: string) => {
+      porTipo.set(m, (porTipo.get(m) ?? 0) + 1);
+      if ((porTipo.get(m) ?? 0) > 2) return;
       ruins.push(
         `${m}: ${JSON.stringify(emails.map((e) => [e.id, e.receivedAt.slice(8, 13), e.draft.locator, e.draft.channel[1], e.draft.amount, e.draft.status[0], e.draft.airline, e.draft.legs.map((l) => l.departure_local.slice(8) + l.origin[0] + l.passenger[0])]))} => ${base}`,
       );
+    };
     if (permutacoes(emails).some((p) => ver(p) !== base)) problema("ORDEM");
     for (const x of d) {
       if (

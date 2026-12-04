@@ -65,6 +65,9 @@ const HA_CANCELAMENTO = (codigo: string) =>
     ? `Há um cancelamento (código ${codigo}) que parece desta passagem: confira antes de importar.`
     : "Há um cancelamento sem código que parece desta passagem: confira antes de importar.";
 
+const COMPANHIA_MUDOU =
+  "A companhia mandou cancelamento ou remarcação desta viagem com outro código: confira antes de importar.";
+
 const trechosDe = (d: BookingDraft) =>
   d.legs.map((l) => `${l.origin}-${l.destination} ${l.departure_local}`);
 
@@ -745,8 +748,34 @@ describe("agência × companhia com a ida em dias diferentes", () => {
       bookingId: null,
       coveredBy: null,
       desmarcada: true,
-      aviso: "Parece a mesma passagem do código AAA111: confira antes de importar.",
+      aviso: COMPANHIA_MUDOU,
     });
+  });
+
+  // 1ª revisão do PR 151: a recusa não pode deixar a linha da agência marcada com a data
+  // velha, sem aviso.
+  it("companhia + remarcação da ida para outro dia + e-mail da agência (com valor) que chega depois, com a data velha: a linha da agência vem desmarcada, com aviso", () => {
+    const d = decidir([
+      email("companhia", "2026-11-01T10:00", { locator: "ABC123" }, [IDA]),
+      email("remarcacao", "2026-11-05T10:00", { locator: "ABC123" }, [
+        ["SDU", "CGH", "2026-12-15T09:00"],
+      ]),
+      email(
+        "agencia",
+        "2026-11-06T10:00",
+        { locator: "PED998877", amount: "800,00", channel: "agency", seller: "Agência Fictícia" },
+        [IDA],
+      ),
+    ]);
+    expect(d.find((x) => x.id === "agencia")).toEqual({
+      id: "agencia",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+      desmarcada: true,
+      aviso: COMPANHIA_MUDOU,
+    });
+    expect(d.find((x) => x.id === "remarcacao")).toMatchObject({ kind: "new", desmarcada: true });
   });
 });
 
@@ -994,6 +1023,19 @@ describe("e-mails sem código entre si", () => {
     expect(unica.junta!.de.sort()).toEqual(["lembrete-1", "lembrete-2"]);
     expect(unica.desmarcada).toBeUndefined();
     expect(unica.aviso).toBeUndefined();
+  });
+
+  // 1ª revisão do PR 151: sem código e sem valor só se juntam pelo MESMO voo. Em horários
+  // diferentes podem ser dois voos de verdade; juntando, um sumiria da lista.
+  it("dois e-mails sem código e sem valor, mesma rota e dia, horários diferentes: continuam duas linhas", () => {
+    const d = decidir([
+      email("manha", "2026-12-10T08:00", {}, [IDA]),
+      email("noite", "2026-12-12T08:00", {}, [["SDU", "CGH", "2026-12-14T18:30"]]),
+    ]);
+    expect(d.map((x) => [x.id, x.kind, Boolean(x.junta)])).toEqual([
+      ["manha", "new", false],
+      ["noite", "new", false],
+    ]);
   });
 
   // Regressões achadas na 7ª revisão, no commit 0fc7f5b (vistas falhar nele).

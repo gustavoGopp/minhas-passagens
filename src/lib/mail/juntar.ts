@@ -256,13 +256,23 @@ function temTrechoRepetido(juntada: BookingDraft, membros: Email[]) {
  * (rota, dia e hora) aos de um e-mail do outro. Quem chama exige candidata única.
  */
 function agenciaComCompanhia(u: Monte, v: Monte) {
+  return trechosDaAgenciaBatem(u, v) && !ficariaComTrechoRepetido(u, v);
+}
+
+/**
+ * Olhando a passagem inteira: se, juntas, ficariam com dois trechos da mesma rota (a ida
+ * da agência num dia e a da companhia em outro), não são a mesma passagem como está.
+ */
+function ficariaComTrechoRepetido(u: Monte, v: Monte) {
+  const todos = [...u.membros, ...v.membros].sort(antes);
+  return temTrechoRepetido(juntar(todos, new Set()).draft, todos);
+}
+
+/** Pedido de agência de um lado, código de companhia do outro, e os trechos de um e-mail batem. */
+function trechosDaAgenciaBatem(u: Monte, v: Monte) {
   const [tu, tv] = [tipos(u), tipos(v)];
   const umDeCada = tu.size === 1 && tv.size === 1 && !emComum(tu, tv) && podemSerAMesma(u, v);
   if (!umDeCada) return false;
-  // Olhando a passagem inteira: se, juntas, ficariam com dois trechos da mesma rota (a
-  // ida da agência num dia e a da companhia em outro), não são a mesma passagem.
-  const todos = [...u.membros, ...v.membros].sort(antes);
-  if (temTrechoRepetido(juntar(todos, new Set()).draft, todos)) return false;
   return u.membros.some((a) =>
     v.membros.some((b) => {
       if (a.draft.status === "cancelled" || b.draft.status === "cancelled") return false;
@@ -361,6 +371,15 @@ function avisosDosSeparados(montes: Monte[]): Map<Monte, string> {
     if (parecidas.length === 1) avisos.set(u, avisoPareceADoCodigo(codigoDe(parecidas[0])));
     if (parecidas.length > 1) avisos.set(u, AVISO_PARECE_MAIS_DE_UMA);
   }
+  // A agência e a companhia batem num e-mail, mas a passagem juntada ficaria com dois
+  // trechos da mesma rota: a companhia mudou a viagem (ou são viagens diferentes). A
+  // linha da agência não entra marcada com a data velha: vem desmarcada, com aviso.
+  for (const u of montes)
+    for (const v of montes) {
+      const agencia = tipos(u).has("pedido") && ativo(u);
+      if (u !== v && agencia && trechosDaAgenciaBatem(u, v) && ficariaComTrechoRepetido(u, v))
+        avisos.set(u, AVISO_COMPANHIA_MUDOU);
+    }
   // O avesso do plano B: um cancelamento que não foi juntado (códigos diferentes, empate)
   // não pode deixar a passagem parecida entrar ativa, marcada e sem aviso. Vale para
   // cancelamento total ou de um trecho, e também para linha com valor.
@@ -441,7 +460,10 @@ export function agrupar(emails: Email[]): Grupo[] {
     const todas = montes.flatMap((v) => {
       if (v === proprio || (solto(v) && antes(e, v.membros[0]) < 0)) return [];
       const elo = semCodigoEntra(e, v);
-      return elo ? [{ v, elo, fraca: solto(v) && !temValor(v.membros[0].draft) }] : [];
+      const fraca = solto(v) && !temValor(v.membros[0].draft);
+      // Sem código e sem valor dos dois lados só se juntam pelo MESMO voo: em horários
+      // diferentes podem ser dois voos de verdade.
+      return elo && !(fraca && elo === "rota-e-dia") ? [{ v, elo, fraca }] : [];
     });
     const fortes = todas.filter((d) => !d.fraca);
     const destinos = fortes.length ? fortes : todas;
