@@ -164,8 +164,11 @@ describe("tabela 114: vários e-mails da mesma passagem, nada cadastrado", () =>
     expect(unica.junta!.aviso).toBe("Juntado por voo igual, códigos diferentes.");
   });
 
-  it("linha 6 (decisão 2): se o horário do lembrete difere do da compra da agência, vale o do e-mail mais novo, com pedido de conferência", () => {
-    const unica = aUnica([
+  // Plano B, aprovado pelo dono em 04/12 ("Aprovo o plano B"): troca a segunda frase da
+  // linha 6. Com códigos diferentes, o app só junta sozinho quando todos os trechos batem
+  // em rota, dia e hora. Horário diferente: linha separada, desmarcada, com aviso.
+  it("linha 6 (plano B de 04/12): se o horário do lembrete difere do da agência, não junta; o lembrete vem à parte, desmarcado, com aviso", () => {
+    const d = decidir([
       email(
         "agencia",
         "2026-11-01T10:00",
@@ -176,12 +179,17 @@ describe("tabela 114: vários e-mails da mesma passagem, nada cadastrado", () =>
         ["SDU", "CGH", "2026-12-14T07:40"],
       ]),
     ]);
-    expect(trechosDe(unica.junta!.draft)).toEqual([
-      "SDU-CGH 2026-12-14T07:40",
-      "CGH-SDU 2026-12-17T19:00",
+    expect(d).toEqual([
+      { id: "agencia", kind: "new", bookingId: null, coveredBy: null },
+      {
+        id: "lembrete",
+        kind: "new",
+        bookingId: null,
+        coveredBy: null,
+        desmarcada: true,
+        aviso: "Parece a mesma passagem do código PED998877: confira antes de importar.",
+      },
     ]);
-    expect(unica.junta!.draft.amount).toBe("800,00");
-    expect(unica.junta!.aviso).toBe("Juntado por rota e dia; horário diferente: confira.");
   });
 
   it("linha 7: compra (ida e volta) + cancelamento mais novo que cita os dois trechos → uma passagem cancelada, com R$ 800 e a data da compra, DESMARCADA", () => {
@@ -281,23 +289,24 @@ describe("e-mail 'ponte' não junta passagens diferentes", () => {
     expect(d[2].junta).toBeUndefined();
   });
 
-  it("lembrete sem código e sem nome, no mesmo voo de duas compras: entra em uma só, e as compras não se juntam", () => {
+  it("lembrete sem código e sem nome, no mesmo voo de duas compras: não entra em nenhuma; fica à parte, desmarcado, com aviso (plano B)", () => {
     const d = decidir([
       email("compra-1", "2026-11-01T10:00", { locator: "AAA111", amount: "400,00" }, [VOO]),
       email("compra-2", "2026-11-02T10:00", { locator: "BBB222", amount: "350,00" }, [VOO]),
       email("lembrete", "2026-12-12T08:00", {}, [VOO]),
     ]);
-    const novas = d.filter((x) => x.kind === "new");
-    expect(novas).toHaveLength(2);
-    expect(novas.map((x) => (x.junta?.draft ?? null)?.amount ?? "350,00").sort()).toEqual([
-      "350,00",
-      "400,00",
+    expect(d).toEqual([
+      { id: "compra-1", kind: "new", bookingId: null, coveredBy: null },
+      { id: "compra-2", kind: "new", bookingId: null, coveredBy: null },
+      {
+        id: "lembrete",
+        kind: "new",
+        bookingId: null,
+        coveredBy: null,
+        desmarcada: true,
+        aviso: "Parece a mesma passagem de mais de uma linha: confira antes de importar.",
+      },
     ]);
-    // Nenhuma passagem juntada tem os dois códigos de compra.
-    for (const x of novas)
-      expect((x.junta?.de ?? []).filter((id) => id.startsWith("compra"))).toHaveLength(
-        x.junta ? 1 : 0,
-      );
   });
 });
 
@@ -585,6 +594,167 @@ describe("agência com valor + companhia com valor, mesmos voos (decisão do don
         email("b", "2026-11-02T10:00", { locator: "XYZ789", amount: "350,00" }, [IDA]),
       ])[1],
     ).toEqual({ id: "b", kind: "new", bookingId: null, coveredBy: null });
+  });
+});
+
+// Quarta revisão em sessão limpa do PR 148, já no plano B (aprovado pelo dono em 04/12):
+// com códigos diferentes, o app só junta sozinho pedido de agência × código de companhia,
+// com candidata única e todos os trechos batendo. No resto, a linha sem valor que parece
+// a mesma passagem vem à parte, desmarcada, com aviso.
+describe("plano B: códigos diferentes não se juntam sozinhos fora de agência × companhia com candidata única", () => {
+  const agencia = (campos: Partial<BookingDraft> = {}) =>
+    email(
+      "agencia",
+      "2026-11-01T10:00",
+      {
+        locator: "PED998877",
+        amount: "800,00",
+        channel: "agency",
+        seller: "Agência Fictícia",
+        ...campos,
+      },
+      [IDA, VOLTA],
+    );
+  const PARECE = (codigo: string) =>
+    `Parece a mesma passagem do código ${codigo}: confira antes de importar.`;
+
+  it("dois lembretes de códigos diferentes para a mesma agência (um é de outra pessoa): nenhum entra; o cancelamento do outro não mexe na passagem da agência", () => {
+    const d = decidir([
+      agencia(),
+      email("lembrete-outro", "2026-12-11T08:00", { locator: "XYZ789" }, [IDA]),
+      email("lembrete-certo", "2026-12-12T08:00", { locator: "ABC123" }, [IDA]),
+      email("cancel-outro", "2026-12-13T08:00", { locator: "XYZ789", status: "cancelled" }, [IDA]),
+    ]);
+    expect(d.find((x) => x.id === "agencia")).toEqual({
+      id: "agencia",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+    });
+    // A outra candidata (XYZ789) terminou cancelada: o aviso aponta para a agência.
+    expect(d.find((x) => x.id === "lembrete-certo")).toMatchObject({
+      kind: "new",
+      desmarcada: true,
+      aviso: PARECE("PED998877"),
+    });
+    const outro = d.find((x) => x.id === "cancel-outro")!;
+    expect(outro.junta!.de.sort()).toEqual(["cancel-outro", "lembrete-outro"]);
+    expect(outro.junta!.draft.status).toBe("cancelled");
+    expect(outro.desmarcada).toBe(true);
+  });
+
+  it("compra + remarcação para outro dia + e-mail sem código do dia antigo: o e-mail antigo não devolve o trecho velho", () => {
+    const d = decidir([
+      compra([IDA]),
+      email("remarcacao", "2026-11-10T10:00", { locator: "ABC123" }, [
+        ["SDU", "CGH", "2026-12-15T09:00"],
+      ]),
+      email("sem-codigo", "2026-12-12T08:00", {}, [IDA]),
+    ]);
+    expect(trechosDe(d.find((x) => x.id === "remarcacao")!.junta!.draft)).toEqual([
+      "SDU-CGH 2026-12-15T09:00",
+    ]);
+    expect(d.find((x) => x.id === "sem-codigo")).toEqual({
+      id: "sem-codigo",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+      desmarcada: true,
+      aviso: PARECE("ABC123"),
+    });
+  });
+
+  it("compra + cancelamento só da volta + e-mail sem código com ida e volta: a volta cancelada não volta", () => {
+    const d = decidir([
+      compra(),
+      email("cancelamento", "2026-11-25T09:00", { locator: "ABC123", status: "cancelled" }, [
+        VOLTA,
+      ]),
+      email("sem-codigo", "2026-12-01T10:00", {}, [IDA, VOLTA]),
+    ]);
+    expect(trechosDe(d.find((x) => x.id === "cancelamento")!.junta!.draft)).toEqual([
+      "SDU-CGH 2026-12-14T07:00",
+    ]);
+    expect(d.find((x) => x.id === "sem-codigo")).toMatchObject({
+      kind: "new",
+      desmarcada: true,
+      aviso: PARECE("ABC123"),
+    });
+  });
+
+  it("compra direta de outra pessoa nos mesmos voos de uma agência que já tem o código da companhia: sem aviso falso", () => {
+    const d = decidir([
+      email("direta", "2026-10-20T10:00", { locator: "XYZ789", amount: "300,00" }, [IDA, VOLTA]),
+      agencia(),
+      email("companhia", "2026-11-01T10:05", { locator: "ABC123" }, [IDA, VOLTA]),
+    ]);
+    expect(d.find((x) => x.id === "direta")).toEqual({
+      id: "direta",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+    });
+  });
+
+  it("código fora do padrão de 6 letras ou números vale como número de pedido, mesmo sem o canal 'agência' (registro de decisão)", () => {
+    const unica = aUnica([
+      email("pedido", "2026-11-01T10:00", { locator: "LA123456789", amount: "400,00" }, [IDA]),
+      email("companhia", "2026-11-01T10:05", { locator: "ABC123" }, [IDA]),
+    ]);
+    expect(unica.junta!.draft).toMatchObject({ locator: "ABC123", amount: "400,00" });
+    expect(unica.junta!.draft.notes).toContain("LA123456789");
+  });
+});
+
+describe("decisão do dono de 04/12, reforço da quarta revisão: a companhia com valor depois cancela ou remarca", () => {
+  const AVISO_AGENCIA =
+    "A companhia mandou cancelamento ou remarcação desta viagem com outro código: confira antes de importar.";
+  const base = () => [
+    email(
+      "agencia",
+      "2026-11-01T10:00",
+      { locator: "PED998877", amount: "800,00", channel: "agency", seller: "Agência Fictícia" },
+      [IDA, VOLTA],
+    ),
+    email("companhia", "2026-11-01T10:05", { locator: "ABC123", amount: "800,00" }, [IDA, VOLTA]),
+  ];
+
+  it("companhia cancela: a linha da agência não entra como ativa sem aviso; vem desmarcada", () => {
+    const d = decidir([
+      ...base(),
+      email("cancelamento", "2026-11-20T09:00", { locator: "ABC123", status: "cancelled" }, [
+        IDA,
+        VOLTA,
+      ]),
+    ]);
+    expect(d.find((x) => x.id === "agencia")).toEqual({
+      id: "agencia",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+      desmarcada: true,
+      aviso: AVISO_AGENCIA,
+    });
+    expect(d.find((x) => x.id === "cancelamento")).toMatchObject({ kind: "new", desmarcada: true });
+  });
+
+  it("companhia remarca: as duas linhas vêm desmarcadas, com aviso (nada duplica sem o dono escolher)", () => {
+    const d = decidir([
+      ...base(),
+      email("remarcacao", "2026-11-20T09:00", { locator: "ABC123" }, [
+        ["SDU", "CGH", "2026-12-14T09:00"],
+        VOLTA,
+      ]),
+    ]);
+    expect(d.find((x) => x.id === "agencia")).toMatchObject({
+      desmarcada: true,
+      aviso: AVISO_AGENCIA,
+    });
+    expect(d.find((x) => x.id === "remarcacao")).toMatchObject({
+      kind: "new",
+      desmarcada: true,
+      aviso: "Parece a mesma passagem da agência: confira antes de importar.",
+    });
   });
 });
 

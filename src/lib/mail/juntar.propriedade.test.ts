@@ -1,12 +1,17 @@
 // Teste de propriedade da regra que junta e-mails da mesma passagem (issue 114), com
-// sorteio de semente fixa: 3.000 conjuntos de 2 a 5 e-mails fictícios, cada um em todas as
+// sorteio de semente fixa: 3.000 conjuntos de 2 a 4 e-mails fictícios, cada um em todas as
 // ordens de chegada. Nasceu das revisões em sessão limpa do PR 148, que acharam passagens
 // diferentes juntadas por um e-mail "ponte". O que nunca pode acontecer:
-// - o resultado mudar com a ordem dos e-mails;
+// - o resultado (inclusive trechos, horários e avisos) mudar com a ordem dos e-mails;
 // - um e-mail sumir sem estar numa passagem;
-// - uma passagem com dois códigos de companhia, com valores de códigos diferentes, com
-//   nomes de passageiro diferentes ou de companhias diferentes;
-// - uma passagem cancelada sem nenhum e-mail de cancelamento.
+// - uma passagem juntar dois códigos de companhia, valores de códigos diferentes, ou
+//   e-mails de códigos diferentes com nomes de passageiro ou companhias diferentes;
+// - uma passagem cancelada sem nenhum e-mail de cancelamento;
+// - dois trechos da mesma rota vindos de e-mails que só têm um trecho naquela rota;
+// - um código cujo e-mail mais novo cancela todos os trechos aparecer numa linha ativa e
+//   marcada para importar.
+// Não cobre: passagens já cadastradas, nem se o cancelamento sem código escolheu a
+// passagem "certa" quando só uma serve.
 import { expect, it } from "vitest";
 import { emptyDraft } from "@/lib/trips/draft";
 import { decideCandidates, type Candidate } from "./dedupe";
@@ -78,6 +83,9 @@ it("juntar e-mails: nenhuma das garantias quebra em 3.000 conjuntos sorteados", 
             x.junta?.draft.status,
             x.junta?.draft.amount,
             x.junta?.draft.locator,
+            x.junta?.draft.legs.map((l) => `${l.origin}${l.destination}${l.departure_local}`),
+            x.junta?.aviso ?? null,
+            x.aviso ?? null,
             x.desmarcada ?? false,
           ])
           .sort(),
@@ -106,25 +114,58 @@ it("juntar e-mails: nenhuma das garantias quebra em 3.000 conjuntos sorteados", 
       if (new Set(pagos.map((c) => c.draft.locator)).size > 1)
         problema("DOIS VALORES DE CODIGOS DIFERENTES");
       const nomes = m.map((c) => new Set(c.draft.legs.map((l) => l.passenger).filter(Boolean)));
-      const codigos = new Set(m.map((c) => c.draft.locator).filter(Boolean));
+      // Só entre e-mails que não têm o mesmo código (o mesmo código sempre junta).
+      const outroCodigo = (i: number, j: number) =>
+        i < j && !(m[i].draft.locator && m[i].draft.locator === m[j].draft.locator);
       if (
-        codigos.size > 1 &&
         nomes.some((a, i) =>
           nomes.some(
-            (b, j) =>
-              i < j &&
-              a.size &&
-              b.size &&
-              ![...a].some((n) => b.has(n)) &&
-              m[i].draft.locator !== m[j].draft.locator,
+            (b, j) => outroCodigo(i, j) && a.size && b.size && ![...a].some((n) => b.has(n)),
           ),
         )
       )
         problema("NOMES DIFERENTES");
-      if (new Set(m.map((c) => c.draft.airline)).size > 1 && codigos.size !== 1)
+      const comCodigo = m.filter((c) => c.draft.locator);
+      if (
+        m.some((a) => !comCodigo.some((b) => b.draft.airline === a.draft.airline)) &&
+        comCodigo.length
+      )
         problema("CIAS DIFERENTES");
+      const rotas = (legs: { origin: string; destination: string }[]) =>
+        legs.map((l) => `${l.origin}-${l.destination}`);
+      const repetida = rotas(x.junta.draft.legs).find((r0, i, todas) => todas.indexOf(r0) !== i);
+      if (
+        repetida &&
+        m.every((c) => rotas(c.draft.legs).filter((r0) => r0 === repetida).length < 2)
+      )
+        problema("TRECHO REPETIDO");
       if (!m.some((c) => c.draft.status === "cancelled") && x.junta.draft.status === "cancelled")
         problema("CANCELOU SEM CANCELAMENTO");
+    }
+    // Código cujo e-mail mais novo cancela todos os trechos que os e-mails dele citam.
+    for (const codigo of new Set(emails.map((e) => e.draft.locator).filter(Boolean))) {
+      const doCodigo = emails
+        .filter((e) => e.draft.locator === codigo)
+        .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id));
+      const ultimo = doCodigo[doCodigo.length - 1];
+      const chave = (l: { origin: string; destination: string; departure_local: string }) =>
+        `${l.origin}-${l.destination}-${l.departure_local.slice(0, 10)}`;
+      const citados = new Set(ultimo.draft.legs.map(chave));
+      const cancelaTudo =
+        ultimo.draft.status === "cancelled" &&
+        doCodigo.every((e) => e.draft.legs.every((l) => citados.has(chave(l))));
+      if (!cancelaTudo) continue;
+      const linha = d.find((x) => x.id === ultimo.id || x.junta?.de.includes(ultimo.id));
+      const situacao = (linha?.junta?.draft ?? ultimo.draft).status;
+      const soDoCodigo = (linha?.junta?.de ?? [ultimo.id]).every(
+        (id) => por.get(id)!.draft.locator === codigo,
+      );
+      if (
+        linha?.kind === "new" &&
+        !linha.desmarcada &&
+        (soDoCodigo ? situacao !== "cancelled" : true)
+      )
+        problema("CANCELADA ATIVA E MARCADA");
     }
   }
   expect(ruins).toEqual([]);

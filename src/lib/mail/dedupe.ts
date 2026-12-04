@@ -33,32 +33,6 @@ export interface CandidateDecision {
   aviso?: string;
 }
 
-export const AVISO_PARECE_A_DA_AGENCIA =
-  "Parece a mesma passagem da agência: confira antes de importar.";
-
-/**
- * Decisão do dono de 04/12: a agência e a companhia mandam, cada uma, um e-mail COM valor
- * dos mesmos voos (todos os trechos iguais em rota, dia e hora). O app não junta nem
- * deixa as duas marcadas: a da agência (o que foi pago) fica como veio; a outra vem
- * desmarcada, com aviso. Nada se junta nem se duplica sem o dono escolher.
- */
-function marcarRepetidaDaAgencia(candidates: Candidate[], out: Map<string, CandidateDecision>) {
-  const novas = candidates.flatMap((c) => {
-    const d = out.get(c.id);
-    const draft = d?.junta?.draft ?? c.draft;
-    const pago = Boolean(draft.amount.trim() || draft.miles.trim());
-    return d?.kind === "new" && pago && draft.status !== "cancelled" ? [{ d, draft }] : [];
-  });
-  for (const agencia of novas.filter((n) => n.draft.channel === "agency"))
-    for (const outra of novas)
-      if (
-        outra.draft.channel !== "agency" &&
-        outra.draft.airline.trim().toUpperCase() === agencia.draft.airline.trim().toUpperCase() &&
-        timedDraft(outra.draft) === timedDraft(agencia.draft)
-      )
-        out.set(outra.d.id, { ...outra.d, desmarcada: true, aviso: AVISO_PARECE_A_DA_AGENCIA });
-}
-
 const legKey = (origin: string, destination: string, localDeparture: string) =>
   `${origin.trim().toUpperCase()}-${destination.trim().toUpperCase()}-${localDeparture.slice(0, 10)}`;
 
@@ -164,10 +138,12 @@ export function decideCandidates(input: {
         bookingId,
         coveredBy,
         ...(g.junta ? { junta: g.junta } : {}),
-        // Passagem nova que já chega cancelada, ou com um trecho cancelado: o dono decide.
-        ...(kind === "new" && (draft.status === "cancelled" || g.junta?.parcial)
+        // Passagem nova que já chega cancelada, com um trecho cancelado, ou que parece a
+        // mesma de outra linha: vem desmarcada, e o dono decide.
+        ...(kind === "new" && (draft.status === "cancelled" || g.junta?.parcial || g.desmarcada)
           ? { desmarcada: true }
           : {}),
+        ...(kind === "new" && g.aviso ? { aviso: g.aviso } : {}),
       });
 
     const codigos = g.membros.map((m) => m.draft.locator.trim().toUpperCase()).filter(Boolean);
@@ -195,6 +171,5 @@ export function decideCandidates(input: {
     }
     decide("new", null, null);
   }
-  marcarRepetidaDaAgencia(input.candidates, out);
   return input.candidates.map((c) => out.get(c.id)!);
 }
