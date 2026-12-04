@@ -458,8 +458,17 @@ describe("Google de 2 a 5 meses: calendário e buscas por data", () => {
       "C 2027-05-20",
       "C 2027-05-27",
     ]);
-    // Rota em rodízio continua gastando o calendário do dia (1 + a tentativa sem filtro).
-    expect(buscas("google_flights_calendar")).toHaveLength(3);
+    // A tentativa sem o filtro de direto falhou ontem: hoje a rota gasta só 1 de calendário.
+    const cal = buscas("google_flights_calendar");
+    expect(
+      cal.map((u) => [u.searchParams.get("departure_id"), u.searchParams.get("stops")]),
+    ).toEqual(
+      expect.arrayContaining([
+        ["SDU", "1"],
+        ["CGH", "1"],
+      ]),
+    );
+    expect(cal).toHaveLength(2);
   });
 
   it("linha 8 (dia 6): sem saber o saldo da SerpApi, não busca nada no Google; o Travelpayouts segue normal", async () => {
@@ -481,7 +490,7 @@ describe("Google de 2 a 5 meses: calendário e buscas por data", () => {
     expect(feitas.map((c) => c.near_skipped)).toContain("saldo desconhecido");
   });
 
-  it("linha 8 (dia 7): com 2 buscas sobrando no teto de 240, saem os calendários e nenhuma busca por data; fica anotado 'cota do mês'", async () => {
+  it("linha 8 (dia 7): com 2 buscas sobrando no teto de 240, sai o calendário e só 1 busca por data; fica anotado 'cota do mês'", async () => {
     const usadas = await buscasNoMes();
     const ins = await admin()
       .from("price_checks")
@@ -646,7 +655,7 @@ describe("linha 10: falha do Google nunca derruba a checagem normal", () => {
     expect(new Set((obs.data ?? []).map((o) => o.provider))).toEqual(new Set(["travelpayouts"]));
   });
 
-  it("com a SerpApi lenta, a segunda tentativa do calendário não sai (o Google não segura a checagem)", async () => {
+  it("com a SerpApi lenta, nem a segunda tentativa do calendário nem as buscas por data saem (o Google não segura a checagem)", async () => {
     rede.chamadas = [];
     await admin().from("price_monitors").update({ active: true }).eq("id", monitores.C);
     const { data } = await admin()
@@ -657,7 +666,7 @@ describe("linha 10: falha do Google nunca derruba a checagem normal", () => {
     // Relógio falso: cada leitura da hora anda 7 segundos.
     let t = Date.parse(noDia(45));
     const relogio = () => (t += 7000);
-    await rodarGoogleDoDia(
+    const feito = await rodarGoogleDoDia(
       admin(),
       data as Parameters<typeof rodarGoogleDoDia>[1],
       chave,
@@ -667,10 +676,50 @@ describe("linha 10: falha do Google nunca derruba a checagem normal", () => {
       fetch,
       relogio,
     );
+    // Passado o prazo, as buscas por data também não saem nesta checagem.
+    expect(feito).toEqual({ datas: [], motivo: "sem tempo" });
     expect(buscas("google_flights_calendar")).toHaveLength(1);
     expect((await calendarios(45)).filter((l) => l.monitor_id === monitores.C)).toMatchObject([
       { requests: 1, time_filter: null, error: SEM_RESULTADO },
     ]);
+  });
+});
+
+describe("linha 9: a tentativa sem o filtro de direto não se repete todo dia", () => {
+  const soC = async (n: number) => {
+    await ciclo(n);
+    return buscas("google_flights_calendar")
+      .filter((u) => u.searchParams.get("departure_id") === "CGH")
+      .map((u) => u.searchParams.get("stops"));
+  };
+
+  it("quando a tentativa sem filtro funciona, nos dias seguintes a rota já busca sem filtro (1 busca por dia)", async () => {
+    const guardado = serp.calendario;
+    // CGH→SDU só tem calendário sem o filtro de voo direto.
+    serp.calendario = (url) =>
+      url.searchParams.get("departure_id") === "CGH" && url.searchParams.has("stops")
+        ? { search_metadata: { status: "Success" }, error: SEM_RESULTADO }
+        : calendarioCheio(
+            url.searchParams.get("date_range_start") ?? "",
+            url.searchParams.get("date_range_end") ?? "",
+          );
+    expect(await soC(60)).toEqual(["1", null]);
+    expect((await calendarios(60)).filter((l) => l.monitor_id === monitores.C)).toMatchObject([
+      { requests: 2, time_filter: "sem filtro de direto", error: null, dates_priced: 91 },
+    ]);
+    expect(await soC(61)).toEqual([null]);
+    expect((await calendarios(61)).filter((l) => l.monitor_id === monitores.C)).toMatchObject([
+      { requests: 1, time_filter: "sem filtro de direto", error: null },
+    ]);
+    serp.calendario = guardado;
+  });
+
+  it("quando a tentativa sem filtro falha, só se repete depois de 7 dias", async () => {
+    // Dia 70: mais de 7 dias depois da última tentativa. Tenta as duas e falha.
+    expect(await soC(70)).toEqual(["1", null]);
+    expect(await soC(71)).toEqual(["1"]);
+    expect(await soC(77)).toEqual(["1"]);
+    expect(await soC(78)).toEqual(["1", null]);
   });
 });
 

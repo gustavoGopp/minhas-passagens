@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { airportTimeZone } from "@/lib/airports";
 import { registrarFalha } from "@/lib/falhas";
+import { addDays } from "@/lib/holidays/dates";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import { utcToLocal } from "@/lib/trips/time";
 import {
@@ -41,16 +42,22 @@ const TABELA = "price_calendar_pilot";
 /** Semanas que cobrem os 150 dias, para achar as datas-alvo de cada monitor. */
 const SEMANAS_DA_FAIXA = 22;
 const A_ESPERA = "à espera";
+const SEM_FILTRO = "sem filtro de direto";
+/** A tentativa sem o filtro de voo direto, se falhou, só se repete depois destes dias. */
+const DIAS_ATE_TENTAR_DE_NOVO = 7;
 const SEM_RESPOSTA = "sem resposta";
 
-// O agendador tem 60 s por execução e isto roda antes da checagem normal. Por isso as
-// esperas são curtas (o calendário tem 10 s, em serpapi-calendario.ts), a segunda
-// tentativa do calendário só sai se a primeira foi rápida e, se o calendário demorou,
-// a checagem faz só uma leva de duas buscas por data.
+// O agendador tem 60 s por execução, começa checagens até os 35 s, e isto roda antes da
+// checagem normal. Por isso a parte do Google tem um teto de cerca de 21 s no pior caso:
+// esperas curtas (o calendário tem 10 s, em serpapi-calendario.ts); a segunda tentativa
+// do calendário só sai se a primeira foi rápida; o saldo é consultado uma vez por
+// checagem (o "depois" é só medição e é pulado se já se passou o prazo); e as buscas por
+// data só saem se tudo antes levou até 9 s (2 levas de 6 s). Passou disso, ficam sem
+// busca nesta checagem.
 const ESPERA_DO_SALDO_MS = 3_000;
 const PRAZO_DA_SEGUNDA_TENTATIVA_MS = 6_000;
-const PRAZO_DAS_QUATRO_DATAS_MS = 12_000;
-export const ESPERA_DA_BUSCA_POR_DATA_MS = 8_000;
+const PRAZO_DAS_DATAS_MS = 9_000;
+export const ESPERA_DA_BUSCA_POR_DATA_MS = 6_000;
 
 const monitorSchema = z.object({
   id: z.string(),
@@ -107,6 +114,8 @@ interface Contexto {
   f: FetchLike;
   relogio: () => number;
   inicio: number;
+  /** Saldo da SerpApi já consultado nesta checagem (uma consulta só). */
+  saldo?: number | null;
 }
 
 const rotaDe = (m: { origin: string; destination: string }) =>
@@ -114,6 +123,31 @@ const rotaDe = (m: { origin: string; destination: string }) =>
 
 function falhou(error: { message: string } | null) {
   if (error) throw new Error(`${TABELA}: ${error.message}`);
+}
+
+const saldoDe = (ctx: Contexto) =>
+  serpapiSearchesLeft(ctx.key, (url, init) =>
+    ctx.f(url, { ...init, signal: AbortSignal.timeout(ESPERA_DO_SALDO_MS) }),
+  );
+
+/**
+ * O que a rota já sabe da tentativa sem o filtro de voo direto, pelos últimos dias:
+ * "funciona" (hoje já busca sem filtro), "falhou" (hoje não tenta de novo) ou nada.
+ */
+async function tentativaRecente(ctx: Contexto, monitorId: string) {
+  const { data, error } = await ctx.client
+    .from(TABELA)
+    .select("round_date, error")
+    .eq("monitor_id", monitorId)
+    .eq("user_id", ctx.monitor.user_id)
+    .eq("time_filter", SEM_FILTRO)
+    .gte("round_date", addDays(ctx.today, -DIAS_ATE_TENTAR_DE_NOVO))
+    .lt("round_date", ctx.today)
+    .order("round_date", { ascending: false })
+    .limit(1);
+  falhou(error);
+  const [ultima] = z.array(z.object({ error: z.string().nullable() })).parse(data ?? []);
+  return !ultima ? null : ultima.error === null ? "funciona" : "falhou";
 }
 
 /** Quanto ainda cabe: teto do mês do app e saldo da SerpApi. Sem saber o saldo, nada. */
@@ -128,9 +162,8 @@ async function cota(ctx: Contexto) {
     .array(z.object({ requests: z.number() }))
     .parse(data ?? [])
     .reduce((n, l) => n + l.requests, 0);
-  const saldo = await serpapiSearchesLeft(ctx.key, (url, init) =>
-    ctx.f(url, { ...init, signal: AbortSignal.timeout(ESPERA_DO_SALDO_MS) }),
-  );
+  if (ctx.saldo === undefined) ctx.saldo = await saldoDe(ctx);
+  const saldo = ctx.saldo;
   const cabem = serpapiAllowance({ usedThisMonth: ctx.usadasAntes + noMes, searchesLeft: saldo });
   const motivo = saldo === null ? "saldo desconhecido" : cabem < 1 ? "cota do mês" : null;
   return { saldo, cabem: motivo ? 0 : cabem, motivo };
@@ -171,8 +204,9 @@ async function voosNaRota(ctx: Contexto): Promise<Set<string>> {
     .from("flights")
     .select("airline, origin, destination, departs_at, bookings!inner(status)")
     .eq("user_id", ctx.monitor.user_id)
-    .gte("departs_at", `${faixa.inicio}T00:00:00Z`)
-    .lte("departs_at", `${faixa.fim}T23:59:59Z`)
+    // Um dia de folga em cada ponta: o dia do voo é o local do aeroporto, não o de UTC.
+    .gte("departs_at", `${addDays(faixa.inicio, -1)}T00:00:00Z`)
+    .lte("departs_at", `${addDays(faixa.fim, 1)}T23:59:59Z`)
     .limit(1000);
   if (error) throw new Error(`flights: ${error.message}`);
   const trechos = z.array(trechoSchema).parse(data ?? []);
@@ -282,25 +316,37 @@ async function calendarioDaRota(
     horarios: null,
   };
   const soDireto = rota.every((m) => !m.allow_connections);
-  let lido = await buscarCalendario({ ...q, directOnly: soDireto }, ctx.key, ctx.f);
+  const tentativa = soDireto ? await tentativaRecente(ctx, rota[0].id) : null;
+  // Sem o filtro de direto já funcionou nesta rota: vai direto assim, com 1 busca.
+  const comFiltro = soDireto && tentativa !== "funciona";
+  if (soDireto && !comFiltro) {
+    const marca = await ctx.client
+      .from(TABELA)
+      .update({ time_filter: SEM_FILTRO })
+      .eq("id", id)
+      .eq("user_id", ctx.monitor.user_id);
+    falhou(marca.error);
+  }
+  let lido = await buscarCalendario({ ...q, directOnly: comFiltro }, ctx.key, ctx.f);
   if (
     semResultado(lido) &&
-    soDireto &&
+    comFiltro &&
+    tentativa !== "falhou" &&
     cabem >= 2 &&
     ctx.relogio() - ctx.inicio <= PRAZO_DA_SEGUNDA_TENTATIVA_MS
   ) {
     // Sem resultado: uma tentativa sem o filtro de voo direto, contada antes de sair.
     const conta = await ctx.client
       .from(TABELA)
-      .update({ requests: 2, time_filter: "sem filtro de direto" })
+      .update({ requests: 2, time_filter: SEM_FILTRO })
       .eq("id", id)
       .eq("user_id", ctx.monitor.user_id);
     falhou(conta.error);
     lido = await buscarCalendario({ ...q, directOnly: false }, ctx.key, ctx.f);
   }
-  const depois = await serpapiSearchesLeft(ctx.key, (url, init) =>
-    ctx.f(url, { ...init, signal: AbortSignal.timeout(ESPERA_DO_SALDO_MS) }),
-  );
+  // O saldo depois da busca é só medição do custo: sem tempo, fica sem.
+  const depois = ctx.relogio() - ctx.inicio <= PRAZO_DAS_DATAS_MS ? await saldoDe(ctx) : null;
+  if (depois !== null) ctx.saldo = depois;
   const grava = await ctx.client
     .from(TABELA)
     .update({ searches_left_after: depois, ...resultadoDoCalendario(lido, interesse) })
@@ -309,8 +355,10 @@ async function calendarioDaRota(
   falhou(grava.error);
   if (lido.tipo === "ok")
     return { precos: new Map(lido.precos.map((p) => [p.date, p.priceCents])), motivo: null };
-  // Rede, chave ou pane da SerpApi: hoje não há busca por data nesta rota.
-  if (lido.tipo === "erro" && !lido.semResultado) return { precos: null, motivo: lido.mensagem };
+  // Rede, chave, pane da SerpApi ou resposta fora do formato: na dúvida, hoje não há
+  // busca por data nesta rota.
+  if (lido.tipo === "formato") return { precos: null, motivo: "formato inesperado" };
+  if (!lido.semResultado) return { precos: null, motivo: lido.mensagem };
   return { precos: new Map(), motivo: null };
 }
 
@@ -410,8 +458,9 @@ async function minhasDatas(ctx: Contexto): Promise<GoogleDoDia> {
 
   const { saldo, cabem, motivo } = await cota(ctx);
   if (motivo) return { datas: [], motivo };
-  const comTempo = ctx.relogio() - ctx.inicio <= PRAZO_DAS_QUATRO_DATAS_MS;
-  const limite = Math.min(cabem, comTempo ? espera.length : 2);
+  // O Google já demorou demais nesta checagem: as datas ficam sem busca desta vez.
+  if (ctx.relogio() - ctx.inicio > PRAZO_DAS_DATAS_MS) return { datas: [], motivo: "sem tempo" };
+  const limite = Math.min(cabem, espera.length);
   const janelas = new Map(alvosDe(ctx.monitor, ctx).map((t) => [t.date, t]));
   const datas: DataEscolhida[] = [];
   for (const l of espera.slice(0, limite)) {
