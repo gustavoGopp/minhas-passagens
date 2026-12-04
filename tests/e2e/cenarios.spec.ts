@@ -826,6 +826,46 @@ test("Nova passagem: a companhia começa sem escolha", async ({ page, context, b
   expect(salvas.data).toEqual([{ airline: "G3", flights: [{ airline: "G3" }] }]);
 });
 
+// M3 da auditoria de telas: "Rio" em De pergunta o aeroporto em vez de virar "RIO".
+test("Nova passagem: cidade no lugar do código", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await entrar(context, ana, baseURL!);
+  await page.goto("/app/passagens/nova");
+  await page
+    .getByRole("combobox", { name: "Companhia", exact: true })
+    .selectOption({ label: "Azul" });
+  const de = page.getByLabel("De", { exact: true });
+  await de.fill("rio");
+  await expect(de).toHaveValue("RIO");
+  await expect(page.getByText("RIO não é código de aeroporto. Qual destes?")).toBeVisible();
+  const opcoes = page.getByRole("group", { name: "RIO não é código de aeroporto. Qual destes?" });
+  await expect(opcoes.getByRole("button")).toHaveText([/^SDU/, /^GIG/, /^RBR/]);
+  // A pergunta substitui o aviso de aeroporto desconhecido: "RIO" não é aeroporto.
+  await expect(page.getByText(/Não conheço o aeroporto RIO/)).toHaveCount(0);
+  await page.getByLabel("Para", { exact: true }).fill("CGH");
+  await page.getByLabel("Partida (hora local)").fill(localDaqui(25, "07:00"));
+  await conferirTela(page, info, "cidade-no-campo");
+
+  // Salvar sem escolher: recusado, com o campo marcado.
+  const salvar = page.getByRole("button", { name: "Salvar passagem" });
+  await salvar.click();
+  const motivo = "RIO não é código de aeroporto. Toque no aeroporto certo, embaixo do campo.";
+  await expect(page.getByRole("alert").filter({ hasText: motivo })).toHaveText(motivo);
+  await expect(de).toBeFocused();
+  await expect(de).toHaveAttribute("aria-invalid", "true");
+  const nada = await admin().from("bookings").select("id").eq("user_id", ana.id);
+  expect(nada.data).toEqual([]);
+
+  // Um toque troca o texto pelo código.
+  await opcoes.getByRole("button", { name: /^SDU/ }).click();
+  await expect(de).toHaveValue("SDU");
+  await expect(page.getByText("RIO não é código de aeroporto. Qual destes?")).toHaveCount(0);
+  await salvar.click();
+  await expect(page).toHaveURL(/\/app\/passagens\/[0-9a-f-]{36}$/);
+  const voos = await admin().from("flights").select("origin, destination").eq("user_id", ana.id);
+  expect(voos.data).toEqual([{ origin: "SDU", destination: "CGH" }]);
+});
+
 // Apoio à repaginação (não é cenário de aceitação): o formulário de monitor.
 test("Formulário de monitor", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
