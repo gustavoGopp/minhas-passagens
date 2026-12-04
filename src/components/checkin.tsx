@@ -4,7 +4,7 @@ import { button } from "@/components/ui";
 import { airlineName } from "@/lib/trips/airlines";
 import { checkinRule, checkinState } from "@/lib/trips/checkin";
 import type { FlightRow } from "@/lib/trips/draft";
-import { formatInZone } from "@/lib/trips/time";
+import { quandoCurto } from "./quando-curto";
 
 /**
  * Check-in de um trecho (visual A3), no Início e na tela da passagem. Aberto: o único
@@ -70,7 +70,7 @@ export function Checkin({
   if (st.state === "not_open")
     return (
       <Estado icone="relogio">
-        {nome} abre {formatInZone(st.opensAt, tz, now)}
+        {nome} abre {quandoCurto(st.opensAt, tz, now)}
       </Estado>
     );
   if (st.state === "done")
@@ -86,7 +86,7 @@ export function Checkin({
   return (
     <>
       <Estado icone="ok">
-        {nome} aberto até {formatInZone(st.closesAt, tz, now)}
+        {nome} aberto até {quandoCurto(st.closesAt, tz, now)}
       </Estado>
       {url ? (
         <a href={url} target="_blank" rel="noreferrer" className={button.sinal}>

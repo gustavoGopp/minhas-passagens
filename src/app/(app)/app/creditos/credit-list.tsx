@@ -72,7 +72,7 @@ export function CreditList({
                 <input type="hidden" name="id" value={c.id} />
                 <input type="hidden" name="booking_id" value={c.booking_id ?? ""} />
                 <PendingButton
-                  className={acaoDeLinha}
+                  className={`${acaoDeLinha} text-erro hover:text-erro-forte`}
                   pendingLabel="Apagando…"
                   confirm="Apagar este registro? Não dá para desfazer."
                 >
