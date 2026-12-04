@@ -723,6 +723,19 @@ describe("linha 9: a tentativa sem o filtro de direto não se repete todo dia", 
   });
 });
 
+describe("linha 1: um calendário por rota por dia, mesmo se o monitor mais antigo for pausado", () => {
+  it("pausar o monitor que guardou o calendário do dia não faz a rota buscar o calendário de novo", async () => {
+    await ciclo(90);
+    expect(
+      buscas("google_flights_calendar").filter((u) => u.searchParams.get("departure_id") === "SDU"),
+    ).toHaveLength(1);
+    await admin().from("price_monitors").update({ active: false }).eq("id", monitores.A);
+    await ciclo(90, 60);
+    await admin().from("price_monitors").update({ active: true }).eq("id", monitores.A);
+    expect(buscas("google_flights_calendar")).toHaveLength(0);
+  });
+});
+
 /** Buscas da SerpApi contadas no mês de março: tabela do piloto + piloto antigo. */
 async function buscasNoMes() {
   const db = admin();

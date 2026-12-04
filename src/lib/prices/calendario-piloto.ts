@@ -48,11 +48,11 @@ const DIAS_ATE_TENTAR_DE_NOVO = 7;
 const SEM_RESPOSTA = "sem resposta";
 
 // O agendador tem 60 s por execução, começa checagens até os 35 s, e isto roda antes da
-// checagem normal. Por isso a parte do Google tem um teto de cerca de 21 s no pior caso:
+// checagem normal. Por isso a parte do Google tem um teto de cerca de 15 s no pior caso:
 // esperas curtas (o calendário tem 10 s, em serpapi-calendario.ts); a segunda tentativa
 // do calendário só sai se a primeira foi rápida; o saldo é consultado uma vez por
 // checagem (o "depois" é só medição e é pulado se já se passou o prazo); e as buscas por
-// data só saem se tudo antes levou até 9 s (2 levas de 6 s). Passou disso, ficam sem
+// data só saem se tudo antes levou até 9 s, todas numa leva só de até 6 s (check.ts). Passou disso, ficam sem
 // busca nesta checagem.
 const ESPERA_DO_SALDO_MS = 3_000;
 const PRAZO_DA_SEGUNDA_TENTATIVA_MS = 6_000;
@@ -67,6 +67,7 @@ const monitorSchema = z.object({
   horizon_weeks: z.coerce.number(),
   allow_connections: z.boolean(),
   created_at: z.string(),
+  active: z.boolean(),
 });
 type MonitorDaRota = z.output<typeof monitorSchema>;
 
@@ -179,14 +180,13 @@ function alvosDe(m: Pick<MonitorDaRota, "rule" | "horizon_weeks">, ctx: Contexto
   }).filter((t) => t.date >= faixa.inicio && t.date <= faixa.fim);
 }
 
-/** Monitores ativos da pessoa no Travelpayouts (o desta checagem sempre entra). */
+/** Monitores da pessoa no Travelpayouts, do mais antigo para o mais novo (com os pausados). */
 async function monitoresDaPessoa(ctx: Contexto): Promise<MonitorDaRota[]> {
   const { data, error } = await ctx.client
     .from("price_monitors")
-    .select("id, origin, destination, rule, horizon_weeks, allow_connections, created_at")
+    .select("id, origin, destination, rule, horizon_weeks, allow_connections, created_at, active")
     .eq("user_id", ctx.monitor.user_id)
-    .eq("provider", "travelpayouts")
-    .or(`active.eq.true,id.eq.${ctx.monitor.id}`);
+    .eq("provider", "travelpayouts");
   if (error) throw new Error(`price_monitors: ${error.message}`);
   // Monitor com a regra fora do formato fica de fora, sem travar os outros.
   return (data ?? [])
@@ -364,13 +364,17 @@ async function calendarioDaRota(
 
 /** A rodada do dia da rota: calendário e escolha das datas de todos os monitores dela. */
 async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[]) {
-  const todos = await monitoresDaPessoa(ctx);
+  const cadastrados = await monitoresDaPessoa(ctx);
+  // Participam os ativos (e o desta checagem, se foi pedido "Verificar agora" num pausado).
+  const todos = cadastrados.filter((m) => m.active || m.id === ctx.monitor.id);
   const rota = todos.filter((m) => rotaDe(m) === rotaDe(ctx.monitor));
   if (!rota.some((m) => m.id === ctx.monitor.id)) return null;
-  const comCalendario = new Set(
-    hoje.filter((l) => l.range_end > l.range_start).map((l) => l.monitor_id),
+  // A rodada do dia vale para a rota, mesmo se o monitor que a guardou foi pausado depois.
+  const rotaDoMonitor = new Map(cadastrados.map((m) => [m.id, rotaDe(m)]));
+  const rotasComCalendario = new Set(
+    hoje.filter((l) => l.range_end > l.range_start).map((l) => rotaDoMonitor.get(l.monitor_id)),
   );
-  if (comCalendario.has(rota[0].id)) return null;
+  if (rotasComCalendario.has(rotaDe(ctx.monitor))) return null;
 
   const alvos = rota.map((m) => ({ id: m.id, datas: alvosDe(m, ctx).map((t) => t.date) }));
   const interesse = [...new Set(alvos.flatMap((a) => a.datas))];
@@ -379,12 +383,8 @@ async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[])
 
   // O teto de 4 por dia é da pessoa: divide-se entre as rotas com data-alvo na faixa
   // que ainda não rodaram hoje.
-  const primeiroDaRota = new Map<string, string>();
-  for (const m of todos) if (!primeiroDaRota.has(rotaDe(m))) primeiroDaRota.set(rotaDe(m), m.id);
   const comAlvo = new Set(todos.filter((m) => alvosDe(m, ctx).length).map(rotaDe));
-  const semRodada = [...primeiroDaRota].filter(
-    ([r, id]) => comAlvo.has(r) && !comCalendario.has(id),
-  ).length;
+  const semRodada = [...comAlvo].filter((r) => !rotasComCalendario.has(r)).length;
   const escolhidasHoje = hoje.filter(
     (l) => l.range_start === l.range_end && lerMarca(l.fields).porData,
   ).length;

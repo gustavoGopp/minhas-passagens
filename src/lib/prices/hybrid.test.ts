@@ -167,6 +167,57 @@ describe("runCheck com as buscas por data do Google", () => {
     expect(r.summary).toMatchObject({ failed: 0, requests: 6 });
   });
 
+  it("linha 6: voo que o Google devolve com outra data não troca o preço do Travelpayouts da data pedida", async () => {
+    const r = await runCheck({
+      ...base,
+      provider: provider("travelpayouts", [
+        offer({ date: LONGE, time: "06:00", priceCents: 20000 }),
+      ]),
+      google: {
+        // Como o provedor de verdade: a data pedida conta como "com dado" se veio oferta.
+        provider: {
+          ...provider("serpapi", []),
+          search: async (s) => ({
+            offers: [offer({ date: "2027-02-08", time: "07:00" })],
+            requests: s.dates.length,
+            failedDates: [],
+            datesWithData: s.dates,
+          }),
+        },
+        apiKey: "k",
+        targets: [alvo(LONGE)],
+      },
+    });
+    expect(r.observations.map((o) => [o.flight_date, o.price_cents, o.provider])).toEqual([
+      [LONGE, 20000, "travelpayouts"],
+    ]);
+    expect(r.google).toEqual([{ date: LONGE, respondeu: false, falhou: false, menorCents: null }]);
+  });
+
+  it("linha 10: as buscas por data saem todas ao mesmo tempo (uma leva só)", async () => {
+    let abertas = 0;
+    let pico = 0;
+    const lento: PriceProvider = {
+      ...provider("serpapi", []),
+      search: async (s) => {
+        pico = Math.max(pico, ++abertas);
+        await new Promise((ok) => setTimeout(ok, 5));
+        abertas--;
+        return { offers: [], requests: s.dates.length, failedDates: [], datesWithData: [] };
+      },
+    };
+    await runCheck({
+      ...base,
+      provider: provider("travelpayouts", []),
+      google: {
+        provider: lento,
+        apiKey: "k",
+        targets: ["2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"].map(alvo),
+      },
+    });
+    expect(pico).toBe(4);
+  });
+
   it("linha 7: sem datas escolhidas, nenhuma busca na SerpApi (a busca dos próximos 14 dias acabou)", async () => {
     const serpSeen: string[][] = [];
     const r = await runCheck({

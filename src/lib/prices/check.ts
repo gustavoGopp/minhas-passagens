@@ -74,19 +74,33 @@ export interface BuscasDoGoogle {
   fetchImpl?: FetchLike;
 }
 
-/** Faz as buscas por data. Nunca lança: a falha vira motivo e a checagem normal segue. */
+/**
+ * Faz as buscas por data, todas ao mesmo tempo (uma leva só, para caber no tempo do
+ * agendador). Só vale oferta com a data pedida. Nunca lança: a falha vira motivo e a
+ * checagem normal segue.
+ */
 async function buscarNoGoogle(
   g: BuscasDoGoogle,
   query: (dates: string[]) => Parameters<PriceProvider["search"]>[0],
   fetchImpl?: FetchLike,
 ): Promise<{ extra: SearchResult | null; motivo: string | null }> {
   try {
-    const extra = await g.provider.search(
-      query(g.targets.map((t) => t.date)),
-      g.apiKey,
-      g.fetchImpl ?? fetchImpl,
+    const partes = await Promise.all(
+      g.targets.map(async ({ date }) => {
+        const r = await g.provider.search(query([date]), g.apiKey, g.fetchImpl ?? fetchImpl);
+        const offers = r.offers.filter((o) => o.date === date);
+        return { date, offers, falhou: r.failedDates.includes(date) };
+      }),
     );
-    return { extra, motivo: null };
+    return {
+      extra: {
+        offers: partes.flatMap((p) => p.offers),
+        requests: partes.length,
+        failedDates: partes.filter((p) => p.falhou).map((p) => p.date),
+        datesWithData: partes.filter((p) => p.offers.length).map((p) => p.date),
+      },
+      motivo: null,
+    };
   } catch (e) {
     return {
       extra: null,
