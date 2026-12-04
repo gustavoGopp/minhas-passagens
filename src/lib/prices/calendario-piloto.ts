@@ -324,19 +324,26 @@ async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[])
   );
   if (comCalendario.has(rota[0].id)) return null;
 
-  // O teto de 4 por dia é da pessoa: divide-se entre as rotas que ainda não rodaram hoje.
+  const alvos = rota.map((m) => ({ id: m.id, datas: alvosDe(m, ctx).map((t) => t.date) }));
+  const interesse = [...new Set(alvos.flatMap((a) => a.datas))];
+  // Rota sem data-alvo de 2 a 5 meses à frente não gasta a busca de calendário.
+  if (!interesse.length) return null;
+
+  // O teto de 4 por dia é da pessoa: divide-se entre as rotas com data-alvo na faixa
+  // que ainda não rodaram hoje.
   const primeiroDaRota = new Map<string, string>();
   for (const m of todos) if (!primeiroDaRota.has(rotaDe(m))) primeiroDaRota.set(rotaDe(m), m.id);
-  const semRodada = [...primeiroDaRota.values()].filter((id) => !comCalendario.has(id)).length;
+  const comAlvo = new Set(todos.filter((m) => alvosDe(m, ctx).length).map(rotaDe));
+  const semRodada = [...primeiroDaRota].filter(
+    ([r, id]) => comAlvo.has(r) && !comCalendario.has(id),
+  ).length;
   const escolhidasHoje = hoje.filter(
     (l) => l.range_start === l.range_end && lerMarca(l.fields).porData,
   ).length;
   const vagas = vagasDaRota(escolhidasHoje, semRodada);
 
-  const alvos = rota.map((m) => ({ id: m.id, datas: alvosDe(m, ctx).map((t) => t.date) }));
-  const interesse = [...new Set(alvos.flatMap((a) => a.datas))];
   const { precos, motivo } = await calendarioDaRota(ctx, rota, interesse);
-  if (!precos || vagas < 1 || !interesse.length) return motivo;
+  if (!precos || vagas < 1) return motivo;
 
   const [comVoo, anteriores] = await Promise.all([
     voosNaRota(ctx),

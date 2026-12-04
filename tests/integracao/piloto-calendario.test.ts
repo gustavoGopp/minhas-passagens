@@ -426,8 +426,34 @@ describe("Google de 2 a 5 meses: calendário e buscas por data", () => {
     expect(buscas("google_flights")).toHaveLength(4);
   });
 
-  it("linha 9 (dia 5): o rodízio segue pelas datas há mais tempo sem busca", async () => {
+  it("linha 9 (dia 5): o rodízio segue pelas datas há mais tempo sem busca; rota sem data-alvo na faixa não gasta calendário nem tira vaga das outras", async () => {
+    // Monitor de uma data só, daqui a 10 dias, em outra rota: nada de 2 a 5 meses.
+    const perto = await admin()
+      .from("price_monitors")
+      .insert({
+        user_id: bia.id,
+        name: "D",
+        kind: "dates",
+        origin: "SDU",
+        destination: "BSB",
+        rule: {
+          kind: "dates",
+          ranges: [{ start: "2027-03-15", end: "2027-03-15", from: "00:00", to: "23:59" }],
+        },
+        horizon_weeks: 3,
+        target_cents: 26000,
+        provider: "travelpayouts",
+        frequency: "daily",
+        active: true,
+        next_check_at: DIA_1,
+      })
+      .select("id")
+      .single();
+    expect(perto.error).toBeNull();
     await ciclo(5);
+    await admin().from("price_monitors").delete().eq("id", perto.data!.id);
+    expect(rede.para("serpapi.com").filter((c) => c.url.includes("BSB"))).toEqual([]);
+    expect(await porData(5)).toHaveLength(4);
     expect((await porData(5)).filter((d) => d.startsWith("C"))).toEqual([
       "C 2027-05-20",
       "C 2027-05-27",
