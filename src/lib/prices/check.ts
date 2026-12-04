@@ -1,15 +1,13 @@
 import type { HolidayEvent } from "@/lib/holidays/types";
 import { evaluateAlerts, nearHolidayDates, type HistoryPoint, type PriceAlertItem } from "./alerts";
 import { cheapestPerDate, filterOffers } from "./filter";
+import { MAX_TARGET_DATES } from "./hybrid";
 import {
-  MAX_TARGET_DATES,
-  mergeResults,
-  nearStats,
-  nearTargets,
-  pickNearDates,
-  type NearStats,
-} from "./hybrid";
-import { ProviderAuthError, type FetchLike, type PriceProvider } from "./providers";
+  ProviderAuthError,
+  type FetchLike,
+  type PriceProvider,
+  type SearchResult,
+} from "./providers";
 import { expandRule, inWindows } from "./rule";
 import type { MonitorConfig, Offer, Target } from "./types";
 
@@ -26,6 +24,8 @@ export interface ObservationRow {
   near_holiday: boolean;
   /** Link da oferta devolvido pela fonte (null: a tela usa a busca do Google Flights). */
   booking_url: string | null;
+  /** De onde veio o preço desta data: o provedor do monitor ou o Google (serpapi). */
+  provider: string;
 }
 
 export interface CheckSummary {
@@ -42,10 +42,18 @@ export interface CheckSummary {
   min_price_cents: number | null;
   /** O menor preço caiu numa data perto de feriado (fica fora da média de 30 dias). */
   min_near_holiday: boolean;
-  /** Piloto híbrido: cobertura do provedor das datas próximas × Travelpayouts. */
-  near: NearStats | null;
-  /** Motivo de não usar o provedor das datas próximas (ex.: cota do mês). */
+  /** Motivo de não buscar no Google (ex.: cota do mês). */
   near_skipped: string | null;
+}
+
+/** O que a busca por data do Google deu em cada data escolhida. */
+export interface DataDoGoogle {
+  date: string;
+  /** O Google devolveu algum voo na data: as ofertas dele substituem as da outra fonte. */
+  respondeu: boolean;
+  falhou: boolean;
+  /** Menor preço do Google que passou nos filtros do monitor (centavos). */
+  menorCents: number | null;
 }
 
 export interface CheckResult {
@@ -53,6 +61,38 @@ export interface CheckResult {
   observations: ObservationRow[];
   summary: CheckSummary;
   alerts: PriceAlertItem[];
+  /** Uma entrada por data escolhida para a busca por data; null sem Google na checagem. */
+  google: DataDoGoogle[] | null;
+}
+
+/** As buscas por data do Google (regra de 04/12): datas já escolhidas, dentro da cota. */
+export interface BuscasDoGoogle {
+  provider: PriceProvider;
+  apiKey: string;
+  targets: Target[];
+  /** Rede com espera curta, para não estourar o tempo do agendador. */
+  fetchImpl?: FetchLike;
+}
+
+/** Faz as buscas por data. Nunca lança: a falha vira motivo e a checagem normal segue. */
+async function buscarNoGoogle(
+  g: BuscasDoGoogle,
+  query: (dates: string[]) => Parameters<PriceProvider["search"]>[0],
+  fetchImpl?: FetchLike,
+): Promise<{ extra: SearchResult | null; motivo: string | null }> {
+  try {
+    const extra = await g.provider.search(
+      query(g.targets.map((t) => t.date)),
+      g.apiKey,
+      g.fetchImpl ?? fetchImpl,
+    );
+    return { extra, motivo: null };
+  } catch (e) {
+    return {
+      extra: null,
+      motivo: e instanceof ProviderAuthError ? "chave recusada" : "falha na consulta",
+    };
+  }
 }
 
 /**
@@ -70,12 +110,12 @@ export async function runCheck(input: {
   history: HistoryPoint[];
   lastAlerted: Map<string, number>;
   fetchImpl?: FetchLike;
-  /** Piloto híbrido: as datas próximas também vão a outro provedor, até `allowance` buscas. */
-  near?: { provider: PriceProvider; apiKey: string; allowance: number } | null;
-  nearSkipped?: string | null;
+  /** Datas que ganham busca por data no Google nesta checagem (podem passar do horizonte). */
+  google?: BuscasDoGoogle | null;
+  googleSkipped?: string | null;
 }): Promise<CheckResult> {
   const m = input.monitor;
-  const targets = expandRule(m.rule, {
+  const doMonitor = expandRule(m.rule, {
     today: input.today,
     horizonWeeks: m.horizon_weeks,
     holidays: input.holidays,
@@ -88,39 +128,36 @@ export async function runCheck(input: {
     originTimeZone: input.originTimeZone,
   });
   const main = await input.provider.search(
-    query(targets.map((t) => t.date)),
+    query(doMonitor.map((t) => t.date)),
     input.apiKey,
     input.fetchImpl,
   );
 
-  let result = main;
-  let near: NearStats | null = null;
-  let nearSkipped = input.nearSkipped ?? null;
-  const nearAll = input.near ? nearTargets(targets, input.today) : [];
-  const nearPick = input.near ? pickNearDates(nearAll, input.near.allowance) : [];
-  if (nearAll.length && !nearPick.length && !nearSkipped) nearSkipped = "cota do mês";
-  if (input.near && nearPick.length) {
-    try {
-      const extra = await input.near.provider.search(
-        query(nearPick.map((t) => t.date)),
-        input.near.apiKey,
-        input.fetchImpl,
-      );
-      result = mergeResults(main, extra);
-      near = nearStats({
-        provider: input.near.provider.id,
-        targets: nearPick,
-        nearOffers: extra.offers,
-        mainOffers: main.offers,
-        requests: extra.requests,
-        origin: m.origin,
-        destination: m.destination,
-      });
-    } catch (e) {
-      // O piloto nunca derruba a checagem principal.
-      nearSkipped = e instanceof ProviderAuthError ? "chave recusada" : "falha na consulta";
-    }
+  // Datas do Google além do horizonte do monitor entram como datas-alvo desta checagem.
+  const escolhidas = input.google?.targets ?? [];
+  const jaTem = new Set(doMonitor.map((t) => t.date));
+  const targets = [...doMonitor, ...escolhidas.filter((t) => !jaTem.has(t.date))].sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
+  let nearSkipped = input.googleSkipped ?? null;
+  let extra: SearchResult | null = null;
+  if (input.google && escolhidas.length) {
+    const feito = await buscarNoGoogle(input.google, query, input.fetchImpl);
+    extra = feito.extra;
+    nearSkipped = feito.motivo ?? nearSkipped;
   }
+  // Na data em que o Google devolveu voo, só valem as ofertas dele (não se misturam).
+  const pedidas = new Set(escolhidas.map((t) => t.date));
+  const doGoogle = new Set((extra?.datesWithData ?? []).filter((d) => pedidas.has(d)));
+  const result: SearchResult = {
+    offers: [
+      ...main.offers.filter((o) => !doGoogle.has(o.date)),
+      ...(extra?.offers ?? []).filter((o) => doGoogle.has(o.date)),
+    ],
+    requests: main.requests,
+    failedDates: main.failedDates,
+    datesWithData: [...new Set([...main.datesWithData, ...doGoogle])],
+  };
 
   const brl = result.offers.filter((o) => o.currency === "BRL");
   const matched = filterOffers(brl, m, targets);
@@ -142,6 +179,7 @@ export async function runCheck(input: {
     found_at: o.foundAt,
     near_holiday: nearHoliday.has(o.date),
     booking_url: o.bookingUrl ?? null,
+    provider: doGoogle.has(o.date) && input.google ? input.google.provider.id : input.provider.id,
   }));
 
   const best = new Map<string, Offer>([...perDate].map(([d, list]) => [d, list[0]]));
@@ -166,10 +204,21 @@ export async function runCheck(input: {
   );
   const cheapest = [...best.values()].sort((a, b) => a.priceCents - b.priceCents)[0];
 
+  const falhas = new Set(extra ? extra.failedDates : escolhidas.map((t) => t.date));
+  const google = input.google
+    ? escolhidas.map((t) => ({
+        date: t.date,
+        respondeu: doGoogle.has(t.date),
+        falhou: falhas.has(t.date),
+        menorCents: doGoogle.has(t.date) ? (best.get(t.date)?.priceCents ?? null) : null,
+      }))
+    : null;
+
   return {
     targets,
     observations,
     alerts,
+    google,
     summary: {
       provider: input.provider.id,
       target_dates: targets.length,
@@ -180,7 +229,6 @@ export async function runCheck(input: {
       failed: result.failedDates.length,
       min_price_cents: cheapest?.priceCents ?? null,
       min_near_holiday: cheapest ? nearHoliday.has(cheapest.date) : false,
-      near,
       near_skipped: nearSkipped,
     },
   };
