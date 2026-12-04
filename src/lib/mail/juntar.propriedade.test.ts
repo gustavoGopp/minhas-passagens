@@ -18,11 +18,7 @@
 //   diferentes, e a compra (com valor ou código) feita depois do cancelamento.
 // - uma linha ativa e marcada conter um cancelamento (com ou sem código) que cita todos os
 //   trechos dela, sem um e-mail mais novo que ele com valor ou com código (7ª revisão).
-//   Atenção: com este sorteio, essa garantia NÃO chega ao caso da 7ª revisão (compra sem
-//   código + cancelamento sem código + e-mail sem código mais novo); quem o segura são os
-//   testes de regressão em dedupe.test.ts. Um sorteio com mais e-mails sem código chega
-//   lá, mas acha outro caso (agência + companhia com a ida em dias diferentes), que fica
-//   para o PR da issue 115.
+//   O sorteio gera muitos e-mails sem código de propósito: é o que alcança esse caso.
 // Não cobre: passagens já cadastradas, nem se o cancelamento sem código escolheu a
 // passagem "certa" quando só uma serve.
 import { expect, it } from "vitest";
@@ -48,7 +44,7 @@ function gerar(n: number): Candidate[] {
       draft: (() => {
         const locator = agencia
           ? um(["PED998877", "PED111222"])
-          : um(["", "AAA111", "BBB222", "AAA111", "LLL999"]);
+          : um(["", "", "", "AAA111", "BBB222", "AAA111", "LLL999"]);
         return {
           ...emptyDraft(),
           source: "email" as const,

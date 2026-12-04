@@ -22,11 +22,18 @@ function emLista(itens: string[]) {
   return itens.length < 2 ? itens.join("") : `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`;
 }
 
-export function resumoDaRevisao(contagem: Record<Tipo, number>): string {
+/**
+ * `junto`: e-mails que entraram na linha de outra passagem do mesmo lote (compra +
+ * lembrete, por exemplo). Não são passagens a mais nem "já cadastradas".
+ */
+export function resumoDaRevisao(contagem: Record<Tipo, number> & { junto?: number }): string {
   const ordem: Tipo[] = ["new", "update", "cancel", "duplicate"];
   const total = ordem.reduce((n, t) => n + contagem[t], 0);
   const partes = ordem.filter((t) => contagem[t]).map((t) => vezes(contagem[t], NOMES[t]));
-  return `${vezes(total, ["passagem encontrada", "passagens encontradas"])}: ${emLista(partes)}`;
+  const juntos = contagem.junto
+    ? `; mais ${vezes(contagem.junto, ["e-mail da mesma passagem", "e-mails das mesmas passagens"])}`
+    : "";
+  return `${vezes(total, ["passagem encontrada", "passagens encontradas"])}: ${emLista(partes)}${juntos}`;
 }
 
 export function resultadoDaImportacao(r: {
