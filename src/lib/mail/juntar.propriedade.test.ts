@@ -12,7 +12,10 @@
 //   marcada para importar.
 // - códigos diferentes juntados que não sejam um pedido (agência) e um código de companhia;
 // - linha sem valor, ativa, com o mesmo voo de outra linha ativa compatível, ficar marcada;
-// - havendo linha cancelada, uma linha ativa mais antiga com o mesmo voo ficar marcada.
+// - havendo um cancelamento (total ou de um trecho), uma linha ativa parecida ficar
+//   marcada: mesmo voo, ou mesma rota e dia quando é pedido × companhia ou quando o
+//   cancelamento não tem código. Ficam de fora, de propósito: dois códigos de companhia
+//   diferentes, e a compra (com valor ou código) feita depois do cancelamento.
 // Não cobre: passagens já cadastradas, nem se o cancelamento sem código escolheu a
 // passagem "certa" quando só uma serve.
 import { expect, it } from "vitest";
@@ -178,18 +181,49 @@ it("juntar e-mails: nenhuma das garantias quebra em 3.000 conjuntos sorteados", 
           !(u.nomes.size && v.nomes.size && !cruza(u.nomes, v.nomes));
         if (!compativel || !u.ativa || u.x.desmarcada) continue;
         if (v.ativa && !u.pago) problema("SEM VALOR, PARECIDA E MARCADA");
-        const cancelamentos = v.m.filter((c) => c.draft.status === "cancelled");
-        const ultimoCancelamento = cancelamentos.sort(
-          (a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id),
-        )[cancelamentos.length - 1];
-        const maisVelha =
-          ultimoCancelamento &&
-          u.m.some(
-            (c) =>
-              (c.receivedAt.localeCompare(ultimoCancelamento.receivedAt) ||
-                c.id.localeCompare(ultimoCancelamento.id)) < 0,
+      }
+      // Cancelamentos: olha os trechos que os e-mails de cancelamento citam.
+      for (const v of linhas) {
+        const cancelamentos = v.m
+          .filter((c) => c.draft.status === "cancelled")
+          .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id));
+        const ultimoCancelamento = cancelamentos[cancelamentos.length - 1];
+        if (u === v || !ultimoCancelamento || !u.ativa || u.x.desmarcada) continue;
+        const tipo = (l: (typeof linhas)[number]) =>
+          new Set(l.m.filter((c) => c.draft.locator).map((c) => (cia6(c) ? "cia" : "pedido")));
+        const [tu, tv] = [tipo(u), tipo(v)];
+        if (tu.has("cia") && tv.has("cia")) continue;
+        const maisVelha = u.m.some(
+          (c) =>
+            (c.receivedAt.localeCompare(ultimoCancelamento.receivedAt) ||
+              c.id.localeCompare(ultimoCancelamento.id)) < 0,
+        );
+        if ((u.pago || tu.size > 0) && !maisVelha) continue;
+        if (!cruza(u.cias, v.cias) || (u.nomes.size && v.nomes.size && !cruza(u.nomes, v.nomes)))
+          continue;
+        const citados = (comHora: boolean) =>
+          new Set(
+            cancelamentos.flatMap((c) =>
+              c.draft.legs.map(
+                (l) =>
+                  `${l.origin}${l.destination}${l.departure_local.slice(0, comHora ? 16 : 10)}`,
+              ),
+            ),
           );
-        if (!v.ativa && maisVelha) problema("HA CANCELAMENTO PARECIDO E A LINHA ESTA MARCADA");
+        const daLinha = (comHora: boolean) =>
+          new Set(
+            u.m.flatMap((c) =>
+              c.draft.legs.map(
+                (l) =>
+                  `${l.origin}${l.destination}${l.departure_local.slice(0, comHora ? 16 : 10)}`,
+              ),
+            ),
+          );
+        const pedidoECia = tu.size === 1 && tv.size === 1 && !cruza(tu, tv);
+        const parece =
+          cruza(daLinha(true), citados(true)) ||
+          ((pedidoECia || tv.size === 0) && cruza(daLinha(false), citados(false)));
+        if (parece) problema("HA CANCELAMENTO PARECIDO E A LINHA ESTA MARCADA");
       }
     }
     // Código cujo e-mail mais novo cancela todos os trechos que os e-mails dele citam.

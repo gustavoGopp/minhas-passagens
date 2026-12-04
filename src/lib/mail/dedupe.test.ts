@@ -446,21 +446,19 @@ describe("uma passagem tem no máximo um código de companhia", () => {
     expect(d.find((x) => x.id === "compra-ana")!.junta).toBeUndefined();
   });
 
-  it("o cancelamento com o código de outra pessoa não cancela a minha compra (ela só vem desmarcada, com aviso)", () => {
+  it("o cancelamento com o código de outra pessoa não cancela nem desmarca a minha compra", () => {
     const d = decidir([
       anaSemNome(),
       email("lembrete-bruno", "2026-11-02T10:05", { locator: "BBB222" }, [IDA]),
       email("cancel-bruno", "2026-11-03T10:00", { locator: "BBB222", status: "cancelled" }, [IDA]),
     ]);
-    // A compra continua inteira e ativa. Como há no lote um cancelamento do mesmo voo,
-    // sem nome que diga de quem é, ela vem desmarcada, com aviso (5ª revisão).
+    // Um cancelamento com o código de companhia BBB222 nunca é da reserva AAA111
+    // (6ª revisão): a compra continua marcada, sem aviso.
     expect(d.find((x) => x.id === "compra-ana")).toEqual({
       id: "compra-ana",
       kind: "new",
       bookingId: null,
       coveredBy: null,
-      desmarcada: true,
-      aviso: HA_CANCELAMENTO("BBB222"),
     });
     expect(d.find((x) => x.id === "cancel-bruno")!.junta!.draft.status).toBe("cancelled");
   });
@@ -634,10 +632,9 @@ describe("plano B: códigos diferentes não se juntam sozinhos fora de agência 
       email("lembrete-certo", "2026-12-12T08:00", { locator: "ABC123" }, [IDA]),
       email("cancel-outro", "2026-12-13T08:00", { locator: "XYZ789", status: "cancelled" }, [IDA]),
     ]);
-    // A passagem da agência continua inteira (ida e volta, R$ 800). Como há um
-    // cancelamento do mesmo voo no lote, ela e o lembrete vêm desmarcados, com aviso.
-    const daAgencia = d.find((x) => x.id === "agencia")!;
-    expect(daAgencia).toEqual({
+    // A passagem da agência continua inteira (ida e volta, R$ 800). O cancelamento é da
+    // companhia (XYZ789) e pode ser desta compra de agência: ela vem desmarcada, com aviso.
+    expect(d.find((x) => x.id === "agencia")).toEqual({
       id: "agencia",
       kind: "new",
       bookingId: null,
@@ -645,10 +642,11 @@ describe("plano B: códigos diferentes não se juntam sozinhos fora de agência 
       desmarcada: true,
       aviso: HA_CANCELAMENTO("XYZ789"),
     });
+    // O lembrete ABC123 tem outro código de companhia: o cancelamento XYZ789 não é dele.
     expect(d.find((x) => x.id === "lembrete-certo")).toMatchObject({
       kind: "new",
       desmarcada: true,
-      aviso: HA_CANCELAMENTO("XYZ789"),
+      aviso: PARECE("PED998877"),
     });
     const outro = d.find((x) => x.id === "cancel-outro")!;
     expect(outro.junta!.de.sort()).toEqual(["cancel-outro", "lembrete-outro"]);
@@ -691,7 +689,8 @@ describe("plano B: códigos diferentes não se juntam sozinhos fora de agência 
     expect(d.find((x) => x.id === "sem-codigo")).toMatchObject({
       kind: "new",
       desmarcada: true,
-      aviso: PARECE("ABC123"),
+      // O e-mail cita a volta, que foi cancelada: o aviso diz isso (6ª revisão, item 2).
+      aviso: HA_CANCELAMENTO("ABC123"),
     });
   });
 
@@ -880,6 +879,41 @@ describe("há um cancelamento no lote que parece de outra linha: ela vem desmarc
     });
   });
 
+  it("cancelamento de UM trecho pela companhia, com a agência não juntada (horário diferente): a agência vem desmarcada, com aviso", () => {
+    const d = decidir([
+      agencia(),
+      email("companhia", "2026-11-01T10:05", { locator: "ABC123" }, [IDA_0740, VOLTA]),
+      email("cancelamento", "2026-11-20T09:00", { locator: "ABC123", status: "cancelled" }, [
+        VOLTA,
+      ]),
+    ]);
+    expect(linha(d, "agencia")).toMatchObject({
+      desmarcada: true,
+      aviso: HA_CANCELAMENTO("ABC123"),
+    });
+    expect(linha(d, "agencia").junta).toBeUndefined();
+  });
+
+  it("cancelei e comprei de novo, e o e-mail do cancelamento chegou minutos DEPOIS da compra nova: a compra nova fica marcada, sem aviso", () => {
+    const d = decidir([
+      compra(),
+      email("compra-nova", "2026-11-10T08:55", { locator: "NOVO99", amount: "900,00" }, [
+        IDA,
+        VOLTA,
+      ]),
+      email("cancelamento", "2026-11-10T09:00", { locator: "ABC123", status: "cancelled" }, [
+        IDA,
+        VOLTA,
+      ]),
+    ]);
+    expect(linha(d, "compra-nova")).toEqual({
+      id: "compra-nova",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+    });
+  });
+
   it("com nomes de passageiro diferentes, o cancelamento de outra pessoa não desmarca a minha compra", () => {
     const d = decidir([
       compra([["SDU", "CGH", "2026-12-14T07:00", "ANA FICTICIA"]]),
@@ -906,7 +940,36 @@ describe("e-mails sem código entre si", () => {
     const cancelada = d.find((x) => x.id === "cancelamento")!;
     expect(cancelada.junta!.de.sort()).toEqual(["cancelamento", "compra"]);
     expect(cancelada.junta!.draft).toMatchObject({ status: "cancelled", amount: "800,00" });
-    expect(d.find((x) => x.id === "sem-codigo")!.junta).toBeUndefined();
+    // E o e-mail novo, sem código e sem valor, não vira uma passagem marcada sem aviso.
+    expect(d.find((x) => x.id === "sem-codigo")).toEqual({
+      id: "sem-codigo",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+      desmarcada: true,
+      aviso: HA_CANCELAMENTO("ABC123"),
+    });
+  });
+
+  it("dois lembretes sem código e sem valor, sem a compra no lote: uma linha só, marcada", () => {
+    const unica = aUnica([
+      email("lembrete-1", "2026-12-10T08:00", {}, [IDA]),
+      email("lembrete-2", "2026-12-12T08:00", {}, [IDA]),
+    ]);
+    expect(unica.junta!.de.sort()).toEqual(["lembrete-1", "lembrete-2"]);
+    expect(unica.desmarcada).toBeUndefined();
+    expect(unica.aviso).toBeUndefined();
+  });
+
+  it("cancelamento sem código + e-mail sem código mais novo, sem a compra no lote: o cancelamento não some dentro do e-mail novo", () => {
+    const d = decidir([
+      email("cancelamento", "2026-11-10T09:00", { status: "cancelled" }, [IDA]),
+      email("sem-codigo", "2026-12-12T08:00", {}, [IDA]),
+    ]);
+    expect(d.map((x) => [x.id, x.kind, Boolean(x.junta), x.desmarcada ?? false])).toEqual([
+      ["cancelamento", "new", false, true],
+      ["sem-codigo", "new", false, true],
+    ]);
   });
 
   it("compra + dois lembretes sem código: os dois entram na compra (um não atrapalha o outro)", () => {

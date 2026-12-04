@@ -345,24 +345,30 @@ function avisosDosSeparados(montes: Monte[]): Map<Monte, string> {
     if (parecidas.length > 1) avisos.set(u, AVISO_PARECE_MAIS_DE_UMA);
   }
   // O avesso do plano B: um cancelamento que não foi juntado (códigos diferentes, empate)
-  // não pode deixar a passagem parecida entrar ativa, marcada e sem aviso. Vale também
-  // para linha com valor. Quem foi comprada depois do cancelamento fica de fora.
+  // não pode deixar a passagem parecida entrar ativa, marcada e sem aviso. Vale para
+  // cancelamento total ou de um trecho, e também para linha com valor.
   for (const c of montes) {
-    const cancelamento = [...c.membros].reverse().find((x) => x.draft.status === "cancelled");
-    if (ativo(c) || !cancelamento) continue;
+    const cancelamentos = c.membros.filter((x) => x.draft.status === "cancelled");
+    const ultimo = cancelamentos[cancelamentos.length - 1];
+    if (!ultimo) continue;
+    const citados = (chave: (l: LegDraft) => string) =>
+      new Set(cancelamentos.flatMap((x) => x.draft.legs.map(chave)));
     for (const u of montes) {
       if (u === c || !ativo(u) || avisos.get(u) === AVISO_COMPANHIA_MUDOU) continue;
-      if (!u.membros.some((x) => antes(x, cancelamento) < 0)) continue;
-      if (!emComum(cias(u), cias(c))) continue;
-      if (nomesNaoBatem(u, c)) continue;
+      // O cancelamento de um código de companhia nunca é de outra reserva com outro
+      // código de companhia (cancelei e comprei de novo; duas pessoas no mesmo voo).
+      if (tipos(u).has("companhia") && tipos(c).has("companhia")) continue;
+      // Compra feita depois do cancelamento fica de fora. Só vale para linha com valor
+      // ou com código: e-mail sem código e sem valor não é uma compra nova.
+      const ehCompraOuTemCodigo = comValor(u) || tipos(u).size > 0;
+      if (ehCompraOuTemCodigo && !u.membros.some((x) => antes(x, ultimo) < 0)) continue;
+      if (!emComum(cias(u), cias(c)) || nomesNaoBatem(u, c)) continue;
+      const tem = (chave: (l: LegDraft) => string) =>
+        rascunhos(u).some((d) => emComum(conjunto(d, chave), citados(chave)));
       const pedidoECompanhia =
         tipos(u).size === 1 && tipos(c).size === 1 && !emComum(tipos(u), tipos(c));
-      const mesmaRotaEDia = rascunhos(u).some((a) =>
-        rascunhos(c).some((b) => emComum(conjunto(a, rotaEDia), conjunto(b, rotaEDia))),
-      );
-      const parece =
-        mesmoVooEmAlgumEmail(u, c) || ((pedidoECompanhia || !tipos(c).size) && mesmaRotaEDia);
-      if (parece) avisos.set(u, avisoHaCancelamento(codigoDe(c)));
+      if (tem(voo) || ((pedidoECompanhia || !tipos(c).size) && tem(rotaEDia)))
+        avisos.set(u, avisoHaCancelamento(codigoDe(c)));
     }
   }
   return avisos;
@@ -410,17 +416,20 @@ export function agrupar(emails: Email[]): Grupo[] {
   for (const e of ordem.filter((x) => !x.draft.locator.trim())) {
     const proprio = montes.find((m) => m.membros.includes(e));
     if (!proprio || proprio.membros.length > 1) continue;
-    // Outro e-mail sem código, sozinho, só é candidata se for mais velho e tiver valor
-    // (uma compra sem código). Assim dois lembretes sem código não se anulam, e um
+    // Outro e-mail sem código, sozinho: nunca é candidata de um cancelamento mais velho
+    // (o cancelamento sumiria dentro dele). E, se for mais novo ou sem valor, só conta
+    // quando não há outra candidata: assim dois lembretes sem código não se anulam, e um
     // e-mail que chegou depois não disputa com a passagem que o cancelamento cancela.
-    const soltoQueNaoConta = (v: Monte) =>
-      v.membros.length === 1 &&
-      !v.membros[0].draft.locator.trim() &&
-      (antes(e, v.membros[0]) < 0 || !temValor(v.membros[0].draft));
-    const destinos = montes.flatMap((v) => {
-      const elo = v === proprio || soltoQueNaoConta(v) ? null : semCodigoEntra(e, v);
-      return elo ? [{ v, elo }] : [];
+    const solto = (v: Monte) => v.membros.length === 1 && !v.membros[0].draft.locator.trim();
+    const todas = montes.flatMap((v) => {
+      const depois = antes(e, v.membros[0]) < 0;
+      if (v === proprio || (solto(v) && depois && e.draft.status === "cancelled")) return [];
+      const elo = semCodigoEntra(e, v);
+      const fraca = solto(v) && (depois || !temValor(v.membros[0].draft));
+      return elo ? [{ v, elo, fraca }] : [];
     });
+    const fortes = todas.filter((d) => !d.fraca);
+    const destinos = fortes.length ? fortes : todas;
     if (destinos.length === 1) unir(montes, destinos[0].v, proprio, destinos[0].elo);
   }
 
