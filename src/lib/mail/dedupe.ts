@@ -91,6 +91,40 @@ function mudancaDe(cadastrada: BookingDraft, juntada: BookingDraft): Mudanca {
 }
 
 type Decisao = Omit<CandidateDecision, "id">;
+
+export const AVISO_CANCELA_OUTRO_TRECHO =
+  "O cancelamento tem o código desta passagem, mas cita outro trecho: confira antes de cancelar.";
+const avisoMaisDeUmaComOCodigo = (codigo: string) =>
+  `Há mais de uma passagem cadastrada com o código ${codigo}: confira antes de importar.`;
+const avisoPareceACadastrada = (codigo: string) =>
+  codigo
+    ? `Parece a passagem já cadastrada com o código ${codigo}: confira antes de importar.`
+    : "Parece uma passagem já cadastrada sem código: confira antes de importar.";
+
+/**
+ * Linha nova que parece uma passagem JÁ cadastrada e não foi juntada a ela: tem o código
+ * de mais de uma cadastrada, ou tem exatamente os mesmos voos de uma cadastrada ativa da
+ * mesma companhia. Não entra marcada: o dono decide.
+ */
+function pareceCadastrada(draft: BookingDraft, cadastradas: Email[]): string | null {
+  const maiusculas = (t: string) => t.trim().toUpperCase();
+  const codigo = maiusculas(draft.locator);
+  if (codigo && cadastradas.some((c) => maiusculas(c.draft.locator) === codigo))
+    return avisoMaisDeUmaComOCodigo(codigo);
+  if (draft.status === "cancelled" || !draft.legs.length) return null;
+  const voos = (d: BookingDraft) => new Set(d.legs.map((l) => `${rotaDe(l)} ${hora(l)}`));
+  const meus = voos(draft);
+  const igual = cadastradas.find((c) => {
+    const dela = voos(c.draft);
+    return (
+      c.draft.status !== "cancelled" &&
+      maiusculas(c.draft.airline) === maiusculas(draft.airline) &&
+      dela.size === meus.size &&
+      [...meus].every((v) => dela.has(v))
+    );
+  });
+  return igual ? avisoPareceACadastrada(maiusculas(igual.draft.locator)) : null;
+}
 const semMudanca = (m: Mudanca) => !m.muda.length && !m.entra.length && !m.sai.length;
 
 /** A linha do grupo que tem uma passagem cadastrada dentro. */
@@ -109,12 +143,29 @@ function contraACadastrada(cadastrada: Email, junta: Junta, reais: Email[]): Dec
     return { ...base, kind: "cancel", coveredBy: id, ...(peloCodigo ? {} : { desmarcada: true }) };
   }
   const mudanca = mudancaDe(cadastrada.draft, junta.draft);
+  // Cancelamento que entrou no grupo mas não bate com nenhum trecho cadastrado (aeroporto
+  // lido diferente, trecho que a passagem não tem): não some como "Já cadastrada".
+  if (cadastrada.draft.status !== "cancelled" && junta.parcial && semMudanca(mudanca))
+    return {
+      ...base,
+      kind: "cancel",
+      coveredBy: id,
+      desmarcada: true,
+      aviso: AVISO_CANCELA_OUTRO_TRECHO,
+    };
   // A passagem cadastrada está cancelada e um e-mail mais novo a cita de novo: não é
   // reativada sozinha (linha aprovada pelo dono em 04/12).
   if (cadastrada.draft.status === "cancelled")
     return { ...base, kind: "update", mudanca, desmarcada: true, aviso: junta.aviso ?? undefined };
-  if (semMudanca(mudanca)) return jaCadastrada;
-  const duvida = mudanca.sai.length > 0 || junta.parcial || junta.pergunta || junta.reativada;
+  // Nada muda; mas se houve um cancelamento antes do e-mail mais novo, o dono fica sabendo.
+  if (semMudanca(mudanca))
+    return junta.reativada && junta.aviso
+      ? { ...jaCadastrada, desmarcada: true, aviso: junta.aviso }
+      : jaCadastrada;
+  // Marcada só a mudança que vem com o MESMO código da passagem (linhas 3 e 4 da tabela).
+  const peloCodigo = reais.every((e) => codigo && e.draft.locator.trim().toUpperCase() === codigo);
+  const duvida =
+    !peloCodigo || mudanca.sai.length > 0 || junta.parcial || junta.pergunta || junta.reativada;
   return {
     ...base,
     kind: "update",
@@ -189,10 +240,14 @@ export function decideCandidates(input: {
     const cadastrada = g.membros.find((m) => m.cadastrada);
     // Na lista de e-mails da passagem juntada só entram e-mails de verdade.
     const junta = g.junta && { ...g.junta, de: reais.map((m) => m.id) };
-    const decisao =
+    let decisao =
       cadastrada && junta
         ? contraACadastrada(cadastrada, junta, reais)
         : passagemNova({ ...g, junta: junta ?? null }, junta?.draft ?? c.draft);
+    if (decisao.kind === "new" && !decisao.aviso) {
+      const aviso = pareceCadastrada(junta?.draft ?? c.draft, cadastradas);
+      if (aviso) decisao = { ...decisao, desmarcada: true, aviso };
+    }
     out.set(c.id, { id: c.id, ...decisao });
   }
   return input.candidates.map((c) => out.get(c.id)!);

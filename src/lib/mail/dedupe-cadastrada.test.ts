@@ -291,3 +291,138 @@ describe("o que não pode acontecer com a passagem cadastrada", () => {
     });
   });
 });
+
+// Achados da revisão em sessão limpa, rodada 1 (PR 153). Fora das linhas da tabela; a
+// regra seguida é a do plano B: na dúvida, linha desmarcada, com aviso.
+describe("revisão, rodada 1", () => {
+  const PARECE = "Parece a passagem já cadastrada com o código ABC123: confira antes de importar.";
+  const compra = (campos: Partial<BookingDraft>) =>
+    aUnica(email({ amount: "800,00", ...campos }, [IDA, VOLTA]));
+
+  it("G1: compra com valor e os mesmos voos, sem código ou com outro código → não entra marcada como nova", () => {
+    expect(compra({})).toMatchObject({ kind: "new", desmarcada: true, aviso: PARECE });
+    expect(compra({ locator: "XYZ789" })).toMatchObject({
+      kind: "new",
+      desmarcada: true,
+      aviso: PARECE,
+    });
+  });
+
+  it("G1: passagem cadastrada à mão, SEM código + e-mail de compra com código e os mesmos voos → desmarcada, com aviso", () => {
+    const d = aUnica(email({ locator: "ABC123", amount: "800,00" }, [IDA, VOLTA]), [
+      passagem({ locator: null }),
+    ]);
+    expect(d).toMatchObject({
+      kind: "new",
+      desmarcada: true,
+      aviso: "Parece uma passagem já cadastrada sem código: confira antes de importar.",
+    });
+  });
+
+  it("G1: compra com valor de OUTRA viagem (só a ida igual) continua nova e marcada", () => {
+    const d = aUnica(
+      email({ locator: "XYZ789", amount: "500,00" }, [IDA, ["CGH", "SDU", "2026-12-20T19:00"]]),
+    );
+    expect(d).toEqual({ id: "email", kind: "new", bookingId: null, coveredBy: null });
+  });
+
+  it("G2: cancelamento com o MESMO código cujos trechos não batem → nunca 'Já cadastrada': cancelamento desmarcado, com aviso", () => {
+    const esperado = {
+      kind: "cancel",
+      bookingId: "b1",
+      desmarcada: true,
+      aviso:
+        "O cancelamento tem o código desta passagem, mas cita outro trecho: confira antes de cancelar.",
+    };
+    const outro: Trecho = ["SDU", "GRU", "2026-12-14T07:00"];
+    expect(aUnica(email({ locator: "ABC123", status: "cancelled" }, [outro]))).toMatchObject(
+      esperado,
+    );
+    expect(
+      aUnica(
+        email({ locator: "ABC123", status: "cancelled" }, [
+          outro,
+          ["GRU", "SDU", "2026-12-17T19:00"],
+        ]),
+      ),
+    ).toMatchObject(esperado);
+  });
+
+  it("G3: e-mail SEM código que muda o horário de um trecho → remarcação DESMARCADA", () => {
+    const d = aUnica(email({}, [["SDU", "CGH", "2026-12-14T09:00"], VOLTA]));
+    expect(d).toMatchObject({ kind: "update", bookingId: "b1", desmarcada: true });
+  });
+
+  it("G3: e-mail SEM código que traz um trecho a mais → remarcação DESMARCADA", () => {
+    const d = aUnica(email({}, [IDA, VOLTA]), [passagem()], [VOOS[1]]);
+    expect(d).toMatchObject({ kind: "update", bookingId: "b1", desmarcada: true });
+    expect(d.mudanca?.entra).toHaveLength(1);
+  });
+
+  it("G4: nada cadastrado; compra + e-mail sem código com a ida em outro dia → a compra continua nova e marcada (a pergunta da linha 9 só vale contra passagem cadastrada)", () => {
+    const d = decidir(
+      [
+        {
+          ...email({ locator: "ABC123", amount: "800,00" }, [IDA, VOLTA], "compra"),
+          receivedAt: "2026-11-01T10:00:00Z",
+        },
+        email({}, [["SDU", "CGH", "2026-12-15T07:00"], VOLTA], "outro"),
+      ],
+      [],
+      [],
+    );
+    expect(d.find((x) => x.id === "compra")).toEqual({
+      id: "compra",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+    });
+    expect(d.find((x) => x.id === "outro")).toMatchObject({ kind: "new", desmarcada: true });
+    expect(d.find((x) => x.id === "outro")?.pergunta).toBeUndefined();
+  });
+
+  describe("M1: duas passagens cadastradas com o mesmo código", () => {
+    const antiga = passagem({ id: "a0" });
+    const voosDaAntiga = [
+      { ...voo("a-ida", "SDU", "CGH", "2025-03-10T10:00:00.000Z"), booking_id: "a0" },
+      { ...voo("a-volta", "CGH", "SDU", "2025-03-12T22:00:00.000Z"), booking_id: "a0" },
+    ];
+    const duas = (c: Candidate) =>
+      decidir([c], [antiga, passagem()], [...voosDaAntiga, ...VOOS])[0];
+
+    it("a remarcação vai para a que tem os trechos do e-mail (rota e dia), não para a de menor id", () => {
+      const d = duas(email({ locator: "ABC123" }, [["SDU", "CGH", "2026-12-14T09:00"], VOLTA]));
+      expect(d).toMatchObject({ kind: "update", bookingId: "b1" });
+      expect(d.mudanca?.muda.map((m) => m.id)).toEqual(["f-ida"]);
+    });
+
+    it("o cancelamento também", () => {
+      const d = duas(email({ locator: "ABC123", status: "cancelled" }, [IDA, VOLTA]));
+      expect(d).toMatchObject({ kind: "cancel", bookingId: "b1" });
+    });
+
+    it("se o e-mail não bate com os trechos de nenhuma (ou bate com as duas), o app não escolhe: linha desmarcada, com aviso", () => {
+      const d = duas(email({ locator: "ABC123" }, [["SDU", "CGH", "2027-05-01T09:00"]]));
+      expect(d).toMatchObject({
+        kind: "new",
+        desmarcada: true,
+        aviso: "Há mais de uma passagem cadastrada com o código ABC123: confira antes de importar.",
+      });
+    });
+  });
+
+  it("M2: passagem ativa + cancelamento (mais velho) + lembrete (mais novo), mesmo código → 'Já cadastrada', mas com o aviso do cancelamento", () => {
+    const d = decidir([
+      {
+        ...email({ locator: "ABC123", status: "cancelled" }, [IDA, VOLTA], "cancelamento"),
+        receivedAt: "2026-12-01T10:00:00Z",
+      },
+      email({ locator: "ABC123" }, [IDA, VOLTA], "lembrete"),
+    ]);
+    expect(d.find((x) => x.id === "lembrete")).toMatchObject({
+      kind: "duplicate",
+      coveredBy: "b1",
+      aviso: "Há um cancelamento anterior do código ABC123: confira antes de importar.",
+    });
+  });
+});

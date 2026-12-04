@@ -127,7 +127,13 @@ export async function importCandidatesAction(
         // mudaram. Os trechos cadastrados vêm com o id; o que o e-mail não cita fica como
         // está. O valor, a data da compra e a etiqueta são os da passagem cadastrada.
         if (!d.junta) throw new Recusa("Confira esta passagem.");
-        const merged = d.junta.draft;
+        // "Remarcada" é uma marca do dono na passagem: um e-mail não a tira.
+        const eraRemarcada =
+          trips.bookings.find((b) => b.id === d.bookingId)?.status === "rebooked";
+        const merged =
+          eraRemarcada && d.junta.draft.status === "active"
+            ? { ...d.junta.draft, status: "rebooked" as const }
+            : d.junta.draft;
         const parsed = draftSchema.safeParse(merged);
         if (!parsed.success)
           throw new Recusa(parsed.error.issues[0]?.message ?? "Confira esta passagem.");

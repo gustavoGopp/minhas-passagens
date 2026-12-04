@@ -13,11 +13,15 @@
 //   naquele horário;
 // - entrar MARCADA uma proposta que tira trecho, que tem pergunta, que mexe em passagem
 //   cancelada, ou um cancelamento que não veio com o mesmo código da passagem.
+// - (revisão, rodada 1) entrar MARCADA uma mudança em que algum e-mail do grupo não tem o
+//   código da passagem; entrar MARCADA como nova uma linha com exatamente os mesmos voos
+//   de uma passagem cadastrada ativa; um cancelamento com o código de uma única passagem
+//   ativa terminar em "Já cadastrada" sem aviso.
 // Não cobre: se a passagem escolhida é a "certa" quando duas servem (aí a regra é não
 // escolher), nem e-mails de verdade.
 import { expect, it } from "vitest";
-import { emptyDraft, type BookingRow, type FlightRow } from "@/lib/trips/draft";
-import { decideCandidates, type Candidate } from "./dedupe";
+import { draftFromRows, emptyDraft, type BookingRow, type FlightRow } from "@/lib/trips/draft";
+import { AVISO_CANCELA_OUTRO_TRECHO, decideCandidates, type Candidate } from "./dedupe";
 
 let semente = 987654;
 const r = () => (semente = (semente * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -157,6 +161,33 @@ it("importação contra passagens cadastradas: nenhuma garantia quebra em 3.000 
     const propostas = d.filter((x) => x.kind === "update" || x.kind === "cancel");
     if (new Set(propostas.map((x) => x.bookingId)).size !== propostas.length)
       problema("DUAS PROPOSTAS PARA A MESMA PASSAGEM");
+    const voosDe = (legs: { origin: string; departure_local: string }[]) =>
+      legs
+        .map((l) => `${l.origin}${l.departure_local.slice(0, 16)}`)
+        .sort()
+        .join();
+    for (const x of d.filter((y) => y.kind === "new" && !y.desmarcada)) {
+      const draft = x.junta?.draft ?? porId.get(x.id)!.draft;
+      const repetida = bookings.some(
+        (b) =>
+          b.status !== "cancelled" &&
+          voosDe(
+            draftFromRows(
+              b,
+              flights.filter((f) => f.booking_id === b.id),
+            ).legs,
+          ) === voosDe(draft.legs),
+      );
+      if (repetida) problema("NOVA MARCADA COM OS MESMOS VOOS DE UMA CADASTRADA");
+    }
+    for (const e of lote.filter((y) => y.draft.status === "cancelled" && y.draft.locator)) {
+      const doCodigo = bookings.filter((b) => b.locator === e.draft.locator);
+      if (doCodigo.length !== 1 || doCodigo[0].status === "cancelled") continue;
+      const linha =
+        d.find((y) => (y.junta?.de ?? [y.id]).includes(e.id)) ?? d.find((y) => y.id === e.id);
+      if (linha?.kind === "duplicate" && linha.coveredBy === doCodigo[0].id && !linha.aviso)
+        problema("CANCELAMENTO DO MESMO CODIGO SUMIU COMO JA CADASTRADA");
+    }
     for (const x of propostas) {
       const passagem = bookings.find((b) => b.id === x.bookingId);
       if (!passagem) {
@@ -184,7 +215,10 @@ it("importação contra passagens cadastradas: nenhuma garantia quebra em 3.000 
         const todos = (x.junta?.draft.legs ?? []).every((l) =>
           cancelados.has(dia(l.origin, l.departure_local)),
         );
-        if (!todos) problema("CANCELOU SEM CITAR TODOS OS TRECHOS");
+        // Exceção: o cancelamento do mesmo código que cita outro trecho aparece, sempre
+        // desmarcado e com aviso, para o dono decidir.
+        const outroTrecho = x.aviso === AVISO_CANCELA_OUTRO_TRECHO && x.desmarcada;
+        if (!todos && !outroTrecho) problema("CANCELOU SEM CITAR TODOS OS TRECHOS");
         const peloCodigo = cancelamentos.every(
           (e) => passagem.locator && e.draft.locator === passagem.locator,
         );
@@ -204,9 +238,14 @@ it("importação contra passagens cadastradas: nenhuma garantia quebra em 3.000 
         problema("TRECHO MUDOU SEM E-MAIL COM O HORARIO NOVO");
       if (m.entra.some((t) => !citados.has(`${origemDe(t.rota)}${t.depois}`)))
         problema("TRECHO ENTROU SEM E-MAIL QUE O CITE");
-      const duvida = m.sai.length > 0 || x.pergunta || passagem.status === "cancelled";
+      const semOCodigo = grupo.some(
+        (e) => !passagem.locator || e.draft.locator !== passagem.locator,
+      );
+      const duvida =
+        semOCodigo || m.sai.length > 0 || x.pergunta || passagem.status === "cancelled";
       if (duvida && !x.desmarcada) problema("PROPOSTA COM DUVIDA VEIO MARCADA");
     }
   }
   expect(ruins).toEqual([]);
+  expect(porTipo.size).toBe(0);
 }, 120_000);

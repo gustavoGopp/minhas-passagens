@@ -145,6 +145,21 @@ describe("importar um e-mail de passagem já cadastrada", () => {
     expect(depois.voos).toEqual([antes.voos[0]]);
   });
 
+  it("passagem marcada pelo dono como 'remarcada' + remarcação do mesmo código → a ida muda e a marca continua", async () => {
+    const db = admin();
+    await db.from("bookings").update({ status: "rebooked" }).eq("id", passagem);
+    const r = await chegaEImporta(
+      rascunho({ locator: "ABC123" }, [["SDU", "CGH", "2026-12-14T09:00"]]),
+    );
+    expect(r).toMatchObject({ updated: 1, errors: [] });
+    const depois = await gravado();
+    expect(depois.passagens).toMatchObject([{ status: "rebooked", amount_cents: 80000 }]);
+    expect(depois.voos.map((v) => v.departs_at)).toEqual([
+      "2026-12-14T12:00:00+00:00",
+      "2026-12-17T22:00:00+00:00",
+    ]);
+  });
+
   it("cancelamento com o mesmo código que cita os dois trechos → a passagem fica cancelada, com os dois trechos", async () => {
     const antes = await gravado();
     const r = await chegaEImporta(

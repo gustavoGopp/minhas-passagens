@@ -495,19 +495,28 @@ function avisosDosSeparados(montes: Monte[]): Map<Monte, string> {
 export function agrupar(emails: Email[]): Grupo[] {
   const ordem = [...emails].sort(antes);
   const montes: Monte[] = [];
-  const porCodigo = new Map<string, Monte>();
+  const porCodigo = new Map<string, Monte[]>();
   for (const e of ordem) {
     const codigo = maiusculas(e.draft.locator);
-    const monte = codigo ? porCodigo.get(codigo) : undefined;
-    // Duas passagens cadastradas com o mesmo código continuam duas.
-    if (monte && !(e.cadastrada && temCadastrada(monte))) {
+    const doCodigo = (codigo && porCodigo.get(codigo)) || [];
+    // Duas passagens cadastradas com o mesmo código continuam duas (elas vêm primeiro).
+    // O e-mail vai para a única que tem um trecho dele (rota e dia); se nenhuma ou mais
+    // de uma tem, o app não escolhe: o e-mail fica à parte.
+    const batem =
+      doCodigo.length > 1
+        ? doCodigo.filter((m) =>
+            emComum(conjunto(e.draft, rotaEDia), conjunto(resumo(m), rotaEDia)),
+          )
+        : doCodigo;
+    const monte = !e.cadastrada && batem.length === 1 ? batem[0] : undefined;
+    if (monte) {
       monte.membros.push(e);
       monte.elos.add("codigo");
       continue;
     }
     const novo = { membros: [e], elos: new Set<Elo>() };
     montes.push(novo);
-    if (codigo && !monte) porCodigo.set(codigo, novo);
+    if (codigo) porCodigo.set(codigo, [...doCodigo, novo]);
   }
 
   // Agência × companhia: só pares em que cada lado tem uma única candidata.
@@ -530,7 +539,9 @@ export function agrupar(emails: Email[]): Grupo[] {
     const solto = (v: Monte) => v.membros.length === 1 && !v.membros[0].draft.locator.trim();
     const todas = montes.flatMap((v) => {
       if (v === proprio || (solto(v) && antes(e, v.membros[0]) < 0)) return [];
-      const elo: Elo | null = semCodigoEntra(e, v) ?? (substituiPorRota(e, v) ? "substitui" : null);
+      // A remarcação para outro dia (linha 9) só vale contra passagem JÁ cadastrada.
+      const substitui = temCadastrada(v) && substituiPorRota(e, v);
+      const elo: Elo | null = semCodigoEntra(e, v) ?? (substitui ? "substitui" : null);
       const fraca = solto(v) && !temValor(v.membros[0].draft);
       // Sem código e sem valor dos dois lados só se juntam pelo MESMO voo: em horários
       // diferentes podem ser dois voos de verdade.

@@ -68,11 +68,13 @@ function view(
   juntoComOutraLinha: boolean,
   /** A passagem da linha em que este e-mail entrou, quando entrou em outra. */
   passagemDaOutraLinha: Pick<Candidate["draft"], "locator" | "legs"> | undefined,
-  /** A passagem cadastrada em que esta linha mexe está cancelada. */
-  estaCancelada: boolean,
+  /** A passagem cadastrada em que esta linha mexe. */
+  cadastrada: { locator: string | null; status: string } | undefined,
 ): CandidateView {
   // Vários e-mails da mesma passagem: a linha mostra a passagem já juntada.
   const draft = d?.junta?.draft ?? c.draft;
+  const codigoMudou =
+    (cadastrada?.locator ?? "").trim().toUpperCase() !== draft.locator.trim().toUpperCase();
   const avisos = [
     d?.aviso ?? d?.junta?.aviso,
     c.receivedAt ? yearWarning(draft, c.receivedAt) : null,
@@ -88,8 +90,13 @@ function view(
     desmarcada: d?.desmarcada ?? false,
     mudancas: [
       // Passagem cadastrada como cancelada que um e-mail mais novo cita de novo.
-      ...(d?.kind === "update" && estaCancelada
+      ...(d?.kind === "update" && cadastrada?.status === "cancelled"
         ? ["A passagem está cancelada no app; ao importar, volta a valer."]
+        : []),
+      ...(d?.kind === "update" && codigoMudou
+        ? [
+            `O código da passagem passa de ${cadastrada?.locator || "nenhum"} para ${draft.locator}.`,
+          ]
         : []),
       ...linhasDaMudanca(d?.mudanca),
     ],
@@ -190,7 +197,7 @@ async function Review({
       d,
       Boolean(d?.coveredBy && ids.has(d.coveredBy)),
       outra?.junta?.draft ?? candidates.find((x) => x.id === outra?.id)?.draft,
-      cadastrada?.status === "cancelled",
+      cadastrada,
     );
   });
   const count = (k: CandidateView["kind"]) => items.filter((i) => i.kind === k).length;
