@@ -2305,7 +2305,7 @@ test("Monitor sem nome e piloto: leves", async ({ page, context, baseURL }, info
   await expect(topo.getByRole("heading", { level: 1 })).toHaveText("SDU → CGH");
   await expect(topo).toContainText("segunda até 08:00");
   await expect(topo.getByText("SDU → CGH")).toHaveCount(1);
-  await expect(topo.getByText(/alvo R\$ 400/i)).toHaveCount(1);
+  await expect(topo.getByText(/alvo R\$\s400/i)).toHaveCount(1);
   await conferirTela(page, info, "monitor-sem-nome");
 
   // L10: o piloto explica em palavras simples; os nomes técnicos ficam em "Detalhes".
