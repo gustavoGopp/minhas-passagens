@@ -416,20 +416,17 @@ export function agrupar(emails: Email[]): Grupo[] {
   for (const e of ordem.filter((x) => !x.draft.locator.trim())) {
     const proprio = montes.find((m) => m.membros.includes(e));
     if (!proprio || proprio.membros.length > 1) continue;
-    // Outro e-mail sem código, sozinho: nunca é candidata de um cancelamento mais velho
-    // (o cancelamento sumiria dentro dele). E, se for mais novo ou sem valor, só conta
-    // quando não há outra candidata: assim dois lembretes sem código não se anulam, e um
+    // Outro e-mail sem código, sozinho, só é candidata se for mais velho e tiver valor
+    // (uma compra sem código). Assim dois lembretes sem código não se anulam, e um
     // e-mail que chegou depois não disputa com a passagem que o cancelamento cancela.
-    const solto = (v: Monte) => v.membros.length === 1 && !v.membros[0].draft.locator.trim();
-    const todas = montes.flatMap((v) => {
-      const depois = antes(e, v.membros[0]) < 0;
-      if (v === proprio || (solto(v) && depois && e.draft.status === "cancelled")) return [];
-      const elo = semCodigoEntra(e, v);
-      const fraca = solto(v) && (depois || !temValor(v.membros[0].draft));
-      return elo ? [{ v, elo, fraca }] : [];
+    const soltoQueNaoConta = (v: Monte) =>
+      v.membros.length === 1 &&
+      !v.membros[0].draft.locator.trim() &&
+      (antes(e, v.membros[0]) < 0 || !temValor(v.membros[0].draft));
+    const destinos = montes.flatMap((v) => {
+      const elo = v === proprio || soltoQueNaoConta(v) ? null : semCodigoEntra(e, v);
+      return elo ? [{ v, elo }] : [];
     });
-    const fortes = todas.filter((d) => !d.fraca);
-    const destinos = fortes.length ? fortes : todas;
     if (destinos.length === 1) unir(montes, destinos[0].v, proprio, destinos[0].elo);
   }
 

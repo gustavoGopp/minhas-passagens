@@ -951,14 +951,59 @@ describe("e-mails sem código entre si", () => {
     });
   });
 
-  it("dois lembretes sem código e sem valor, sem a compra no lote: uma linha só, marcada", () => {
-    const unica = aUnica([
+  // Registro (decisão do dono de 04/12, opção B): fica assim neste PR; a regra que
+  // junta os dois ("um e-mail nunca puxa candidata mais nova") vai no PR da issue 115.
+  it("dois lembretes sem código e sem valor, sem a compra no lote: duas linhas desmarcadas, com aviso", () => {
+    const d = decidir([
       email("lembrete-1", "2026-12-10T08:00", {}, [IDA]),
       email("lembrete-2", "2026-12-12T08:00", {}, [IDA]),
     ]);
-    expect(unica.junta!.de.sort()).toEqual(["lembrete-1", "lembrete-2"]);
-    expect(unica.desmarcada).toBeUndefined();
-    expect(unica.aviso).toBeUndefined();
+    const AVISO = "Parece a mesma passagem de outra linha: confira antes de importar.";
+    expect(d.map((x) => [x.id, x.kind, Boolean(x.junta), x.desmarcada ?? false, x.aviso])).toEqual([
+      ["lembrete-1", "new", false, true, AVISO],
+      ["lembrete-2", "new", false, true, AVISO],
+    ]);
+  });
+
+  // Regressões achadas na 7ª revisão, no commit 0fc7f5b (vistas falhar nele).
+  it("compra SEM código + cancelamento sem código + e-mail sem código mais novo: a passagem fica cancelada; o e-mail novo não a reativa", () => {
+    const d = decidir([
+      email("compra-sem-codigo", "2026-11-01T10:00", { amount: "800,00" }, [IDA]),
+      email("cancelamento", "2026-11-10T09:00", { status: "cancelled" }, [IDA]),
+      email("sem-codigo", "2026-12-12T08:00", {}, [IDA]),
+    ]);
+    const cancelada = d.find((x) => x.id === "cancelamento")!;
+    expect(cancelada.junta!.de.sort()).toEqual(["cancelamento", "compra-sem-codigo"]);
+    expect(cancelada.junta!.draft).toMatchObject({ status: "cancelled", amount: "800,00" });
+    expect(cancelada.desmarcada).toBe(true);
+    expect(d.find((x) => x.id === "sem-codigo")).toMatchObject({
+      kind: "new",
+      desmarcada: true,
+      aviso: HA_CANCELAMENTO(""),
+    });
+    expect(d.find((x) => x.id === "sem-codigo")!.junta).toBeUndefined();
+  });
+
+  it("lembrete sem código + cancelamento sem código + lembrete sem código mais novo: o cancelamento não é desfeito", () => {
+    const d = decidir([
+      email("lembrete-1", "2026-11-05T10:00", {}, [IDA]),
+      email("cancelamento", "2026-11-10T09:00", { status: "cancelled" }, [IDA]),
+      email("lembrete-2", "2026-12-12T08:00", {}, [IDA]),
+    ]);
+    const marcadasEAtivas = d.filter(
+      (x) => x.kind === "new" && !x.desmarcada && (x.junta?.draft.status ?? "active") === "active",
+    );
+    expect(marcadasEAtivas).toEqual([]);
+  });
+
+  it("duas compras sem código do mesmo voo + lembrete sem código mais novo: empate, o lembrete fica à parte", () => {
+    const d = decidir([
+      email("compra-1", "2026-11-01T10:00", { amount: "400,00" }, [IDA]),
+      email("compra-2", "2026-11-02T10:00", { amount: "350,00" }, [IDA]),
+      email("lembrete", "2026-12-12T08:00", {}, [IDA]),
+    ]);
+    expect(d.every((x) => !x.junta)).toBe(true);
+    expect(d.find((x) => x.id === "lembrete")).toMatchObject({ kind: "new", desmarcada: true });
   });
 
   it("cancelamento sem código + e-mail sem código mais novo, sem a compra no lote: o cancelamento não some dentro do e-mail novo", () => {

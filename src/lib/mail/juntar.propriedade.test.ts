@@ -16,6 +16,13 @@
 //   marcada: mesmo voo, ou mesma rota e dia quando é pedido × companhia ou quando o
 //   cancelamento não tem código. Ficam de fora, de propósito: dois códigos de companhia
 //   diferentes, e a compra (com valor ou código) feita depois do cancelamento.
+// - uma linha ativa e marcada conter um cancelamento (com ou sem código) que cita todos os
+//   trechos dela, sem um e-mail mais novo que ele com valor ou com código (7ª revisão).
+//   Atenção: com este sorteio, essa garantia NÃO chega ao caso da 7ª revisão (compra sem
+//   código + cancelamento sem código + e-mail sem código mais novo); quem o segura são os
+//   testes de regressão em dedupe.test.ts. Um sorteio com mais e-mails sem código chega
+//   lá, mas acha outro caso (agência + companhia com a ida em dias diferentes), que fica
+//   para o PR da issue 115.
 // Não cobre: passagens já cadastradas, nem se o cancelamento sem código escolheu a
 // passagem "certa" quando só uma serve.
 import { expect, it } from "vitest";
@@ -181,6 +188,24 @@ it("juntar e-mails: nenhuma das garantias quebra em 3.000 conjuntos sorteados", 
           !(u.nomes.size && v.nomes.size && !cruza(u.nomes, v.nomes));
         if (!compativel || !u.ativa || u.x.desmarcada) continue;
         if (v.ativa && !u.pago) problema("SEM VALOR, PARECIDA E MARCADA");
+      }
+      // Cancelamento DENTRO da linha, citando todos os trechos dela: a linha só pode estar
+      // ativa e marcada se depois dele veio um e-mail com valor ou com código.
+      if (u.ativa && !u.x.desmarcada) {
+        const dia = (l: { origin: string; destination: string; departure_local: string }) =>
+          `${l.origin}${l.destination}${l.departure_local.slice(0, 10)}`;
+        const daLinha = (u.x.junta?.draft ?? u.m[0].draft).legs.map(dia);
+        for (const c of u.m.filter((e) => e.draft.status === "cancelled")) {
+          const citados = new Set(c.draft.legs.map(dia));
+          const depoisDele = u.m.filter(
+            (e) => (e.receivedAt.localeCompare(c.receivedAt) || e.id.localeCompare(c.id)) > 0,
+          );
+          if (
+            daLinha.every((t) => citados.has(t)) &&
+            !depoisDele.some((e) => e.draft.amount || e.draft.locator)
+          )
+            problema("CANCELADA VOLTOU A ATIVA SEM COMPRA NEM CODIGO NOVO");
+        }
       }
       // Cancelamentos: olha os trechos que os e-mails de cancelamento citam.
       for (const v of linhas) {
