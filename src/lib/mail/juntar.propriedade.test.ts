@@ -10,6 +10,9 @@
 // - dois trechos da mesma rota vindos de e-mails que só têm um trecho naquela rota;
 // - um código cujo e-mail mais novo cancela todos os trechos aparecer numa linha ativa e
 //   marcada para importar.
+// - códigos diferentes juntados que não sejam um pedido (agência) e um código de companhia;
+// - linha sem valor, ativa, com o mesmo voo de outra linha ativa compatível, ficar marcada;
+// - havendo linha cancelada, uma linha ativa mais antiga com o mesmo voo ficar marcada.
 // Não cobre: passagens já cadastradas, nem se o cancelamento sem código escolheu a
 // passagem "certa" quando só uma serve.
 import { expect, it } from "vitest";
@@ -142,6 +145,53 @@ it("juntar e-mails: nenhuma das garantias quebra em 3.000 conjuntos sorteados", 
       if (!m.some((c) => c.draft.status === "cancelled") && x.junta.draft.status === "cancelled")
         problema("CANCELOU SEM CANCELAMENTO");
     }
+    // Garantias do plano B, olhando as linhas que sobram para importar.
+    const linhas = d
+      .filter((x) => x.kind === "new")
+      .map((x) => {
+        const m = (x.junta?.de ?? [x.id]).map((id) => por.get(id)!);
+        return {
+          x,
+          m,
+          ativa: (x.junta?.draft ?? m[0].draft).status !== "cancelled",
+          pago: m.some((c) => c.draft.amount),
+          voos: new Set(
+            m.flatMap((c) =>
+              c.draft.legs.map((l) => `${l.origin}${l.destination}${l.departure_local}`),
+            ),
+          ),
+          nomes: new Set(m.flatMap((c) => c.draft.legs.map((l) => l.passenger).filter(Boolean))),
+          cias: new Set(m.map((c) => c.draft.airline)),
+        };
+      });
+    const cruza = (a: Set<string>, b: Set<string>) => [...a].some((v) => b.has(v));
+    for (const u of linhas) {
+      const codigos = [...new Set(u.m.filter((c) => c.draft.locator).map((c) => c.draft.locator))];
+      const deCia = codigos.filter((c) => u.m.some((e) => e.draft.locator === c && cia6(e)));
+      if (codigos.length > 2 || (codigos.length === 2 && deCia.length !== 1))
+        problema("JUNTOU CODIGOS QUE NAO SAO PEDIDO E COMPANHIA");
+      for (const v of linhas) {
+        const compativel =
+          u !== v &&
+          cruza(u.voos, v.voos) &&
+          cruza(u.cias, v.cias) &&
+          !(u.nomes.size && v.nomes.size && !cruza(u.nomes, v.nomes));
+        if (!compativel || !u.ativa || u.x.desmarcada) continue;
+        if (v.ativa && !u.pago) problema("SEM VALOR, PARECIDA E MARCADA");
+        const cancelamentos = v.m.filter((c) => c.draft.status === "cancelled");
+        const ultimoCancelamento = cancelamentos.sort(
+          (a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id),
+        )[cancelamentos.length - 1];
+        const maisVelha =
+          ultimoCancelamento &&
+          u.m.some(
+            (c) =>
+              (c.receivedAt.localeCompare(ultimoCancelamento.receivedAt) ||
+                c.id.localeCompare(ultimoCancelamento.id)) < 0,
+          );
+        if (!v.ativa && maisVelha) problema("HA CANCELAMENTO PARECIDO E A LINHA ESTA MARCADA");
+      }
+    }
     // Código cujo e-mail mais novo cancela todos os trechos que os e-mails dele citam.
     for (const codigo of new Set(emails.map((e) => e.draft.locator).filter(Boolean))) {
       const doCodigo = emails
@@ -155,7 +205,9 @@ it("juntar e-mails: nenhuma das garantias quebra em 3.000 conjuntos sorteados", 
         ultimo.draft.status === "cancelled" &&
         doCodigo.every((e) => e.draft.legs.every((l) => citados.has(chave(l))));
       if (!cancelaTudo) continue;
-      const linha = d.find((x) => x.id === ultimo.id || x.junta?.de.includes(ultimo.id));
+      // A linha que representa a passagem onde o cancelamento está (não a "duplicada").
+      const linha =
+        d.find((x) => x.junta?.de.includes(ultimo.id)) ?? d.find((x) => x.id === ultimo.id);
       const situacao = (linha?.junta?.draft ?? ultimo.draft).status;
       const soDoCodigo = (linha?.junta?.de ?? [ultimo.id]).every(
         (id) => por.get(id)!.draft.locator === codigo,

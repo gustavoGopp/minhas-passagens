@@ -60,6 +60,11 @@ function aUnica(candidates: Candidate[]) {
   return novas[0];
 }
 
+const HA_CANCELAMENTO = (codigo: string) =>
+  codigo
+    ? `Há um cancelamento (código ${codigo}) que parece desta passagem: confira antes de importar.`
+    : "Há um cancelamento sem código que parece desta passagem: confira antes de importar.";
+
 const trechosDe = (d: BookingDraft) =>
   d.legs.map((l) => `${l.origin}-${l.destination} ${l.departure_local}`);
 
@@ -441,17 +446,21 @@ describe("uma passagem tem no máximo um código de companhia", () => {
     expect(d.find((x) => x.id === "compra-ana")!.junta).toBeUndefined();
   });
 
-  it("o cancelamento com o código de outra pessoa não cancela a minha compra", () => {
+  it("o cancelamento com o código de outra pessoa não cancela a minha compra (ela só vem desmarcada, com aviso)", () => {
     const d = decidir([
       anaSemNome(),
       email("lembrete-bruno", "2026-11-02T10:05", { locator: "BBB222" }, [IDA]),
       email("cancel-bruno", "2026-11-03T10:00", { locator: "BBB222", status: "cancelled" }, [IDA]),
     ]);
+    // A compra continua inteira e ativa. Como há no lote um cancelamento do mesmo voo,
+    // sem nome que diga de quem é, ela vem desmarcada, com aviso (5ª revisão).
     expect(d.find((x) => x.id === "compra-ana")).toEqual({
       id: "compra-ana",
       kind: "new",
       bookingId: null,
       coveredBy: null,
+      desmarcada: true,
+      aviso: HA_CANCELAMENTO("BBB222"),
     });
     expect(d.find((x) => x.id === "cancel-bruno")!.junta!.draft.status).toBe("cancelled");
   });
@@ -511,16 +520,16 @@ describe("e-mail sem código: avisos e cancelamentos", () => {
     expect(unica.junta!.aviso).toBe("Juntado por rota e dia; horário diferente: confira.");
   });
 
-  it("cancelamento sem código que serve para duas passagens ativas do mesmo voo: não cancela nenhuma; fica à parte, desmarcado", () => {
+  it("cancelamento sem código que serve para duas passagens ativas do mesmo voo: não cancela nenhuma; as três linhas vêm desmarcadas, as compras com aviso", () => {
     const d = decidir([
       email("compra-1", "2026-11-01T10:00", { locator: "AAA111", amount: "400,00" }, [IDA]),
       email("compra-2", "2026-11-02T10:00", { locator: "BBB222", amount: "350,00" }, [IDA]),
       email("cancelamento", "2026-11-10T09:00", { status: "cancelled" }, [IDA]),
     ]);
-    expect(d.map((x) => [x.id, x.kind, Boolean(x.junta), x.desmarcada ?? false])).toEqual([
-      ["compra-1", "new", false, false],
-      ["compra-2", "new", false, false],
-      ["cancelamento", "new", false, true],
+    expect(d.map((x) => [x.id, x.kind, Boolean(x.junta), x.desmarcada ?? false, x.aviso])).toEqual([
+      ["compra-1", "new", false, true, HA_CANCELAMENTO("")],
+      ["compra-2", "new", false, true, HA_CANCELAMENTO("")],
+      ["cancelamento", "new", false, true, undefined],
     ]);
   });
 
@@ -625,17 +634,21 @@ describe("plano B: códigos diferentes não se juntam sozinhos fora de agência 
       email("lembrete-certo", "2026-12-12T08:00", { locator: "ABC123" }, [IDA]),
       email("cancel-outro", "2026-12-13T08:00", { locator: "XYZ789", status: "cancelled" }, [IDA]),
     ]);
-    expect(d.find((x) => x.id === "agencia")).toEqual({
+    // A passagem da agência continua inteira (ida e volta, R$ 800). Como há um
+    // cancelamento do mesmo voo no lote, ela e o lembrete vêm desmarcados, com aviso.
+    const daAgencia = d.find((x) => x.id === "agencia")!;
+    expect(daAgencia).toEqual({
       id: "agencia",
       kind: "new",
       bookingId: null,
       coveredBy: null,
+      desmarcada: true,
+      aviso: HA_CANCELAMENTO("XYZ789"),
     });
-    // A outra candidata (XYZ789) terminou cancelada: o aviso aponta para a agência.
     expect(d.find((x) => x.id === "lembrete-certo")).toMatchObject({
       kind: "new",
       desmarcada: true,
-      aviso: PARECE("PED998877"),
+      aviso: HA_CANCELAMENTO("XYZ789"),
     });
     const outro = d.find((x) => x.id === "cancel-outro")!;
     expect(outro.junta!.de.sort()).toEqual(["cancel-outro", "lembrete-outro"]);
@@ -754,6 +767,159 @@ describe("decisão do dono de 04/12, reforço da quarta revisão: a companhia co
       kind: "new",
       desmarcada: true,
       aviso: "Parece a mesma passagem da agência: confira antes de importar.",
+    });
+  });
+});
+
+// Quinta revisão em sessão limpa do PR 148: o avesso do plano B. Um cancelamento que não
+// é juntado (códigos diferentes, empate) não pode deixar a passagem parecida entrar
+// ativa, marcada e sem aviso.
+describe("há um cancelamento no lote que parece de outra linha: ela vem desmarcada, com aviso", () => {
+  const agencia = (trechos: Trecho[] = [IDA, VOLTA], campos: Partial<BookingDraft> = {}) =>
+    email(
+      "agencia",
+      "2026-11-01T10:00",
+      {
+        locator: "PED998877",
+        amount: "800,00",
+        channel: "agency",
+        seller: "Agência Fictícia",
+        ...campos,
+      },
+      trechos,
+    );
+  const IDA_0740: Trecho = ["SDU", "CGH", "2026-12-14T07:40"];
+  const linha = (d: ReturnType<typeof decidir>, id: string) => d.find((x) => x.id === id)!;
+
+  it("agência + companhia com horário diferente + cancelamento da companhia", () => {
+    const d = decidir([
+      agencia(),
+      email("companhia", "2026-11-01T10:05", { locator: "ABC123" }, [IDA_0740, VOLTA]),
+      email("cancelamento", "2026-11-20T09:00", { locator: "ABC123", status: "cancelled" }, [
+        IDA_0740,
+        VOLTA,
+      ]),
+    ]);
+    expect(linha(d, "agencia")).toMatchObject({
+      desmarcada: true,
+      aviso: HA_CANCELAMENTO("ABC123"),
+    });
+    expect(linha(d, "agencia").junta).toBeUndefined();
+    expect(linha(d, "cancelamento")).toMatchObject({ kind: "new", desmarcada: true });
+  });
+
+  it("agência + companhia + lembrete de outra pessoa (empate) + cancelamento da companhia", () => {
+    const d = decidir([
+      agencia(),
+      email("companhia", "2026-11-01T10:05", { locator: "ABC123" }, [IDA, VOLTA]),
+      email("lembrete-outro", "2026-11-02T10:00", { locator: "XYZ789" }, [IDA, VOLTA]),
+      email("cancelamento", "2026-11-20T09:00", { locator: "ABC123", status: "cancelled" }, [
+        IDA,
+        VOLTA,
+      ]),
+    ]);
+    expect(linha(d, "agencia")).toMatchObject({
+      desmarcada: true,
+      aviso: HA_CANCELAMENTO("ABC123"),
+    });
+    expect(linha(d, "lembrete-outro")).toMatchObject({ desmarcada: true });
+  });
+
+  it("agência + lembrete com horário diferente + cancelamento sem código", () => {
+    const d = decidir([
+      agencia([IDA]),
+      email("lembrete", "2026-12-10T08:00", { locator: "ABC123" }, [IDA_0740]),
+      email("cancelamento", "2026-12-11T08:00", { status: "cancelled" }, [IDA_0740]),
+    ]);
+    expect(linha(d, "agencia")).toMatchObject({ desmarcada: true, aviso: HA_CANCELAMENTO("") });
+    expect(linha(d, "lembrete")).toMatchObject({ desmarcada: true });
+    expect(linha(d, "cancelamento")).toMatchObject({ kind: "new", desmarcada: true });
+  });
+
+  it("agência com valor + companhia com valor + cancelamento sem código", () => {
+    const d = decidir([
+      agencia(),
+      email("companhia", "2026-11-01T10:05", { locator: "ABC123", amount: "800,00" }, [IDA, VOLTA]),
+      email("cancelamento", "2026-11-20T09:00", { status: "cancelled" }, [IDA, VOLTA]),
+    ]);
+    expect(linha(d, "agencia")).toMatchObject({ desmarcada: true, aviso: HA_CANCELAMENTO("") });
+    expect(linha(d, "companhia")).toMatchObject({ desmarcada: true });
+  });
+
+  it("agência + cancelamento da companhia, sem a confirmação no lote", () => {
+    const d = decidir([
+      agencia(),
+      email("cancelamento", "2026-11-20T09:00", { locator: "ABC123", status: "cancelled" }, [
+        IDA,
+        VOLTA,
+      ]),
+    ]);
+    expect(linha(d, "agencia")).toMatchObject({
+      desmarcada: true,
+      aviso: HA_CANCELAMENTO("ABC123"),
+    });
+  });
+
+  it("compra feita DEPOIS do cancelamento (cancelou e comprou de novo) não leva o aviso", () => {
+    const d = decidir([
+      compra(),
+      email("cancelamento", "2026-11-10T09:00", { locator: "ABC123", status: "cancelled" }, [
+        IDA,
+        VOLTA,
+      ]),
+      email("compra-nova", "2026-11-11T10:00", { locator: "NOVO99", amount: "900,00" }, [
+        IDA,
+        VOLTA,
+      ]),
+    ]);
+    expect(linha(d, "compra-nova")).toEqual({
+      id: "compra-nova",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+    });
+  });
+
+  it("com nomes de passageiro diferentes, o cancelamento de outra pessoa não desmarca a minha compra", () => {
+    const d = decidir([
+      compra([["SDU", "CGH", "2026-12-14T07:00", "ANA FICTICIA"]]),
+      email("cancel-bruno", "2026-11-03T10:00", { locator: "BBB222", status: "cancelled" }, [
+        ["SDU", "CGH", "2026-12-14T07:00", "BRUNO FICTICIO"],
+      ]),
+    ]);
+    expect(linha(d, "compra")).toEqual({
+      id: "compra",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+    });
+  });
+});
+
+describe("e-mails sem código entre si", () => {
+  it("compra + cancelamento sem código + e-mail sem código mais novo: o cancelamento entra na compra; o e-mail novo não a reativa", () => {
+    const d = decidir([
+      compra(),
+      email("cancelamento", "2026-11-10T09:00", { status: "cancelled" }, [IDA, VOLTA]),
+      email("sem-codigo", "2026-12-12T08:00", {}, [IDA, VOLTA]),
+    ]);
+    const cancelada = d.find((x) => x.id === "cancelamento")!;
+    expect(cancelada.junta!.de.sort()).toEqual(["cancelamento", "compra"]);
+    expect(cancelada.junta!.draft).toMatchObject({ status: "cancelled", amount: "800,00" });
+    expect(d.find((x) => x.id === "sem-codigo")!.junta).toBeUndefined();
+  });
+
+  it("compra + dois lembretes sem código: os dois entram na compra (um não atrapalha o outro)", () => {
+    const unica = aUnica([
+      compra(),
+      email("lembrete-1", "2026-12-10T08:00", {}, [IDA]),
+      email("lembrete-2", "2026-12-12T08:00", {}, [IDA, VOLTA]),
+    ]);
+    expect(unica.junta!.de.sort()).toEqual(["compra", "lembrete-1", "lembrete-2"]);
+    expect(unica.junta!.draft).toMatchObject({
+      locator: "ABC123",
+      amount: "800,00",
+      status: "active",
     });
   });
 });
