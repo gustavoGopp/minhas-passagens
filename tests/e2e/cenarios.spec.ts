@@ -2278,3 +2278,47 @@ test("Adicionar passagem nesta data", async ({ page, context, baseURL }, info) =
   const voos = await admin().from("flights").select("origin, destination").eq("user_id", ana.id);
   expect(voos.data).toEqual([{ origin: "SDU", destination: "CGH" }]);
 });
+
+// Leves L4 e L10 da auditoria de telas: monitor por dentro sem repetição e piloto sem jargão.
+test("Monitor sem nome e piloto: leves", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const celular = info.project.name.startsWith("celular");
+  const monitor = await admin()
+    .from("price_monitors")
+    .insert({
+      user_id: ana.id,
+      kind: "weekly",
+      origin: "SDU",
+      destination: "CGH",
+      rule: { kind: "weekly", slots: [{ weekday: 1, from: "00:00", to: "08:00" }] },
+      target_cents: 40000,
+    })
+    .select("id")
+    .single();
+  if (monitor.error) throw monitor.error;
+  await entrar(context, ana, baseURL!);
+
+  // L4: sem nome, a rota é o título; a linha de baixo traz só os dias e horários, e o
+  // alvo aparece uma vez.
+  await page.goto(`/app/monitor/${monitor.data.id}`);
+  const topo = page.locator("main header");
+  await expect(topo.getByRole("heading", { level: 1 })).toHaveText("SDU → CGH");
+  await expect(topo).toContainText("segunda até 08:00");
+  await expect(topo.getByText("SDU → CGH")).toHaveCount(1);
+  await expect(topo.getByText(/alvo R\$ 400/i)).toHaveCount(1);
+  await conferirTela(page, info, "monitor-sem-nome");
+
+  // L10: o piloto explica em palavras simples; os nomes técnicos ficam em "Detalhes".
+  await page.goto("/app/monitor/piloto");
+  const explicacao = page.getByRole("main").locator("p").first();
+  await expect(explicacao).toContainText("de 2 a 5 meses à frente");
+  await expect(explicacao).not.toContainText(/SerpApi|Aviasales|mercados|14 dias|2 semanas/);
+  const detalhes = page.getByRole("main").locator("details").first();
+  await expect(detalhes.locator("summary")).toHaveText("Detalhes");
+  await expect(detalhes.getByText(/SerpApi/)).toBeHidden();
+  await detalhes.locator("summary").click();
+  await expect(detalhes).toContainText("até 4 buscas por data");
+  await expect(detalhes).toContainText("240 buscas por mês");
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "piloto-sem-jargao");
+});
