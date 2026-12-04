@@ -2234,3 +2234,61 @@ test("Adicionar passagem nesta data", async ({ page, context, baseURL }, info) =
   const voos = await admin().from("flights").select("origin, destination").eq("user_id", ana.id);
   expect(voos.data).toEqual([{ origin: "SDU", destination: "CGH" }]);
 });
+
+// Leves L1, L8 e L9 da auditoria de telas: Gastos, dia aberto do Calendário e Créditos.
+test("Gastos, dia aberto e Créditos: leves", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  await semearVoo(ana, {
+    localizador: "TESTEL1",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(8, 7),
+  });
+  const credito = await admin()
+    .from("refunds_credits")
+    .insert({
+      user_id: ana.id,
+      kind: "credit",
+      provider: "Azul",
+      amount_cents: 50000,
+      remaining_cents: 50000,
+      issued_on: diaDaqui(-3),
+      expires_on: diaDaqui(60),
+    });
+  if (credito.error) throw credito.error;
+  await entrar(context, ana, baseURL!);
+
+  // L1: a nota diz o que a lista deixa de fora, sem parecer "você não tem canceladas".
+  await page.goto("/app/gastos");
+  const porCompanhia = page.getByRole("region", { name: "Por companhia" });
+  await expect(porCompanhia).toContainText("Não conta passagens canceladas.");
+  await expect(porCompanhia).not.toContainText("Sem canceladas.");
+
+  // L8: o dia aberto recebe o foco (para o leitor de tela), sem contorno desenhado.
+  await page.goto(`/app/calendario?dia=${diaDaqui(2)}`);
+  const titulo = page.locator("#dia-titulo");
+  await expect(titulo).toBeFocused();
+  expect(await titulo.evaluate((h) => getComputedStyle(h).outlineStyle)).toBe("none");
+  await conferirTela(page, info, "calendario-dia-aberto");
+  // Quem usa o teclado continua vendo o contorno no próximo controle.
+  await page.keyboard.press("Tab");
+  expect(
+    await page.evaluate(() => getComputedStyle(document.activeElement as Element).outlineStyle),
+  ).toBe("solid");
+
+  // L9: "Apagar" em Créditos no mesmo vermelho das outras telas.
+  await page.goto("/app/creditos");
+  const apagar = page
+    .getByRole("region", { name: "Registros" })
+    .getByRole("button", { name: "Apagar" });
+  const cores = await apagar.evaluate((b) => {
+    const amostra = document.createElement("span");
+    amostra.className = "text-erro";
+    document.body.append(amostra);
+    const vermelho = getComputedStyle(amostra).color;
+    amostra.remove();
+    return { botao: getComputedStyle(b).color, vermelho };
+  });
+  expect(cores.botao).toBe(cores.vermelho);
+  await conferirTela(page, info, "creditos-apagar");
+});

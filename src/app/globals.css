@@ -147,8 +147,11 @@ body {
   font-family: var(--font-barlow), system-ui, sans-serif;
 }
 
-/* Foco sempre visível: tinta no claro, amarelo de placa no escuro. */
-:focus-visible {
-  outline: 2px solid var(--foco);
-  outline-offset: 2px;
+/* Foco sempre visível: tinta no claro, amarelo de placa no escuro. Na camada base, para
+   que `outline-none` valha onde o foco é só para o leitor de tela (título do dia aberto). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--foco);
+    outline-offset: 2px;
+  }
 }
