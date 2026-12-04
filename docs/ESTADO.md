@@ -2,48 +2,41 @@
 
 Teto de uma tela (60 linhas, conferido por teste). Aqui fica só o que está em aberto. Decisões estão em `DECISOES.md`, pendências nas issues do GitHub e o histórico no Git.
 
-Atualizado em 02/12/2026.
+Atualizado em 04/12/2026, último dia de sessões de agente neste projeto. Para seguir sem sessões: `SEM-SESSOES.md`.
 
 ## Onde estamos
 
-- O app está em produção com as três funcionalidades: passagens (com importação do Gmail), monitor de preços e feriados. São 16 passagens e 1 conta, do dono (a conta antiga foi apagada por ele entre 29/11 e 02/12); o cadastro de contas novas está fechado.
-- Plano da análise do backend de 02/12 (22 PRs, um por vez): https://claude.ai/artifact/Jex61ZHDMyDrHnY6RM36Uh. Juntados: PRs 1 a 7 (restauração, respostas de fora conferidas com zod, push só para serviços conhecidos, regras de acesso do e-mail do perfil e do crédito, vigia avisa quando o backup ou o ensaio falha, a Duffel sai do app, aviso anotado como "enviando" antes de sair e 5 testes de envio por dia) e, fora da lista, a leitura com pontos e trechos que se cruzam e o preço R$ 0,00 recusado. PR 8, parte da IA (leitura reservada no banco antes da chamada; migração), juntado; a parte da SerpApi vem em seguida. Juntado também (PR 141): 3 casos raros dos avisos de preço achados na revisão do PR 7 (cada alerta é carimbado com a hora da tentativa antes de o aviso sair). Os PRs 16, 19 e 20 passaram para outra sessão. Falta tirar "duffel" das restrições do banco, numa migração seguinte.
-- Piloto do calendário (só medição, em revisão): uma vez por dia, o Google Flights pela SerpApi informa o menor preço de cada dia entre 60 e 150 dias à frente; guarda só contagens em `price_calendar_pilot` (migração) e conta no teto de 240 buscas por mês. Ler o resultado com o diagnóstico `piloto-calendario.sql` depois de 2 a 3 dias. Nenhuma chamada de verdade foi feita antes da publicação.
-- Importação do Gmail, issues 114 e 115 (tabelas de exemplos aprovadas pelo dono em 03/12; plano B em 04/12): a 114 e as pendências dela estão no ar (PRs 148 e 151: vários e-mails da mesma passagem viram uma linha; na dúvida, linha à parte, desmarcada, com aviso). Em revisão, a 115 (e-mail que chega com a passagem já cadastrada: só mexe nos trechos que cita; o que tira trecho vem desmarcado, com "antes e depois").
+- O app está em produção com as três funcionalidades: passagens (com importação do Gmail), monitor de preços e feriados. Uma conta, do dono; o cadastro de contas novas está fechado.
+- **Importação do Gmail (issues 114 e 115, PRs 148, 151 e 153):** vários e-mails da mesma passagem viram uma linha; com a passagem já cadastrada, o e-mail só mexe nos trechos que cita e mostra "antes e depois". Junta sozinho só com o mesmo código, ou agência + companhia com candidata única. Tudo que tira trecho, vem sem código, de outro código ou de e-mail mais antigo que a última mudança da passagem vem desmarcado, com aviso. As tabelas de exemplos aprovadas pelo dono estão nos testes de `src/lib/mail/`; mudar linha pede aprovação dele. Nunca foi testada com e-mail real de remarcação ou cancelamento.
+- **Preços (PR 155, no ar em 04/12):** uma vez por dia, uma busca de calendário do Google Flights (SerpApi) por rota, de 60 a 150 dias à frente; as até 4 datas-alvo mais baratas (2 por sentido) ganham a busca por data, pulando datas em que o dono já tem passagem; nelas, preço, aviso e link são os do Google. A busca dos próximos 14 dias foi desligada. Teto de 240 buscas por mês; gasto esperado perto de 190. Nenhuma chamada de verdade foi feita antes da publicação: conferir com o diagnóstico `piloto-calendario.sql`. No piloto de 04/12, o calendário de CGH→SDU voltou vazio; se continuar, a rota entra em rodízio.
+- **Link de compra:** na página do monitor abre o Google Flights (PR 139). Nos avisos, só as datas com preço do Google levam link do Google; as outras seguem com o Aviasales. O PR 143 (link do Google em todos os avisos) ficou em rascunho.
+- **Avisos:** anotados como "enviando" antes de sair, 5 testes de envio por dia (PR 112) e 3 casos raros dos avisos de preço corrigidos (PR 141).
+- **Telas (auditoria de 03/12, https://claude.ai/artifact/MEzs1Vsw8WFaYymc1FNjDq):** 3 graves e 6 médios no ar (PRs 138, 140, 145, 146, 147, 149, 150, 152 e 154); leves em 3 PRs (157, 158 e o do monitor e do Piloto). O que ficou sem fazer está na descrição do último deles.
+- **Velocidade (PR 156):** medida em 04/12. Banco (us-east-1) e funções da Vercel (iad1) já estão na mesma região; cada troca de tela leva de 0,3 a 0,45 s mais a viagem Brasil–Estados Unidos. Não há defeito de lentidão; cache de dados foi avaliado e recusado (risco de dado velho). O passo grande seria levar banco e servidor juntos para São Paulo.
+- **Plano do backend de 02/12 (https://claude.ai/artifact/Jex61ZHDMyDrHnY6RM36Uh):** PRs 1 a 8 (parte da IA) juntados. Não feitos: 8b (teto da SerpApi reservado no banco), 9 a 15, 17, 18, 21 e 22. Falta tirar "duffel" das restrições do banco, numa migração.
 - Desde 02/12 o GitHub bloqueia `pull_request_target` em repositório público. A checagem `aprovacao` roda por uma política do dono em Settings → Actions → Policies, só para `.github/workflows/aprovacao.yml`.
-- A base de trabalho com IA está sendo aplicada em 6 etapas (39 mudanças). **Etapas 0 a 4 feitas** (a 4 no PR 65, juntado em 30/11). A lista completa está em https://claude.ai/artifact/DgjhGFEUdzvop9dWE2Q7wU
-- Com a 2b: a migração de produção espera a CI verde e o clique do dono, e o app só é publicado depois dela; a chave de serviço tem lista curta (`scripts/chave-de-servico.mjs`); falhas do servidor vão para o banco e para o e-mail do vigia; há roteiro de emergência (`docs/EMERGENCIA.md`) e tipos do banco gerados.
-- Com a 3: a extração é medida por um gabarito de 31 casos (26 e-mails reais anonimizados e 5 de injeção) em `tests/gabaritos/extracao/`. Mudar prompt, esquema ou modelo exige rodada de verdade (etiqueta `avaliar-extracao`, aprovação no ambiente `avaliacao-ia`); a CI repete as respostas gravadas. Rodada 3 (final): todos os limites atingidos, US$ 0,02. Há teto de 30 leituras com IA por dia, 3 tentativas por e-mail, gasto real à vista e o e-mail vai ao modelo como dado.
-- Com a 4: travas de lint que dizem o que fazer (variável de ambiente num lugar só, dado de fora validado, camadas, função até 150 linhas); mutação semanal (`docs/piloto-mutacao.md`) e testes de propriedade; cores com nome (`docs/DESIGN.md`); skills `faxina`, `conferir-no-app` (piloto) e `rever-arreio`.
-- Análise do backend, itens B10, B9 e B14 (sessão à parte, um PR por vez): testes de feriado da issue 64 em revisão (mutação de 72,7% para 88,8%; os 4 pontos da issue sem defeito vivo); depois vêm o login consultado uma vez por página e os erros de login em português.
-- **Ônibus (PR 66, juntado em 30/11):** passagem de ônibus com ponto de embarque, lista colada em `/app/passagens/onibus`, destaque "vale trocar" no monitor e os remetentes da Azul e da Trip.com na busca do Gmail (issue 56).
-
-## Próximo passo: etapa 5 (modelo reutilizável)
-
-A página de achados pede duas semanas de uso da base antes de extrair o modelo (P34): a partir de 14/12, abrir uma sessão nova e colar:
-
-> Leia `docs/ESTADO.md` e `docs/DECISOES.md`. Faça a etapa 5 da base de IA (modelo reutilizável), um pull request no branch da sessão. Use a página de achados (endereço acima) para os detalhes. Antes de começar, me mostre o plano e o que depende de decisão minha.
-
-Faxina (uma vez por mês, mais ou menos): sessão nova, colar "Rode a skill faxina".
+- Base de trabalho com IA: etapas 0 a 4 feitas (lista em https://claude.ai/artifact/DgjhGFEUdzvop9dWE2Q7wU). A etapa 5 (modelo reutilizável) não foi feita.
+- Extração: medida por um gabarito de 31 casos em `tests/gabaritos/extracao/`. Mudar prompt, esquema ou modelo exige rodada de verdade (etiqueta `avaliar-extracao`). Teto de 30 leituras com IA por dia, reservadas no banco antes da chamada (PR 137).
 
 ## Esperando o dono
 
-- Pôr o check `aprovacao` na regra da main, se ainda não estiver. Sem isso, a checagem de cenários só avisa, não bloqueia.
+- Conferir a regra nova de preços a partir de 05/12 (seção 3 de `SEM-SESSOES.md`).
+- Na primeira importação grande do Gmail, ler as linhas desmarcadas antes de marcar; anotar qualquer linha marcada que esteja errada.
+- Pôr o check `aprovacao` na regra da main, se ainda não estiver.
 - Guardar a `BYOK_MASTER_KEY` num cofre de senhas.
 - Escolher onde fica a segunda cópia do backup, fora do GitHub.
+- Decidir os pull requests do Dependabot (59, 60 e 61): versões pequenas podem entrar com a CI verde; a troca de versão principal (TypeScript 6, web-push 4) pode quebrar.
 
 ## Em aberto
 
-- Alertas do vigia agora vão para a conta de `DONO_EMAIL` (posto na Vercel em 30/11). Conferir em 01/12, depois do vigia das 8h17, com o diagnóstico `falhas.sql`, que não há `vigia:envio` nem `vigia:dono`. Linha de base de 30/11: nenhuma falha no registro.
-- No ar desde 02/12: repaginação A3 completa (PRs 72 a 85, de Passagens a Mais; https://claude.ai/artifact/5hS1n98zZxbuakdGcZ2D3j) e calendário no celular (PRs 86 e 87, refaz o PR 37, já fechado), conferido pelo dono no iPhone.
-- Marco 2 da repaginação: tudo no ar menos o último PR (PRs 89 a 100: telas secundárias, Início com até 3 avisos, aviso de "salvo", Calendário pelo teclado, "Adicionar trecho" com rota, notas na lista de Passagens; tema escuro fica como está); "Adicionar passagem nesta data" no PR deste branch.
+- Pendências em ordem de valor: seção 6 de `SEM-SESSOES.md`. As issues 116 a 136 vêm da auditoria de 03/12 (https://claude.ai/artifact/9FPG5gx1zUbGkjxgXqpxfa).
+- Gastos com valor errado (issues 116, 120 e 124); aviso de cota da SerpApi na tela (119); avisos de preço (117 e 118); alertas falsos (121 e 128).
+- Importação: limites conhecidos numa issue de 04/12; pré-filtro descarta e-mail de alteração de voo (123); remetentes da Azul e da Trip.com sem conferência com e-mail real (56); gabarito sem remarcação e cancelamento (57); valor da Zupper vazio (58).
+- O texto de erro em inglês ainda é gravado em `src/lib/prices/repo.ts` e `src/lib/mail/scan.ts`; a tela traduz ao mostrar (PR 145). Quando as duas fontes de preço falham, o monitor mostra "Sem preço" (131).
+- A tela do Piloto de preços mostra a comparação do modelo antigo (14 dias); só o texto foi atualizado.
 - M7, e-mail de entrada: depende de comprar um domínio `.com.br`.
-- Extração: valor da Zupper fica vazio (issue 58); remetentes da Azul e da Trip.com já entram na busca do Gmail (PR 66), falta conferir com e-mail real (issue 56); gabarito sem remarcação e cancelamento (issue 57).
-- 11 avisos de gravidade moderada em ferramentas de desenvolvimento (não vão para produção), 4 deles trazidos pelo Stryker da mutação: o Dependabot deve propor a correção.
-- Funções acima de 150 linhas, a começar pelo agendador (issue 63); testes fracos nas regras de feriado achados pela mutação (issue 64).
-- Remendos para "app publicado antes da migração": os de leitura saíram na etapa 4; faltam os dois de gravação em `src/lib/prices/repo.ts`.
-- "Antes de abrir para outras pessoas" (P39) ficou fora da etapa 4: estado conferido na issue 41.
-- Não verificado em tela: o aviso de moeda estrangeira no formulário só tem teste de desenho.
-- A versão do npm usada na CI e no início de sessão (11.21.2) é fixada à mão em quatro arquivos; a do Supabase CLI (3.2.0), em `scripts/banco-teste/instalar-supabase-cli.sh`.
-- Frente de telas (03/12): auditoria com capturas em https://claude.ai/artifact/MEzs1Vsw8WFaYymc1FNjDq; os 3 graves entram um PR por vez (G1 cancelada some de Passagens, G2 erro cru em inglês no monitor, G3 aviso marcado que não entrega); médios e leves depois.
-- Frente de telas (04/12): graves no ar; médios entregues, um PR por vez: M1 erro junto do campo (PR 146), M5 monitor que falhou (147), M2 companhia sem escolha (149), M4 atalho da ponte aérea (150) e M6 "Pular para o conteúdo" (PR deste branch); M3 ("Rio" no campo De) espera decisão do dono; leves (L1 a L10) depois.
+- Funções acima de 150 linhas, a começar pelo agendador (issue 63). Remendos de gravação para "app publicado antes da migração" em `src/lib/prices/repo.ts`.
+- "Antes de abrir para outras pessoas": estado na issue 41.
+- Nunca conferido em aparelho de verdade: leitor de tela, teclado físico em iPhone e iPad, e as telas novas de 03 e 04/12 no iPhone.
+- A versão do npm usada na CI (11.21.2) é fixada à mão em quatro arquivos; a do Supabase CLI (3.2.0), em `scripts/banco-teste/instalar-supabase-cli.sh`.
+- Branches sem uso que o dono pode apagar no GitHub (aba Branches): acelerar-telas-b e importacao-email-antigo, os dois com o prefixo claude.
