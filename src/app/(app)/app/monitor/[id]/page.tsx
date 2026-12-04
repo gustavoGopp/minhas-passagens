@@ -95,14 +95,15 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
   const user = await getCurrentUser();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [m, ctx, integrations] = await Promise.all([
+  // As checagens só dependem do id do endereço: vão junto com o primeiro lote (uma espera a menos).
+  const [m, ctx, integrations, checks] = await Promise.all([
     getMonitor(user.id, id),
     loadHolidayContext(user.id, 52),
     listIntegrationsPublic(user.id),
+    listChecks(user.id, [id], 90),
   ]);
   if (!m) notFound();
   const tz = ctx.profile?.timezone ?? "America/Sao_Paulo";
-  const checks = await listChecks(user.id, [id], 90);
   const ok = checks.filter((c) => !c.error);
   const [precos, avisos] = await Promise.all([precosPorData(user.id, m, ok[0]?.id), avisosDo(id)]);
   const barato = [...precos].sort((a, b) => a.o.price_cents - b.o.price_cents)[0];
