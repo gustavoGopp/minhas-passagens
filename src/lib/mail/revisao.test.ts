@@ -70,3 +70,14 @@ describe("cada passagem encontrada no e-mail", () => {
     ).toBe("LATAM, 12.000 milhas, cancelada");
   });
 });
+
+describe("e-mails que entraram junto com outra linha", () => {
+  it("não contam como passagem nem como 'já cadastrada'", () => {
+    expect(resumoDaRevisao({ new: 2, update: 0, cancel: 0, duplicate: 1, junto: 3 })).toBe(
+      "3 passagens encontradas: 2 novas e 1 já cadastrada; mais 3 e-mails das mesmas passagens",
+    );
+    expect(resumoDaRevisao({ new: 1, update: 0, cancel: 0, duplicate: 0, junto: 1 })).toBe(
+      "1 passagem encontrada: 1 nova; mais 1 e-mail da mesma passagem",
+    );
+  });
+});

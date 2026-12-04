@@ -6,7 +6,8 @@ import { importCandidatesAction, type ImportState } from "./actions";
 
 export interface CandidateView {
   id: string;
-  kind: "new" | "update" | "duplicate" | "cancel";
+  /** "junto": e-mail que entrou na linha de outra passagem deste mesmo lote. */
+  kind: "new" | "update" | "duplicate" | "cancel" | "junto";
   /** "SDU → CGH · CGH → SDU". */
   rota: string;
   /** "qua 09/12/2026 às 07:00", hora do aeroporto. */
@@ -28,12 +29,14 @@ const KIND: Record<CandidateView["kind"], string> = {
   update: "Remarcação",
   cancel: "Cancelamento",
   duplicate: "Já cadastrada",
+  junto: "Junto com a linha acima",
 };
 
 /**
  * Revisão em lote (visual A3): uma passagem por linha, com a caixa de importar, a
  * rota e o dia; o ano suspeito vira "confira" com ícone. Novas, remarcações e
- * cancelamentos vêm marcados; as já cadastradas e as novas que já chegam canceladas, não.
+ * cancelamentos vêm marcados; as já cadastradas, os e-mails juntados a outra linha e as
+ * novas que já chegam canceladas, não.
  */
 export function ImportForm({ items }: { items: CandidateView[] }) {
   const [state, action, pending] = useActionState<ImportState, FormData>(
@@ -54,7 +57,7 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
                 type="checkbox"
                 name="candidate"
                 value={c.id}
-                defaultChecked={c.kind !== "duplicate" && !c.desmarcada}
+                defaultChecked={c.kind !== "duplicate" && c.kind !== "junto" && !c.desmarcada}
                 className="accent-marca mt-1 h-5 w-5"
               />
               <span className="flex flex-col gap-0.5">

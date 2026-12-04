@@ -59,6 +59,8 @@ const ddmmyyyy = (iso: string | null) =>
 function view(
   c: Candidate & { messageId: string | null },
   d: CandidateDecision | undefined,
+  /** O e-mail entrou na linha de outra passagem deste lote (não está "já cadastrada"). */
+  juntoComOutraLinha: boolean,
 ): CandidateView {
   // Vários e-mails da mesma passagem: a linha mostra a passagem já juntada.
   const draft = d?.junta?.draft ?? c.draft;
@@ -68,7 +70,7 @@ function view(
   ];
   return {
     id: c.id,
-    kind: d?.kind ?? "new",
+    kind: d?.kind === "duplicate" && juntoComOutraLinha ? "junto" : (d?.kind ?? "new"),
     ...vistaDoCandidato(draft),
     receivedOn: ddmmyyyy(c.receivedAt),
     gmailUrl: c.messageId ? gmailLink(c.messageId) : null,
@@ -159,7 +161,11 @@ async function Review({
   const trips = await listTrips(userId);
   const decisions = decideCandidates({ candidates, ...trips });
   const decisaoDe = new Map(decisions.map((d) => [d.id, d]));
-  const items = candidates.map((c) => view(c, decisaoDe.get(c.id)));
+  const ids = new Set(candidates.map((c) => c.id));
+  const items = candidates.map((c) => {
+    const d = decisaoDe.get(c.id);
+    return view(c, d, Boolean(d?.coveredBy && ids.has(d.coveredBy)));
+  });
   const count = (k: CandidateView["kind"]) => items.filter((i) => i.kind === k).length;
   return (
     <section aria-labelledby="revisar" className="flex flex-col gap-3">
@@ -169,6 +175,7 @@ async function Review({
           update: count("update"),
           cancel: count("cancel"),
           duplicate: count("duplicate"),
+          junto: count("junto"),
         })}
       </SectionTitle>
       <p className="text-texto-medio">
