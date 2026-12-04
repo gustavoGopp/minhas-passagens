@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { campoDoErro, mensagemNoCampo } from "./campo-do-erro";
+import { campoDoErro, faltaCompanhia, mensagemNoCampo } from "./campo-do-erro";
 
 // M1 da auditoria de telas: o erro diz o campo, com o nome que está na tela.
 describe("campo do erro do formulário de passagem", () => {
@@ -41,5 +41,42 @@ describe("mensagem com o nome do campo na frente", () => {
     expect(mensagemNoCampo("Trecho 2, Ponto de embarque", "Ponto de embarque: até 80 letras")).toBe(
       "Trecho 2, Ponto de embarque: até 80 letras",
     );
+  });
+});
+
+// M2 da auditoria de telas: no Manual a companhia começa sem escolha e precisa ser escolhida.
+describe("companhia que falta escolher", () => {
+  const trecho = (airline: string) => ({ airline, origin: "SDU", destination: "CGH" });
+
+  it("vazia na passagem: aponta a Companhia", () => {
+    expect(faltaCompanhia({ airline: "", legs: [trecho("")] })).toEqual({
+      chave: "airline",
+      nome: "Companhia",
+    });
+  });
+
+  it("só espaços conta como vazia", () => {
+    expect(faltaCompanhia({ airline: "  ", legs: [trecho("G3")] })).toEqual({
+      chave: "airline",
+      nome: "Companhia",
+    });
+  });
+
+  it("vazia só no trecho 2: aponta a companhia desse trecho", () => {
+    expect(faltaCompanhia({ airline: "G3", legs: [trecho("G3"), trecho("")] })).toEqual({
+      chave: "legs.1.airline",
+      nome: "Trecho 2, Companhia do trecho",
+    });
+  });
+
+  it("escolhida na passagem e nos trechos: nada a apontar", () => {
+    expect(faltaCompanhia({ airline: "G3", legs: [trecho("G3"), trecho("AD")] })).toBeNull();
+  });
+
+  it("dado sem a forma de uma passagem: fica para o esquema recusar", () => {
+    expect(faltaCompanhia(null)).toBeNull();
+    expect(faltaCompanhia("texto")).toBeNull();
+    expect(faltaCompanhia({ legs: "x" })).toBeNull();
+    expect(faltaCompanhia({ airline: 3, legs: [] })).toBeNull();
   });
 });

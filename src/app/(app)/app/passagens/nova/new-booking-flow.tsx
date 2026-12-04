@@ -25,10 +25,16 @@ async function shrinkImage(file: File): Promise<File> {
 
 /**
  * Rascunho manual; vindo de "Adicionar trecho", já com a rota no trecho 1; vindo de um
- * dia do Calendário, já com a data na partida (a hora começa em 00:00).
+ * dia do Calendário, já com a data na partida (a hora começa em 00:00). A companhia começa
+ * sem escolha (M2): esquecer de trocar não salva uma passagem da Gol como Azul.
  */
 function rascunhoManual(rota: { de: string; para: string } | null, data: string | null) {
-  const d: BookingDraft = emptyDraft();
+  const vazio = emptyDraft();
+  const d: BookingDraft = {
+    ...vazio,
+    airline: "",
+    legs: vazio.legs.map((l) => ({ ...l, airline: "" })),
+  };
   if (rota) d.legs[0] = { ...d.legs[0], origin: rota.de, destination: rota.para };
   if (data) d.legs[0] = { ...d.legs[0], departure_local: partidaNaData(data) };
   return d;
