@@ -58,29 +58,38 @@ function passageirosDiferentes(a: BookingDraft, b: BookingDraft) {
 type Elo = "codigo" | "sem-codigo" | "voo" | "rota-e-dia";
 
 /**
- * O que liga um e-mail novo (`b`) a uma passagem que já existe no lote (`a`, a passagem
- * como está até ali). null: são passagens diferentes.
+ * Código de companhia (localizador): 6 letras ou números, num e-mail que não é de
+ * agência. Qualquer outro código é tratado como número de pedido (agência).
  */
-function elo(a: BookingDraft, b: BookingDraft): Elo | null {
-  const [ca, cb] = [maiusculas(a.locator), maiusculas(b.locator)];
-  if (ca && ca === cb) return "codigo";
-  if (passageirosDiferentes(a, b)) return null;
-  if (maiusculas(a.airline) !== maiusculas(b.airline)) return null;
-  // Duas compras de verdade têm valor cada uma: ficam separadas.
-  if (temValor(a) && temValor(b)) return null;
-  // Um deles sem código, com os mesmos trechos (rota e dia). Um cancelamento sem código
-  // cancela a passagem ativa; mas um e-mail comum não entra numa passagem já cancelada.
-  const ressuscitaria = a.status === "cancelled" && b.status !== "cancelled";
-  if ((!ca || !cb) && !ressuscitaria && iguais(conjunto(a, rotaEDia), conjunto(b, rotaEDia)))
-    return "sem-codigo";
-  if (a.status === "cancelled" || b.status === "cancelled") return null;
-  // Decisão 7: mesma companhia e pelo menos um trecho igual em rota, dia e hora.
-  if (emComum(conjunto(a, voo), conjunto(b, voo))) return "voo";
+const ehCodigoDeCompanhia = (d: BookingDraft) =>
+  d.channel !== "agency" && /^[A-Z0-9]{6}$/.test(maiusculas(d.locator));
+
+/**
+ * O que liga dois e-mails de códigos diferentes (ou sem código), olhando só os dois.
+ * `forca` desempata quando um e-mail combina com mais de uma passagem. As travas que
+ * valem para a passagem inteira (valor, passageiros, códigos) ficam em `ligacao`.
+ */
+function eloDoPar(a: BookingDraft, b: BookingDraft): { elo: Elo; forca: number } | null {
+  const semCodigo = !a.locator.trim() || !b.locator.trim();
+  const mesmaRotaEDia = iguais(conjunto(a, rotaEDia), conjunto(b, rotaEDia));
+  if (a.status === "cancelled" || b.status === "cancelled") {
+    // Só o cancelamento SEM código procura a passagem pelos trechos (rota e dia).
+    const [cancelamento, outro] = a.status === "cancelled" ? [a, b] : [b, a];
+    const serve = !cancelamento.locator.trim() && outro.status !== "cancelled" && mesmaRotaEDia;
+    return serve ? { elo: "sem-codigo", forca: 2 } : null;
+  }
+  const [va, vb] = [conjunto(a, voo), conjunto(b, voo)];
+  // Decisão 7: pelo menos um trecho igual em rota, dia e hora.
+  if (emComum(va, vb))
+    return { elo: semCodigo ? "sem-codigo" : "voo", forca: iguais(va, vb) ? 4 : 3 };
+  // Um deles sem código, com os mesmos trechos em outro horário: junta, com aviso.
+  if (semCodigo && mesmaRotaEDia) return { elo: "rota-e-dia", forca: 2 };
   // Decisão 2, só agência × companhia: o pedido da agência e um e-mail sem valor da
   // companhia, com um trecho na mesma rota e dia (horário diferente).
   const agenciaEOutro =
     (a.channel === "agency" && !temValor(b)) || (b.channel === "agency" && !temValor(a));
-  if (agenciaEOutro && emComum(conjunto(a, rotaEDia), conjunto(b, rotaEDia))) return "rota-e-dia";
+  if (agenciaEOutro && emComum(conjunto(a, rotaEDia), conjunto(b, rotaEDia)))
+    return { elo: "rota-e-dia", forca: 1 };
   return null;
 }
 
@@ -141,11 +150,11 @@ function juntar(membros: Email[], elos: Set<Elo>): Junta {
   // Código da companhia vence; o pedido da agência vai para as notas (decisão 1).
   const comCodigo = doMaisNovo.filter((m) => m.draft.locator.trim());
   const codigo = (
-    comCodigo.find((m) => m.draft.channel !== "agency") ?? comCodigo[0]
+    comCodigo.find((m) => ehCodigoDeCompanhia(m.draft)) ?? comCodigo[0]
   )?.draft.locator.trim();
   const agencia = membros.find((m) => m.draft.channel === "agency");
-  const pedidos = membros
-    .filter((m) => m.draft.channel === "agency" && m.draft.locator.trim())
+  const pedidos = comCodigo
+    .filter((m) => !ehCodigoDeCompanhia(m.draft))
     .map((m) => m.draft.locator.trim())
     .filter((p) => maiusculas(p) !== maiusculas(codigo ?? ""));
   const notas = [
@@ -185,49 +194,115 @@ function juntar(membros: Email[], elos: Set<Elo>): Junta {
   };
 }
 
+interface Monte {
+  /** Do mais velho ao mais novo. */
+  membros: Email[];
+  elos: Set<Elo>;
+}
+
+const antes = (a: Email, b: Email) =>
+  a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id);
+
+/** A passagem do monte já estava toda cancelada quando o e-mail `e` chegou. */
+function canceladaAntesDe(m: Monte, e: Email) {
+  if (!m.membros.some((x) => x.draft.status === "cancelled")) return false;
+  const ate = m.membros.filter((x) => antes(x, e) < 0);
+  if (!ate.length) return false;
+  return (ate.length > 1 ? juntar(ate, m.elos).draft : ate[0].draft).status === "cancelled";
+}
+
+/**
+ * Dois montes podem ser a mesma passagem? Travas da passagem inteira, e depois o melhor
+ * elo entre um e-mail de cada lado.
+ */
+function ligacao(u: Monte, v: Monte): { elo: Elo; forca: number } | null {
+  const de = (m: Monte) => m.membros.map((x) => x.draft);
+  // No máximo um código de companhia e um número de pedido por passagem: e-mail com o
+  // código de outra compra não entra, mesmo sem valor e no mesmo voo.
+  const tipos = (m: Monte) =>
+    new Set(
+      de(m)
+        .filter((d) => d.locator.trim())
+        .map((d) => (ehCodigoDeCompanhia(d) ? "companhia" : "pedido")),
+    );
+  if (emComum(tipos(u), tipos(v))) return null;
+  // Duas compras de verdade têm valor cada uma: ficam separadas.
+  if (de(u).some(temValor) && de(v).some(temValor)) return null;
+  if (de(u).some((a) => de(v).some((b) => passageirosDiferentes(a, b)))) return null;
+  const cias = (m: Monte) => new Set(de(m).map((d) => maiusculas(d.airline)));
+  if (!emComum(cias(u), cias(v))) return null;
+
+  let melhor: { elo: Elo; forca: number } | null = null;
+  for (const a of u.membros)
+    for (const b of v.membros) {
+      // Nada entra numa passagem que já estava cancelada quando o e-mail chegou.
+      const [velho, novo, monteDoVelho] = antes(a, b) < 0 ? [a, b, u] : [b, a, v];
+      if (velho.draft.status === "cancelled" || canceladaAntesDe(monteDoVelho, novo)) continue;
+      const e = eloDoPar(a.draft, b.draft);
+      if (e && (!melhor || e.forca > melhor.forca)) melhor = e;
+    }
+  return melhor;
+}
+
 /**
  * Separa os e-mails em grupos, um por passagem, e junta os que têm mais de um e-mail.
  *
- * Os e-mails entram um a um, do mais velho ao mais novo. Cada um entra numa passagem só:
- * a que já tem o código dele; senão, a primeira com que ele combina (`elo`), olhando a
- * passagem como ela está NAQUELE momento; senão, começa uma passagem nova. Assim:
- * - um e-mail nunca une duas passagens que já existiam (não serve de ponte);
- * - o pedido da agência e o código da companhia ficam na mesma passagem, e o que a
- *   companhia mandar depois com o código dela (remarcação, cancelamento) vai para lá;
- * - o resultado não depende da ordem em que os e-mails chegam à função.
+ * 1. E-mails com o mesmo código formam um monte.
+ * 2. Dois montes viram um só quando podem ser a mesma passagem (`ligacao`). A cada
+ *    rodada une-se o par de elo mais forte, e a conta é refeita: um monte que ganhou
+ *    valor ou código de companhia não se une a outro que também tem. Assim um e-mail
+ *    não serve de ponte entre passagens diferentes.
+ * 3. Um cancelamento sem código que serviria para mais de uma passagem não cancela
+ *    nenhuma: fica à parte, para o dono decidir.
+ * O resultado não depende da ordem em que os e-mails chegam à função.
  */
 export function agrupar(emails: Email[]): Grupo[] {
-  const ordem = [...emails].sort(
-    (a, b) => a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id),
-  );
-  interface Monte {
-    membros: Email[];
-    codigos: Set<string>;
-    elos: Set<Elo>;
-  }
+  const ordem = [...emails].sort(antes);
   const montes: Monte[] = [];
-  const resumo = (m: Monte) =>
-    m.membros.length > 1 ? juntar(m.membros, m.elos).draft : m.membros[0].draft;
-
+  const porCodigo = new Map<string, Monte>();
   for (const e of ordem) {
     const codigo = maiusculas(e.draft.locator);
-    let destino = codigo ? montes.find((m) => m.codigos.has(codigo)) : undefined;
-    let por: Elo | null = destino ? "codigo" : null;
-    for (const m of destino ? [] : montes) {
-      por = elo(resumo(m), e.draft);
-      if (por) {
-        destino = m;
-        break;
-      }
-    }
-    if (!destino || !por) {
-      montes.push({ membros: [e], codigos: new Set(codigo ? [codigo] : []), elos: new Set() });
+    const monte = codigo ? porCodigo.get(codigo) : undefined;
+    if (monte) {
+      monte.membros.push(e);
+      monte.elos.add("codigo");
       continue;
     }
-    destino.membros.push(e);
-    destino.elos.add(por);
-    if (codigo) destino.codigos.add(codigo);
+    const novo = { membros: [e], elos: new Set<Elo>() };
+    montes.push(novo);
+    if (codigo) porCodigo.set(codigo, novo);
   }
+
+  const cancelamentoSolto = (m: Monte) =>
+    m.membros.length === 1 &&
+    m.membros[0].draft.status === "cancelled" &&
+    !m.membros[0].draft.locator.trim();
+  const unirOMelhorPar = () => {
+    const pares: { a: number; b: number; elo: Elo; forca: number }[] = [];
+    for (let a = 0; a < montes.length; a++)
+      for (let b = a + 1; b < montes.length; b++) {
+        const l = ligacao(montes[a], montes[b]);
+        if (l) pares.push({ a, b, ...l });
+      }
+    const escolhido = pares
+      .filter((p) => {
+        // Cancelamento sem código que serve para mais de uma passagem: não escolhe.
+        const solto = [p.a, p.b].find((i) => cancelamentoSolto(montes[i]));
+        return (
+          solto === undefined || pares.filter((q) => q.a === solto || q.b === solto).length === 1
+        );
+      })
+      .sort((p, q) => q.forca - p.forca || p.a - q.a || p.b - q.b)[0];
+    if (!escolhido) return false;
+    const { a, b, elo } = escolhido;
+    montes[a] = {
+      membros: [...montes[a].membros, ...montes[b].membros].sort(antes),
+      elos: new Set([...montes[a].elos, ...montes[b].elos, elo]),
+    };
+    montes.splice(b, 1);
+    return true;
+  };
+  while (unirOMelhorPar());
 
   return montes.map((m) => ({
     membros: m.membros,

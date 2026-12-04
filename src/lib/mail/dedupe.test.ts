@@ -411,6 +411,183 @@ describe("a ordem em que os e-mails chegam à função não muda o resultado", (
   });
 });
 
+// Terceira revisão em sessão limpa do PR 148: uma passagem tem no máximo um código de
+// companhia. E-mail com o código de outra compra não entra, mesmo sem valor e no mesmo voo.
+describe("uma passagem tem no máximo um código de companhia", () => {
+  const anaSemNome = () =>
+    email("compra-ana", "2026-11-01T10:00", { locator: "AAA111", amount: "400,00" }, [IDA]);
+
+  it("reserva sem valor e depois pagamento, com outro código, no mesmo voo: são duas passagens", () => {
+    const d = decidir([
+      anaSemNome(),
+      email("reserva-bruno", "2026-11-02T10:05", { locator: "BBB222" }, [IDA]),
+      email("pagamento-bruno", "2026-11-02T10:06", { locator: "BBB222", amount: "350,00" }, [IDA]),
+    ]);
+    const novas = d.filter((x) => x.kind === "new");
+    expect(novas.map((x) => (x.junta?.draft ?? null)?.amount ?? "400,00").sort()).toEqual([
+      "350,00",
+      "400,00",
+    ]);
+    expect(d.find((x) => x.id === "compra-ana")).toMatchObject({ kind: "new" });
+    expect(d.find((x) => x.id === "compra-ana")!.junta).toBeUndefined();
+  });
+
+  it("o cancelamento com o código de outra pessoa não cancela a minha compra", () => {
+    const d = decidir([
+      anaSemNome(),
+      email("lembrete-bruno", "2026-11-02T10:05", { locator: "BBB222" }, [IDA]),
+      email("cancel-bruno", "2026-11-03T10:00", { locator: "BBB222", status: "cancelled" }, [IDA]),
+    ]);
+    expect(d.find((x) => x.id === "compra-ana")).toEqual({
+      id: "compra-ana",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+    });
+    expect(d.find((x) => x.id === "cancel-bruno")!.junta!.draft.status).toBe("cancelled");
+  });
+
+  const agencia = () =>
+    email(
+      "agencia",
+      "2026-11-01T10:00",
+      { locator: "PED998877", amount: "800,00", channel: "agency", seller: "Agência Fictícia" },
+      [IDA, VOLTA],
+    );
+  const companhia = () =>
+    email("companhia", "2026-11-01T10:05", { locator: "ABC123" }, [IDA, VOLTA]);
+
+  it("a confirmação da companhia vai para a compra da agência, não para uma compra direta mais antiga do mesmo voo", () => {
+    const d = decidir([
+      email("direta", "2026-10-20T10:00", { locator: "XYZ789", amount: "300,00" }, [IDA]),
+      agencia(),
+      companhia(),
+    ]);
+    expect(d.find((x) => x.id === "direta")).toEqual({
+      id: "direta",
+      kind: "new",
+      bookingId: null,
+      coveredBy: null,
+    });
+    const junta = d.find((x) => x.id === "companhia")!.junta!;
+    expect(junta.de.sort()).toEqual(["agencia", "companhia"]);
+    expect(junta.draft).toMatchObject({ locator: "ABC123", amount: "800,00" });
+  });
+
+  it("e o cancelamento da companhia cancela a passagem da agência, não a compra direta", () => {
+    const d = decidir([
+      email("direta", "2026-10-20T10:00", { locator: "XYZ789", amount: "300,00" }, [IDA, VOLTA]),
+      agencia(),
+      companhia(),
+      email("cancelamento", "2026-11-20T09:00", { locator: "ABC123", status: "cancelled" }, [
+        IDA,
+        VOLTA,
+      ]),
+    ]);
+    expect(d.find((x) => x.id === "direta")!.junta).toBeUndefined();
+    expect(d.find((x) => x.id === "direta")!.kind).toBe("new");
+    const junta = d.find((x) => x.id === "cancelamento")!.junta!;
+    expect(junta.de.sort()).toEqual(["agencia", "cancelamento", "companhia"]);
+    expect(junta.draft).toMatchObject({ status: "cancelled", amount: "800,00" });
+  });
+});
+
+describe("e-mail sem código: avisos e cancelamentos", () => {
+  it("mesma rota e dia, horário diferente: junta, mas pede conferência", () => {
+    const unica = aUnica([
+      compra([IDA]),
+      email("sem-codigo", "2026-12-01T10:00", {}, [["SDU", "CGH", "2026-12-14T18:30"]]),
+    ]);
+    expect(trechosDe(unica.junta!.draft)).toEqual(["SDU-CGH 2026-12-14T18:30"]);
+    expect(unica.junta!.aviso).toBe("Juntado por rota e dia; horário diferente: confira.");
+  });
+
+  it("cancelamento sem código que serve para duas passagens ativas do mesmo voo: não cancela nenhuma; fica à parte, desmarcado", () => {
+    const d = decidir([
+      email("compra-1", "2026-11-01T10:00", { locator: "AAA111", amount: "400,00" }, [IDA]),
+      email("compra-2", "2026-11-02T10:00", { locator: "BBB222", amount: "350,00" }, [IDA]),
+      email("cancelamento", "2026-11-10T09:00", { status: "cancelled" }, [IDA]),
+    ]);
+    expect(d.map((x) => [x.id, x.kind, Boolean(x.junta), x.desmarcada ?? false])).toEqual([
+      ["compra-1", "new", false, false],
+      ["compra-2", "new", false, false],
+      ["cancelamento", "new", false, true],
+    ]);
+  });
+
+  it("cancelou, comprou de novo e cancelou de novo sem código: o segundo cancelamento vai para a compra nova", () => {
+    const d = decidir([
+      compra(),
+      email("cancelamento-1", "2026-11-10T09:00", { locator: "ABC123", status: "cancelled" }, [
+        IDA,
+        VOLTA,
+      ]),
+      email("compra-nova", "2026-11-11T10:00", { locator: "NOVO99", amount: "900,00" }, [
+        IDA,
+        VOLTA,
+      ]),
+      email("cancelamento-2", "2026-11-12T09:00", { status: "cancelled" }, [IDA, VOLTA]),
+    ]);
+    const nova = d.find((x) => x.id === "cancelamento-2")!;
+    expect(nova.junta!.de.sort()).toEqual(["cancelamento-2", "compra-nova"]);
+    expect(nova.junta!.draft).toMatchObject({ locator: "NOVO99", status: "cancelled" });
+  });
+});
+
+// Fora da tabela. Decisão do dono de 04/12 (opção "d"): agência COM valor + companhia COM
+// valor, com todos os trechos iguais em rota, dia e hora. Nada se junta nem se duplica
+// sem ele escolher.
+describe("agência com valor + companhia com valor, mesmos voos (decisão do dono de 04/12)", () => {
+  it("aparecem as duas linhas: a da agência marcada; a da companhia desmarcada, com aviso", () => {
+    const d = decidir([
+      email(
+        "agencia",
+        "2026-11-01T10:00",
+        { locator: "PED998877", amount: "800,00", channel: "agency", seller: "Agência Fictícia" },
+        [IDA, VOLTA],
+      ),
+      email("companhia", "2026-11-01T10:05", { locator: "ABC123", amount: "800,00" }, [IDA, VOLTA]),
+    ]);
+    expect(d).toEqual([
+      { id: "agencia", kind: "new", bookingId: null, coveredBy: null },
+      {
+        id: "companhia",
+        kind: "new",
+        bookingId: null,
+        coveredBy: null,
+        desmarcada: true,
+        aviso: "Parece a mesma passagem da agência: confira antes de importar.",
+      },
+    ]);
+  });
+
+  it("com um trecho em horário diferente, ou sem agência, não há aviso: são duas compras", () => {
+    const dois = (segundo: Candidate) =>
+      decidir([
+        email(
+          "a",
+          "2026-11-01T10:00",
+          { locator: "PED998877", amount: "800,00", channel: "agency" },
+          [IDA],
+        ),
+        segundo,
+      ]);
+    expect(
+      dois(
+        email("b", "2026-11-01T10:05", { locator: "ABC123", amount: "800,00" }, [
+          ["SDU", "CGH", "2026-12-14T09:00"],
+        ]),
+      )[1],
+    ).toEqual({ id: "b", kind: "new", bookingId: null, coveredBy: null });
+    expect(
+      decidir([
+        compra([IDA]),
+        email("b", "2026-11-02T10:00", { locator: "XYZ789", amount: "350,00" }, [IDA]),
+      ])[1],
+    ).toEqual({ id: "b", kind: "new", bookingId: null, coveredBy: null });
+  });
+});
+
 // Fora da tabela 114. Segue a linha 5 da tabela 115 (um e-mail só mexe nos trechos que
 // cita; o que cancela vem desmarcado).
 describe("cancelamento que cita só um dos trechos, nada cadastrado", () => {

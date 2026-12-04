@@ -62,7 +62,10 @@ function view(
 ): CandidateView {
   // Vários e-mails da mesma passagem: a linha mostra a passagem já juntada.
   const draft = d?.junta?.draft ?? c.draft;
-  const avisos = [d?.junta?.aviso, c.receivedAt ? yearWarning(draft, c.receivedAt) : null];
+  const avisos = [
+    d?.aviso ?? d?.junta?.aviso,
+    c.receivedAt ? yearWarning(draft, c.receivedAt) : null,
+  ];
   return {
     id: c.id,
     kind: d?.kind ?? "new",
