@@ -180,7 +180,9 @@ export function draftFromRows(b: BookingRow, flights: FlightRow[]): BookingDraft
     amount: cents(b.amount_cents),
     currency: currencyCode(b.currency),
     miles: b.miles == null ? "" : String(b.miles),
-    taxes: cents(b.taxes_cents),
+    // Milhas gravadas antes da regra de 16/12 com o valor só em "Valor pago": o
+    // valor aparece em Taxas, como na leitura do e-mail (revisão do PR 164).
+    taxes: cents(b.channel === "miles" ? (b.taxes_cents ?? b.amount_cents) : b.taxes_cents),
     purchased_on: b.purchased_on ?? "",
     tag: b.tag,
     status: b.status,
@@ -365,12 +367,14 @@ export function rowsFromDraft(d: z.infer<typeof draftSchema>) {
     airline: d.airline,
     seller: d.seller || null,
     channel: d.channel,
-    // O campo escondido no formulário é gravado vazio (issue 116): milhas guardam as
-    // taxas; dinheiro guarda o valor pago.
-    amount_cents: d.channel === "miles" ? null : centsOf(d.amount),
+    // O campo escondido no formulário é gravado vazio quando o visível tem valor
+    // (issue 116): milhas guardam as taxas; dinheiro guarda o valor pago. Com o
+    // visível vazio, o escondido fica como está: não entra na soma, mas não some
+    // sem aviso (revisão do PR 164).
+    amount_cents: d.channel === "miles" && d.taxes ? null : centsOf(d.amount),
     currency: d.currency,
     miles: d.miles ? Number(d.miles) : null,
-    taxes_cents: d.channel === "miles" ? centsOf(d.taxes) : null,
+    taxes_cents: d.channel !== "miles" && d.amount ? null : centsOf(d.taxes),
     purchased_on: d.purchased_on || null,
     tag: d.tag,
     status: d.status,

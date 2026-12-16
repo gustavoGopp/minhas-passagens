@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ExtractedBooking } from "@/lib/extract/schema";
-import { draftFromExtraction, draftSchema, emptyDraft, emptyLeg, rowsFromDraft } from "./draft";
+import {
+  draftFromExtraction,
+  draftFromRows,
+  draftSchema,
+  emptyDraft,
+  emptyLeg,
+  rowsFromDraft,
+} from "./draft";
 import type { BookingDraft, BookingRow, FlightRow } from "./draft";
 import { apoioDoMes, passagensSemValor, resumoDoAno, semValorDoAno } from "./gastos";
 import { otherCurrencyTotals, spendByMonth } from "./reports";
@@ -131,6 +138,48 @@ describe("ao salvar, o campo escondido é gravado vazio (tabela 1, issue 116)", 
     const d = rascunho({ channel: "airline", amount: "500,00", taxes: "60,00" });
     const { booking: linha } = rowsFromDraft(draftSchema.parse(d));
     expect(linha).toMatchObject({ amount_cents: 50000, taxes_cents: null });
+  });
+});
+
+// Achado da revisão em sessão limpa do PR 164: passagens gravadas antes desta
+// mudança podem ter o valor só no campo que o formulário esconde. Abrir e salvar
+// não pode apagar esse valor sem aviso.
+describe("passagem antiga: abrir e salvar não apaga valor (revisão do PR 164)", () => {
+  const abrirESalvar = (over: Partial<BookingRow>) => {
+    const b = booking({ id: "11111111-1111-4111-8111-111111111111", ...over });
+    const voo: FlightRow = {
+      id: "22222222-2222-4222-8222-222222222222",
+      booking_id: b.id,
+      airline: "G3",
+      flight_number: null,
+      origin: "SDU",
+      destination: "CGH",
+      departs_at: "2026-12-20T11:00:00.000Z",
+      arrives_at: null,
+      passenger: null,
+      checkin_done: false,
+    };
+    const d = draftFromRows(b, [voo]);
+    return { d, linha: rowsFromDraft(draftSchema.parse(d)).booking };
+  };
+
+  it("milhas com o valor só no Valor pago: o valor aparece em Taxas e fica gravado", () => {
+    const { d, linha } = abrirESalvar({ channel: "miles", miles: 10000, amount_cents: 8990 });
+    expect(d.taxes).toBe("89,90");
+    expect(linha).toMatchObject({ amount_cents: null, taxes_cents: 8990 });
+  });
+
+  it("dinheiro com só as taxas: as taxas continuam gravadas, fora da soma", () => {
+    const { linha } = abrirESalvar({ channel: "airline", amount_cents: null, taxes_cents: 6000 });
+    expect(linha).toMatchObject({ amount_cents: null, taxes_cents: 6000 });
+    expect(doMes(booking(linha)).semValor).toBe(1);
+  });
+
+  it("trocou para milhas sem preencher as taxas: o valor pago continua gravado, fora da soma", () => {
+    const d = rascunho({ channel: "miles", miles: "10000", amount: "500,00", taxes: "" });
+    const { booking: linha } = rowsFromDraft(draftSchema.parse(d));
+    expect(linha).toMatchObject({ amount_cents: 50000, taxes_cents: null });
+    expect(doMes(booking(linha)).cents).toBe(0);
   });
 });
 
