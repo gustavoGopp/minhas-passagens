@@ -1,5 +1,9 @@
-import type { CurrencyLine, MonthLine } from "./reports";
+import { airportTimeZone } from "@/lib/airports";
+import { airlineName } from "./airlines";
+import { DEFAULT_TZ, type BookingRow, type FlightRow } from "./draft";
+import { semValor, type CurrencyLine, type MonthLine } from "./reports";
 import { formatBRL, formatMoney } from "./summary";
+import { utcToLocal } from "./time";
 
 /**
  * Textos da tela Gastos (visual A3, docs/DESIGN.md): o total do ano em destaque, cada
@@ -37,19 +41,66 @@ function apoio(pagoCents: number, reembolsosCents: number, milhas: number, sempr
   return milhas ? `${pago} E ${milhas.toLocaleString("pt-BR")} milhas.` : pago;
 }
 
-export const apoioDoMes = (m: MonthLine) => apoio(m.cents, m.refundsCents, m.miles, false);
+/** Linha de apoio do mês; as passagens sem valor vêm no fim (issue 120). */
+export const apoioDoMes = (m: MonthLine) =>
+  [apoio(m.cents, m.refundsCents, m.miles, false), m.semValor ? `${m.semValor} sem valor.` : ""]
+    .filter(Boolean)
+    .join(" ");
 
 /** Total líquido de um ano, com a linha de apoio; `null` se o ano não teve compra. */
 export function resumoDoAno(meses: MonthLine[], ano: string) {
   const doAno = meses.filter((m) => m.month.startsWith(`${ano}-`));
   if (!doAno.length) return null;
-  const soma = (k: "cents" | "refundsCents" | "netCents" | "miles") =>
+  const soma = (k: "cents" | "refundsCents" | "netCents" | "miles" | "semValor") =>
     doAno.reduce((n, m) => n + m[k], 0);
   return {
     ano,
     liquidoCents: soma("netCents"),
     apoio: apoio(soma("cents"), soma("refundsCents"), soma("miles"), true),
+    semValor: soma("semValor"),
   };
+}
+
+/** "3 passagens sem valor ficam fora da soma." ou "" (issue 120). */
+export function semValorDoAno(resumo: ReturnType<typeof resumoDoAno>): string {
+  const n = resumo?.semValor ?? 0;
+  if (!n) return "";
+  return n === 1
+    ? "1 passagem sem valor fica fora da soma."
+    : `${n} passagens sem valor ficam fora da soma.`;
+}
+
+export interface PassagemSemValor {
+  id: string;
+  /** "SDU → CGH": o primeiro trecho. */
+  rota: string;
+  /** Data do primeiro trecho, no horário do aeroporto ("20/12/2026"). */
+  data: string;
+  companhia: string;
+}
+
+/** Passagens sem valor, da compra mais nova para a mais velha, para preencher (issue 120). */
+export function passagensSemValor(
+  bookings: BookingRow[],
+  flights: FlightRow[],
+): PassagemSemValor[] {
+  return bookings
+    .filter(semValor)
+    .sort((a, b) => (b.purchased_on ?? "").localeCompare(a.purchased_on ?? ""))
+    .map((b) => {
+      const [primeiro] = flights
+        .filter((f) => f.booking_id === b.id)
+        .sort((x, y) => x.departs_at.localeCompare(y.departs_at));
+      const local = primeiro
+        ? utcToLocal(primeiro.departs_at, airportTimeZone(primeiro.origin) ?? DEFAULT_TZ)
+        : "";
+      return {
+        id: b.id,
+        rota: primeiro ? `${primeiro.origin} → ${primeiro.destination}` : "",
+        data: local ? local.slice(0, 10).split("-").reverse().join("/") : "",
+        companhia: airlineName(b.airline),
+      };
+    });
 }
 
 /** Aviso das passagens em outra moeda, que não entram em soma nenhuma. */

@@ -9,7 +9,16 @@ export interface SpendLine {
   count: number;
 }
 
-const cashOf = (b: BookingRow) => (b.amount_cents ?? 0) + (b.taxes_cents ?? 0);
+/**
+ * O valor que a tela da passagem mostra (tabela do dono de 16/12, issue 116): compra
+ * com milhas conta as taxas; compra com dinheiro conta o valor pago. O outro campo,
+ * escondido no formulário, nunca entra na soma.
+ */
+const valorDa = (b: BookingRow) => (b.channel === "miles" ? b.taxes_cents : b.amount_cents);
+const cashOf = (b: BookingRow) => valorDa(b) ?? 0;
+
+/** Passagem em reais sem o valor que a tela mostraria (issue 120): fica fora da soma. */
+export const semValor = (b: BookingRow) => b.currency === "BRL" && valorDa(b) == null;
 
 function group(bookings: BookingRow[], keyOf: (b: BookingRow) => string): SpendLine[] {
   const map = new Map<string, SpendLine>();
@@ -60,13 +69,22 @@ export interface MonthLine {
   refundsCents: number;
   netCents: number;
   miles: number;
+  /** Passagens do mês sem valor, que ficam fora da soma. */
+  semValor: number;
 }
 
 /** Gasto por mês da compra menos reembolsos em dinheiro no mês em que foram recebidos. */
 export function spendByMonth(bookings: BookingRow[], credits: CreditRow[] = []): MonthLine[] {
   const map = new Map<string, MonthLine>();
   const get = (month: string) => {
-    const cur = map.get(month) ?? { month, cents: 0, refundsCents: 0, netCents: 0, miles: 0 };
+    const cur = map.get(month) ?? {
+      month,
+      cents: 0,
+      refundsCents: 0,
+      netCents: 0,
+      miles: 0,
+      semValor: 0,
+    };
     map.set(month, cur);
     return cur;
   };
@@ -74,6 +92,7 @@ export function spendByMonth(bookings: BookingRow[], credits: CreditRow[] = []):
     if (!b.purchased_on || (b.currency !== "BRL" && !b.miles)) continue;
     // Canceladas continuam no mês da compra: o dinheiro saiu; o reembolso entra separado.
     const m = get(b.purchased_on.slice(0, 7));
+    if (semValor(b)) m.semValor += 1;
     m.cents += b.currency === "BRL" ? cashOf(b) : 0;
     m.miles += b.miles ?? 0;
   }

@@ -192,7 +192,9 @@ describe("valor em outra moeda", () => {
     expect(spendByMonth(lista)[0].cents).toBe(30000);
     expect(otherCurrencyTotals(lista)).toEqual([
       { currency: "EUR", cents: 12000, count: 1 },
-      { currency: "USD", cents: 71000, count: 2 },
+      // Era 71000 (50000 + 1000 de taxas + 20000). A tabela do dono de 16/12 (issue
+      // 116) diz que compra em dinheiro conta só o valor pago: as taxas ficam fora.
+      { currency: "USD", cents: 70000, count: 2 },
     ]);
     expect(otherCurrencyTotals([linha({})])).toEqual([]);
   });
