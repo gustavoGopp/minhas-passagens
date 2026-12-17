@@ -47,7 +47,7 @@ export async function criarPessoa(email: string, senha: string): Promise<string>
 }
 
 async function semear(id: string, email: string): Promise<Pessoa> {
-  const ctx: Contexto = { user: id, booking: "", monitor: "", message: "" };
+  const ctx: Contexto = { user: id, booking: "", credit: "", monitor: "", message: "" };
   const linhas: Record<string, string> = {};
   const db = banco();
   for (const t of TABELAS) {
@@ -60,6 +60,7 @@ async function semear(id: string, email: string): Promise<Pessoa> {
     const { rows } = await db.query<{ pk: string }>(sql, vals);
     linhas[t.nome] = rows[0].pk;
     if (t.nome === "bookings") ctx.booking = rows[0].pk;
+    if (t.nome === "refunds_credits") ctx.credit = rows[0].pk;
     if (t.nome === "price_monitors") ctx.monitor = rows[0].pk;
     if (t.nome === "mail_messages") ctx.message = rows[0].pk;
   }

@@ -108,6 +108,49 @@ export type Database = {
         };
         Relationships: [];
       };
+      credit_uses: {
+        Row: {
+          amount_cents: number;
+          booking_id: string;
+          created_at: string;
+          credit_id: string;
+          id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          amount_cents: number;
+          booking_id: string;
+          created_at?: string;
+          credit_id: string;
+          id?: string;
+          user_id: string;
+        };
+        Update: {
+          amount_cents?: number;
+          booking_id?: string;
+          created_at?: string;
+          credit_id?: string;
+          id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "credit_uses_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "credit_uses_credit_id_fkey";
+            columns: ["credit_id"];
+            isOneToOne: false;
+            referencedRelation: "refunds_credits";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       extracoes: {
         Row: {
           criado_em: string;

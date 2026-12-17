@@ -69,7 +69,7 @@ async function linhasDe(userId: string) {
 
 /** Uma linha da pessoa em cada tabela com dono (mesmas linhas fictícias dos testes de regras). */
 async function semearTudo(userId: string) {
-  const ctx: Contexto = { user: userId, booking: "", monitor: "", message: "" };
+  const ctx: Contexto = { user: userId, booking: "", credit: "", monitor: "", message: "" };
   const db = admin();
   for (const t of TABELAS) {
     if (t.global || t.nome === "profiles") continue;
@@ -81,6 +81,7 @@ async function semearTudo(userId: string) {
     expect(error, t.nome).toBeNull();
     const pk = String((data as unknown as Record<string, unknown>)[t.pk]);
     if (t.nome === "bookings") ctx.booking = pk;
+    if (t.nome === "refunds_credits") ctx.credit = pk;
     if (t.nome === "price_monitors") ctx.monitor = pk;
     if (t.nome === "mail_messages") ctx.message = pk;
   }

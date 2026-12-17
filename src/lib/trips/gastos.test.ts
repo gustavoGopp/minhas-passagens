@@ -7,6 +7,7 @@ const mes = (month: string, cents: number, refundsCents = 0, miles = 0) => ({
   month,
   cents,
   refundsCents,
+  creditCents: 0,
   netCents: cents - refundsCents,
   miles,
   semValor: 0,

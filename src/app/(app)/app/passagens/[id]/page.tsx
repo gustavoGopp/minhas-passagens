@@ -8,7 +8,8 @@ import { LinkButton, SectionTitle, Voltar } from "@/components/ui";
 import { airportTimeZone } from "@/lib/airports";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { airlineName, isBus } from "@/lib/trips/airlines";
-import { listCredits } from "@/lib/trips/credits-repo";
+import { listCreditUses, listCredits } from "@/lib/trips/credits-repo";
+import { creditosParaUsar, valorSugerido } from "@/lib/trips/uso-de-credito";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
 import {
   chegada,
@@ -18,10 +19,11 @@ import {
   resumoDaPassagem,
 } from "@/lib/trips/passagem";
 import { getTrip } from "@/lib/trips/repo";
-import { formatMoney } from "@/lib/trips/summary";
+import { formatBRL, formatMoney } from "@/lib/trips/summary";
 import { utcToLocal } from "@/lib/trips/time";
 import { CreditForm } from "../../creditos/credit-form";
 import { CreditList } from "../../creditos/credit-list";
+import { PagoComCredito } from "./pago-com-credito";
 import { deleteBookingAction, setStatusAction } from "../actions";
 
 export const metadata = { title: "Passagem" };
@@ -85,7 +87,11 @@ async function Passagem({ params }: { params: Params }) {
   const user = await getCurrentUser();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const [trip, todos] = await Promise.all([getTrip(user.id, id), listCredits(user.id)]);
+  const [trip, todos, usosTodos] = await Promise.all([
+    getTrip(user.id, id),
+    listCredits(user.id),
+    listCreditUses(user.id),
+  ]);
   if (!trip) notFound();
   const { booking: b } = trip;
   const trechos = [...trip.flights].sort((x, y) => x.departs_at.localeCompare(y.departs_at));
@@ -146,6 +152,22 @@ async function Passagem({ params }: { params: Params }) {
       </section>
 
       <Compra b={b} />
+
+      <PagoComCredito
+        bookingId={b.id}
+        opcoes={creditosParaUsar(todos, b, utcToLocal(now, DEFAULT_TZ).slice(0, 10)).map((c) => ({
+          id: c.id,
+          nome: `${c.provider ?? "Sem fornecedor"} · saldo ${formatBRL(c.remaining_cents ?? c.amount_cents)}`,
+          sugerido: (valorSugerido(b, c, usosTodos) / 100).toFixed(2).replace(".", ","),
+        }))}
+        usos={usosTodos
+          .filter((u) => u.booking_id === b.id)
+          .map((u) => ({
+            id: u.id,
+            fornecedor: todos.find((c) => c.id === u.credit_id)?.provider ?? "Sem fornecedor",
+            valor: formatBRL(u.amount_cents),
+          }))}
+      />
 
       <section aria-labelledby="creditos" className="flex flex-col gap-2">
         <SectionTitle id="creditos">Reembolsos e créditos desta passagem</SectionTitle>

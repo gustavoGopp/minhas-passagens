@@ -1,6 +1,6 @@
 import { airlineName, CHANNELS } from "./airlines";
 import type { BookingRow, FlightRow } from "./draft";
-import type { CreditRow } from "./rules";
+import type { CreditRow, CreditUseRow } from "./rules";
 
 export interface SpendLine {
   label: string;
@@ -14,7 +14,7 @@ export interface SpendLine {
  * com milhas conta as taxas; compra com dinheiro conta o valor pago. O outro campo,
  * escondido no formulário, nunca entra na soma.
  */
-const valorDa = (b: BookingRow) => (b.channel === "miles" ? b.taxes_cents : b.amount_cents);
+export const valorDa = (b: BookingRow) => (b.channel === "miles" ? b.taxes_cents : b.amount_cents);
 const cashOf = (b: BookingRow) => valorDa(b) ?? 0;
 
 /** Passagem em reais sem o valor que a tela mostraria (issue 120): fica fora da soma. */
@@ -67,20 +67,30 @@ export interface MonthLine {
   month: string;
   cents: number;
   refundsCents: number;
+  /** Parte das compras do mês paga com crédito (issue 124). */
+  creditCents: number;
   netCents: number;
   miles: number;
   /** Passagens do mês sem valor, que ficam fora da soma. */
   semValor: number;
 }
 
-/** Gasto por mês da compra menos reembolsos em dinheiro no mês em que foram recebidos. */
-export function spendByMonth(bookings: BookingRow[], credits: CreditRow[] = []): MonthLine[] {
+/**
+ * Gasto por mês da compra menos reembolsos em dinheiro no mês em que foram recebidos
+ * e menos o crédito usado no mês da compra que ele pagou (opção A do dono, 16/12).
+ */
+export function spendByMonth(
+  bookings: BookingRow[],
+  credits: CreditRow[] = [],
+  usos: CreditUseRow[] = [],
+): MonthLine[] {
   const map = new Map<string, MonthLine>();
   const get = (month: string) => {
     const cur = map.get(month) ?? {
       month,
       cents: 0,
       refundsCents: 0,
+      creditCents: 0,
       netCents: 0,
       miles: 0,
       semValor: 0,
@@ -100,7 +110,15 @@ export function spendByMonth(bookings: BookingRow[], credits: CreditRow[] = []):
     if (c.kind !== "refund" || c.currency !== "BRL") continue;
     get(c.issued_on.slice(0, 7)).refundsCents += c.amount_cents;
   }
-  for (const m of map.values()) m.netCents = m.cents - m.refundsCents;
+  const porId = new Map(bookings.map((b) => [b.id, b]));
+  const creditos = new Map(credits.map((c) => [c.id, c]));
+  for (const u of usos) {
+    const b = porId.get(u.booking_id);
+    if (!b?.purchased_on || b.currency !== "BRL" || creditos.get(u.credit_id)?.currency !== "BRL")
+      continue;
+    get(b.purchased_on.slice(0, 7)).creditCents += u.amount_cents;
+  }
+  for (const m of map.values()) m.netCents = m.cents - m.refundsCents - m.creditCents;
   return [...map.values()].sort((a, b) => b.month.localeCompare(a.month));
 }
 

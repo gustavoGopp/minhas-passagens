@@ -8,6 +8,8 @@ import { createHash } from "node:crypto";
 export interface Contexto {
   user: string;
   booking: string;
+  /** Crédito (refunds_credits) da pessoa, semeado antes de credit_uses. */
+  credit: string;
   monitor: string;
   message: string;
 }
@@ -91,6 +93,19 @@ export const TABELAS: Tabela[] = [
     linha: (c) => ({ user_id: c.user, kind: "credit", amount_cents: 1000 }),
     alterar: { coluna: "notes", valor: "alterado" },
     dono: tudo,
+  },
+  {
+    // Issue 124: crédito usado numa passagem. Vem depois de bookings e refunds_credits.
+    nome: "credit_uses",
+    pk: "id",
+    linha: (c) => ({
+      user_id: c.user,
+      credit_id: c.credit,
+      booking_id: c.booking,
+      amount_cents: 100,
+    }),
+    alterar: { coluna: "amount_cents", valor: 200 },
+    dono: { ler: true, criar: true, alterar: false, apagar: true },
   },
   {
     nome: "app_config",
