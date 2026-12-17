@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { Suspense } from "react";
-import { LinkButton } from "@/components/ui";
+import { acaoDeLinha, LinkButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listCredits } from "@/lib/trips/credits-repo";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
@@ -7,9 +8,12 @@ import {
   apoioDoMes,
   foraDaSoma,
   nomeDoMes,
+  passagensSemValor,
   resumoDoAno,
   rotaLegivel,
+  semValorDoAno,
   vezes,
+  type PassagemSemValor,
 } from "@/lib/trips/gastos";
 import {
   averageByRoute,
@@ -84,11 +88,52 @@ function DoAno({ ano, resumo }: { ano: string; resumo: ReturnType<typeof resumoD
             {formatBRL(resumo.liquidoCents)}
           </p>
           <p className="text-texto-medio">{resumo.apoio}</p>
+          {semValorDoAno(resumo) ? (
+            <p className="text-texto-medio">
+              {semValorDoAno(resumo)}{" "}
+              <a className="text-texto-forte underline" href="#sem-valor">
+                Ver quais
+              </a>
+            </p>
+          ) : null}
         </>
       ) : (
         <p className="text-texto-medio">Nenhuma compra neste ano ainda.</p>
       )}
     </section>
+  );
+}
+
+/** Passagens sem valor (issue 120): cada linha abre a tela de editar para preencher. */
+function SemValor({ lista }: { lista: PassagemSemValor[] }) {
+  if (!lista.length) return null;
+  return (
+    <Grupo
+      id="sem-valor"
+      titulo="Passagens sem valor"
+      nota="Ficam fora das somas até você preencher o valor pago (ou as taxas, se foi com milhas)."
+    >
+      {lista.map((p) => (
+        <li key={p.id}>
+          <Link
+            href={`/app/passagens/${p.id}/editar`}
+            className="flex min-h-12 items-start justify-between gap-3 py-3"
+          >
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-placa text-texto-forte text-lg font-semibold">
+                {p.rota || p.companhia}
+              </span>
+              <span className="text-apagado text-sm">
+                {[p.data, p.rota ? p.companhia : ""].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+            <span className={acaoDeLinha}>
+              Preencher <span aria-hidden>›</span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </Grupo>
   );
 }
 
@@ -127,6 +172,7 @@ async function Reports() {
           />
         ))}
       </Grupo>
+      <SemValor lista={passagensSemValor(bookings, flights)} />
       <Grupos
         id="por-companhia"
         titulo="Por companhia"

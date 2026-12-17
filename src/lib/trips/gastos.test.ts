@@ -9,6 +9,7 @@ const mes = (month: string, cents: number, refundsCents = 0, miles = 0) => ({
   refundsCents,
   netCents: cents - refundsCents,
   miles,
+  semValor: 0,
 });
 
 describe("nome do mês", () => {
@@ -26,6 +27,7 @@ describe("resumo do ano (bloco principal)", () => {
       ano: "2026",
       liquidoCents: 130000,
       apoio: `Pago ${r("1.500,00")}, menos ${r("200,00")} de reembolso. E 5.000 milhas.`,
+      semValor: 0,
     });
   });
 

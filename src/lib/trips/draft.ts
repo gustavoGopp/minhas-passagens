@@ -100,17 +100,22 @@ export function draftFromExtraction(
   /** Sem data de compra no texto: usa esta (a data do e-mail), nunca "hoje" para histórico. */
   fallbackPurchasedOn?: string,
 ): BookingDraft {
+  // Milhas sem valor em dinheiro é compra com milhas, mesmo que a leitura diga
+  // "site" ou "agência": senão a tela mostra "Não informado" e esconde as milhas.
+  const channel = (b.miles ?? 0) > 0 && b.total_amount == null ? "miles" : b.channel;
+  // Taxas só existem na compra com milhas (tabela do dono de 16/12, issue 116): na
+  // compra em dinheiro o total já as inclui; na de milhas, sem taxas, o total é o que
+  // se pagou em dinheiro.
+  const taxes = channel === "miles" ? (b.taxes_amount ?? b.total_amount) : null;
   return {
     locator: b.locator ?? "",
     airline: b.airline_code,
     seller: b.seller ?? "",
-    // Milhas sem valor em dinheiro é compra com milhas, mesmo que a leitura diga
-    // "site" ou "agência": senão a tela mostra "Não informado" e esconde as milhas.
-    channel: (b.miles ?? 0) > 0 && b.total_amount == null ? "miles" : b.channel,
+    channel,
     amount: money(b.total_amount),
     currency: currencyCode(b.currency),
     miles: b.miles == null ? "" : String(Math.round(b.miles)),
-    taxes: money(b.taxes_amount),
+    taxes: money(taxes),
     purchased_on: b.purchased_on ?? fallbackPurchasedOn ?? todayInBrazil(),
     tag: "personal",
     status: b.status === "cancelled" ? "cancelled" : "active",
@@ -175,6 +180,8 @@ export function draftFromRows(b: BookingRow, flights: FlightRow[]): BookingDraft
     amount: cents(b.amount_cents),
     currency: currencyCode(b.currency),
     miles: b.miles == null ? "" : String(b.miles),
+    // Milhas com o valor só em "Valor pago" abrem com Taxas vazia: o valor fica
+    // guardado, fora da soma, até o dono preencher (decisão do dono em 17/12).
     taxes: cents(b.taxes_cents),
     purchased_on: b.purchased_on ?? "",
     tag: b.tag,
@@ -360,10 +367,14 @@ export function rowsFromDraft(d: z.infer<typeof draftSchema>) {
     airline: d.airline,
     seller: d.seller || null,
     channel: d.channel,
-    amount_cents: centsOf(d.amount),
+    // O campo escondido no formulário é gravado vazio quando o visível tem valor
+    // (issue 116): milhas guardam as taxas; dinheiro guarda o valor pago. Com o
+    // visível vazio, o escondido fica como está: não entra na soma, mas não some
+    // sem aviso (revisão do PR 164).
+    amount_cents: d.channel === "miles" && d.taxes ? null : centsOf(d.amount),
     currency: d.currency,
     miles: d.miles ? Number(d.miles) : null,
-    taxes_cents: centsOf(d.taxes),
+    taxes_cents: d.channel !== "miles" && d.amount ? null : centsOf(d.taxes),
     purchased_on: d.purchased_on || null,
     tag: d.tag,
     status: d.status,
