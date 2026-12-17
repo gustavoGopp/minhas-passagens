@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { acaoDeLinha, LinkButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { listCredits } from "@/lib/trips/credits-repo";
+import { listCreditUses, listCredits } from "@/lib/trips/credits-repo";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import {
   apoioDoMes,
@@ -139,9 +139,10 @@ function SemValor({ lista }: { lista: PassagemSemValor[] }) {
 
 async function Reports() {
   const user = await getCurrentUser();
-  const [{ bookings, flights }, credits] = await Promise.all([
+  const [{ bookings, flights }, credits, usos] = await Promise.all([
     listTrips(user.id),
     listCredits(user.id),
+    listCreditUses(user.id),
   ]);
   if (!bookings.length)
     return (
@@ -150,7 +151,7 @@ async function Reports() {
         <LinkButton href="/app/passagens/nova">Nova passagem</LinkButton>
       </div>
     );
-  const months = spendByMonth(bookings, credits).slice(0, 12);
+  const months = spendByMonth(bookings, credits, usos).slice(0, 12);
   const routes = averageByRoute(bookings, flights);
   const fora = foraDaSoma(otherCurrencyTotals(bookings));
   const ano = utcToLocal(new Date().toISOString(), DEFAULT_TZ).slice(0, 4);
@@ -161,7 +162,7 @@ async function Reports() {
       <Grupo
         id="por-mes"
         titulo="Por mês da compra"
-        nota="Inclui passagens canceladas (o dinheiro saiu); reembolsos entram no mês em que foram recebidos."
+        nota="Inclui passagens canceladas (o dinheiro saiu); reembolsos entram no mês em que foram recebidos; crédito usado sai do mês da compra que ele pagou."
       >
         {months.map((m) => (
           <Linha

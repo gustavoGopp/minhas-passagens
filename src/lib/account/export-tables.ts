@@ -13,6 +13,7 @@ export const CORE_EXPORT_TABLES = [
   "bookings",
   "flights",
   "refunds_credits",
+  "credit_uses",
 ] as const;
 
 export const EXTRA_EXPORT_COLUMNS = {

@@ -24,6 +24,14 @@ export interface TripAlert {
   bookingIds: string[];
 }
 
+/** Parte de uma passagem paga com um crédito (issue 124). */
+export interface CreditUseRow {
+  id: string;
+  credit_id: string;
+  booking_id: string;
+  amount_cents: number;
+}
+
 export interface CreditRow {
   id: string;
   booking_id: string | null;

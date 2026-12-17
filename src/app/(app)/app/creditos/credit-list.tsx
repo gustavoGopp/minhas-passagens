@@ -2,7 +2,8 @@ import Link from "next/link";
 import { PendingButton } from "@/components/pending-button";
 import { acaoDeLinha } from "@/components/ui";
 import { descricaoDoCredito, situacaoDoCredito, type TomDoCredito } from "@/lib/trips/creditos";
-import type { CreditRow } from "@/lib/trips/rules";
+import type { CreditRow, CreditUseRow } from "@/lib/trips/rules";
+import { confirmacaoAoApagar } from "@/lib/trips/uso-de-credito";
 import { formatMoney } from "@/lib/trips/summary";
 import { DESENHO, Icone } from "../monitor/_lista/icone";
 import { deleteCreditAction, updateRemainingAction } from "./actions";
@@ -26,10 +27,13 @@ const campo =
 export function CreditList({
   credits,
   today,
+  usos,
   showBookingLink = true,
 }: {
   credits: CreditRow[];
   today: string;
+  /** Usos dos créditos: apagar um crédito usado pede uma confirmação que avisa de Gastos. */
+  usos: readonly CreditUseRow[];
   showBookingLink?: boolean;
 }) {
   if (!credits.length) return <p className="text-apagado">Nada registrado.</p>;
@@ -74,7 +78,7 @@ export function CreditList({
                 <PendingButton
                   className={`${acaoDeLinha} text-erro hover:text-erro-forte`}
                   pendingLabel="Apagando…"
-                  confirm="Apagar este registro? Não dá para desfazer."
+                  confirm={confirmacaoAoApagar(c, usos)}
                 >
                   Apagar
                 </PendingButton>

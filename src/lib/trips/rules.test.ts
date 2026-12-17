@@ -215,11 +215,20 @@ describe("relatórios", () => {
         month: "2026-11",
         cents: 50000,
         refundsCents: 30000,
+        creditCents: 0,
         netCents: 20000,
         miles: 0,
         semValor: 0,
       },
-      { month: "2026-10", cents: 40000, refundsCents: 0, netCents: 40000, miles: 0, semValor: 0 },
+      {
+        month: "2026-10",
+        cents: 40000,
+        refundsCents: 0,
+        creditCents: 0,
+        netCents: 40000,
+        miles: 0,
+        semValor: 0,
+      },
     ]);
   });
 

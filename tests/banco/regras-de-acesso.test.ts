@@ -236,6 +236,107 @@ describe("tabela refunds_credits", () => {
     }));
 });
 
+// Issue 124 (opção A aprovada pelo dono em 16/12): A usa um crédito dela numa
+// passagem dela; o saldo desce ao usar e volta ao desfazer. Quem barra crédito ou
+// passagem de outra pessoa é a regra por linha.
+describe("tabela credit_uses", () => {
+  const t = TABELAS.find((x) => x.nome === "credit_uses")!;
+
+  async function saldo(c: PoolClient, credito: string) {
+    await comoServidor(c);
+    const { rows } = await c.query(
+      `select coalesce(remaining_cents, amount_cents)::int as s from public.refunds_credits where id = $1`,
+      [credito],
+    );
+    return rows[0].s as number;
+  }
+
+  it("nega: B não usa um crédito de A numa passagem dele", () =>
+    emTransacao(async (c) => {
+      await concederTudo(c, t.nome);
+      const r = await criar(c, t, B, t.linha({ ...B.ctx, credit: A.ctx.credit }, randomUUID()));
+      esperarRecusa(r, "B");
+    }));
+
+  it("nega: B não usa o próprio crédito numa passagem de A", () =>
+    emTransacao(async (c) => {
+      await concederTudo(c, t.nome);
+      const r = await criar(c, t, B, t.linha({ ...B.ctx, booking: A.ctx.booking }, randomUUID()));
+      esperarRecusa(r, "B");
+    }));
+
+  it("permite: o saldo do crédito desce ao usar e volta ao desfazer", () =>
+    emTransacao(async (c) => {
+      const antes = await saldo(c, A.ctx.credit);
+      const criado = await criar(c, t, A, { ...t.linha(A.ctx, randomUUID()), amount_cents: 300 });
+      expect(criado.erro).toBeUndefined();
+      expect(await saldo(c, A.ctx.credit)).toBe(antes - 300);
+      const pk = criado.rows[0].pk as string;
+      const apagado = await apagar(c, t, A, pk);
+      expect(apagado.erro).toBeUndefined();
+      expect(await saldo(c, A.ctx.credit)).toBe(antes);
+    }));
+
+  it("recusa usar mais do que o saldo do crédito", () =>
+    emTransacao(async (c) => {
+      const antes = await saldo(c, A.ctx.credit);
+      const r = await criar(c, t, A, { ...t.linha(A.ctx, randomUUID()), amount_cents: antes + 1 });
+      expect(r.ok).toBe(false);
+      expect(r.erro).toMatch(/Saldo do crédito insuficiente/);
+    }));
+
+  // Sem "permite:": a cascata não depende do acesso a credit_uses.
+  it("A apaga a passagem com crédito usado e o saldo volta", () =>
+    emTransacao(async (c) => {
+      const antes = await saldo(c, A.ctx.credit);
+      // O uso semeado foi gravado como servidor e não mexeu no saldo; este é de A.
+      const usado = await criar(c, t, A, { ...t.linha(A.ctx, randomUUID()), amount_cents: 300 });
+      expect(usado.erro).toBeUndefined();
+      expect(await saldo(c, A.ctx.credit)).toBe(antes - 300);
+      await como(c, A);
+      const p = await tentar(c, `delete from public.bookings where id = $1`, [A.ctx.booking]);
+      expect(p.erro).toBeUndefined();
+      expect(await saldo(c, A.ctx.credit)).toBe(antes);
+      await como(c, A);
+      const r = await tentar(c, `delete from public.refunds_credits where id = $1`, [A.ctx.credit]);
+      expect(r.erro).toBeUndefined();
+      expect(r.linhas).toBe(1);
+    }));
+
+  // A restauração de backup grava como servidor: o crédito volta com o saldo já
+  // descontado e o uso não pode descontar de novo (revisão em sessão limpa do PR 165).
+  it("a restauração regrava um uso sem baixar o saldo de novo", () =>
+    emTransacao(async (c) => {
+      await comoServidor(c);
+      const { rows } = await c.query(
+        `update public.refunds_credits set remaining_cents = 0 where id = $1
+         returning amount_cents::int as total`,
+        [A.ctx.credit],
+      );
+      const r = await tentar(
+        c,
+        `insert into public.credit_uses (user_id, credit_id, booking_id, amount_cents)
+         values ($1, $2, $3, $4)`,
+        [A.id, A.ctx.credit, A.ctx.booking, rows[0].total],
+      );
+      expect(r.erro).toBeUndefined();
+      expect(await saldo(c, A.ctx.credit)).toBe(0);
+    }));
+
+  it("recusa pagar passagem com um reembolso", () =>
+    emTransacao(async (c) => {
+      await comoServidor(c);
+      const { rows } = await c.query(
+        `insert into public.refunds_credits (user_id, kind, amount_cents)
+         values ($1, 'refund', 5000) returning id::text as id`,
+        [A.id],
+      );
+      const r = await criar(c, t, A, { ...t.linha(A.ctx, randomUUID()), credit_id: rows[0].id });
+      expect(r.ok).toBe(false);
+      expect(r.erro).toMatch(/Saldo do crédito insuficiente/);
+    }));
+});
+
 // Regra aprovada pelo dono em 02/12 (PR 4, B2): o e-mail do perfil só muda pelo
 // login (é para ele que vão os avisos). Quem barra é a concessão por coluna, como na
 // chave cifrada: estes testes não chamam concederTudo.

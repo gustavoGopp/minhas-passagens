@@ -33,17 +33,32 @@ export const vezes = (n: number, um: string, varios: string) => `${n} ${n === 1 
 /** "SDU→CGH" → "SDU → CGH": o caractere fica no texto, com espaço dos dois lados. */
 export const rotaLegivel = (rota: string) => rota.replace(/\s*→\s*/, " → ");
 
-function apoio(pagoCents: number, reembolsosCents: number, milhas: number, sempre: boolean) {
-  if (!sempre && !reembolsosCents && !milhas) return "";
-  const pago = reembolsosCents
-    ? `Pago ${formatBRL(pagoCents)}, menos ${formatBRL(reembolsosCents)} de reembolso.`
+function apoio(
+  pagoCents: number,
+  reembolsosCents: number,
+  creditoCents: number,
+  milhas: number,
+  sempre: boolean,
+) {
+  if (!sempre && !reembolsosCents && !creditoCents && !milhas) return "";
+  const menos = [
+    reembolsosCents ? `${formatBRL(reembolsosCents)} de reembolso` : "",
+    creditoCents ? `${formatBRL(creditoCents)} de crédito` : "",
+  ]
+    .filter(Boolean)
+    .join(" e ");
+  const pago = menos
+    ? `Pago ${formatBRL(pagoCents)}, menos ${menos}.`
     : `Pago ${formatBRL(pagoCents)}.`;
   return milhas ? `${pago} E ${milhas.toLocaleString("pt-BR")} milhas.` : pago;
 }
 
 /** Linha de apoio do mês; as passagens sem valor vêm no fim (issue 120). */
 export const apoioDoMes = (m: MonthLine) =>
-  [apoio(m.cents, m.refundsCents, m.miles, false), m.semValor ? `${m.semValor} sem valor.` : ""]
+  [
+    apoio(m.cents, m.refundsCents, m.creditCents, m.miles, false),
+    m.semValor ? `${m.semValor} sem valor.` : "",
+  ]
     .filter(Boolean)
     .join(" ");
 
@@ -51,12 +66,12 @@ export const apoioDoMes = (m: MonthLine) =>
 export function resumoDoAno(meses: MonthLine[], ano: string) {
   const doAno = meses.filter((m) => m.month.startsWith(`${ano}-`));
   if (!doAno.length) return null;
-  const soma = (k: "cents" | "refundsCents" | "netCents" | "miles" | "semValor") =>
+  const soma = (k: "cents" | "refundsCents" | "creditCents" | "netCents" | "miles" | "semValor") =>
     doAno.reduce((n, m) => n + m[k], 0);
   return {
     ano,
     liquidoCents: soma("netCents"),
-    apoio: apoio(soma("cents"), soma("refundsCents"), soma("miles"), true),
+    apoio: apoio(soma("cents"), soma("refundsCents"), soma("creditCents"), soma("miles"), true),
     semValor: soma("semValor"),
   };
 }

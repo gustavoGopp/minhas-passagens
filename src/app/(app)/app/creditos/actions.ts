@@ -2,10 +2,20 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { addCredit, deleteCredit, setCreditRemaining } from "@/lib/trips/credits-repo";
+import {
+  addCredit,
+  addCreditUse,
+  deleteCredit,
+  deleteCreditUse,
+  listCreditUses,
+  listCredits,
+  setCreditRemaining,
+} from "@/lib/trips/credits-repo";
 import { parseMoney } from "@/lib/trips/money";
 import { getTrip } from "@/lib/trips/repo";
-import { isRealDate } from "@/lib/trips/time";
+import { DEFAULT_TZ } from "@/lib/trips/draft";
+import { isRealDate, utcToLocal } from "@/lib/trips/time";
+import { problemaNoUso } from "@/lib/trips/uso-de-credito";
 
 export interface CreditFormState {
   ok?: boolean;
@@ -84,5 +94,49 @@ export async function deleteCreditAction(fd: FormData) {
   const user = await getCurrentUser();
   const id = z.uuid().parse(fd.get("id"));
   await deleteCredit(user.id, id);
+  refresh(String(fd.get("booking_id") ?? "") || null);
+}
+
+/** "Paguei com crédito" (issue 124): usa parte de um crédito para pagar uma passagem. */
+export async function usarCreditoAction(
+  _prev: CreditFormState,
+  fd: FormData,
+): Promise<CreditFormState> {
+  const user = await getCurrentUser();
+  const ids = z
+    .object({ booking_id: z.uuid(), credit_id: z.uuid() })
+    .safeParse({ booking_id: fd.get("booking_id"), credit_id: fd.get("credit_id") });
+  if (!ids.success) return { error: "Escolha o crédito usado." };
+  const valor = parseMoney(String(fd.get("amount") ?? ""));
+  if (!valor.ok) return { error: valor.message };
+  const [trip, credits, usos] = await Promise.all([
+    getTrip(user.id, ids.data.booking_id),
+    listCredits(user.id),
+    listCreditUses(user.id),
+  ]);
+  const credit = credits.find((c) => c.id === ids.data.credit_id);
+  if (!trip || !credit) return { error: "Passagem ou crédito não encontrado." };
+  const problema = problemaNoUso({
+    booking: trip.booking,
+    credit,
+    usos,
+    valorCents: valor.cents ?? 0,
+    hoje: utcToLocal(new Date().toISOString(), DEFAULT_TZ).slice(0, 10),
+  });
+  if (problema) return { error: problema };
+  const erro = await addCreditUse(user.id, {
+    credit_id: credit.id,
+    booking_id: trip.booking.id,
+    amount_cents: valor.cents!,
+  });
+  if (erro) return { error: erro };
+  refresh(trip.booking.id);
+  return { ok: true };
+}
+
+export async function desfazerUsoAction(fd: FormData) {
+  const user = await getCurrentUser();
+  const id = z.uuid().parse(fd.get("id"));
+  await deleteCreditUse(user.id, id);
   refresh(String(fd.get("booking_id") ?? "") || null);
 }
