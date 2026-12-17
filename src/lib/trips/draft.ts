@@ -180,9 +180,9 @@ export function draftFromRows(b: BookingRow, flights: FlightRow[]): BookingDraft
     amount: cents(b.amount_cents),
     currency: currencyCode(b.currency),
     miles: b.miles == null ? "" : String(b.miles),
-    // Milhas gravadas antes da regra de 16/12 com o valor só em "Valor pago": o
-    // valor aparece em Taxas, como na leitura do e-mail (revisão do PR 164).
-    taxes: cents(b.channel === "miles" ? (b.taxes_cents ?? b.amount_cents) : b.taxes_cents),
+    // Milhas com o valor só em "Valor pago" abrem com Taxas vazia: o valor fica
+    // guardado, fora da soma, até o dono preencher (decisão do dono em 17/12).
+    taxes: cents(b.taxes_cents),
     purchased_on: b.purchased_on ?? "",
     tag: b.tag,
     status: b.status,

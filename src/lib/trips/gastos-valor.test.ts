@@ -163,10 +163,21 @@ describe("passagem antiga: abrir e salvar não apaga valor (revisão do PR 164)"
     return { d, linha: rowsFromDraft(draftSchema.parse(d)).booking };
   };
 
-  it("milhas com o valor só no Valor pago: o valor aparece em Taxas e fica gravado", () => {
+  // Decisão do dono em 17/12: o valor antigo fica guardado, fora da soma, até ele
+  // preencher as Taxas. Não é copiado para Taxas ao abrir.
+  it("milhas com o valor só no Valor pago: Taxas abre vazia e o valor fica gravado, fora da soma", () => {
     const { d, linha } = abrirESalvar({ channel: "miles", miles: 10000, amount_cents: 8990 });
-    expect(d.taxes).toBe("89,90");
-    expect(linha).toMatchObject({ amount_cents: null, taxes_cents: 8990 });
+    expect(d.taxes).toBe("");
+    expect(linha).toMatchObject({ amount_cents: 8990, taxes_cents: null });
+    expect(doMes(booking(linha))).toMatchObject({ cents: 0, semValor: 1 });
+  });
+
+  it("trocou para milhas sem taxas: salvar de novo sem mexer continua fora da soma", () => {
+    const d = rascunho({ channel: "miles", miles: "10000", amount: "500,00", taxes: "" });
+    const primeira = rowsFromDraft(draftSchema.parse(d)).booking;
+    const { linha: segunda } = abrirESalvar(primeira);
+    expect(segunda).toMatchObject({ amount_cents: 50000, taxes_cents: null });
+    expect(doMes(booking(segunda)).cents).toBe(0);
   });
 
   it("dinheiro com só as taxas: as taxas continuam gravadas, fora da soma", () => {
