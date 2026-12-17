@@ -169,3 +169,30 @@ describe("tabela 4: repetir o aviso da mesma data (issue 118)", () => {
     expect(situacaoDoAviso({ sent_at: null, channels: [] })).toBe("Na fila");
   });
 });
+
+// Achados da revisão em sessão limpa do PR 166.
+describe("revisão do PR 166", () => {
+  it("saiu da faixa, mas o preço de agora não voltou a ela: não repete o aviso", () => {
+    const ultimo = { price_cents: 24900, noAlvo: true, em: "2026-12-31T10:05:00Z" };
+    // 21 checagens a R$ 400 depois do aviso; agora R$ 300 (abaixo da média, acima da faixa).
+    expect(avisos(30000, checagens(21, [40000]), ultimo)).toHaveLength(0);
+  });
+
+  it("envio que ficou sem confirmação conta como avisado e a tela diz isso", () => {
+    const incerto = {
+      flight_date: DATA,
+      price_cents: 24900,
+      signals: ["at_target"],
+      created_at: "2027-01-21T10:05:00Z",
+      sent_at: "2027-01-21T12:00:00Z",
+      channels: [],
+      last_error: "envio não confirmado depois de 6 tentativas",
+    };
+    expect(ultimosAvisos([incerto]).get(DATA)).toEqual({
+      price_cents: 24900,
+      noAlvo: true,
+      em: "2027-01-21T10:05:00Z",
+    });
+    expect(situacaoDoAviso(incerto)).toBe("Envio não confirmado");
+  });
+});

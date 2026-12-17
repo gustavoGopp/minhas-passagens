@@ -2,6 +2,7 @@ import { airlineName } from "@/lib/trips/airlines";
 import { formatBRL } from "@/lib/trips/summary";
 import { weekday } from "@/lib/holidays/dates";
 import { holidaysNear, type HolidayEvent } from "@/lib/holidays";
+import { ENVIO_NAO_CONFIRMADO } from "@/lib/notify/delivery";
 import { buyUrlFor } from "./buy-link";
 import { normalizeAirline } from "./filter";
 import { avisoDeOnibus } from "./onibus-no-dia";
@@ -125,15 +126,28 @@ export interface AvisoGravado {
   created_at: string;
   sent_at: string | null;
   channels: string[];
+  last_error?: string | null;
 }
 
-/** Encerrado sem chegar: sem canal ou depois das tentativas (canais vazios). */
-const naoEntregue = (a: Pick<AvisoGravado, "sent_at" | "channels">) =>
-  a.sent_at != null && a.channels.length === 0;
+type Entrega = Pick<AvisoGravado, "sent_at" | "channels" | "last_error">;
+
+/**
+ * Encerrado sem canal: pode ter saído quando ficou "enviando" até esgotar as tentativas
+ * (revisão do PR 166). Nesse caso conta como avisado, para não sair de novo.
+ */
+const naoConfirmado = (a: Entrega) =>
+  a.sent_at != null &&
+  a.channels.length === 0 &&
+  (a.last_error ?? "").startsWith(ENVIO_NAO_CONFIRMADO);
+
+/** Encerrado sem chegar: sem canal, falha em todas as tentativas, ou data que passou. */
+const naoEntregue = (a: Entrega) =>
+  a.sent_at != null && a.channels.length === 0 && !naoConfirmado(a);
 
 /** Como a tela mostra o aviso. */
-export function situacaoDoAviso(a: Pick<AvisoGravado, "sent_at" | "channels">) {
+export function situacaoDoAviso(a: Entrega) {
   if (a.sent_at == null) return "Na fila";
+  if (naoConfirmado(a)) return "Envio não confirmado";
   return naoEntregue(a) ? "Não entregue" : "Enviado";
 }
 
@@ -158,8 +172,8 @@ export function ultimosAvisos(rows: AvisoGravado[]): Map<string, UltimoAviso> {
  * Datas que merecem aviso nesta checagem: algum sinal e, se a data já foi avisada, um
  * motivo novo (tabela 4, aprovada em 17/12):
  * - passou de "perto do alvo" para "no alvo";
- * - o último aviso era da faixa de aviso (até "perto do alvo") e, depois dele, a data
- *   saiu da faixa e voltou;
+ * - o último aviso era da faixa de aviso (até "perto do alvo"), depois dele a data saiu
+ *   da faixa, e o preço de agora está de novo nela;
  * - ou uma nova queda de R$ 10 ou 3% em relação ao último preço avisado.
  */
 export function evaluateAlerts(input: {
@@ -180,6 +194,7 @@ export function evaluateAlerts(input: {
       const subiuDeNivel = signals.includes("at_target") && !last.noAlvo;
       const voltou =
         last.price_cents <= faixa &&
+        offer.priceCents <= faixa &&
         menorPorChecagem(input.history).some(
           (h) =>
             h.flight_date === date &&

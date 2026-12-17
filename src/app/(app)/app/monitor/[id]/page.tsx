@@ -49,7 +49,7 @@ async function avisosDo(id: string): Promise<Aviso[]> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("price_alerts")
-    .select("id, flight_date, departs_local, price_cents, signals, sent_at, channels")
+    .select("id, flight_date, departs_local, price_cents, signals, sent_at, channels, last_error")
     .eq("monitor_id", id)
     .order("created_at", { ascending: false })
     .limit(10);
@@ -62,6 +62,7 @@ async function avisosDo(id: string): Promise<Aviso[]> {
     signals: (a.signals ?? []) as Signal[],
     sent_at: a.sent_at ? String(a.sent_at) : null,
     channels: (a.channels ?? []) as string[],
+    last_error: a.last_error ?? null,
   }));
 }
 

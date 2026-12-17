@@ -11,6 +11,7 @@ export interface Aviso {
   signals: Signal[];
   sent_at: string | null;
   channels: string[];
+  last_error: string | null;
 }
 
 /** Os últimos avisos de preço deste monitor, em linhas. */

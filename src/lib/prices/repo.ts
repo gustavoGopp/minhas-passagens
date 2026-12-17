@@ -285,6 +285,7 @@ function avisoGravado(a: Record<string, unknown>): AvisoGravado {
     created_at: a.created_at as string,
     sent_at: (a.sent_at as string | null) ?? null,
     channels: (a.channels as string[] | null) ?? [],
+    last_error: (a.last_error as string | null) ?? null,
   };
 }
 
@@ -333,7 +334,7 @@ export async function performCheck(
       .limit(5000),
     client
       .from("price_alerts")
-      .select("flight_date, price_cents, signals, created_at, sent_at, channels")
+      .select("flight_date, price_cents, signals, created_at, sent_at, channels, last_error")
       .eq("monitor_id", monitor.id)
       .gte("flight_date", today)
       .order("created_at", { ascending: false }),
