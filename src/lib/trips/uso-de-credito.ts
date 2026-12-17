@@ -66,3 +66,19 @@ export function problemaNoUso(u: {
       : `A passagem custou ${formatBRL(valor)}.`;
   return null;
 }
+
+/**
+ * Texto da confirmação ao apagar um crédito. Apagar leva junto os usos dele, e a
+ * compra paga com o crédito volta a contar inteira em Gastos: decisão do dono em
+ * 17/12 (revisão do PR 165) é permitir, avisando.
+ */
+export function confirmacaoAoApagar(c: CreditRow, usos: readonly CreditUseRow[]) {
+  const deste = usos.filter((u) => u.credit_id === c.id);
+  const sempre = "Não dá para desfazer.";
+  if (!deste.length) return `Apagar este registro? ${sempre}`;
+  const total = formatBRL(deste.reduce((n, u) => n + u.amount_cents, 0));
+  const n = new Set(deste.map((u) => u.booking_id)).size;
+  const quais = n === 1 ? "de uma passagem" : `de ${n} passagens`;
+  const volta = n === 1 ? "essa passagem inteira" : "essas passagens inteiras";
+  return `Este crédito pagou ${total} ${quais}. Se apagar, Gastos volta a contar ${volta}. Apagar mesmo? ${sempre}`;
+}

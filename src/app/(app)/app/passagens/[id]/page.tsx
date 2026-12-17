@@ -174,6 +174,7 @@ async function Passagem({ params }: { params: Params }) {
         <CreditList
           credits={todos.filter((c) => c.booking_id === id)}
           today={now.slice(0, 10)}
+          usos={usosTodos}
           showBookingLink={false}
         />
         <details>

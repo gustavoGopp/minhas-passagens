@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { proximoVencimento, saldoTotal } from "@/lib/trips/creditos";
-import { listCredits } from "@/lib/trips/credits-repo";
+import { listCreditUses, listCredits } from "@/lib/trips/credits-repo";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { vezes } from "@/lib/trips/gastos";
 import { creditBalances } from "@/lib/trips/reports";
@@ -75,14 +75,14 @@ function ParaUsar({ credits, hoje }: { credits: Parameters<typeof saldoTotal>[0]
 
 async function Credits() {
   const user = await getCurrentUser();
-  const credits = await listCredits(user.id);
+  const [credits, usos] = await Promise.all([listCredits(user.id), listCreditUses(user.id)]);
   const hoje = utcToLocal(new Date().toISOString(), DEFAULT_TZ).slice(0, 10);
   return (
     <>
       <ParaUsar credits={credits} hoje={hoje} />
       <section aria-labelledby="registros" className="flex flex-col gap-2">
         <SectionTitle id="registros">Registros</SectionTitle>
-        <CreditList credits={credits} today={hoje} />
+        <CreditList credits={credits} today={hoje} usos={usos} />
       </section>
       <section aria-labelledby="registrar" className="flex flex-col gap-3">
         <SectionTitle id="registrar">Registrar crédito ou reembolso</SectionTitle>

@@ -3,7 +3,12 @@ import type { BookingRow } from "./draft";
 import { apoioDoMes, resumoDoAno } from "./gastos";
 import { spendByMonth } from "./reports";
 import type { CreditRow, CreditUseRow } from "./rules";
-import { creditosParaUsar, problemaNoUso, valorSugerido } from "./uso-de-credito";
+import {
+  confirmacaoAoApagar,
+  creditosParaUsar,
+  problemaNoUso,
+  valorSugerido,
+} from "./uso-de-credito";
 
 // Tabela aprovada pelo dono em 16/12/2026 (issue 124, opção A). O teste nasce
 // dela: não altere os resultados esperados sem aprovação dele.
@@ -151,5 +156,30 @@ describe("o que o app recusa ao usar um crédito", () => {
       credito({ id: "propria", booking_id: "b" }),
     ];
     expect(creditosParaUsar(lista, B, hoje).map((c) => c.id)).toEqual(["bom"]);
+  });
+});
+
+// Decisão do dono em 17/12 (achado 2 da revisão do PR 165): apagar um crédito que
+// já pagou passagem continua permitido, mas a confirmação avisa o que muda em Gastos.
+describe("confirmação ao apagar um crédito", () => {
+  it("crédito sem uso: a confirmação de sempre", () => {
+    expect(
+      confirmacaoAoApagar(
+        credito(),
+        [uso("outro", 100)].map((u) => ({ ...u, credit_id: "x" })),
+      ),
+    ).toBe("Apagar este registro? Não dá para desfazer.");
+  });
+
+  it("crédito usado: avisa que a compra volta a contar inteira", () => {
+    expect(confirmacaoAoApagar(credito(), [uso("b", 50000)])).toBe(
+      "Este crédito pagou R$\u00a0500,00 de uma passagem. Se apagar, Gastos volta a contar essa passagem inteira. Apagar mesmo? Não dá para desfazer.",
+    );
+  });
+
+  it("crédito usado em duas passagens: soma e diz quantas", () => {
+    expect(confirmacaoAoApagar(credito(), [uso("b", 30000), uso("c", 20000)])).toBe(
+      "Este crédito pagou R$\u00a0500,00 de 2 passagens. Se apagar, Gastos volta a contar essas passagens inteiras. Apagar mesmo? Não dá para desfazer.",
+    );
   });
 });
