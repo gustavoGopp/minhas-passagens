@@ -42,11 +42,30 @@ export interface PriceStats {
   count: number;
 }
 
-/** Mínimo de todo o histórico e média dos últimos 30 dias sem as datas perto de feriado. */
+/**
+ * Menor preço de cada data em cada checagem. A checagem guarda até 5 voos por data, e
+ * a média dos 5 deixaria o mais barato quase sempre 10% abaixo dela (issue 117).
+ */
+function menorPorChecagem(history: HistoryPoint[]): HistoryPoint[] {
+  const menor = new Map<string, HistoryPoint>();
+  for (const h of history) {
+    const k = `${h.flight_date}|${h.observed_at}|${h.near_holiday}`;
+    const atual = menor.get(k);
+    if (!atual || h.price_cents < atual.price_cents) menor.set(k, h);
+  }
+  return [...menor.values()];
+}
+
+/**
+ * Mínimo de todo o histórico e média dos últimos 30 dias sem as datas perto de feriado.
+ * A média usa o menor preço de cada data em cada checagem (tabela 3, aprovada em 17/12).
+ */
 export function historyStats(history: HistoryPoint[], nowIso: string): PriceStats {
   const since = Date.parse(nowIso) - 30 * 86_400_000;
   const min = history.length ? Math.min(...history.map((h) => h.price_cents)) : null;
-  const recent = history.filter((h) => !h.near_holiday && Date.parse(h.observed_at) >= since);
+  const recent = menorPorChecagem(history).filter(
+    (h) => !h.near_holiday && Date.parse(h.observed_at) >= since,
+  );
   const avg30 =
     recent.length >= ALERT_RULES.minHistoryForAverage
       ? Math.round(recent.reduce((s, h) => s + h.price_cents, 0) / recent.length)
@@ -90,26 +109,89 @@ export interface PriceAlertItem {
   signals: Signal[];
 }
 
+/** O último aviso de uma data que conta como avisado. */
+export interface UltimoAviso {
+  price_cents: number;
+  /** O aviso era "no alvo". */
+  noAlvo: boolean;
+  /** Quando foi criado. */
+  em: string;
+}
+
+export interface AvisoGravado {
+  flight_date: string;
+  price_cents: number;
+  signals: string[];
+  created_at: string;
+  sent_at: string | null;
+  channels: string[];
+}
+
+/** Encerrado sem chegar: sem canal ou depois das tentativas (canais vazios). */
+const naoEntregue = (a: Pick<AvisoGravado, "sent_at" | "channels">) =>
+  a.sent_at != null && a.channels.length === 0;
+
+/** Como a tela mostra o aviso. */
+export function situacaoDoAviso(a: Pick<AvisoGravado, "sent_at" | "channels">) {
+  if (a.sent_at == null) return "Na fila";
+  return naoEntregue(a) ? "Não entregue" : "Enviado";
+}
+
 /**
- * Datas que merecem aviso nesta checagem: algum sinal e, se a data já foi
- * avisada, uma nova queda relevante em relação ao último preço avisado.
+ * Último aviso de cada data, a partir dos avisos do mais novo para o mais antigo. Aviso que
+ * não chegou não conta (tabela 4, linha 6); o que ainda está na fila conta.
+ */
+export function ultimosAvisos(rows: AvisoGravado[]): Map<string, UltimoAviso> {
+  const out = new Map<string, UltimoAviso>();
+  for (const a of rows) {
+    if (out.has(a.flight_date) || naoEntregue(a)) continue;
+    out.set(a.flight_date, {
+      price_cents: a.price_cents,
+      noAlvo: a.signals.includes("at_target"),
+      em: a.created_at,
+    });
+  }
+  return out;
+}
+
+/**
+ * Datas que merecem aviso nesta checagem: algum sinal e, se a data já foi avisada, um
+ * motivo novo (tabela 4, aprovada em 17/12):
+ * - passou de "perto do alvo" para "no alvo";
+ * - o último aviso era da faixa de aviso (até "perto do alvo") e, depois dele, a data
+ *   saiu da faixa e voltou;
+ * - ou uma nova queda de R$ 10 ou 3% em relação ao último preço avisado.
  */
 export function evaluateAlerts(input: {
   monitor: Pick<MonitorConfig, "target_cents" | "margin_cents" | "margin_pct">;
   best: Map<string, Offer>;
   history: HistoryPoint[];
-  lastAlerted: Map<string, number>;
+  lastAlerted: Map<string, UltimoAviso>;
   now: string;
 }): PriceAlertItem[] {
   const stats = historyStats(input.history, input.now);
+  const faixa = nearThreshold(input.monitor);
   const items: PriceAlertItem[] = [];
   for (const [date, offer] of [...input.best.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const signals = signalsFor(offer.priceCents, input.monitor, stats);
     if (!signals.length) continue;
     const last = input.lastAlerted.get(date);
     if (last != null) {
-      const drop = Math.max(ALERT_RULES.minDropCents, Math.round(last * ALERT_RULES.minDropRatio));
-      if (offer.priceCents > last - drop) continue;
+      const subiuDeNivel = signals.includes("at_target") && !last.noAlvo;
+      const voltou =
+        last.price_cents <= faixa &&
+        menorPorChecagem(input.history).some(
+          (h) =>
+            h.flight_date === date &&
+            Date.parse(h.observed_at) > Date.parse(last.em) &&
+            h.price_cents > faixa,
+        );
+      const drop = Math.max(
+        ALERT_RULES.minDropCents,
+        Math.round(last.price_cents * ALERT_RULES.minDropRatio),
+      );
+      const caiu = offer.priceCents <= last.price_cents - drop;
+      if (!subiuDeNivel && !voltou && !caiu) continue;
     }
     items.push({ date, offer, signals });
   }

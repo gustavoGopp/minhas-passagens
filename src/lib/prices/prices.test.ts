@@ -234,12 +234,11 @@ describe("avaliação de alerta", () => {
     const base = { monitor, history: [], now: "2026-11-02T10:00:00Z" };
     const best = new Map([["2026-11-09", offer({ priceCents: 39500 })]]);
     expect(evaluateAlerts({ ...base, best, lastAlerted: new Map() })).toHaveLength(1);
-    expect(
-      evaluateAlerts({ ...base, best, lastAlerted: new Map([["2026-11-09", 40000]]) }),
-    ).toHaveLength(0);
-    expect(
-      evaluateAlerts({ ...base, best, lastAlerted: new Map([["2026-11-09", 41000]]) }),
-    ).toHaveLength(1);
+    // Aviso anterior também "no alvo": só a queda decide (tabela 4 cobre os outros casos).
+    const avisado = (price_cents: number) =>
+      new Map([["2026-11-09", { price_cents, noAlvo: true, em: "2026-11-01T10:00:00Z" }]]);
+    expect(evaluateAlerts({ ...base, best, lastAlerted: avisado(40000) })).toHaveLength(0);
+    expect(evaluateAlerts({ ...base, best, lastAlerted: avisado(41000) })).toHaveLength(1);
   });
 });
 

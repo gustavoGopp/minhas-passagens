@@ -1,5 +1,11 @@
 import type { HolidayEvent } from "@/lib/holidays/types";
-import { evaluateAlerts, nearHolidayDates, type HistoryPoint, type PriceAlertItem } from "./alerts";
+import {
+  evaluateAlerts,
+  nearHolidayDates,
+  type HistoryPoint,
+  type PriceAlertItem,
+  type UltimoAviso,
+} from "./alerts";
 import { cheapestPerDate, filterOffers } from "./filter";
 import { MAX_TARGET_DATES } from "./hybrid";
 import {
@@ -122,7 +128,7 @@ export async function runCheck(input: {
   now: string;
   holidays: HolidayEvent[];
   history: HistoryPoint[];
-  lastAlerted: Map<string, number>;
+  lastAlerted: Map<string, UltimoAviso>;
   fetchImpl?: FetchLike;
   /** Datas que ganham busca por data no Google nesta checagem (podem passar do horizonte). */
   google?: BuscasDoGoogle | null;
