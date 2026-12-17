@@ -56,6 +56,13 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+  -- O saldo só muda quando a própria pessoa usa ou desfaz (ou apaga a passagem).
+  -- Gravação sem ela não mexe no saldo:
+  -- - restauração de backup: o crédito volta com o saldo já descontado;
+  -- - conta apagada pelo serviço de login, que não grava em refunds_credits.
+  if auth.uid() is distinct from coalesce(new.user_id, old.user_id) then
+    return coalesce(new, old);
+  end if;
   if tg_op = 'INSERT' then
     -- Sem permissão para gravar no crédito também é "não dá para usar": quem barra
     -- crédito de outra pessoa é a regra de acesso acima, não este gatilho.
@@ -77,12 +84,6 @@ begin
       raise exception 'Saldo do crédito insuficiente' using errcode = 'check_violation';
     end if;
     return new;
-  end if;
-  -- O saldo só volta quando a própria pessoa desfaz o uso ou apaga a passagem.
-  -- Conta apagada (pelo serviço de login, que não grava em refunds_credits): nada
-  -- a devolver.
-  if auth.uid() is distinct from old.user_id then
-    return old;
   end if;
   -- Desfazer: o saldo volta, sem passar do valor do crédito.
   with uso as (select old.credit_id as id, old.amount_cents as valor) update public.refunds_credits r

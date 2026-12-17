@@ -289,14 +289,38 @@ describe("tabela credit_uses", () => {
   it("A apaga a passagem com crédito usado e o saldo volta", () =>
     emTransacao(async (c) => {
       const antes = await saldo(c, A.ctx.credit);
+      // O uso semeado foi gravado como servidor e não mexeu no saldo; este é de A.
+      const usado = await criar(c, t, A, { ...t.linha(A.ctx, randomUUID()), amount_cents: 300 });
+      expect(usado.erro).toBeUndefined();
+      expect(await saldo(c, A.ctx.credit)).toBe(antes - 300);
       await como(c, A);
       const p = await tentar(c, `delete from public.bookings where id = $1`, [A.ctx.booking]);
       expect(p.erro).toBeUndefined();
-      expect(await saldo(c, A.ctx.credit)).toBe(antes + 100);
+      expect(await saldo(c, A.ctx.credit)).toBe(antes);
       await como(c, A);
       const r = await tentar(c, `delete from public.refunds_credits where id = $1`, [A.ctx.credit]);
       expect(r.erro).toBeUndefined();
       expect(r.linhas).toBe(1);
+    }));
+
+  // A restauração de backup grava como servidor: o crédito volta com o saldo já
+  // descontado e o uso não pode descontar de novo (revisão em sessão limpa do PR 165).
+  it("a restauração regrava um uso sem baixar o saldo de novo", () =>
+    emTransacao(async (c) => {
+      await comoServidor(c);
+      const { rows } = await c.query(
+        `update public.refunds_credits set remaining_cents = 0 where id = $1
+         returning amount_cents::int as total`,
+        [A.ctx.credit],
+      );
+      const r = await tentar(
+        c,
+        `insert into public.credit_uses (user_id, credit_id, booking_id, amount_cents)
+         values ($1, $2, $3, $4)`,
+        [A.id, A.ctx.credit, A.ctx.booking, rows[0].total],
+      );
+      expect(r.erro).toBeUndefined();
+      expect(await saldo(c, A.ctx.credit)).toBe(0);
     }));
 
   it("recusa pagar passagem com um reembolso", () =>
