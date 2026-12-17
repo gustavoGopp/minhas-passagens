@@ -1,5 +1,5 @@
 import { SectionTitle } from "@/components/ui";
-import { SIGNAL_LABEL, type Signal } from "@/lib/prices/alerts";
+import { SIGNAL_LABEL, situacaoDoAviso, type Signal } from "@/lib/prices/alerts";
 import { diaEHora } from "@/lib/prices/detalhe";
 import { reaisCurtos } from "@/lib/prices/lista";
 
@@ -10,6 +10,8 @@ export interface Aviso {
   price_cents: number;
   signals: Signal[];
   sent_at: string | null;
+  channels: string[];
+  last_error: string | null;
 }
 
 /** Os últimos avisos de preço deste monitor, em linhas. */
@@ -31,7 +33,7 @@ export function Avisos({ avisos }: { avisos: Aviso[] }) {
               </span>
               <span className="flex flex-col items-end">
                 <span className="text-texto-forte tabular-nums">{reaisCurtos(a.price_cents)}</span>
-                <span className="text-apagado text-sm">{a.sent_at ? "Enviado" : "Na fila"}</span>
+                <span className="text-apagado text-sm">{situacaoDoAviso(a)}</span>
               </span>
             </li>
           ))}

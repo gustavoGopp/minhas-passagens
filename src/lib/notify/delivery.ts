@@ -18,6 +18,12 @@ export const FIRST_RETRY_MINUTES = 5;
  */
 export const SENDING_RETRY_MINUTES = 60;
 
+/**
+ * Começo do motivo gravado quando um aviso ficou "enviando" até esgotar as tentativas:
+ * ele pode ter saído. Quem lê o motivo (avisos de preço) não trata como "não entregue".
+ */
+export const ENVIO_NAO_CONFIRMADO = "envio não confirmado";
+
 export interface DeliveryResult {
   /** Canais que entregaram. */
   ok: Channel[];

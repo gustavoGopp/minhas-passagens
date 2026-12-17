@@ -7,7 +7,7 @@ import { getDecryptedKeyWith } from "@/lib/integrations/repo";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { utcToLocal } from "@/lib/trips/time";
-import type { HistoryPoint } from "./alerts";
+import { ultimosAvisos, type AvisoGravado, type HistoryPoint } from "./alerts";
 import {
   anotarBuscasPorData,
   ESPERA_DA_BUSCA_POR_DATA_MS,
@@ -276,6 +276,19 @@ export type PerformResult =
   | { ok: true; result: CheckResult; checkId: string }
   | { ok: false; error: string; needsKey?: boolean };
 
+/** Linha de price_alerts no formato de `ultimosAvisos`. */
+function avisoGravado(a: Record<string, unknown>): AvisoGravado {
+  return {
+    flight_date: a.flight_date as string,
+    price_cents: Number(a.price_cents),
+    signals: (a.signals as string[] | null) ?? [],
+    created_at: a.created_at as string,
+    sent_at: (a.sent_at as string | null) ?? null,
+    channels: (a.channels as string[] | null) ?? [],
+    last_error: (a.last_error as string | null) ?? null,
+  };
+}
+
 /**
  * Executa e grava uma checagem: price_checks, price_observations, price_alerts
  * e o próximo horário no monitor. Funciona com o cliente do usuário (RLS) ou
@@ -321,7 +334,7 @@ export async function performCheck(
       .limit(5000),
     client
       .from("price_alerts")
-      .select("flight_date, price_cents, created_at")
+      .select("flight_date, price_cents, signals, created_at, sent_at, channels, last_error")
       .eq("monitor_id", monitor.id)
       .gte("flight_date", today)
       .order("created_at", { ascending: false }),
@@ -332,11 +345,7 @@ export async function performCheck(
     observed_at: h.observed_at as string,
     near_holiday: Boolean(h.near_holiday),
   }));
-  const lastAlerted = new Map<string, number>();
-  for (const a of alerted.data ?? []) {
-    const d = a.flight_date as string;
-    if (!lastAlerted.has(d)) lastAlerted.set(d, Number(a.price_cents));
-  }
+  const lastAlerted = ultimosAvisos((alerted.data ?? []).map(avisoGravado));
 
   const google = await googleDoDia(client, monitor, now, holidays);
 
