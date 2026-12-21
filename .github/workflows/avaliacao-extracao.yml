@@ -33,7 +33,7 @@ jobs:
           # O commit em que o dono pôs a etiqueta, não a ponta do branch na hora da
           # aprovação: se o branch andou, o push das notas no fim é recusado.
           ref: ${{ github.event.pull_request.head.sha }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
