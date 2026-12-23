@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getHolidays } from "@/lib/holidays";
+import type { UltimoAviso } from "./alerts";
 import { runCheck } from "./check";
 import { monthStart, serpapiAllowance, SERPAPI_MONTHLY_CAP } from "./hybrid";
 import { ProviderAuthError, type PriceProvider } from "./providers";
@@ -59,7 +60,7 @@ const base = {
   now: "2026-11-02T10:00:00Z",
   holidays: [...getHolidays(2026, { uf: "SP" })],
   history: [],
-  lastAlerted: new Map<string, number>(),
+  lastAlerted: new Map<string, UltimoAviso>(),
 };
 
 describe("cota da SerpApi", () => {
