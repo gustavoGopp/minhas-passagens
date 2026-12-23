@@ -12,6 +12,7 @@ export type AlertType =
   | "missing_return"
   | "check_date"
   | "duplicate"
+  | "bus_and_flight"
   | "credit_expiring";
 
 export interface TripAlert {
@@ -49,7 +50,8 @@ const HOUR = 3_600_000;
 const MIN_CONNECTION_MIN = 60;
 /** Sem chegada informada, assume 1h10 de voo (ponte aérea). */
 const DEFAULT_DURATION = 70 * 60_000;
-const MISSING_LEG_WINDOW_DAYS = 30;
+/** Entre um voo e o próximo: até 30 dias, é "Trecho faltando". */
+const MISSING_LEG_WINDOW = 30 * 24 * HOUR;
 /** Avisa da volta não comprada para idas que saem nos próximos 45 dias. */
 const MISSING_RETURN_WINDOW_DAYS = 45;
 
@@ -75,25 +77,43 @@ export function activeFlights(
     .sort((a, b) => a.departs_at.localeCompare(b.departs_at));
 }
 
-export function computeAlerts(input: {
-  bookings: BookingRow[];
-  flights: FlightRow[];
-  credits?: CreditRow[];
-  now: string;
-  /** Cidade onde a pessoa mora (perfil). Sem ela, não há aviso de volta não comprada. */
-  homeCity?: string | null;
-}): TripAlert[] {
-  const bookings = new Map(input.bookings.map((b) => [b.id, b]));
-  const now = Date.parse(input.now);
-  const flights = activeFlights(input.flights, bookings);
-  const alerts: TripAlert[] = [];
+type Reservas = Map<string, BookingRow>;
 
-  // Check-in aberto e não feito.
+/**
+ * Duas pessoas no mesmo voo, na mesma passagem, são um trecho só para as regras de
+ * horário e de volta. "Por outro meio" marcado para uma vale para as duas.
+ */
+function semRepetirPassageiro(flights: FlightRow[]): FlightRow[] {
+  const vistos = new Map<string, FlightRow>();
   for (const f of flights) {
-    if (Date.parse(f.departs_at) < now) continue;
-    const st = checkinState(f, input.now);
-    if (st.state === "open") {
-      alerts.push({
+    const k = `${f.booking_id}|${route(f)}|${Date.parse(f.departs_at)}`;
+    const igual = vistos.get(k);
+    vistos.set(
+      k,
+      igual
+        ? {
+            ...igual,
+            ignore_missing_leg: igual.ignore_missing_leg || f.ignore_missing_leg,
+            ignore_missing_return: igual.ignore_missing_return || f.ignore_missing_return,
+          }
+        : f,
+    );
+  }
+  return [...vistos.values()];
+}
+
+/** Um ônibus e um voo no mesmo dia e na mesma rota: têm um recado próprio. */
+const onibusEVoo = (a: FlightRow, b: FlightRow) =>
+  isBus(a.airline) !== isBus(b.airline) && route(a) === route(b) && localDay(a) === localDay(b);
+
+/** Check-in aberto e não feito. */
+function avisosDeCheckin(flights: FlightRow[], nowIso: string): TripAlert[] {
+  return flights.flatMap((f): TripAlert[] => {
+    if (Date.parse(f.departs_at) < Date.parse(nowIso)) return [];
+    const st = checkinState(f, nowIso);
+    if (st.state !== "open") return [];
+    return [
+      {
         key: `checkin:${f.id}`,
         type: "checkin",
         severity: st.urgent ? "high" : "medium",
@@ -103,15 +123,23 @@ export function computeAlerts(input: {
           : "O check-in online já está disponível.",
         flightIds: [f.id],
         bookingIds: [f.booking_id],
-      });
-    }
-  }
+      },
+    ];
+  });
+}
 
-  // Pares consecutivos: sobreposição, conexão curta, trecho faltando.
+/** Pares consecutivos: sobreposição, conexão curta e trecho faltando. */
+function avisosDePares(flights: FlightRow[], now: number): TripAlert[] {
+  const alerts: TripAlert[] = [];
   for (let i = 1; i < flights.length; i++) {
     const a = flights[i - 1];
     const b = flights[i];
     if (arrival(b) < now) continue; // só o que ainda importa
+    if (onibusEVoo(a, b)) continue;
+    const par = {
+      flightIds: [a.id, b.id],
+      bookingIds: [...new Set([a.booking_id, b.booking_id])],
+    };
     const gap = Date.parse(b.departs_at) - arrival(a);
     if (gap < 0) {
       alerts.push({
@@ -120,127 +148,188 @@ export function computeAlerts(input: {
         severity: "high",
         title: `Conflito de horário: ${route(a)} e ${route(b)}`,
         detail: "Os dois voos se sobrepõem.",
-        flightIds: [a.id, b.id],
-        bookingIds: [...new Set([a.booking_id, b.booking_id])],
+        ...par,
       });
       continue;
     }
-    if (a.destination === b.origin && gap < MIN_CONNECTION_MIN * 60_000 && gap < 24 * HOUR) {
+    // Conexão vendida na mesma passagem é problema da companhia, não da pessoa.
+    if (
+      a.destination === b.origin &&
+      a.booking_id !== b.booking_id &&
+      gap < MIN_CONNECTION_MIN * 60_000
+    ) {
       alerts.push({
         key: `tight:${a.id}:${b.id}`,
         type: "tight_connection",
         severity: "high",
         title: `Conexão curta em ${b.origin}`,
         detail: `Só ${Math.round(gap / 60_000)} min entre a chegada e a próxima partida.`,
-        flightIds: [a.id, b.id],
-        bookingIds: [...new Set([a.booking_id, b.booking_id])],
+        ...par,
       });
     }
-    if (
-      a.destination !== b.origin &&
-      !b.ignore_missing_leg &&
-      gap <= MISSING_LEG_WINDOW_DAYS * 24 * HOUR
-    ) {
+    if (a.destination !== b.origin && !b.ignore_missing_leg && gap <= MISSING_LEG_WINDOW) {
       alerts.push({
         key: `missing:${a.id}:${b.id}`,
         type: "missing_leg",
         severity: "medium",
         title: `Trecho faltando: ${a.destination} → ${b.origin}`,
         detail: `Você chega em ${a.destination} e o próximo voo sai de ${b.origin} (${brDate(localDay(b))}).`,
-        flightIds: [a.id, b.id],
-        bookingIds: [...new Set([a.booking_id, b.booking_id])],
+        ...par,
       });
     }
   }
+  return alerts;
+}
 
-  // Volta não comprada: a última ida termina fora da cidade de casa.
-  const last = flights[flights.length - 1];
-  const destCity = last ? findAirport(last.destination)?.city : undefined;
-  if (
-    last &&
-    input.homeCity &&
-    destCity &&
-    destCity !== input.homeCity &&
-    !last.ignore_missing_return &&
-    Date.parse(last.departs_at) >= now &&
-    Date.parse(last.departs_at) - now <= MISSING_RETURN_WINDOW_DAYS * 24 * HOUR
-  ) {
-    alerts.push({
-      key: `return:${last.id}`,
-      type: "missing_return",
-      severity: "medium",
-      title: `Volta não comprada: ${destCity} → ${input.homeCity}`,
-      detail: `Você chega em ${last.destination} em ${brDate(localDay(last))} e não há voo de volta para ${input.homeCity}.`,
-      flightIds: [last.id],
-      bookingIds: [last.booking_id],
-    });
-  }
+/**
+ * Volta não comprada: a ida termina fora da cidade de casa e depois dela não há voo, ou
+ * o próximo sai de outra cidade, sem ir para casa, mais de 30 dias depois (issue 121). Até 30 dias, quem
+ * avisa é "Trecho faltando".
+ */
+function avisosDeVolta(flights: FlightRow[], now: number, homeCity?: string | null): TripAlert[] {
+  if (!homeCity) return [];
+  return flights.flatMap((ida, i): TripAlert[] => {
+    const cidade = findAirport(ida.destination)?.city;
+    const falta = Date.parse(ida.departs_at) - now;
+    if (!cidade || cidade === homeCity || ida.ignore_missing_return) return [];
+    if (falta < 0 || falta > MISSING_RETURN_WINDOW_DAYS * 24 * HOUR) return [];
+    const proximo = flights[i + 1];
+    if (
+      proximo &&
+      (proximo.ignore_missing_leg ||
+        findAirport(proximo.origin)?.city === cidade ||
+        findAirport(proximo.destination)?.city === homeCity ||
+        Date.parse(proximo.departs_at) - arrival(ida) <= MISSING_LEG_WINDOW)
+    )
+      return [];
+    return [
+      {
+        key: `return:${ida.id}`,
+        type: "missing_return",
+        severity: "medium",
+        title: `Volta não comprada: ${cidade} → ${homeCity}`,
+        detail: `Você chega em ${ida.destination} em ${brDate(localDay(ida))} e não há voo de volta para ${homeCity}.`,
+        flightIds: [ida.id],
+        bookingIds: [ida.booking_id],
+      },
+    ];
+  });
+}
 
-  // Data a conferir: voo antes da data da compra (ano lido errado na importação, por exemplo).
-  for (const f of flights) {
+/** Data a conferir: voo antes da data da compra (ano lido errado na importação, por exemplo). */
+function avisosDeData(flights: FlightRow[], bookings: Reservas): TripAlert[] {
+  return flights.flatMap((f): TripAlert[] => {
     const b = bookings.get(f.booking_id);
-    if (!b?.purchased_on) continue;
     const day = localDay(f);
-    if (day >= b.purchased_on) continue;
-    alerts.push({
-      key: `checkdate:${f.id}:${f.departs_at}:${b.purchased_on}`,
-      type: "check_date",
-      severity: "medium",
-      title: `Confira a data: ${route(f)}`,
-      detail: `O voo (${brDate(day)}) está antes da compra (${brDate(b.purchased_on)}). O ano pode estar errado: edite a passagem ou apague se não for sua.`,
-      flightIds: [f.id],
-      bookingIds: [f.booking_id],
-    });
-  }
+    if (!b?.purchased_on || day >= b.purchased_on) return [];
+    return [
+      {
+        key: `checkdate:${f.id}:${f.departs_at}:${b.purchased_on}`,
+        type: "check_date",
+        severity: "medium",
+        title: `Confira a data: ${route(f)}`,
+        detail: `O voo (${brDate(day)}) está antes da compra (${brDate(b.purchased_on)}). O ano pode estar errado: edite a passagem ou apague se não for sua.`,
+        flightIds: [f.id],
+        bookingIds: [f.booking_id],
+      },
+    ];
+  });
+}
 
-  // Compra duplicada: mesma rota, mesmo dia local, reservas diferentes. Voos que já
-  // passaram só contam se vieram da importação de e-mail (repetida dobra os gastos).
+const reservasDe = (list: FlightRow[]) => [...new Set(list.map((f) => f.booking_id))];
+
+/**
+ * Compra duplicada: mesma rota, mesmo dia local, reservas diferentes, só entre voos ou só
+ * entre ônibus. Um ônibus e um voo no mesmo dia ganham um recado próprio (issue 128). O que
+ * já passou só conta se veio da importação de e-mail (repetida dobra os gastos).
+ */
+function avisosDeRepetida(flights: FlightRow[], bookings: Reservas, now: number): TripAlert[] {
+  const alerts: TripAlert[] = [];
+  const doEmail = (id: string) => bookings.get(id)?.source === "email";
+  const passou = (f: FlightRow) => arrival(f) < now;
   const groups = new Map<string, FlightRow[]>();
   for (const f of flights) {
-    if (arrival(f) < now && bookings.get(f.booking_id)?.source !== "email") continue;
+    if (passou(f) && !doEmail(f.booking_id)) continue;
     const k = `${route(f)}|${localDay(f)}`;
     groups.set(k, [...(groups.get(k) ?? []), f]);
   }
-  for (const [k, list] of groups) {
-    const bookingIds = [...new Set(list.map((f) => f.booking_id))];
-    if (bookingIds.length < 2) continue;
-    if (
-      list.every((f) => arrival(f) < now) &&
-      !bookingIds.every((id) => bookings.get(id)?.source === "email")
-    )
-      continue;
+  for (const [k, todos] of groups) {
     const [r, day] = k.split("|");
-    alerts.push({
-      key: `dup:${k}`,
-      type: "duplicate",
-      severity: "high",
-      title: `Possível compra duplicada: ${r}`,
-      detail: `${bookingIds.length} reservas diferentes para ${brDate(day)}.`,
-      flightIds: list.map((f) => f.id),
-      bookingIds,
-    });
+    const onibus = todos.filter((f) => isBus(f.airline));
+    const voos = todos.filter((f) => !isBus(f.airline));
+    for (const list of [voos, onibus]) {
+      const bookingIds = reservasDe(list);
+      if (bookingIds.length < 2) continue;
+      if (list.every(passou) && !bookingIds.every(doEmail)) continue;
+      alerts.push({
+        key: list === voos ? `dup:${k}` : `dup:${k}|onibus`,
+        type: "duplicate",
+        severity: "high",
+        title: `Possível compra duplicada: ${r}`,
+        detail: `${bookingIds.length} reservas diferentes para ${brDate(day)}.`,
+        flightIds: list.map((f) => f.id),
+        bookingIds,
+      });
+    }
+    // Só serve para cancelar um dos dois: depois que um saiu, não há o que fazer.
+    if (onibus.length && voos.length && todos.every((f) => Date.parse(f.departs_at) >= now))
+      alerts.push({
+        key: `bus:${k}`,
+        type: "bus_and_flight",
+        severity: "medium",
+        title: `Ônibus e voo no mesmo dia: ${r}, ${brDate(day)}`,
+        detail: "Você tem ônibus e voo nesse dia. Cancele o que não for usar.",
+        flightIds: todos.map((f) => f.id),
+        bookingIds: reservasDe(todos),
+      });
   }
+  return alerts;
+}
 
-  // Créditos vencendo em até 30 dias.
-  for (const c of input.credits ?? []) {
+/** Créditos vencendo em até 30 dias. */
+function avisosDeCredito(credits: CreditRow[], nowIso: string): TripAlert[] {
+  return credits.flatMap((c): TripAlert[] => {
     if (c.kind !== "credit" || !c.expires_on || (c.remaining_cents ?? c.amount_cents) <= 0)
-      continue;
+      return [];
     // Dias de calendário entre hoje e a validade.
     const days = Math.round(
-      (Date.parse(c.expires_on) - Date.parse(input.now.slice(0, 10))) / (24 * HOUR),
+      (Date.parse(c.expires_on) - Date.parse(nowIso.slice(0, 10))) / (24 * HOUR),
     );
-    if (days < 0 || days > 30) continue;
-    alerts.push({
-      key: `credit:${c.id}`,
-      type: "credit_expiring",
-      severity: days <= 7 ? "high" : "medium",
-      title: `Crédito vence em ${days} dia${days === 1 ? "" : "s"}`,
-      detail: `${c.provider ?? "Crédito"} · validade ${brDate(c.expires_on)}.`,
-      flightIds: [],
-      bookingIds: c.booking_id ? [c.booking_id] : [],
-    });
-  }
+    if (days < 0 || days > 30) return [];
+    return [
+      {
+        key: `credit:${c.id}`,
+        type: "credit_expiring",
+        severity: days <= 7 ? "high" : "medium",
+        title: `Crédito vence em ${days} dia${days === 1 ? "" : "s"}`,
+        detail: `${c.provider ?? "Crédito"} · validade ${brDate(c.expires_on)}.`,
+        flightIds: [],
+        bookingIds: c.booking_id ? [c.booking_id] : [],
+      },
+    ];
+  });
+}
 
+export function computeAlerts(input: {
+  bookings: BookingRow[];
+  flights: FlightRow[];
+  credits?: CreditRow[];
+  now: string;
+  /** Cidade onde a pessoa mora (perfil). Sem ela, não há aviso de volta não comprada. */
+  homeCity?: string | null;
+}): TripAlert[] {
+  const bookings: Reservas = new Map(input.bookings.map((b) => [b.id, b]));
+  const now = Date.parse(input.now);
+  const flights = activeFlights(input.flights, bookings);
+  const trechos = semRepetirPassageiro(flights);
+  const alerts = [
+    ...avisosDeCheckin(flights, input.now),
+    ...avisosDePares(trechos, now),
+    ...avisosDeVolta(trechos, now, input.homeCity),
+    ...avisosDeData(flights, bookings),
+    ...avisosDeRepetida(flights, bookings, now),
+    ...avisosDeCredito(input.credits ?? [], input.now),
+  ];
   const order = { high: 0, medium: 1, low: 2 };
   return alerts.sort((x, y) => order[x.severity] - order[y.severity]);
 }

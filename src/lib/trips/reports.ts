@@ -1,4 +1,4 @@
-import { airlineName, CHANNELS } from "./airlines";
+import { airlineName, CHANNELS, isBus } from "./airlines";
 import type { BookingRow, FlightRow } from "./draft";
 import type { CreditRow, CreditUseRow } from "./rules";
 
@@ -126,6 +126,8 @@ export interface RouteLine {
   route: string;
   legs: number;
   avgCents: number;
+  /** Trechos de ônibus ficam numa linha à parte: a média não mistura os dois (issue 128). */
+  onibus?: true;
 }
 
 /**
@@ -135,7 +137,7 @@ export interface RouteLine {
 export function averageByRoute(bookings: BookingRow[], flights: FlightRow[]): RouteLine[] {
   const byBooking = new Map<string, FlightRow[]>();
   for (const f of flights) byBooking.set(f.booking_id, [...(byBooking.get(f.booking_id) ?? []), f]);
-  const acc = new Map<string, { sum: number; legs: number }>();
+  const acc = new Map<string, { route: string; onibus: boolean; sum: number; legs: number }>();
   for (const b of bookings) {
     if (b.status === "cancelled" || b.channel === "miles" || b.amount_cents == null) continue;
     // Só reais: a média de uma rota não mistura moedas.
@@ -144,15 +146,22 @@ export function averageByRoute(bookings: BookingRow[], flights: FlightRow[]): Ro
     if (!legs.length) continue;
     const share = b.amount_cents / legs.length;
     for (const f of legs) {
-      const r = `${f.origin}→${f.destination}`;
-      const cur = acc.get(r) ?? { sum: 0, legs: 0 };
+      const route = `${f.origin}→${f.destination}`;
+      const onibus = isBus(f.airline);
+      const k = `${route}|${onibus}`;
+      const cur = acc.get(k) ?? { route, onibus, sum: 0, legs: 0 };
       cur.sum += share;
       cur.legs += 1;
-      acc.set(r, cur);
+      acc.set(k, cur);
     }
   }
-  return [...acc.entries()]
-    .map(([route, v]) => ({ route, legs: v.legs, avgCents: Math.round(v.sum / v.legs) }))
+  return [...acc.values()]
+    .map((v) => ({
+      route: v.route,
+      legs: v.legs,
+      avgCents: Math.round(v.sum / v.legs),
+      ...(v.onibus ? { onibus: true as const } : {}),
+    }))
     .sort((a, b) => b.legs - a.legs);
 }
 

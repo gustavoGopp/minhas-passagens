@@ -15,6 +15,11 @@ const ICONE: Record<LinhaPendencia["tipo"], { d: string; cor: string; leitor: st
     leitor: "Prazo: ",
   },
   boa: { d: "M5 12.5l4.5 4.5L19 7.5", cor: "text-sucesso", leitor: "Boa notícia: " },
+  completar: {
+    d: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+    cor: "text-apagado",
+    leitor: "Para completar: ",
+  },
 };
 
 /**

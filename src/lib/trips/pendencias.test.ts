@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookingRow, FlightRow } from "./draft";
-import { pendencias, quandoSai } from "./pendencias";
+import { noInicio, pendencias, quandoSai } from "./pendencias";
 import { computeAlerts, type CreditRow } from "./rules";
 
 // Hoje é terça, 01/12/2026, 09:00 em Brasília. Exemplos tirados do Início aprovado (A3).
@@ -62,6 +62,7 @@ function linhas(input: {
   homeCity?: string;
   proximoId?: string | null;
   alvos?: { id: string; nome: string; cents: number }[];
+  semValor?: number;
 }) {
   const alerts = computeAlerts({ ...input, now, homeCity: input.homeCity ?? null });
   return pendencias({
@@ -70,6 +71,7 @@ function linhas(input: {
     credits: input.credits ?? [],
     proximoId: input.proximoId ?? null,
     alvos: input.alvos ?? [],
+    semValor: input.semValor,
   });
 }
 
@@ -229,6 +231,67 @@ describe("Precisa de você", () => {
 
   it("nada pendente: lista vazia", () => {
     expect(linhas({ bookings: [], flights: [] })).toEqual([]);
+  });
+});
+
+// Tabela 4, linha 4, aprovada pelo dono em 23/12/2026 (issue 128).
+describe("ônibus e voo no mesmo dia", () => {
+  const onibus = {
+    ...f("f1", "b1", "CGH", "SDU", "2026-12-17T10:00:00.000Z"),
+    airline: "BUS",
+    arrives_at: null,
+  };
+  const voo = f("f2", "b2", "CGH", "SDU", "2026-12-17T22:00:00.000Z");
+
+  it("um recado só, que o Calendário também marca no dia", () => {
+    expect(linhas({ bookings: [b("b1"), b("b2")], flights: [onibus, voo] })).toEqual([
+      {
+        key: "dia:2026-12-17",
+        tipo: "problema",
+        texto: "Você tem ônibus e voo em qui 17/12. Cancele o que não for usar.",
+        acao: "Ver",
+        href: "/app/passagens/b1",
+      },
+    ]);
+  });
+
+  it("com dois voos repetidos no mesmo dia, são duas linhas com chaves diferentes", () => {
+    const r = linhas({
+      bookings: [b("b1"), b("b2"), b("b3")],
+      flights: [onibus, voo, { ...voo, id: "f3", booking_id: "b3" }],
+    });
+    expect(r.map((x) => x.key)).toEqual(["dia:2026-12-17", "bus:CGH→SDU|2026-12-17"]);
+  });
+});
+
+// Tabela 5, aprovada pelo dono em 23/12/2026 (issue 120). Quais contam: gastos-valor.test.ts.
+describe("passagens sem valor", () => {
+  const so = (semValor: number) => linhas({ bookings: [], flights: [], semValor });
+
+  it("12 passagens, 1 passagem e nenhuma", () => {
+    expect(so(12)).toEqual([
+      {
+        key: "sem-valor",
+        tipo: "completar",
+        texto: "12 passagens sem valor",
+        acao: "Preencher",
+        href: "/app/gastos#sem-valor",
+      },
+    ]);
+    expect(so(1)[0].texto).toBe("1 passagem sem valor");
+    expect(so(0)).toEqual([]);
+  });
+
+  it("fica sempre por último e não tira do Início um aviso de viagem", () => {
+    const r = linhas({
+      bookings: [],
+      flights: [],
+      credits: [credito(), credito({ id: "c2" })],
+      alvos: [{ id: "m1", nome: "Ponte aérea", cents: 23900 }],
+      semValor: 12,
+    });
+    expect(r.at(-1)?.key).toBe("sem-valor");
+    expect(noInicio(r).linhas.map((l) => l.key)).toEqual(["credit:c1", "credit:c2", "alvo:m1"]);
   });
 });
 

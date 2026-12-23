@@ -11,8 +11,11 @@ import { utcToLocal } from "./time";
  */
 export interface LinhaPendencia {
   key: string;
-  /** problema: algo errado; prazo: algo que vence; boa: notícia boa (preço no alvo). */
-  tipo: "problema" | "prazo" | "boa";
+  /**
+   * problema: algo errado; prazo: algo que vence; boa: notícia boa (preço no alvo);
+   * completar: dado que falta, sempre por último para não esconder problema de viagem.
+   */
+  tipo: "problema" | "prazo" | "boa" | "completar";
   texto: string;
   /** Palavra da ação, à direita (no preço no alvo, o próprio preço). */
   acao: string;
@@ -64,7 +67,7 @@ type Voo = Pick<FlightRow, "id" | "booking_id" | "origin" | "destination" | "dep
 
 const SEMANA_CURTA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
-const ORDEM = { problema: 0, prazo: 1, boa: 2 };
+const ORDEM = { problema: 0, prazo: 1, boa: 2, completar: 3 };
 
 const diaLocal = (f: Pick<Voo, "origin" | "departs_at">) =>
   utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ).slice(0, 10);
@@ -82,6 +85,8 @@ export function pendencias(input: {
   proximoId: string | null;
   /** Monitores cujo último preço está no alvo ou abaixo. */
   alvos: { id: string; nome: string; cents: number }[];
+  /** Quantas passagens estão sem valor, pela mesma conta de Gastos (issue 120). */
+  semValor?: number;
 }): LinhaPendencia[] {
   const voo = new Map(input.flights.map((f) => [f.id, f]));
   const out: LinhaPendencia[] = [];
@@ -129,7 +134,21 @@ export function pendencias(input: {
     });
   }
 
+  const comLinha = new Set(out.map((l) => l.key));
   for (const a of input.alerts) {
+    const f = voo.get(a.flightIds[0]);
+    if (a.type === "bus_and_flight" && f) {
+      const dia = diaLocal(f);
+      // "dia:" marca o dia no Calendário; se ele já tem uma linha, esta usa outra chave.
+      out.push({
+        key: comLinha.has(`dia:${dia}`) ? a.key : `dia:${dia}`,
+        tipo: "problema",
+        texto: `Você tem ônibus e voo em ${diaCurto(dia)}. Cancele o que não for usar.`,
+        acao: "Ver",
+        href: `/app/passagens/${a.bookingIds[0]}`,
+      });
+      continue;
+    }
     const linha = linhaDoAviso(a, voo, input);
     if (linha) out.push(linha);
   }
@@ -140,6 +159,16 @@ export function pendencias(input: {
       texto: `Preço no alvo: ${m.nome}`,
       acao: formatBRL(m.cents),
       href: `/app/monitor/${m.id}`,
+    });
+
+  const n = input.semValor ?? 0;
+  if (n)
+    out.push({
+      key: "sem-valor",
+      tipo: "completar",
+      texto: n === 1 ? "1 passagem sem valor" : `${n} passagens sem valor`,
+      acao: "Preencher",
+      href: "/app/gastos#sem-valor",
     });
 
   return out.sort((x, y) => ORDEM[x.tipo] - ORDEM[y.tipo]);

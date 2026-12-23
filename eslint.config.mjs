@@ -26,7 +26,6 @@ export const TETOS_HERDADOS = {
   "src/lib/jobs/tick.ts": 231,
   "src/lib/mail/scan.ts": 160,
   "src/lib/prices/repo.ts": 151,
-  "src/lib/trips/rules.ts": 153,
 };
 
 const tamanhoDeFuncao = (max) => [
