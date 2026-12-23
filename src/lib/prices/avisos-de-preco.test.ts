@@ -3,6 +3,7 @@ import {
   evaluateAlerts,
   situacaoDoAviso,
   ultimosAvisos,
+  type AvisoDeOutroMonitor,
   type HistoryPoint,
   type UltimoAviso,
 } from "./alerts";
@@ -194,5 +195,56 @@ describe("revisão do PR 166", () => {
       em: "2027-01-21T10:05:00Z",
     });
     expect(situacaoDoAviso(incerto)).toBe("Envio não confirmado");
+  });
+});
+
+// Tabela 2, aprovada pelo dono em 23/12/2026 (issue 129). O outro monitor tem alvo R$ 250.
+describe("dois monitores no mesmo voo", () => {
+  const doOutro = (over: Partial<AvisoDeOutroMonitor> = {}): AvisoDeOutroMonitor => ({
+    flight_date: DATA,
+    departs_local: `${DATA}T07:00`,
+    airline: "G3",
+    price_cents: 24000,
+    signals: ["at_target"],
+    created_at: "2027-01-22T10:00:00Z",
+    sent_at: null,
+    channels: [],
+    ...over,
+  });
+  const avalia = (preco: number, outros: AvisoDeOutroMonitor[], target_cents = 25000) =>
+    evaluateAlerts({
+      monitor: { ...monitor, target_cents },
+      best: new Map([[DATA, oferta(preco)]]),
+      history: [],
+      lastAlerted: new Map(),
+      outros,
+      now: AGORA,
+    });
+
+  it("linha 2: voo a R$ 240 no alvo dos dois: o segundo monitor não avisa de novo", () => {
+    expect(avalia(24000, [])).toHaveLength(1);
+    expect(avalia(24000, [doOutro()])).toEqual([]);
+  });
+
+  it("linha 3: voo a R$ 280 com alvos de R$ 250 e R$ 300: só o de R$ 300 avisa", () => {
+    expect(avalia(28000, [])).toEqual([]);
+    expect(avalia(28000, [], 30000)).toHaveLength(1);
+  });
+
+  it("outro voo do mesmo dia (horário ou companhia) avisa", () => {
+    expect(avalia(24000, [doOutro({ departs_local: `${DATA}T09:00` })])).toHaveLength(1);
+    expect(avalia(24000, [doOutro({ airline: "LA" })])).toHaveLength(1);
+  });
+
+  it("perto do alvo do outro e no alvo deste: avisa", () => {
+    expect(avalia(24000, [doOutro({ signals: ["near_target"] })])).toHaveLength(1);
+  });
+
+  it("aviso do outro que não chegou à pessoa não conta", () => {
+    expect(avalia(24000, [doOutro({ sent_at: AGORA, last_error: "sem canal" })])).toHaveLength(1);
+  });
+
+  it("queda nova de R$ 10 depois do aviso do outro: avisa", () => {
+    expect(avalia(23000, [doOutro()])).toHaveLength(1);
   });
 });

@@ -1,0 +1,90 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { exigir } from "@/lib/supabase/exigir";
+import {
+  ultimosAvisos,
+  type AvisoDeOutroMonitor,
+  type AvisoGravado,
+  type HistoryPoint,
+} from "./alerts";
+import type { Contexto } from "./check";
+import type { MonitorRow } from "./repo";
+
+/** Linha de price_alerts no formato de `ultimosAvisos`. */
+function avisoGravado(a: Record<string, unknown>): AvisoGravado {
+  return {
+    flight_date: a.flight_date as string,
+    price_cents: Number(a.price_cents),
+    signals: (a.signals as string[] | null) ?? [],
+    created_at: a.created_at as string,
+    sent_at: (a.sent_at as string | null) ?? null,
+    channels: (a.channels as string[] | null) ?? [],
+    last_error: (a.last_error as string | null) ?? null,
+  };
+}
+
+/**
+ * Avisos dos outros monitores da pessoa na mesma rota, desde que este monitor existe:
+ * monitor recém-criado avisa mesmo que outro já tenha avisado antes dele.
+ */
+async function avisosDosOutros(
+  client: SupabaseClient,
+  m: MonitorRow,
+  today: string,
+): Promise<AvisoDeOutroMonitor[]> {
+  const { data, error } = await client
+    .from("price_alerts")
+    .select(
+      "flight_date, departs_local, airline, price_cents, signals, created_at, sent_at, channels, last_error, price_monitors!inner(origin, destination)",
+    )
+    .eq("user_id", m.user_id)
+    .neq("monitor_id", m.id)
+    .eq("price_monitors.origin", m.origin)
+    .eq("price_monitors.destination", m.destination)
+    .gte("flight_date", today)
+    .gte("created_at", m.created_at)
+    .order("created_at", { ascending: false })
+    .limit(1000);
+  if (error) throw new Error(`Falha ao ler os avisos da rota: ${error.message}`);
+  return (data ?? []).map((a) => ({
+    ...avisoGravado(a),
+    departs_local: String(a.departs_local),
+    airline: String(a.airline),
+  }));
+}
+
+/** O que o monitor já viu (90 dias) e já avisou, para avaliar ofertas novas. */
+export async function contextoDoMonitor(
+  client: SupabaseClient,
+  m: MonitorRow,
+  now: string,
+  today: string,
+): Promise<Pick<Contexto, "history" | "lastAlerted" | "outros">> {
+  const since = new Date(Date.parse(now) - 90 * 86_400_000).toISOString();
+  const [hist, alerted, outros] = await Promise.all([
+    client
+      .from("price_observations")
+      .select("flight_date, price_cents, observed_at, near_holiday")
+      .eq("monitor_id", m.id)
+      .gte("observed_at", since)
+      .order("observed_at", { ascending: false })
+      .limit(5000),
+    client
+      .from("price_alerts")
+      .select("flight_date, price_cents, signals, created_at, sent_at, channels, last_error")
+      .eq("monitor_id", m.id)
+      .gte("flight_date", today)
+      .order("created_at", { ascending: false }),
+    avisosDosOutros(client, m, today),
+  ]);
+  const history: HistoryPoint[] = (hist.data ?? []).map((h) => ({
+    flight_date: h.flight_date as string,
+    price_cents: Number(h.price_cents),
+    observed_at: h.observed_at as string,
+    near_holiday: Boolean(h.near_holiday),
+  }));
+  // Sem saber o que já foi visto e avisado, não avalia: repetiria avisos.
+  exigir(hist, "Falha ao ler os preços vistos");
+  exigir(alerted, "Falha ao ler os avisos de preço");
+  return { history, lastAlerted: ultimosAvisos((alerted.data ?? []).map(avisoGravado)), outros };
+}

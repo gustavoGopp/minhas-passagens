@@ -38,6 +38,8 @@ export function faixaDasDatas(today: string): Intervalo {
 /** Uma data que pode ganhar busca por data, com o preço do calendário (null no rodízio). */
 export interface Candidata {
   monitorId: string;
+  /** Monitores do mesmo grupo dividem a busca da data; sem grupo, cada um tem a sua. */
+  grupo?: string;
   date: string;
   calCents: number | null;
 }
@@ -45,6 +47,7 @@ export interface Candidata {
 /** Uma busca por data já feita: quando foi e o preço do calendário naquele dia. */
 export interface BuscaAnterior {
   monitorId: string;
+  grupo?: string;
   date: string;
   roundDate: string;
   calCents: number | null;
@@ -75,9 +78,32 @@ export function datasComVoo(
   return datas;
 }
 
+/**
+ * Monitores da mesma rota e com o mesmo filtro de conexão fazem a mesma pergunta ao
+ * Google: uma busca por data serve a todos (tabela 2, issue 129).
+ */
+export function grupoDaBusca(m: { allow_connections: boolean }): string {
+  return m.allow_connections ? "com conexão" : "só direto";
+}
+
+const chaveDaBusca = (b: { monitorId: string; grupo?: string; date: string }) =>
+  `${b.grupo ?? b.monitorId}|${b.date}`;
+
+/** Uma busca por data em cada grupo: fica a primeira da lista. */
+function semRepetir<T extends { monitorId: string; grupo?: string; date: string }>(lista: T[]) {
+  const vistas = new Set<string>();
+  return lista.filter((b) => {
+    const chave = chaveDaBusca(b);
+    if (vistas.has(chave)) return false;
+    vistas.add(chave);
+    return true;
+  });
+}
+
 /** Datas-alvo do monitor dentro da faixa, com preço no calendário e sem voo já comprado. */
 export function candidatas(input: {
   monitorId: string;
+  grupo?: string;
   alvos: string[];
   faixa: Intervalo;
   precos: ReadonlyMap<string, number>;
@@ -87,15 +113,17 @@ export function candidatas(input: {
     .filter((d) => d >= input.faixa.inicio && d <= input.faixa.fim && !input.comVoo.has(d))
     .flatMap((date) => {
       const calCents = input.precos.get(date);
-      return calCents === undefined ? [] : [{ monitorId: input.monitorId, date, calCents }];
+      if (calCents === undefined) return [];
+      const { monitorId, grupo } = input;
+      return [{ monitorId, ...(grupo ? { grupo } : {}), date, calCents }];
     });
 }
 
-/** A busca mais recente de cada data de cada monitor. */
+/** A busca mais recente de cada data de cada grupo de monitores. */
 function ultimaBusca(anteriores: BuscaAnterior[]): Map<string, BuscaAnterior> {
   const ultima = new Map<string, BuscaAnterior>();
   for (const a of anteriores) {
-    const chave = `${a.monitorId}|${a.date}`;
+    const chave = chaveDaBusca(a);
     const atual = ultima.get(chave);
     if (!atual || a.roundDate > atual.roundDate) ultima.set(chave, a);
   }
@@ -114,10 +142,10 @@ export function escolherDatas(
   vagas: number,
 ): Candidata[] {
   const ultima = ultimaBusca(anteriores);
-  return cands
+  return semRepetir(cands)
     .filter((c) => {
       if (c.calCents === null) return false;
-      const antes = ultima.get(`${c.monitorId}|${c.date}`);
+      const antes = ultima.get(chaveDaBusca(c));
       if (!antes || diffDays(antes.roundDate, today) > DIAS_DE_DESCANSO) return true;
       if (antes.calCents === null) return false;
       return c.calCents * 100 <= antes.calCents * (100 - QUEDA_QUE_REPETE_PCT);
@@ -131,14 +159,14 @@ export function escolherDatas(
  * buscadas há mais tempo (empate: a data mais próxima). Data já buscada hoje não entra.
  */
 export function rodizio(
-  alvos: { monitorId: string; date: string }[],
+  alvos: { monitorId: string; grupo?: string; date: string }[],
   anteriores: BuscaAnterior[],
   today: string,
   vagas: number,
 ): Candidata[] {
   const ultima = ultimaBusca(anteriores);
-  return alvos
-    .map((a) => ({ ...a, quando: ultima.get(`${a.monitorId}|${a.date}`)?.roundDate ?? "" }))
+  return semRepetir(alvos)
+    .map((a) => ({ ...a, quando: ultima.get(chaveDaBusca(a))?.roundDate ?? "" }))
     .filter((a) => a.quando < today)
     .sort((a, b) => a.quando.localeCompare(b.quando) || a.date.localeCompare(b.date))
     .slice(0, Math.max(0, vagas))

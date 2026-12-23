@@ -168,6 +168,52 @@ export function ultimosAvisos(rows: AvisoGravado[]): Map<string, UltimoAviso> {
   return out;
 }
 
+/** Aviso de outro monitor da mesma pessoa, na mesma rota (tabela 2, issue 129). */
+export interface AvisoDeOutroMonitor extends AvisoGravado {
+  departs_local: string;
+  airline: string;
+}
+
+/** O mesmo voo: mesma rota, mesmo horário de partida e mesma companhia. */
+function avisoDoMesmoVoo(outros: AvisoDeOutroMonitor[], date: string, offer: Offer) {
+  const doVoo = outros
+    .filter(
+      (a) =>
+        a.flight_date === date &&
+        a.departs_local === `${date}T${offer.time}` &&
+        normalizeAirline(a.airline) === normalizeAirline(offer.airline),
+    )
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  return ultimosAvisos(doVoo).get(date);
+}
+
+/** Depois do aviso `last`, este preço ainda é novidade? (regra em `evaluateAlerts`) */
+function temNovidade(
+  last: UltimoAviso,
+  date: string,
+  offer: Offer,
+  noAlvo: boolean,
+  faixa: number,
+  porChecagem: HistoryPoint[],
+): boolean {
+  if (noAlvo && !last.noAlvo) return true;
+  const voltou =
+    last.price_cents <= faixa &&
+    offer.priceCents <= faixa &&
+    porChecagem.some(
+      (h) =>
+        h.flight_date === date &&
+        Date.parse(h.observed_at) > Date.parse(last.em) &&
+        h.price_cents > faixa,
+    );
+  if (voltou) return true;
+  const drop = Math.max(
+    ALERT_RULES.minDropCents,
+    Math.round(last.price_cents * ALERT_RULES.minDropRatio),
+  );
+  return offer.priceCents <= last.price_cents - drop;
+}
+
 /**
  * Datas que merecem aviso nesta checagem: algum sinal e, se a data já foi avisada, um
  * motivo novo (tabela 4, aprovada em 17/12):
@@ -175,39 +221,30 @@ export function ultimosAvisos(rows: AvisoGravado[]): Map<string, UltimoAviso> {
  * - o último aviso era da faixa de aviso (até "perto do alvo"), depois dele a data saiu
  *   da faixa, e o preço de agora está de novo nela;
  * - ou uma nova queda de R$ 10 ou 3% em relação ao último preço avisado.
+ * A mesma regra vale contra o aviso que outro monitor da pessoa já deu do MESMO voo:
+ * sem motivo novo, um aviso só (tabela 2, aprovada em 23/12/2026).
  */
 export function evaluateAlerts(input: {
   monitor: Pick<MonitorConfig, "target_cents" | "margin_cents" | "margin_pct">;
   best: Map<string, Offer>;
   history: HistoryPoint[];
   lastAlerted: Map<string, UltimoAviso>;
+  outros?: AvisoDeOutroMonitor[];
   now: string;
 }): PriceAlertItem[] {
   const stats = historyStats(input.history, input.now);
   const faixa = nearThreshold(input.monitor);
+  const porChecagem = menorPorChecagem(input.history);
   const items: PriceAlertItem[] = [];
   for (const [date, offer] of [...input.best.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const signals = signalsFor(offer.priceCents, input.monitor, stats);
     if (!signals.length) continue;
-    const last = input.lastAlerted.get(date);
-    if (last != null) {
-      const subiuDeNivel = signals.includes("at_target") && !last.noAlvo;
-      const voltou =
-        last.price_cents <= faixa &&
-        offer.priceCents <= faixa &&
-        menorPorChecagem(input.history).some(
-          (h) =>
-            h.flight_date === date &&
-            Date.parse(h.observed_at) > Date.parse(last.em) &&
-            h.price_cents > faixa,
-        );
-      const drop = Math.max(
-        ALERT_RULES.minDropCents,
-        Math.round(last.price_cents * ALERT_RULES.minDropRatio),
-      );
-      const caiu = offer.priceCents <= last.price_cents - drop;
-      if (!subiuDeNivel && !voltou && !caiu) continue;
-    }
+    const noAlvo = signals.includes("at_target");
+    const anteriores = [
+      input.lastAlerted.get(date),
+      avisoDoMesmoVoo(input.outros ?? [], date, offer),
+    ].filter((a) => a !== undefined);
+    if (!anteriores.every((a) => temNovidade(a, date, offer, noAlvo, faixa, porChecagem))) continue;
     items.push({ date, offer, signals });
   }
   return items;

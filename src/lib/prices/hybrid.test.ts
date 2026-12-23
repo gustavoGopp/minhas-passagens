@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getHolidays } from "@/lib/holidays";
 import type { UltimoAviso } from "./alerts";
-import { runCheck } from "./check";
+import { erroDaChecagemInteira, runCheck } from "./check";
 import { monthStart, serpapiAllowance, SERPAPI_MONTHLY_CAP } from "./hybrid";
 import { ProviderAuthError, type PriceProvider } from "./providers";
 import { PONTE_AEREA } from "./rule";
@@ -253,5 +253,24 @@ describe("runCheck com as buscas por data do Google", () => {
       expect(r.summary.dates_matched).toBe(1);
       expect(r.google).toEqual([{ date: LONGE, respondeu: false, falhou: true, menorCents: null }]);
     }
+  });
+});
+
+describe("erro da checagem inteira (issue 131)", () => {
+  const erro = (failed: number, requests: number, respondeu?: boolean) =>
+    erroDaChecagemInteira({
+      summary: { failed, requests } as Parameters<typeof erroDaChecagemInteira>[0]["summary"],
+      google:
+        respondeu === undefined
+          ? null
+          : [{ date: LONGE, respondeu, falhou: !respondeu, menorCents: null }],
+    });
+
+  it("só há erro quando a fonte falhou em tudo e o Google também não respondeu", () => {
+    expect(erro(3, 3)).toBe("Todas as consultas falharam.");
+    expect(erro(3, 3, false)).toBe("Todas as consultas falharam.");
+    expect(erro(3, 3, true)).toBeNull();
+    expect(erro(1, 3)).toBeNull();
+    expect(erro(0, 0)).toBeNull();
   });
 });

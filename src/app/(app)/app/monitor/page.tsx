@@ -1,8 +1,10 @@
 import { Suspense } from "react";
-import { LinkButton, SectionTitle } from "@/components/ui";
+import { Estado, LinkButton, SectionTitle } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
+import { fraseDoGoogleParado } from "@/lib/prices/google-parado";
+import { situacaoDoGoogle } from "@/lib/prices/google-situacao";
 import { proximosFeriadoes, sugerirFeriadoes } from "@/lib/prices/feriadoes";
 import { linhaDoMonitor } from "@/lib/prices/lista";
 import { erroDaChecagem } from "./erro-da-checagem";
@@ -14,6 +16,7 @@ import {
   type MonitorRow,
 } from "@/lib/prices/repo";
 import { expandRule } from "@/lib/prices/rule";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { FeriadoesCriados } from "./_lista/feriadoes-criados";
 import { LinhaDeMonitor } from "./_lista/linha-de-monitor";
 import { Sugestoes } from "./_lista/sugestoes";
@@ -66,11 +69,12 @@ function ultimas(checks: CheckRow[], monitorId: string) {
 
 async function Monitores({ searchParams }: { searchParams: Params }) {
   const user = await getCurrentUser();
-  const [monitors, integrations, ctx, params] = await Promise.all([
+  const [monitors, integrations, ctx, params, parado] = await Promise.all([
     listMonitors(user.id),
     listIntegrationsPublic(user.id),
     loadHolidayContext(user.id, 52),
     searchParams,
+    createSupabaseServerClient().then((supabase) => situacaoDoGoogle(supabase, user.id)),
   ]);
   const checks = await listChecks(
     user.id,
@@ -89,6 +93,11 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
   return (
     <>
       {criados ? <FeriadoesCriados ids={criados.ids} nota={criados.nota} /> : null}
+      {parado ? (
+        <Estado tom={parado.tipo === "chave" ? "problema" : "pendente"}>
+          {fraseDoGoogleParado(parado)}
+        </Estado>
+      ) : null}
       <Sugestoes
         semChave={!chaves.has("travelpayouts")}
         feriadoes={sugerirFeriadoes({ monitors, holidays, today }) ? proximos : null}

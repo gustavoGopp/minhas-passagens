@@ -2,22 +2,31 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { exigir } from "@/lib/supabase/exigir";
 import { airportTimeZone } from "@/lib/airports";
+import { registrarFalha } from "@/lib/falhas";
 import { holidaysAround, overridesFromRows, type HolidayEvent } from "@/lib/holidays";
 import { getDecryptedKeyWith } from "@/lib/integrations/repo";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { utcToLocal } from "@/lib/trips/time";
-import { ultimosAvisos, type AvisoGravado, type HistoryPoint } from "./alerts";
 import {
+  alvosDe,
   anotarBuscasPorData,
   ESPERA_DA_BUSCA_POR_DATA_MS,
   rodarGoogleDoDia,
   type DataEscolhida,
 } from "./calendario-piloto";
-import { runCheck, type BuscasDoGoogle, type CheckResult } from "./check";
+import { erroDaChecagemInteira, runCheck, type BuscasDoGoogle, type CheckResult } from "./check";
+import { contextoDoMonitor } from "./contexto";
 import { monthStart } from "./hybrid";
 import { getProvider, ProviderAuthError } from "./providers";
-import { lerLinhaDoMonitor } from "./linha";
+import { lerLinhaDoMonitor, MONITOR_COLS } from "./linha";
+import {
+  apagarRepartidas,
+  comRepartidas,
+  gravarPrecos,
+  ofertasRepartidas,
+  repartirBusca,
+} from "./repartir";
 import { nextCheckAt } from "./schedule";
 import type { MonitorInput } from "./schema";
 import type { MonitorConfig, MonitorKind } from "./types";
@@ -65,8 +74,6 @@ export interface ObservationView {
   booking_url: string | null;
 }
 
-const MONITOR_COLS =
-  "id, user_id, name, kind, origin, destination, rule, horizon_weeks, target_cents, margin_cents, margin_pct, airlines, allow_connections, max_duration_min, frequency, provider, active, next_check_at, last_checked_at, last_error, created_at, long_weekend";
 const CHECK_COLS =
   "id, monitor_id, provider, checked_at, target_dates, dates_with_data, dates_in_window, dates_matched, requests, failed, min_price_cents, min_near_holiday, error";
 
@@ -276,19 +283,6 @@ export type PerformResult =
   | { ok: true; result: CheckResult; checkId: string }
   | { ok: false; error: string; needsKey?: boolean };
 
-/** Linha de price_alerts no formato de `ultimosAvisos`. */
-function avisoGravado(a: Record<string, unknown>): AvisoGravado {
-  return {
-    flight_date: a.flight_date as string,
-    price_cents: Number(a.price_cents),
-    signals: (a.signals as string[] | null) ?? [],
-    created_at: a.created_at as string,
-    sent_at: (a.sent_at as string | null) ?? null,
-    channels: (a.channels as string[] | null) ?? [],
-    last_error: (a.last_error as string | null) ?? null,
-  };
-}
-
 /**
  * Executa e grava uma checagem: price_checks, price_observations, price_alerts
  * e o próximo horário no monitor. Funciona com o cliente do usuário (RLS) ou
@@ -322,37 +316,20 @@ export async function performCheck(
     return { ok: false, error, needsKey: true };
   }
 
-  const since = new Date(Date.parse(now) - 90 * 86_400_000).toISOString();
-  const [holidays, hist, alerted] = await Promise.all([
-    holidaysFor(client, monitor.user_id, profile, today),
-    client
-      .from("price_observations")
-      .select("flight_date, price_cents, observed_at, near_holiday")
-      .eq("monitor_id", monitor.id)
-      .gte("observed_at", since)
-      .order("observed_at", { ascending: false })
-      .limit(5000),
-    client
-      .from("price_alerts")
-      .select("flight_date, price_cents, signals, created_at, sent_at, channels, last_error")
-      .eq("monitor_id", monitor.id)
-      .gte("flight_date", today)
-      .order("created_at", { ascending: false }),
-  ]);
-  const history: HistoryPoint[] = (hist.data ?? []).map((h) => ({
-    flight_date: h.flight_date as string,
-    price_cents: Number(h.price_cents),
-    observed_at: h.observed_at as string,
-    near_holiday: Boolean(h.near_holiday),
-  }));
-  const lastAlerted = ultimosAvisos((alerted.data ?? []).map(avisoGravado));
+  const holidays = await holidaysFor(client, monitor.user_id, profile, today);
+  const conhecido = await contextoDoMonitor(client, monitor, now, today);
 
   const google = await googleDoDia(client, monitor, now, holidays);
+
+  // Datas que outro monitor da pessoa já buscou hoje no Google: entram sem gastar busca.
+  const repartidas = await ofertasRepartidas(client, monitor, today, tz);
+  const alvos = alvosDe(monitor, { today, holidays });
 
   let result: CheckResult;
   try {
     result = await runCheck({
-      google: google.use,
+      ...conhecido,
+      google: google.use && comRepartidas(google.use, repartidas.ofertas, alvos),
       googleSkipped: google.skipped,
       monitor,
       provider: getProvider(monitor.provider),
@@ -361,14 +338,13 @@ export async function performCheck(
       today,
       now,
       holidays,
-      history,
-      lastAlerted,
     });
   } catch (e) {
-    const error =
-      e instanceof ProviderAuthError
-        ? "O provedor recusou a chave. Confira em Mais → Integrações."
-        : `Falha na consulta: ${(e as Error).message}`.slice(0, 500);
+    const chaveRecusada = e instanceof ProviderAuthError;
+    if (!chaveRecusada) await registrarFalha("precos:fonte", e);
+    const error = chaveRecusada
+      ? "O provedor recusou a chave. Confira em Mais → Integrações."
+      : `Falha na consulta: ${(e as Error).message}`.slice(0, 500);
     exigir(
       await client.from("price_checks").insert({
         monitor_id: monitor.id,
@@ -383,8 +359,11 @@ export async function performCheck(
     return { ok: false, error };
   }
 
-  await anotarBuscasPorData(client, monitor.user_id, google.datas, result.google);
   const s = result.summary;
+  await anotarBuscasPorData(client, monitor.user_id, google.datas, result.google, s.near_skipped);
+  if (s.failed)
+    await registrarFalha("precos:fonte", `${s.failed} de ${s.requests} consultas falharam`);
+  const erro = erroDaChecagemInteira(result);
   const base = {
     monitor_id: monitor.id,
     user_id: monitor.user_id,
@@ -398,7 +377,7 @@ export async function performCheck(
     failed: s.failed,
     min_price_cents: s.min_price_cents,
     min_near_holiday: s.min_near_holiday,
-    error: s.failed && s.failed === s.requests ? "Todas as consultas falharam." : null,
+    error: erro,
   };
   const insertCheck = (row: Record<string, unknown>) =>
     client.from("price_checks").insert(row).select("id").single();
@@ -416,62 +395,12 @@ export async function performCheck(
   }
   const checkId = check.id as string;
 
-  if (result.observations.length) {
-    const obs = await insertWithBookingUrl(
-      client,
-      "price_observations",
-      result.observations.map((o) => ({
-        ...o,
-        monitor_id: monitor.id,
-        check_id: checkId,
-        user_id: monitor.user_id,
-        observed_at: now,
-      })),
-    );
-    if (obs.error) throw new Error(`Falha ao gravar os preços vistos: ${obs.error.message}`);
-  }
-  if (result.alerts.length) {
-    const avisos = await insertWithBookingUrl(
-      client,
-      "price_alerts",
-      result.alerts.map((a) => ({
-        monitor_id: monitor.id,
-        user_id: monitor.user_id,
-        flight_date: a.date,
-        departs_local: `${a.date}T${a.offer.time}`,
-        airline: a.offer.airline,
-        flight_number: a.offer.flightNumber,
-        price_cents: a.offer.priceCents,
-        signals: a.signals,
-        created_at: now,
-        booking_url: a.offer.bookingUrl ?? null,
-      })),
-    );
-    if (avisos.error)
-      throw new Error(`Falha ao gravar os avisos de preço: ${avisos.error.message}`);
-  }
-  await finish(s.failed && s.failed === s.requests ? "Todas as consultas falharam." : null);
+  await gravarPrecos(client, monitor, result, checkId, now);
+  if (google.use) await apagarRepartidas(client, repartidas.ids);
+  await finish(erro);
+  const buscadas = google.datas.map((d) => d.target.date);
+  await repartirBusca(client, monitor, buscadas, result, { now, today, holidays });
   return { ok: true, result, checkId };
-}
-
-/**
- * Insere com `booking_url`; se o deploy sair antes da migração do link (coluna
- * ainda não existe), grava de novo sem ela em vez de perder as linhas.
- */
-export async function insertWithBookingUrl(
-  client: SupabaseClient,
-  table: "price_observations" | "price_alerts",
-  rows: Record<string, unknown>[],
-) {
-  const { error } = await client.from(table).insert(rows);
-  if (error && /booking_url/.test(error.message)) {
-    return client
-      .from(table)
-      .insert(
-        rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "booking_url"))),
-      );
-  }
-  return { error };
 }
 
 /**

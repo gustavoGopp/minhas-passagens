@@ -4,6 +4,7 @@ import {
   datasComVoo,
   escolherDatas,
   faixaDasDatas,
+  grupoDaBusca,
   intervaloDoCalendario,
   lerMarca,
   marcaDaBusca,
@@ -232,6 +233,40 @@ describe("rodízio da rota sem calendário", () => {
     expect(
       rodizio(alvos.slice(0, 2), [anterior("2027-05-06", HOJE, null)], HOJE, 4).map((x) => x.date),
     ).toEqual(["2027-05-07"]);
+  });
+});
+
+// Tabela 2, aprovada pelo dono em 23/12/2026 (issue 129).
+describe("dois monitores querem a mesma data na mesma rota", () => {
+  const direto = grupoDaBusca({ allow_connections: false });
+  const conexao = grupoDaBusca({ allow_connections: true });
+  const de = (monitorId: string, grupo: string, date = "2027-05-10") => ({
+    ...c(date, 30000, monitorId),
+    grupo,
+  });
+
+  it("linha 1: uma busca só, e a vaga que sobra vai para a próxima data", () => {
+    const lista = [
+      de("semanal", direto),
+      de("feriadao", direto),
+      de("feriadao", direto, "2027-05-17"),
+    ];
+    expect(escolherDatas(lista, [], HOJE, 2).map((x) => [x.monitorId, x.date])).toEqual([
+      ["semanal", "2027-05-10"],
+      ["feriadao", "2027-05-17"],
+    ]);
+    expect(rodizio(lista, [], HOJE, 4)).toHaveLength(2);
+  });
+
+  it("linha 1: a busca feita ontem por um dos dois segura a data para o outro", () => {
+    const ontem = [{ ...anterior("2027-05-10", "2027-02-28", 30000, "semanal"), grupo: direto }];
+    expect(escolherDatas([de("feriadao", direto)], ontem, HOJE, 4)).toEqual([]);
+  });
+
+  it("linha 4: um aceita conexão e o outro só voo direto: duas buscas", () => {
+    expect(
+      escolherDatas([de("semanal", direto), de("feriadao", conexao)], [], HOJE, 4),
+    ).toHaveLength(2);
   });
 });
 
