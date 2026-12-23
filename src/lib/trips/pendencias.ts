@@ -135,22 +135,32 @@ export function pendencias(input: {
   }
 
   const comLinha = new Set(out.map((l) => l.key));
+  const doTipo = (tipo: TripAlert["type"]) => input.alerts.filter((a) => a.type === tipo);
+  const onibusEVoo = doTipo("bus_and_flight").flatMap((a) => voo.get(a.flightIds[0]) ?? []);
+  const variasVoltas = doTipo("missing_return").length > 1;
   for (const a of input.alerts) {
     const f = voo.get(a.flightIds[0]);
     if (a.type === "bus_and_flight" && f) {
       const dia = diaLocal(f);
       // "dia:" marca o dia no Calendário; se ele já tem uma linha, esta usa outra chave.
+      const key = comLinha.has(`dia:${dia}`) ? a.key : `dia:${dia}`;
+      comLinha.add(key);
+      // Ida e volta no mesmo dia: a rota diz qual é qual.
+      const qual = onibusEVoo.filter((o) => diaLocal(o) === dia).length > 1 ? ` (${rota(f)})` : "";
       out.push({
-        key: comLinha.has(`dia:${dia}`) ? a.key : `dia:${dia}`,
+        key,
         tipo: "problema",
-        texto: `Você tem ônibus e voo em ${diaCurto(dia)}. Cancele o que não for usar.`,
+        texto: `Você tem ônibus e voo em ${diaCurto(dia)}${qual}. Cancele o que não for usar.`,
         acao: "Ver",
         href: `/app/passagens/${a.bookingIds[0]}`,
       });
       continue;
     }
     const linha = linhaDoAviso(a, voo, input);
-    if (linha) out.push(linha);
+    if (!linha) continue;
+    if (a.type === "missing_return" && variasVoltas && f)
+      linha.texto += `, da ida de ${diaCurto(diaLocal(f))}`;
+    out.push(linha);
   }
   for (const m of input.alvos)
     out.push({

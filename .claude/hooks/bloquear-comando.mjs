@@ -100,8 +100,10 @@ function pastaPerigosa(alvo, cwd, ctx) {
 
 /** Juntar pela API, com o commit conferido (juntar.mjs diz quando pode). */
 function juntar(palavras, conferir) {
-  if (palavras.some((x) => /\/pulls\/\d+\/ccr\/auto_merge\b/.test(x))) return MOTIVO.juntar;
-  const alvo = palavras.find((x) => /\/pulls\/\d+\/merge\b/.test(x));
+  if (palavras.some((x) => /\/auto_merge\b|mergePullRequest|enablePullRequestAutoMerge/.test(x)))
+    return MOTIVO.juntar;
+  // Qualquer forma de escrever o endereço (número em variável, por exemplo) cai aqui; só a exata passa.
+  const alvo = palavras.find((x) => /\/pulls\/.*\/merge\b/.test(x));
   if (!alvo) return null;
   const rota = /^\/?repos\/([\w.-]+\/[\w.-]+)\/pulls\/(\d+)\/merge$/.exec(alvo);
   const sha = palavras.map((x) => /^sha=([0-9a-f]{40})$/.exec(x)?.[1]).find(Boolean);
@@ -142,7 +144,8 @@ export function avaliar(comando, ctx) {
     // 2. GitHub pela linha de comando: juntar pull request e disparar workflow.
     if (programa === "gh") {
       const pos = semOpcoes(p.slice(1));
-      if (pos[0] === "pr" && pos[1] === "merge") return MOTIVO.juntar;
+      const pr = pos.indexOf("pr");
+      if (pr >= 0 && pr <= 1 && pos.slice(pr + 1, pr + 3).includes("merge")) return MOTIVO.juntar;
       if (pos[0] === "workflow" && pos[1] === "run" && !PODE_DISPARAR.has(pos[2]))
         return MOTIVO.dono;
     }

@@ -216,6 +216,28 @@ describe("tabela 2: dois monitores no mesmo voo", () => {
     expect([await alertas(baixo), await alertas(alto)]).toEqual([0, 1]);
   });
 
+  it("linha 3 com histórico: o de R$ 250 só teria 'menor já visto'; sai o aviso do alvo, um só", async () => {
+    fonte.google = 280;
+    const p = await pessoa();
+    const baixo = await monitor(p.id, "weekly", 25000);
+    const alto = await monitor(p.id, "dates", 30000);
+    const antes = Array.from({ length: 12 }, (_, i) => ({
+      monitor_id: baixo,
+      user_id: p.id,
+      flight_date: "2027-05-10",
+      departs_local: "2027-05-10T07:10",
+      airline: "G3",
+      price_cents: 33000,
+      provider: "serpapi",
+      observed_at: minutos(-1440 * (i + 1)),
+    }));
+    expect((await admin().from("price_observations").insert(antes)).error).toBeNull();
+    await ciclo();
+    expect([await alertas(baixo), await alertas(alto)]).toEqual([0, 1]);
+    await ciclo(5);
+    expect(p.avisos().filter((t) => t.includes("03/05"))).toHaveLength(1);
+  });
+
   it("linha 4: um aceita conexão e o outro só voo direto: duas buscas", async () => {
     const p = await pessoa();
     await monitor(p.id, "weekly", 25000);

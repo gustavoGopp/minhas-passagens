@@ -38,7 +38,7 @@ Roda lint, formatação, tipos, testes e build. É o mesmo comando da CI. Banco 
 
 ## Nunca
 
-- **Push na main**, ou **juntar pull request** que mude banco (`supabase/`), workflows, travas ou este arquivo: esses o dono junta. Os outros você junta com tudo verde, auditoria sem achado grave e telas conferidas: `node .claude/hooks/juntar.mjs DONO/REPO N` tem de dizer "Pode juntar", e o merge é `gh api -X PUT repos/DONO/REPO/pulls/N/merge -f sha=COMMIT`. Decisão do dono de 23/12/2026. Trava: hook `bloquear-comando` e a regra da main no GitHub.
+- **Push na main**, ou **juntar pull request** que mude banco (`supabase/`), workflows, `scripts/`, login, travas ou este arquivo: esses o dono junta. Os outros você junta com tudo verde, auditoria sem achado grave e telas conferidas: `node .claude/hooks/juntar.mjs DONO/REPO N` tem de dizer "Pode juntar", e o merge é `gh api -X PUT repos/DONO/REPO/pulls/N/merge -f sha=COMMIT`. Decisão do dono de 23/12/2026. Trava: hook `bloquear-comando` e a regra da main no GitHub.
 - **Editar migração que já está na main.** Ela já rodou em produção. Trava: hook `proteger-migracoes` e passo da CI.
 - **Disparar restauração, migração manual, agendador ou ajuste de login.** Só o dono. Trava: hook `bloquear-workflow` e os ambientes do GitHub.
 - **Ler ou escrever arquivos `.env`** (o `.env.example` é liberado). Trava: permissão negada e hook `proteger-segredos`.

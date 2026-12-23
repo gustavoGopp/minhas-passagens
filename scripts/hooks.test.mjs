@@ -120,6 +120,14 @@ describe("trava 1: comandos proibidos", () => {
     ["gh pr merge 12 --squash", "junta"],
     ["gh api -X PUT repos/o/r/pulls/1/merge", "junta"],
     ["gh api -X PUT repos/o/r/pulls/1/merge -f sha=abc", "junta"],
+    [`N=1; gh api -X PUT repos/o/r/pulls/$N/merge -f sha=${"a".repeat(40)}`, "junta"],
+    ["gh api -X PUT repos/o/r/pulls/$N/ccr/auto_merge", "junta"],
+    ["gh -R o/r pr merge 12", "junta"],
+    ["gh pr -R o/r merge 12", "junta"],
+    [
+      "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+      "junta",
+    ],
     [
       `curl -X PUT https://api.github.com/repos/o/r/pulls/1/merge -d sha=${"a".repeat(40)}`,
       "junta",
@@ -579,6 +587,9 @@ describe("quando o agente pode juntar um pull request", () => {
     [".claude/settings.json", "travas"],
     ["CLAUDE.md", "travas"],
     [".npmrc", "pacotes"],
+    ["scripts/supabase-migrate.mjs", "produção"],
+    ["vercel.json", "produção"],
+    ["src/app/auth/callback/route.ts", "login"],
   ])("mudou %s: quem junta é o dono", (arquivo, trecho) => {
     const r = motivo({ arquivos: ["src/a.ts", arquivo] });
     expect(r).toContain(trecho);
@@ -591,6 +602,8 @@ describe("quando o agente pode juntar um pull request", () => {
     expect(com({ name: "e2e", status: "in_progress", conclusion: null })).toContain("e2e");
     expect(motivo({ checagens: [verde("gate")] })).toContain("aprovacao");
     expect(motivo({ checagens: [] })).toContain("gate");
+    const pulada = { ...verde("gate"), conclusion: "skipped" };
+    expect(motivo({ checagens: [pulada, verde("aprovacao")] })).toContain("não rodou");
   });
 
   it("commit antigo, rascunho, fechado, outro destino ou lista incompleta: não", () => {

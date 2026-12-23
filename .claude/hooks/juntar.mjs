@@ -11,6 +11,8 @@ const SO_O_DONO = [
   [/^supabase\//, "banco"],
   [/^\.github\//, "workflows"],
   [/^(\.claude\/|CLAUDE\.md$|AGENTS\.md$)/, "travas e regras do agente"],
+  [/^(scripts\/|vercel\.json$)/, "roteiros de produção e de verificação"],
+  [/^src\/(lib\/auth|app\/auth|app\/login)\//, "login"],
   [/^\.npmrc$/, "regras de instalação de pacotes"],
 ];
 /** Checagens que a regra da main exige: sem elas no commit, não dá para dizer que está verde. */
@@ -33,6 +35,10 @@ export function motivoParaNaoJuntar({ pr, sha, arquivos, checagens }) {
     if (arquivos.some((a) => regra.test(a))) return `ele muda ${assunto}: quem junta é o dono.`;
   const faltam = EXIGIDAS.filter((n) => !checagens.some((c) => c.name === n));
   if (faltam.length) return `falta a checagem ${faltam.join(" e ")}.`;
+  // As exigidas têm de ter rodado: pulada não prova nada.
+  const puladas = checagens.filter((c) => EXIGIDAS.includes(c.name) && VERDE.has(c.conclusion));
+  if (puladas.some((c) => c.conclusion !== "success"))
+    return `${puladas.map((c) => c.name).join(" ou ")} não rodou.`;
   const ruins = checagens.filter((c) => c.status !== "completed" || !VERDE.has(c.conclusion));
   if (ruins.length) return `a CI não está toda verde (${ruins.map((c) => c.name).join(", ")}).`;
   return null;

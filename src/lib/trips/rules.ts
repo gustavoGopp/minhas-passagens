@@ -141,6 +141,9 @@ function avisosDePares(flights: FlightRow[], now: number): TripAlert[] {
       bookingIds: [...new Set([a.booking_id, b.booking_id])],
     };
     const gap = Date.parse(b.departs_at) - arrival(a);
+    // Na mesma passagem e sem hora de chegada, a duração é um chute: não acusa conflito.
+    if (gap < 0 && a.booking_id === b.booking_id && !a.arrives_at && a.destination === b.origin)
+      continue;
     if (gap < 0) {
       alerts.push({
         key: `conflict:${a.id}:${b.id}`,

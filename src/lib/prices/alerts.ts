@@ -174,8 +174,16 @@ export interface AvisoDeOutroMonitor extends AvisoGravado {
   airline: string;
 }
 
-/** O mesmo voo: mesma rota, mesmo horário de partida e mesma companhia. */
-function avisoDoMesmoVoo(outros: AvisoDeOutroMonitor[], date: string, offer: Offer) {
+/**
+ * O último aviso do mesmo voo (mesma rota, horário de partida e companhia). "No alvo" do
+ * outro só vale como no alvo deste se aquele preço também cabia no alvo deste.
+ */
+function avisoDoMesmoVoo(
+  outros: AvisoDeOutroMonitor[],
+  date: string,
+  offer: Offer,
+  alvo: number,
+): UltimoAviso | undefined {
   const doVoo = outros
     .filter(
       (a) =>
@@ -184,7 +192,8 @@ function avisoDoMesmoVoo(outros: AvisoDeOutroMonitor[], date: string, offer: Off
         normalizeAirline(a.airline) === normalizeAirline(offer.airline),
     )
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  return ultimosAvisos(doVoo).get(date);
+  const ultimo = ultimosAvisos(doVoo).get(date);
+  return ultimo && { ...ultimo, noAlvo: ultimo.noAlvo && ultimo.price_cents <= alvo };
 }
 
 /** Depois do aviso `last`, este preço ainda é novidade? (regra em `evaluateAlerts`) */
@@ -242,7 +251,7 @@ export function evaluateAlerts(input: {
     const noAlvo = signals.includes("at_target");
     const anteriores = [
       input.lastAlerted.get(date),
-      avisoDoMesmoVoo(input.outros ?? [], date, offer),
+      avisoDoMesmoVoo(input.outros ?? [], date, offer, input.monitor.target_cents),
     ].filter((a) => a !== undefined);
     if (!anteriores.every((a) => temNovidade(a, date, offer, noAlvo, faixa, porChecagem))) continue;
     items.push({ date, offer, signals });

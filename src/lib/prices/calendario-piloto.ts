@@ -70,6 +70,7 @@ const monitorSchema = z.object({
   rule: regraGravadaSchema,
   horizon_weeks: z.coerce.number(),
   allow_connections: z.boolean(),
+  frequency: z.string(),
   created_at: z.string(),
   active: z.boolean(),
 });
@@ -196,7 +197,9 @@ export function alvosDe(
 async function monitoresDaPessoa(ctx: Contexto): Promise<MonitorDaRota[]> {
   const { data, error } = await ctx.client
     .from("price_monitors")
-    .select("id, origin, destination, rule, horizon_weeks, allow_connections, created_at, active")
+    .select(
+      "id, origin, destination, rule, horizon_weeks, allow_connections, frequency, created_at, active",
+    )
     .eq("user_id", ctx.monitor.user_id)
     .eq("provider", "travelpayouts");
   if (error) throw new Error(`price_monitors: ${error.message}`);
@@ -399,9 +402,12 @@ async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[])
   );
   if (rotasComCalendario.has(rotaDe(ctx.monitor))) return null;
 
-  // Monitores que dividem a busca de uma data: quem está sendo checado agora a faz já.
+  // Monitores que dividem a busca de uma data: quem está sendo checado agora a faz já; depois
+  // os de todo dia. O semanal fica por último: se não for checado hoje, a busca não sai.
+  const vez = (m: MonitorDaRota) =>
+    m.id === ctx.monitor.id ? 0 : m.frequency === "weekly" ? 2 : 1;
   const alvos = [...rota]
-    .sort((a, b) => Number(b.id === ctx.monitor.id) - Number(a.id === ctx.monitor.id))
+    .sort((a, b) => vez(a) - vez(b))
     .map((m) => ({
       id: m.id,
       grupo: grupoDaBusca(m),

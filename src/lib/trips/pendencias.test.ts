@@ -264,6 +264,28 @@ describe("ônibus e voo no mesmo dia", () => {
   });
 });
 
+it("bate-volta com ônibus e voo nos dois sentidos: duas linhas, com a rota e chaves diferentes", () => {
+  const onibus = (id: string, de: string, para: string, hora: string) => ({
+    ...f(id, id, de, para, hora),
+    airline: "BUS",
+    arrives_at: null,
+  });
+  const r = linhas({
+    bookings: [b("o1"), b("v1"), b("o2"), b("v2")],
+    flights: [
+      onibus("o1", "SDU", "CGH", "2026-12-17T03:00:00.000Z"),
+      f("v1", "v1", "SDU", "CGH", "2026-12-17T10:00:00.000Z"),
+      f("v2", "v2", "CGH", "SDU", "2026-12-17T20:00:00.000Z"),
+      onibus("o2", "CGH", "SDU", "2026-12-18T01:00:00.000Z"),
+    ],
+  }).filter((l) => l.texto.includes("ônibus"));
+  expect(new Set(r.map((l) => l.key)).size).toBe(2);
+  expect(r.map((l) => l.texto)).toEqual([
+    "Você tem ônibus e voo em qui 17/12 (SDU → CGH). Cancele o que não for usar.",
+    "Você tem ônibus e voo em qui 17/12 (CGH → SDU). Cancele o que não for usar.",
+  ]);
+});
+
 // Tabela 5, aprovada pelo dono em 23/12/2026 (issue 120). Quais contam: gastos-valor.test.ts.
 describe("passagens sem valor", () => {
   const so = (semValor: number) => linhas({ bookings: [], flights: [], semValor });

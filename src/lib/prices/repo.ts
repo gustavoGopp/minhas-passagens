@@ -396,7 +396,7 @@ export async function performCheck(
   const checkId = check.id as string;
 
   await gravarPrecos(client, monitor, result, checkId, now);
-  if (google.use) await apagarRepartidas(client, repartidas.ids);
+  await apagarRepartidas(client, repartidas, result.google);
   await finish(erro);
   const buscadas = google.datas.map((d) => d.target.date);
   await repartirBusca(client, monitor, buscadas, result, { now, today, holidays });

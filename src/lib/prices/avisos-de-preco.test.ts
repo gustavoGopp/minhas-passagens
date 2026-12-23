@@ -247,4 +247,8 @@ describe("dois monitores no mesmo voo", () => {
   it("queda nova de R$ 10 depois do aviso do outro: avisa", () => {
     expect(avalia(23000, [doOutro()])).toHaveLength(1);
   });
+
+  it("o outro avisou no alvo DELE, acima do alvo deste; agora caiu para o alvo deste: avisa", () => {
+    expect(avalia(25000, [doOutro({ price_cents: 25500 })])).toHaveLength(1);
+  });
 });

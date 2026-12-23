@@ -27,7 +27,7 @@ import type { Offer, Target } from "./types";
 /** Grava preços vistos e avisos de um monitor. `checkId` nulo: preço vindo de repartição. */
 export async function gravarPrecos(
   client: SupabaseClient,
-  monitor: Pick<MonitorRow, "id" | "user_id">,
+  monitor: Pick<MonitorRow, "id" | "user_id" | "origin" | "destination">,
   r: { observations: ObservationRow[]; alerts: PriceAlertItem[] },
   checkId: string | null,
   now: string,
@@ -45,7 +45,7 @@ export async function gravarPrecos(
       ),
       "Falha ao gravar os preços vistos",
     );
-  if (r.alerts.length)
+  if (r.alerts.length) {
     exigir(
       await client.from("price_alerts").insert(
         r.alerts.map((a) => ({
@@ -62,6 +62,45 @@ export async function gravarPrecos(
         })),
       ),
       "Falha ao gravar os avisos de preço",
+    );
+    await trocarAvisoFraco(client, monitor, r.alerts);
+  }
+}
+
+/**
+ * O voo está no alvo deste monitor, e outro da mesma rota tem na fila um aviso mais fraco do
+ * mesmo voo ("menor já visto", por exemplo): sai só o do alvo (tabela 2, linha 3). Aviso que
+ * já saiu ou está saindo fica como está.
+ */
+async function trocarAvisoFraco(
+  client: SupabaseClient,
+  monitor: Pick<MonitorRow, "id" | "user_id" | "origin" | "destination">,
+  alerts: PriceAlertItem[],
+): Promise<void> {
+  const noAlvo = alerts.filter((a) => a.signals.includes("at_target"));
+  if (!noAlvo.length) return;
+  const irmaos = await client
+    .from("price_monitors")
+    .select("id")
+    .eq("user_id", monitor.user_id)
+    .eq("origin", monitor.origin)
+    .eq("destination", monitor.destination)
+    .neq("id", monitor.id);
+  const ids = (exigir(irmaos, "Falha ao ler os monitores da rota") ?? []).map((m) => m.id);
+  if (!ids.length) return;
+  for (const a of noAlvo)
+    exigir(
+      await client
+        .from("price_alerts")
+        .delete()
+        .eq("user_id", monitor.user_id)
+        .in("monitor_id", ids)
+        .eq("departs_local", `${a.date}T${a.offer.time}`)
+        .eq("airline", a.offer.airline)
+        .is("sent_at", null)
+        .is("last_attempt_at", null)
+        .not("signals", "cs", "{at_target}"),
+      "Falha ao trocar o aviso mais fraco",
     );
 }
 
@@ -94,10 +133,14 @@ export async function repartirBusca(
       .eq("allow_connections", quemBuscou.allow_connections)
       .neq("id", quemBuscou.id);
     exigir(irmaos, "Falha ao ler os monitores da rota");
-    for (const linha of irmaos.data ?? []) {
+    // Um monitor com problema não tira a busca dos outros.
+    for (const linha of irmaos.data ?? [])
+      await levarPara(linha).catch((e) => registrarFalha("precos:repartir-busca", e));
+
+    async function levarPara(linha: unknown) {
       const m = lerLinhaDoMonitor(linha);
       const alvos = alvosDe(m, ctx).filter((t) => respondidas.has(t.date));
-      if (!alvos.length) continue;
+      if (!alvos.length) return;
       const conhecido = await contextoDoMonitor(client, m, ctx.now, ctx.today);
       const r = avaliarOfertas(
         m,
@@ -114,7 +157,7 @@ export async function repartirBusca(
 }
 
 export interface Repartidas {
-  ids: string[];
+  linhas: { id: string; date: string }[];
   ofertas: Offer[];
 }
 
@@ -140,7 +183,7 @@ export async function ofertasRepartidas(
     (o) => utcToLocal(o.observed_at as string, timeZone).slice(0, 10) === today,
   );
   return {
-    ids: deHoje.map((o) => o.id as string),
+    linhas: deHoje.map((o) => ({ id: o.id as string, date: o.flight_date as string })),
     ofertas: deHoje.map((o) => ({
       date: o.flight_date as string,
       time: String(o.departs_local).slice(11, 16),
@@ -187,11 +230,18 @@ export function comRepartidas(
   };
 }
 
-/** Os preços repartidos entraram numa checagem: a cópia sem checagem sai do histórico. */
-export async function apagarRepartidas(client: SupabaseClient, ids: string[]): Promise<void> {
+/**
+ * As datas repartidas que entraram nesta checagem saem do histórico na cópia sem checagem.
+ * Não lança: a checagem já está gravada, e uma cópia a mais só repete um preço visto.
+ */
+export async function apagarRepartidas(
+  client: SupabaseClient,
+  repartidas: Repartidas,
+  google: CheckResult["google"],
+): Promise<void> {
+  const entraram = new Set((google ?? []).filter((g) => g.respondeu).map((g) => g.date));
+  const ids = repartidas.linhas.filter((l) => entraram.has(l.date)).map((l) => l.id);
   if (!ids.length) return;
-  exigir(
-    await client.from("price_observations").delete().in("id", ids),
-    "Falha ao limpar os preços repartidos",
-  );
+  const { error } = await client.from("price_observations").delete().in("id", ids);
+  if (error) await registrarFalha("precos:repartir-busca", error);
 }
