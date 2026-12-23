@@ -23,7 +23,8 @@ export interface ReservaEsperada {
   milhas: number | null;
   /**
    * Taxas pagas em dinheiro numa emissão com pontos. Sem o campo, não são
-   * conferidas; taxa vazia devolvida vale zero, como na soma de gastos.
+   * conferidas; taxa vazia devolvida vale zero, como na soma de gastos. Em compra sem
+   * pontos não precisa do campo: o total já inclui as taxas, e taxa à parte é erro.
    */
   taxas?: number | null;
   trechos: TrechoEsperado[];
@@ -68,6 +69,16 @@ const mesmoNumero = (a: number | null, b: number | null) =>
 const primeiraPartida = (b: ExtractedBooking) =>
   b.flights.map((f) => f.departure_local).sort()[0] ?? "";
 
+/**
+ * Compra em dinheiro com taxas à parte faria Gastos somar as taxas duas vezes (tabela 6,
+ * aprovada em 23/12/2026, issue 116). Com pontos, vale o que a resposta esperada disser.
+ */
+function taxasCertas(e: ReservaEsperada, o: ExtractedBooking): boolean {
+  const taxas = o.taxes_amount ?? 0;
+  if (e.taxas !== undefined && e.taxas !== null) return mesmoNumero(taxas, e.taxas);
+  return e.milhas !== null || mesmoNumero(taxas, 0);
+}
+
 /** Casa as reservas: primeiro pelo localizador, depois pela ordem de partida. */
 function casarReservas(esperadas: ReservaEsperada[], obtidas: ExtractedBooking[]) {
   const livres = [...obtidas].sort((a, b) => primeiraPartida(a).localeCompare(primeiraPartida(b)));
@@ -101,7 +112,7 @@ export function corrigirCaso(esperado: Esperado, devolvidas: ExtractedBooking[])
       !!o &&
       mesmoNumero(o.total_amount, e.valor) &&
       (e.milhas === null || mesmoNumero(o.miles, e.milhas)) &&
-      (e.taxas === undefined || e.taxas === null || mesmoNumero(o.taxes_amount ?? 0, e.taxas));
+      taxasCertas(e, o);
     add("valor", valorOk);
     add("moeda", !!o && currencyCode(o.currency) === currencyCode(e.moeda));
 

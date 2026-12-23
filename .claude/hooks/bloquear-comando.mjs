@@ -18,6 +18,7 @@ import {
   nomeDoPrograma,
   pastas,
 } from "./lib.mjs";
+import { conferirNoGitHub } from "./juntar.mjs";
 import { avaliar as avaliarMigracao } from "./proteger-migracoes.mjs";
 
 const PODE_DISPARAR = new Set([
@@ -31,8 +32,9 @@ const PASTAS_DO_PROJETO = [".claude", ".github", "docs", "public", "scripts", "s
 const MOTIVO = {
   forcado:
     "Push forçado é proibido: reescreve o histórico de forma irreversível. Use --force-with-lease só para recomeçar o branch depois do merge.",
-  main: "Push direto na main é proibido: toda mudança entra por pull request, e quem junta é o dono.",
-  juntar: "Quem junta pull request é o dono, nunca o agente.",
+  main: "Push direto na main é proibido: toda mudança entra por pull request.",
+  juntar:
+    "O agente só junta com tudo verde, e só assim: gh api -X PUT repos/DONO/REPO/pulls/N/merge -f sha=ÚLTIMO_COMMIT. Banco, workflows e travas, só o dono junta.",
   rm: "Apagar pastas inteiras do projeto de forma recursiva é proibido. Apague arquivos específicos.",
   clean:
     "git clean com -x apaga os arquivos ignorados, inclusive segredos locais e dependências. Apague arquivos específicos.",
@@ -96,6 +98,20 @@ function pastaPerigosa(alvo, cwd, ctx) {
   return ctx.pastas.includes(rel) || rel === "supabase/migrations";
 }
 
+/** Juntar pela API, com o commit conferido (juntar.mjs diz quando pode). */
+function juntar(palavras, conferir) {
+  if (palavras.some((x) => /\/auto_merge\b|mergePullRequest|enablePullRequestAutoMerge/.test(x)))
+    return MOTIVO.juntar;
+  // Qualquer forma de escrever o endereço (número em variável, por exemplo) cai aqui; só a exata passa.
+  const alvo = palavras.find((x) => /\/pulls\/.*\/merge\b/.test(x));
+  if (!alvo) return null;
+  const rota = /^\/?repos\/([\w.-]+\/[\w.-]+)\/pulls\/(\d+)\/merge$/.exec(alvo);
+  const sha = palavras.map((x) => /^sha=([0-9a-f]{40})$/.exec(x)?.[1]).find(Boolean);
+  if (nomeDoPrograma(palavras[0]) !== "gh" || !rota || !sha) return MOTIVO.juntar;
+  const motivo = conferir(rota[1], rota[2], sha);
+  return motivo ? `Não junte: ${motivo}` : null;
+}
+
 const semOpcoes = (palavras) => palavras.filter((x) => !x.startsWith("-"));
 const ALTERA = /^(rm|mv|tee|truncate|shred)$/;
 const SO_OLHA = /^(ls|test|\[|\[\[|stat)$/;
@@ -128,11 +144,13 @@ export function avaliar(comando, ctx) {
     // 2. GitHub pela linha de comando: juntar pull request e disparar workflow.
     if (programa === "gh") {
       const pos = semOpcoes(p.slice(1));
-      if (pos[0] === "pr" && pos[1] === "merge") return MOTIVO.juntar;
+      const pr = pos.indexOf("pr");
+      if (pr >= 0 && pr <= 1 && pos.slice(pr + 1, pr + 3).includes("merge")) return MOTIVO.juntar;
       if (pos[0] === "workflow" && pos[1] === "run" && !PODE_DISPARAR.has(pos[2]))
         return MOTIVO.dono;
     }
-    if (p.some((x) => /\/pulls\/\d+\/merge\b/.test(x))) return MOTIVO.juntar;
+    const naoJunte = juntar(p, ctx.conferirPR);
+    if (naoJunte) return naoJunte;
     if (
       p.some((x) => /\/dispatches\b/.test(x)) &&
       !p.some((x) => [...PODE_DISPARAR].some((w) => x.includes(`/workflows/${w}/dispatches`)))
@@ -196,6 +214,7 @@ export function contexto(entrada) {
     ramoAtual: () => git(cwd, "symbolic-ref", "--short", "-q", "HEAD"),
     pastas: [...new Set([...PASTAS_DO_PROJETO, ...versionadas.filter(Boolean)])],
     migracaoNaMain: existeNaMain,
+    conferirPR: conferirNoGitHub,
   };
 }
 

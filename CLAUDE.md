@@ -9,7 +9,8 @@ App pessoal, em português, para organizar passagens aéreas, monitorar preços 
 - Não lê código. Confere abrindo o app, vendo capturas de tela e lendo resumos.
 - Escreva para ele em português simples, com frases curtas. Explique um termo técnico na primeira vez.
 - "Pronto" pede evidência: o comando e a saída, a contagem, a captura. Diga também o que não foi verificado.
-- Ele junta os pull requests. Cada merge na main vira produção em minutos.
+- Quer pouco contato: poucas entregas grandes, uma por tema, com um commit por assunto.
+- Cada merge na main vira produção em minutos.
 - Toda mensagem termina com **"O que você tem que fazer"**: no máximo 5 itens curtos, na ordem, ou "Nada agora". Pedido do dono em 27/11.
 
 ## Verificar
@@ -37,7 +38,7 @@ Roda lint, formatação, tipos, testes e build. É o mesmo comando da CI. Banco 
 
 ## Nunca
 
-- **Juntar pull request** ou fazer push na main. Quem junta é o dono. Trava: permissão negada, hook `bloquear-comando` e a regra da main no GitHub.
+- **Push na main**, ou **juntar pull request** que mude banco (`supabase/`), workflows, `scripts/`, login, travas ou este arquivo: esses o dono junta. Os outros você junta com tudo verde, auditoria sem achado grave e telas conferidas: `node .claude/hooks/juntar.mjs DONO/REPO N` tem de dizer "Pode juntar", e o merge é `gh api -X PUT repos/DONO/REPO/pulls/N/merge -f sha=COMMIT`. Decisão do dono de 23/12/2026. Trava: hook `bloquear-comando` e a regra da main no GitHub.
 - **Editar migração que já está na main.** Ela já rodou em produção. Trava: hook `proteger-migracoes` e passo da CI.
 - **Disparar restauração, migração manual, agendador ou ajuste de login.** Só o dono. Trava: hook `bloquear-workflow` e os ambientes do GitHub.
 - **Ler ou escrever arquivos `.env`** (o `.env.example` é liberado). Trava: permissão negada e hook `proteger-segredos`.

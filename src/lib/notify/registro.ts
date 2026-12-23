@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  ENVIO_NAO_CONFIRMADO,
   outcomeOf,
   retryDecision,
   type AttemptState,
@@ -113,7 +114,7 @@ export async function enviarUmaVez(
       if (decisao === "gave_up")
         return {
           kind: "gave_up",
-          error: `envio não confirmado depois de ${estado.attempts} tentativas`,
+          error: `${ENVIO_NAO_CONFIRMADO} depois de ${estado.attempts} tentativas`,
           em: estado.last_attempt_at,
         };
       if (decisao !== "attempt") return { kind: "wait" };

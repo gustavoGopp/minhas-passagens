@@ -190,9 +190,9 @@ async function Reports() {
         >
           {routes.map((r) => (
             <Linha
-              key={r.route}
+              key={`${r.route}|${r.onibus ? "onibus" : "voo"}`}
               placa
-              nome={rotaLegivel(r.route)}
+              nome={r.onibus ? `${rotaLegivel(r.route)}, ônibus` : rotaLegivel(r.route)}
               apoio={vezes(r.legs, "trecho", "trechos")}
               valor={formatBRL(r.avgCents)}
             />

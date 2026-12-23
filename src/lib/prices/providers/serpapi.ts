@@ -140,16 +140,26 @@ export async function serpapiSearchesLeft(
   key: string,
   f: FetchLike = fetch,
 ): Promise<number | null> {
+  return (await consultarSaldo(key, f)).saldo;
+}
+
+/** O mesmo saldo, dizendo também se a SerpApi recusou a chave (tabela 1, issue 119). */
+export async function consultarSaldo(
+  key: string,
+  f: FetchLike = fetch,
+): Promise<{ saldo: number | null; chaveRecusada: boolean }> {
+  const semSaldo = { saldo: null, chaveRecusada: false };
   try {
     const res = await f(`https://serpapi.com/account.json?api_key=${encodeURIComponent(key)}`, {
       signal: AbortSignal.timeout(10_000),
     });
-    if (!res.ok) return null;
+    if (res.status === 401 || res.status === 403) return { saldo: null, chaveRecusada: true };
+    if (!res.ok) return semSaldo;
     const lido = saldoSchema.safeParse(await res.json());
-    if (!lido.success) return null;
+    if (!lido.success) return semSaldo;
     const v = lido.data.total_searches_left ?? lido.data.plan_searches_left;
-    return typeof v === "number" && Number.isFinite(v) ? v : null;
+    return typeof v === "number" && Number.isFinite(v) ? { ...semSaldo, saldo: v } : semSaldo;
   } catch {
-    return null;
+    return semSaldo;
   }
 }

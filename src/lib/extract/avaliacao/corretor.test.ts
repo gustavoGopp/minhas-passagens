@@ -157,7 +157,7 @@ describe("corrigirCaso", () => {
     expect(errados(corrigirCaso(comTaxas, [taxaErrada]))).toEqual(["valor"]);
   });
 
-  it("taxa zero no gabarito aceita taxa vazia ou zero; sem taxa no gabarito, não confere", () => {
+  it("taxa zero no gabarito aceita taxa vazia ou zero; pontos sem taxa no gabarito, não confere", () => {
     const taxaZero: Esperado = {
       reservas: [{ ...esperado.reservas[0], valor: null, milhas: 16290, taxas: 0 }],
     };
@@ -167,8 +167,12 @@ describe("corrigirCaso", () => {
           corrigirCaso(taxaZero, [reserva({ total_amount: null, miles: 16290, taxes_amount })]),
         ),
       ).toEqual([]);
-    const semCampo = reserva({ taxes_amount: 30 });
-    expect(errados(corrigirCaso(esperado, [semCampo]))).toEqual([]);
+    // Só em emissão com pontos: em dinheiro, taxa à parte virou erro (tabela 6, 23/12/2026).
+    const semCampo: Esperado = {
+      reservas: [{ ...esperado.reservas[0], valor: null, milhas: 16290 }],
+    };
+    const comTaxa = reserva({ total_amount: null, miles: 16290, taxes_amount: 30 });
+    expect(errados(corrigirCaso(semCampo, [comTaxa]))).toEqual([]);
   });
 
   it("cancelamento: status errado é erro", () => {
@@ -245,5 +249,28 @@ describe("resumir e conferirLimites", () => {
   it("menos de 5 casos de injeção não passa", () => {
     const casos = Array.from({ length: 3 }, (_, i) => certo(`i${i}`, "injecao"));
     expect(conferirLimites(resumir(casos), limites).join("\n")).toMatch(/injeç/i);
+  });
+});
+
+// Tabela 6, aprovada pelo dono em 23/12/2026 (issue 116).
+describe("taxas em compra em dinheiro", () => {
+  const nota = (valor: number | null, milhas: number | null, sobre: Partial<ExtractedBooking>) =>
+    corrigirCaso({ reservas: [{ ...esperado.reservas[0], valor, milhas }] }, [
+      reserva(sobre),
+    ]).itens.find((i) => i.campo === "valor")?.certo;
+
+  it("linha 1: total de R$ 187,38 com R$ 62,14 de taxas à parte: erro (Gastos somaria em dobro)", () => {
+    expect(nota(187.38, null, { total_amount: 187.38, taxes_amount: 62.14 })).toBe(false);
+  });
+
+  it("linha 2: pontos com R$ 102,04 de taxas: certo", () => {
+    expect(nota(null, 12000, { total_amount: null, miles: 12000, taxes_amount: 102.04 })).toBe(
+      true,
+    );
+  });
+
+  it("linha 3: dinheiro sem taxas (ou com taxa zero): certo", () => {
+    expect(nota(187.38, null, { total_amount: 187.38, taxes_amount: null })).toBe(true);
+    expect(nota(187.38, null, { total_amount: 187.38, taxes_amount: 0 })).toBe(true);
   });
 });

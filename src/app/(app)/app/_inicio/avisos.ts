@@ -2,6 +2,7 @@ import { listChecks, type MonitorRow } from "@/lib/prices/repo";
 import { trendOf } from "@/lib/prices/trend";
 import { pendencias } from "@/lib/trips/pendencias";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
+import { semValor } from "@/lib/trips/reports";
 import { computeAlerts, type CreditRow } from "@/lib/trips/rules";
 
 /** Monitores ativos cujo último preço está no alvo ou abaixo. */
@@ -42,5 +43,6 @@ export async function avisos(input: {
     credits,
     proximoId: input.proximoId,
     alvos: await precosNoAlvo(input.userId, input.monitores),
+    semValor: bookings.filter(semValor).length,
   });
 }

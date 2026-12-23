@@ -20,6 +20,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { listTrips } from "@/lib/trips/repo";
 import { Acoes, Apagar } from "./_partes/acoes";
 import { Avisos, type Aviso } from "./_partes/avisos";
+import { cabecalhoDoMonitor } from "./_partes/cabecalho";
 import { MaisBarato, PrecosPorData, type PrecoDoDia } from "./_partes/precos";
 import { precosAgoraEmPalavras } from "./_partes/precos-agora";
 import { Situacao } from "./_partes/situacao";
@@ -49,7 +50,7 @@ async function avisosDo(id: string): Promise<Aviso[]> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("price_alerts")
-    .select("id, flight_date, departs_local, price_cents, signals, sent_at")
+    .select("id, flight_date, departs_local, price_cents, signals, sent_at, channels, last_error")
     .eq("monitor_id", id)
     .order("created_at", { ascending: false })
     .limit(10);
@@ -61,6 +62,8 @@ async function avisosDo(id: string): Promise<Aviso[]> {
     price_cents: Number(a.price_cents),
     signals: (a.signals ?? []) as Signal[],
     sent_at: a.sent_at ? String(a.sent_at) : null,
+    channels: (a.channels ?? []) as string[],
+    last_error: a.last_error ?? null,
   }));
 }
 
@@ -131,16 +134,16 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
       : null,
   });
 
+  const topo = cabecalhoDoMonitor(linha, m, describeRule(m.rule));
+
   return (
     <>
       <header className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">{linha.titulo}</h1>
-          <p className="text-apagado text-sm">
-            {m.origin} → {m.destination} · {describeRule(m.rule)}
-          </p>
+          <p className="text-apagado text-sm">{topo.subtitulo}</p>
         </div>
-        <Situacao linha={linha} />
+        <Situacao linha={{ ...linha, apoio: topo.apoio }} />
         <div className="text-texto-medio flex flex-col gap-1 text-sm">
           <p>{alvoEmPalavras(m)}</p>
           <p>{frequenciaEmPalavras(m, tz)}</p>

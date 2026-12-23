@@ -26,6 +26,7 @@ import {
   MONITORS_PER_TICK,
   runDueMonitors,
 } from "@/lib/prices/jobs";
+import { avisosDoGoogleParado } from "@/lib/prices/google-situacao";
 import { lerRegraGravada } from "@/lib/prices/linha";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -145,9 +146,7 @@ export async function runTick(
   const subsBy = group(
     subs.data as { id: string; user_id: string; endpoint: string; p256dh: string; auth: string }[],
   );
-  const syncFoundBy = await syncFoundEvents(admin, now).catch(
-    () => new Map<string, NotifyEvent[]>(),
-  );
+  const extrasDe = await avisosExtras(admin, now);
   const expiredMailBy = new Map(
     (mail.data ?? []).map((m) => [m.user_id as string, { connected_at: m.connected_at as string }]),
   );
@@ -221,7 +220,7 @@ export async function runTick(
       }
       const expiredMail = expiredMailBy.get(userId);
       if (expiredMail) events.push(gmailExpiredEvent(expiredMail, now));
-      events.push(...(syncFoundBy.get(userId) ?? []));
+      events.push(...extrasDe(userId));
       if (!events.length) continue;
       const r = await deliverNew(admin, userId, events, quietFor(p), recipientFor(p), cfg, now);
       sent += r.sent;
@@ -484,6 +483,19 @@ async function syncFoundEvents(admin: SupabaseClient, now: string) {
     out.set(userId, [...(out.get(userId) ?? []), syncFoundEvent(sc.id as string, data.length)]);
   }
   return out;
+}
+
+/** Avisos que não saem das passagens: achados do Gmail e Google Flights parado. */
+async function avisosExtras(admin: SupabaseClient, now: string) {
+  const nenhum = () => new Map<string, NotifyEvent[]>();
+  const [gmail, google] = await Promise.all([
+    syncFoundEvents(admin, now).catch(nenhum),
+    avisosDoGoogleParado(admin, now).catch(async (e) => {
+      await registrarFalha("agendador:google-parado", e);
+      return nenhum();
+    }),
+  ]);
+  return (userId: string) => [...(gmail.get(userId) ?? []), ...(google.get(userId) ?? [])];
 }
 
 /** Para `.catch(...)`: grava a falha no registro e devolve o `{ error }` do resultado do ciclo. */

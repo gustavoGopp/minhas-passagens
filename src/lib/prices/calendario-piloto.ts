@@ -11,6 +11,7 @@ import {
   datasComVoo,
   escolherDatas,
   faixaDasDatas,
+  grupoDaBusca,
   intervaloDoCalendario,
   lerMarca,
   marcaDaBusca,
@@ -20,9 +21,10 @@ import {
   type Candidata,
 } from "./calendario";
 import type { DataDoGoogle } from "./check";
+import { COTA_DO_MES, CHAVE_RECUSADA } from "./google-parado";
 import { monthStart, serpapiAllowance } from "./hybrid";
 import { regraGravadaSchema } from "./linha";
-import { serpapiSearchesLeft } from "./providers/serpapi";
+import { consultarSaldo } from "./providers/serpapi";
 import { buscarCalendario, type LeituraDoCalendario } from "./providers/serpapi-calendario";
 import type { FetchLike } from "./providers/types";
 import { expandRule } from "./rule";
@@ -46,6 +48,8 @@ const SEM_FILTRO = "sem filtro de direto";
 /** A tentativa sem o filtro de voo direto, se falhou, só se repete depois destes dias. */
 const DIAS_ATE_TENTAR_DE_NOVO = 7;
 const SEM_RESPOSTA = "sem resposta";
+/** Origem das falhas de busca no registro (issue 131). Só contagens e motivos, sem rota. */
+const ORIGEM_DA_FALHA = "precos:google";
 
 // O agendador tem 60 s por execução, começa checagens até os 35 s, e isto roda antes da
 // checagem normal. Por isso a parte do Google tem um teto de cerca de 15 s no pior caso:
@@ -66,6 +70,7 @@ const monitorSchema = z.object({
   rule: regraGravadaSchema,
   horizon_weeks: z.coerce.number(),
   allow_connections: z.boolean(),
+  frequency: z.string(),
   created_at: z.string(),
   active: z.boolean(),
 });
@@ -116,7 +121,7 @@ interface Contexto {
   relogio: () => number;
   inicio: number;
   /** Saldo da SerpApi já consultado nesta checagem (uma consulta só). */
-  saldo?: number | null;
+  conta?: Awaited<ReturnType<typeof consultarSaldo>>;
 }
 
 const rotaDe = (m: { origin: string; destination: string }) =>
@@ -127,7 +132,7 @@ function falhou(error: { message: string } | null) {
 }
 
 const saldoDe = (ctx: Contexto) =>
-  serpapiSearchesLeft(ctx.key, (url, init) =>
+  consultarSaldo(ctx.key, (url, init) =>
     ctx.f(url, { ...init, signal: AbortSignal.timeout(ESPERA_DO_SALDO_MS) }),
   );
 
@@ -163,15 +168,23 @@ async function cota(ctx: Contexto) {
     .array(z.object({ requests: z.number() }))
     .parse(data ?? [])
     .reduce((n, l) => n + l.requests, 0);
-  if (ctx.saldo === undefined) ctx.saldo = await saldoDe(ctx);
-  const saldo = ctx.saldo;
+  if (ctx.conta === undefined) {
+    ctx.conta = await saldoDe(ctx);
+    if (ctx.conta.saldo === null && !ctx.conta.chaveRecusada)
+      await registrarFalha(ORIGEM_DA_FALHA, "a SerpApi não informou o saldo");
+  }
+  const { saldo, chaveRecusada } = ctx.conta;
   const cabem = serpapiAllowance({ usedThisMonth: ctx.usadasAntes + noMes, searchesLeft: saldo });
-  const motivo = saldo === null ? "saldo desconhecido" : cabem < 1 ? "cota do mês" : null;
+  const semSaldo = chaveRecusada ? CHAVE_RECUSADA : "saldo desconhecido";
+  const motivo = saldo === null ? semSaldo : cabem < 1 ? COTA_DO_MES : null;
   return { saldo, cabem: motivo ? 0 : cabem, motivo };
 }
 
 /** Datas-alvo do monitor na faixa (o feriadão fica no próprio horizonte do monitor). */
-function alvosDe(m: Pick<MonitorDaRota, "rule" | "horizon_weeks">, ctx: Contexto): Target[] {
+export function alvosDe(
+  m: Pick<MonitorDaRota, "rule" | "horizon_weeks">,
+  ctx: { today: string; holidays: HolidayEvent[] },
+): Target[] {
   const faixa = faixaDasDatas(ctx.today);
   return expandRule(m.rule, {
     today: ctx.today,
@@ -184,7 +197,9 @@ function alvosDe(m: Pick<MonitorDaRota, "rule" | "horizon_weeks">, ctx: Contexto
 async function monitoresDaPessoa(ctx: Contexto): Promise<MonitorDaRota[]> {
   const { data, error } = await ctx.client
     .from("price_monitors")
-    .select("id, origin, destination, rule, horizon_weeks, allow_connections, created_at, active")
+    .select(
+      "id, origin, destination, rule, horizon_weeks, allow_connections, frequency, created_at, active",
+    )
     .eq("user_id", ctx.monitor.user_id)
     .eq("provider", "travelpayouts");
   if (error) throw new Error(`price_monitors: ${error.message}`);
@@ -217,12 +232,13 @@ async function voosNaRota(ctx: Contexto): Promise<Set<string>> {
 }
 
 /** Buscas por data já feitas (com resposta) pelos monitores da rota, nas datas da faixa. */
-async function buscasAnteriores(ctx: Contexto, ids: string[]): Promise<BuscaAnterior[]> {
+async function buscasAnteriores(ctx: Contexto, rota: MonitorDaRota[]): Promise<BuscaAnterior[]> {
+  const grupoDe = new Map(rota.map((m) => [m.id, grupoDaBusca(m)]));
   const { data, error } = await ctx.client
     .from(TABELA)
     .select(COLUNAS)
     .eq("user_id", ctx.monitor.user_id)
-    .in("monitor_id", ids)
+    .in("monitor_id", [...grupoDe.keys()])
     .gte("range_start", faixaDasDatas(ctx.today).inicio)
     .gt("requests", 0)
     .is("error", null)
@@ -235,6 +251,7 @@ async function buscasAnteriores(ctx: Contexto, ids: string[]): Promise<BuscaAnte
     .filter((l) => l.range_start === l.range_end && lerMarca(l.fields).porData)
     .map((l) => ({
       monitorId: l.monitor_id,
+      grupo: grupoDe.get(l.monitor_id),
       date: l.range_start,
       roundDate: l.round_date,
       calCents: lerMarca(l.fields).calCents,
@@ -346,15 +363,24 @@ async function calendarioDaRota(
   }
   // O saldo depois da busca é só medição do custo: sem tempo, fica sem.
   const depois = ctx.relogio() - ctx.inicio <= PRAZO_DAS_DATAS_MS ? await saldoDe(ctx) : null;
-  if (depois !== null) ctx.saldo = depois;
+  if (depois?.saldo != null) ctx.conta = depois;
   const grava = await ctx.client
     .from(TABELA)
-    .update({ searches_left_after: depois, ...resultadoDoCalendario(lido, interesse) })
+    .update({
+      searches_left_after: depois?.saldo ?? null,
+      ...resultadoDoCalendario(lido, interesse),
+    })
     .eq("id", id)
     .eq("user_id", ctx.monitor.user_id);
   falhou(grava.error);
   if (lido.tipo === "ok")
     return { precos: new Map(lido.precos.map((p) => [p.date, p.priceCents])), motivo: null };
+  const recusou = lido.tipo === "erro" && lido.mensagem === CHAVE_RECUSADA;
+  if (!recusou && (lido.tipo === "formato" || !lido.semResultado))
+    await registrarFalha(
+      ORIGEM_DA_FALHA,
+      `busca de calendário: ${lido.tipo === "formato" ? "formato inesperado" : lido.mensagem}`,
+    );
   // Rede, chave, pane da SerpApi ou resposta fora do formato: na dúvida, hoje não há
   // busca por data nesta rota.
   if (lido.tipo === "formato") return { precos: null, motivo: "formato inesperado" };
@@ -376,7 +402,17 @@ async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[])
   );
   if (rotasComCalendario.has(rotaDe(ctx.monitor))) return null;
 
-  const alvos = rota.map((m) => ({ id: m.id, datas: alvosDe(m, ctx).map((t) => t.date) }));
+  // Monitores que dividem a busca de uma data: quem está sendo checado agora a faz já; depois
+  // os de todo dia. O semanal fica por último: se não for checado hoje, a busca não sai.
+  const vez = (m: MonitorDaRota) =>
+    m.id === ctx.monitor.id ? 0 : m.frequency === "weekly" ? 2 : 1;
+  const alvos = [...rota]
+    .sort((a, b) => vez(a) - vez(b))
+    .map((m) => ({
+      id: m.id,
+      grupo: grupoDaBusca(m),
+      datas: alvosDe(m, ctx).map((t) => t.date),
+    }));
   const interesse = [...new Set(alvos.flatMap((a) => a.datas))];
   // Rota sem data-alvo de 2 a 5 meses à frente não gasta a busca de calendário.
   if (!interesse.length) return null;
@@ -393,18 +429,12 @@ async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[])
   const { precos, motivo } = await calendarioDaRota(ctx, rota, interesse);
   if (!precos || vagas < 1) return motivo;
 
-  const [comVoo, anteriores] = await Promise.all([
-    voosNaRota(ctx),
-    buscasAnteriores(
-      ctx,
-      rota.map((m) => m.id),
-    ),
-  ]);
+  const [comVoo, anteriores] = await Promise.all([voosNaRota(ctx), buscasAnteriores(ctx, rota)]);
   const faixa = faixaDasDatas(ctx.today);
   const escolhidas: Candidata[] = precos.size
     ? escolherDatas(
         alvos.flatMap((a) =>
-          candidatas({ monitorId: a.id, alvos: a.datas, faixa, precos, comVoo }),
+          candidatas({ monitorId: a.id, grupo: a.grupo, alvos: a.datas, faixa, precos, comVoo }),
         ),
         anteriores,
         ctx.today,
@@ -412,7 +442,9 @@ async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[])
       )
     : rodizio(
         alvos.flatMap((a) =>
-          a.datas.filter((d) => !comVoo.has(d)).map((date) => ({ monitorId: a.id, date })),
+          a.datas
+            .filter((d) => !comVoo.has(d))
+            .map((date) => ({ monitorId: a.id, grupo: a.grupo, date })),
         ),
         anteriores,
         ctx.today,
@@ -484,7 +516,7 @@ async function minhasDatas(ctx: Contexto): Promise<GoogleDoDia> {
     if (reserva.data?.length)
       datas.push({ linhaId: l.id, target, calCents: lerMarca(l.fields).calCents });
   }
-  return { datas, motivo: cabem < espera.length ? "cota do mês" : null };
+  return { datas, motivo: cabem < espera.length ? COTA_DO_MES : null };
 }
 
 async function rodada(ctx: Contexto): Promise<GoogleDoDia> {
@@ -545,8 +577,10 @@ export async function anotarBuscasPorData(
   userId: string,
   datas: DataEscolhida[],
   google: DataDoGoogle[] | null,
+  motivo: string | null = null,
 ): Promise<void> {
   try {
+    const recusada = motivo === CHAVE_RECUSADA;
     const porData = new Map((google ?? []).map((g) => [g.date, g]));
     const gravadas = await Promise.all(
       datas.map((d) => {
@@ -555,7 +589,7 @@ export async function anotarBuscasPorData(
         return client
           .from(TABELA)
           .update({
-            error: !g || g.falhou ? "falha na consulta" : null,
+            error: !g || g.falhou ? (recusada ? CHAVE_RECUSADA : "falha na consulta") : null,
             dates_returned: g?.respondeu ? 1 : 0,
             dates_priced: menor === null ? 0 : 1,
             median_diff_cents: menor === null || d.calCents === null ? null : menor - d.calCents,
@@ -564,6 +598,12 @@ export async function anotarBuscasPorData(
           .eq("user_id", userId);
       }),
     );
+    const falhas = datas.filter((d) => porData.get(d.target.date)?.falhou ?? true).length;
+    if (falhas && !recusada)
+      await registrarFalha(
+        ORIGEM_DA_FALHA,
+        `${falhas} de ${datas.length} buscas por data falharam`,
+      );
     for (const g of gravadas) falhou(g.error);
   } catch (e) {
     await registrarFalha("precos:piloto-do-calendario", e);

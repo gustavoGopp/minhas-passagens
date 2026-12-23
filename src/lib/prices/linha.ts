@@ -9,6 +9,10 @@
 import { z } from "zod";
 import { FREQUENCIES, MONITOR_KINDS, PRICE_PROVIDERS, type MonitorRule } from "./types";
 
+/** As colunas que `lerLinhaDoMonitor` confere. */
+export const MONITOR_COLS =
+  "id, user_id, name, kind, origin, destination, rule, horizon_weeks, target_cents, margin_cents, margin_pct, airlines, allow_connections, max_duration_min, frequency, provider, active, next_check_at, last_checked_at, last_error, created_at, long_weekend";
+
 const janela = { from: z.string(), to: z.string() };
 
 export const regraGravadaSchema = z.discriminatedUnion("kind", [

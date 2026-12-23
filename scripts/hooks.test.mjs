@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { avaliar as avaliarComando } from "../.claude/hooks/bloquear-comando.mjs";
 import { avaliar as workflow } from "../.claude/hooks/bloquear-workflow.mjs";
 import { avaliar as etiqueta } from "../.claude/hooks/etiqueta-do-dono.mjs";
+import { motivoParaNaoJuntar } from "../.claude/hooks/juntar.mjs";
 import { comandosSimples } from "../.claude/hooks/lib.mjs";
 import {
   analisar,
@@ -74,6 +75,7 @@ describe("trava 1: comandos proibidos", () => {
     ramoAtual: () => "claude/x",
     pastas: [".claude", ".github", "docs", "public", "scripts", "src", "supabase"],
     migracaoNaMain: () => false,
+    conferirPR: () => null,
   };
   const comando = (c, extra = {}) => avaliarComando(c, { ...base, ...extra });
 
@@ -117,6 +119,20 @@ describe("trava 1: comandos proibidos", () => {
     ["gh workflow run 12345", "só o dono"],
     ["gh pr merge 12 --squash", "junta"],
     ["gh api -X PUT repos/o/r/pulls/1/merge", "junta"],
+    ["gh api -X PUT repos/o/r/pulls/1/merge -f sha=abc", "junta"],
+    [`N=1; gh api -X PUT repos/o/r/pulls/$N/merge -f sha=${"a".repeat(40)}`, "junta"],
+    ["gh api -X PUT repos/o/r/pulls/$N/ccr/auto_merge", "junta"],
+    ["gh -R o/r pr merge 12", "junta"],
+    ["gh pr -R o/r merge 12", "junta"],
+    [
+      "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+      "junta",
+    ],
+    [
+      `curl -X PUT https://api.github.com/repos/o/r/pulls/1/merge -d sha=${"a".repeat(40)}`,
+      "junta",
+    ],
+    ["gh api -X PUT repos/o/r/pulls/1/ccr/auto_merge -f merge_method=squash", "junta"],
   ])("bloqueia: %s", (cmd, trecho) => {
     expect(comando(cmd)).toContain(trecho);
   });
@@ -543,6 +559,75 @@ describe("trava 7: a etiqueta de aprovação só o dono põe", () => {
       tool_input: { method: "update", owner: "o", repo: "r", issue_number: 1, labels: [E] },
     });
     expect(decisao(r).permissionDecision).toBe("deny");
+  });
+});
+
+// Decisão do dono de 23/12/2026: o Claude junta com tudo verde, menos banco, workflows e travas.
+describe("quando o agente pode juntar um pull request", () => {
+  const sha = "a".repeat(40);
+  const verde = (name) => ({ name, status: "completed", conclusion: "success" });
+  const tudo = {
+    pr: { state: "open", draft: false, base: { ref: "main" }, head: { sha }, changed_files: 1 },
+    sha,
+    arquivos: ["src/app/page.tsx"],
+    checagens: [verde("gate"), verde("aprovacao"), verde("Vercel")],
+  };
+  const motivo = (extra = {}) => motivoParaNaoJuntar({ ...tudo, ...extra });
+
+  it("com tudo verde e sem zona do dono: pode", () => {
+    expect(motivo()).toBeNull();
+    expect(
+      motivo({ checagens: [...tudo.checagens, { ...verde("x"), conclusion: "skipped" }] }),
+    ).toBeNull();
+  });
+
+  it.each([
+    ["supabase/migrations/20270101000000_x.sql", "banco"],
+    [".github/workflows/ci.yml", "workflows"],
+    [".claude/settings.json", "travas"],
+    ["CLAUDE.md", "travas"],
+    [".npmrc", "pacotes"],
+    ["scripts/supabase-migrate.mjs", "produção"],
+    ["vercel.json", "produção"],
+    ["src/app/auth/callback/route.ts", "login"],
+  ])("mudou %s: quem junta é o dono", (arquivo, trecho) => {
+    const r = motivo({ arquivos: ["src/a.ts", arquivo] });
+    expect(r).toContain(trecho);
+    expect(r).toContain("dono");
+  });
+
+  it("checagem vermelha, em andamento ou faltando: não", () => {
+    const com = (c) => motivo({ checagens: [verde("gate"), verde("aprovacao"), c] });
+    expect(com({ ...verde("e2e"), conclusion: "failure" })).toContain("e2e");
+    expect(com({ name: "e2e", status: "in_progress", conclusion: null })).toContain("e2e");
+    expect(motivo({ checagens: [verde("gate")] })).toContain("aprovacao");
+    expect(motivo({ checagens: [] })).toContain("gate");
+    const pulada = { ...verde("gate"), conclusion: "skipped" };
+    expect(motivo({ checagens: [pulada, verde("aprovacao")] })).toContain("não rodou");
+  });
+
+  it("commit antigo, rascunho, fechado, outro destino ou lista incompleta: não", () => {
+    expect(motivo({ sha: "b".repeat(40) })).toContain("último");
+    expect(motivo({ pr: { ...tudo.pr, draft: true } })).toContain("pronto");
+    expect(motivo({ pr: { ...tudo.pr, state: "closed" } })).toContain("aberto");
+    expect(motivo({ pr: { ...tudo.pr, base: { ref: "outro" } } })).toContain("main");
+    expect(motivo({ pr: { ...tudo.pr, changed_files: 2 } })).toContain("inteira");
+  });
+
+  it("a trava de comando repassa a decisão e o commit informado", () => {
+    const pedidos = [];
+    const conferirPR = (...a) => (pedidos.push(a), "a CI não está toda verde (e2e).");
+    const ctx = {
+      raiz: "/p",
+      cwd: "/p",
+      ramoAtual: () => "x",
+      pastas: [],
+      migracaoNaMain: () => false,
+    };
+    const cmd = `gh api -X PUT repos/o/r/pulls/7/merge -f merge_method=merge -f sha=${sha}`;
+    expect(avaliarComando(cmd, { ...ctx, conferirPR })).toContain("toda verde");
+    expect(pedidos).toEqual([["o/r", "7", sha]]);
+    expect(avaliarComando(cmd, { ...ctx, conferirPR: () => null })).toBeNull();
   });
 });
 
