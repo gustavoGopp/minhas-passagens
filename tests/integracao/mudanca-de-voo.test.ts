@@ -42,6 +42,7 @@ async function pessoa() {
     await db
       .from("telegram_links")
       .insert({ user_id: p.id, chat_id: meuChat, linked_at: DE_MANHA }),
+    await db.from("mail_accounts").insert({ user_id: p.id, history_id: "1", auto_sync: false }),
   ])
     expect(r.error).toBeNull();
   const recebidos = (comeco: string) =>
@@ -82,6 +83,7 @@ async function emailLido(
   userId: string,
   em: string,
   draft: { locator: string; rota: string; partida: string; status?: "active" | "cancelled" },
+  recebido = new Date(Date.now() + 60_000),
 ) {
   const db = admin();
   const scan = await db
@@ -96,6 +98,7 @@ async function emailLido(
       scan_id: scan.data!.id,
       provider_message_id: `mudanca-${++msg}`,
       status: "extracted",
+      class: draft.status === "cancelled" ? "cancellation" : "change",
     })
     .select("id")
     .single();
@@ -104,7 +107,7 @@ async function emailLido(
     user_id: userId,
     message_id: m.data!.id,
     // Depois de a passagem ter sido cadastrada (o relógio do banco é o de verdade).
-    received_at: new Date(Date.now() + 60_000).toISOString(),
+    received_at: recebido.toISOString(),
     created_at: em,
     draft: {
       ...emptyDraft(),
@@ -172,6 +175,18 @@ describe("voo mudado por e-mail", () => {
     await ciclo(DE_MANHA);
     expect(p.recebidos("Voo cancelado")).toHaveLength(1);
     expect(p.recebidos("Seu voo mudou: CGH → SDU")).toHaveLength(1);
+  });
+
+  it("check-in marcado depois do e-mail não apaga o aviso", async () => {
+    const p = await pessoa();
+    const f = await voo(p.id, "TESTE8", "CGH>SDU", "2027-03-09T22:00:00Z");
+    const partida = "2027-03-09T20:30";
+    const antes = new Date(Date.now() - 60_000);
+    await emailLido(p.id, DE_MANHA, { locator: "TESTE8", rota: "CGH>SDU", partida }, antes);
+    const r = await admin().from("flights").update({ checkin_done: true }).eq("id", f);
+    expect(r.error).toBeNull();
+    await ciclo(DE_MANHA);
+    expect(p.recebidos("Seu voo mudou? CGH → SDU")).toHaveLength(1);
   });
 
   it("passagem que o app não tem continua como 'Passagens novas no Gmail'", async () => {

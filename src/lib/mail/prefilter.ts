@@ -14,11 +14,14 @@ const BOOKING_WORDS =
 const PROMO_WORDS =
   /\b(ofertas?|promo[çc][ãa]o|promo[çc][õo]es|promo|descontos?|imperd[íi]vel|black ?friday|cupom|liquida|aproveite|s[óo] hoje|newsletter|% ?off)\b|a partir de r\$/i;
 
-/** A companhia mudou, atrasou ou reacomodou o voo (issue 123). */
+/** A companhia mudou, atrasou, reacomodou ou cancelou o voo (issue 123). */
 const CHANGE_WORDS =
-  /\b(alterad[ao]s?|altera[çc][õo]es|altera[çc][ãa]o|mudan[çc]as?|mudou|reprogramad[ao]s?|reprograma[çc][ãa]o|reacomodad[ao]s?|reacomoda[çc][ãa]o|remarcad[ao]s?|remarca[çc][ãa]o|antecipad[ao]s?|adiad[ao]s?|atrasad[ao]s?|atrasos?|novo hor[áa]rio)(?![\wÀ-ÿ])/i;
+  /\b(alterad[ao]s?|altera[çc][õo]es|altera[çc][ãa]o|alteramos|mudan[çc]as?|mudou|mudaram|mudamos|reprogramad[ao]s?|reprograma[çc][ãa]o|reprogramamos|reacomodad[ao]s?|reacomoda[çc][ãa]o|remarcad[ao]s?|remarca[çc][ãa]o|antecipad[ao]s?|antecipamos|adiad[ao]s?|adiamos|atrasad[ao]s?|atrasos?|novo hor[áa]rio|changed?|rescheduled|delayed)(?![\wÀ-ÿ])/i;
+const CANCEL_WORDS = /cancelad[ao]|cancelamento|cancelamos|\bcancell?ed\b/i;
 const CONFIRMED_WORDS = /\bconfirmad[ao]s?\b/i;
-const TRIP_WORDS = /\b(voos?|v[ôo]os?|viage(m|ns)|passage(m|ns)|embarque)\b/i;
+const TRIP_WORDS = /\b(voos?|v[ôo]os?|viage(m|ns)|passage(m|ns)|embarque|flights?)\b/i;
+/** "Seu voo", "sua viagem": fala da viagem da pessoa, mesmo com jeito de propaganda. */
+const OWN_TRIP = /\b(seus?|suas?|your)\s+(voos?|v[ôo]os?|viage(m|ns)|passage(m|ns)|flights?)\b/i;
 
 export function senderDomain(from: string): string {
   const m = /@([a-z0-9.-]+)/i.exec(from);
@@ -37,6 +40,9 @@ export function headerDecision(h: {
 }): "candidate" | "skip" {
   const booking = BOOKING_WORDS.test(h.subject);
   const promo = PROMO_WORDS.test(h.subject);
+  const change = CHANGE_WORDS.test(h.subject) || CANCEL_WORDS.test(h.subject);
+  // "Seu voo foi alterado: aproveite para escolher outro sem custo" não é propaganda.
+  if (change && OWN_TRIP.test(h.subject)) return "candidate";
   if (booking && !promo) return "candidate";
   if (promo && !booking) return "skip";
   // "Seu voo foi alterado" e "Sua viagem está confirmada" passam mesmo com o cabeçalho de
@@ -44,10 +50,7 @@ export function headerDecision(h: {
   // a leitura automática vê todos os e-mails novos, e "Mudança de horário da reunião" não
   // é assunto deste app.
   const travel = isTravelSender(senderDomain(h.from));
-  if (
-    (CHANGE_WORDS.test(h.subject) || CONFIRMED_WORDS.test(h.subject)) &&
-    (travel || TRIP_WORDS.test(h.subject))
-  )
+  if ((change || CONFIRMED_WORDS.test(h.subject)) && (travel || TRIP_WORDS.test(h.subject)))
     return "candidate";
   // Lista de e-mails (newsletter) sem palavra de compra no assunto: propaganda.
   if (h.listUnsubscribe && !booking) return "skip";
@@ -79,20 +82,24 @@ export function bodySignals(text: string): BodySignals {
   };
 }
 
-/** Etapa 2 (corpo): pelo menos 2 sinais entre localizador, aeroporto, número de voo e valor. */
-export function bodyDecision(text: string): "candidate" | "skip" {
+/**
+ * Etapa 2 (corpo): pelo menos 2 sinais entre localizador, aeroporto, número de voo e valor.
+ * E-mail de mudança ou cancelamento costuma ser curto: basta 1.
+ */
+export function bodyDecision(text: string, tipo: MailClass = "other"): "candidate" | "skip" {
   const s = bodySignals(text);
   const n = [Boolean(s.locator), s.airports.length > 0, s.flightNumber, s.money].filter(
     Boolean,
   ).length;
-  return n >= 2 ? "candidate" : "skip";
+  const minimo = tipo === "change" || tipo === "cancellation" ? 1 : 2;
+  return n >= minimo ? "candidate" : "skip";
 }
 
 /** Tipo do e-mail, para a tela de revisão (remarcação e cancelamento viram propostas). */
 export function classify(subject: string, text: string): MailClass {
   const t = `${subject}\n${text.slice(0, 3000)}`;
   // Só pelo assunto: confirmações costumam citar a "política de cancelamento" no corpo.
-  if (/cancelad[ao]|cancelamento/i.test(subject)) return "cancellation";
+  if (CANCEL_WORDS.test(subject)) return "cancellation";
   if (CHANGE_WORDS.test(subject)) return "change";
   if (
     /remarca[çc][ãa]o|altera[çc][ãa]o (de|do|no) (voo|hor[áa]rio)|mudan[çc]a de hor[áa]rio|voo alterado/i.test(

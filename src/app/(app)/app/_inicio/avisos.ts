@@ -1,3 +1,4 @@
+import { registrarFalha } from "@/lib/falhas";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import { mudancasPendentes } from "@/lib/mail/mudancas-repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -71,6 +72,12 @@ export async function avisos(input: {
       holidays: input.holidays,
     }),
     semValor: bookings.filter(semValor).length,
-    mudancas: await mudancasPendentes(supabase, input.userId, { bookings, flights }, now),
+    mudancas: await mudancasPendentes(supabase, input.userId, { bookings, flights }, now).catch(
+      async (e) => {
+        // Os outros avisos continuam na tela; a falha fica no registro.
+        await registrarFalha("inicio:mudancas-de-voo", e);
+        return [];
+      },
+    ),
   });
 }

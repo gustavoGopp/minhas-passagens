@@ -4,7 +4,7 @@
  */
 import { airportTimeZone } from "@/lib/airports";
 import { diaEHora } from "@/lib/prices/detalhe";
-import { diaDaPartida, mesmasCidades } from "@/lib/prices/resolvidas";
+import { cidadeDe, diaDaPartida } from "@/lib/prices/resolvidas";
 import { airlineName } from "@/lib/trips/airlines";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import {
@@ -28,20 +28,24 @@ function emPalavras(f: FlightRow): string {
   return `${airlineName(f.airline)} ${quando}, ${f.origin} → ${f.destination}`;
 }
 
-/** Os trechos da semana, separados onde a pessoa voltou (de avião, ônibus ou outro meio). */
+/**
+ * Os trechos da semana, separados onde a pessoa voltou à cidade de partida: direto, com
+ * conexão, de outra cidade, de ônibus ou por outro meio.
+ */
 function semViagemNoMeio(daSemana: FlightRow[], voos: FlightRow[]): FlightRow[][] {
   const grupos: FlightRow[][] = [];
   for (const f of daSemana) {
     const grupo = grupos.at(-1);
     const antes = grupo?.at(-1);
-    const contrario = { origin: f.destination, destination: f.origin };
     const separa =
       !antes ||
       f.ignore_missing_leg ||
       antes.ignore_missing_return ||
       voos.some(
         (v) =>
-          mesmasCidades(v, contrario) && partida(v) > partida(antes) && partida(v) < partida(f),
+          cidadeDe(v.destination) === cidadeDe(f.origin) &&
+          partida(v) > partida(antes) &&
+          partida(v) < partida(f),
       );
     if (separa) grupos.push([f]);
     else grupo!.push(f);
@@ -60,7 +64,11 @@ function alerta(qual: "ida" | "volta", grupo: FlightRow[], now: number): TripAle
   const pelaFrente = grupo.filter((f) => partida(f) > now);
   return [
     {
-      key: `repetida:${grupo.map((f) => f.id).join(":")}`,
+      // As duas últimas: a primeira de três some da conta depois que passa.
+      key: `repetida:${grupo
+        .slice(-2)
+        .map((f) => f.id)
+        .join(":")}`,
       type: "repeated_leg",
       severity: "high",
       title: `${quantas} ${qual}s na mesma semana: ${emLista(dias)}`,

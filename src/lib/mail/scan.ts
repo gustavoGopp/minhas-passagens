@@ -24,7 +24,7 @@ import {
   recentQueries,
   scanQueries,
 } from "./gmail";
-import { OAuthError, refreshAccessToken } from "./google-oauth";
+import { gmailProfile, OAuthError, refreshAccessToken } from "./google-oauth";
 import { bodyDecision, classify, headerDecision, senderDomain } from "./prefilter";
 
 /**
@@ -178,6 +178,8 @@ export async function advanceScan(
   try {
     token = await accessToken(admin, scan.user_id, f);
   } catch (e) {
+    // Só o acesso encerrado para a leitura. Google fora do ar: a fila espera a próxima rodada.
+    if (!(e instanceof OAuthError && e.revoked)) throw e;
     await setScan(admin, scan.id, {
       status: "error",
       last_error: (e as Error).message.slice(0, 300),
@@ -188,6 +190,7 @@ export async function advanceScan(
   let queryIndex = scan.query_index;
   let pageToken = scan.page_token;
 
+  const falharam = new Map<string, unknown>();
   while (clock() < deadline) {
     // Relê o estado a cada passo: "Cancelar" na tela (ou outra chamada) vale na hora.
     const fresh = await admin.from("mail_scans").select("status").eq("id", scan.id).maybeSingle();
@@ -216,14 +219,7 @@ export async function advanceScan(
     }
 
     if (status === "filtering") {
-      const { data, error } = await admin
-        .from("mail_messages")
-        .select("id, provider_message_id")
-        .eq("scan_id", scan.id)
-        .eq("status", "listed")
-        .limit(25);
-      if (error) throw new Error(`mail_messages: ${error.message}`);
-      if (!data?.length) {
+      if (await filtrarLote(admin, scan.id, token, f, falharam, () => clock() >= deadline)) {
         const counts = await scanCounts(admin, scan.id);
         // Sincronização: o dono já autorizou a leitura automática; varredura cheia pede confirmação.
         status =
@@ -238,16 +234,6 @@ export async function advanceScan(
         });
         if (status !== "processing") return status;
         continue;
-      }
-      for (const m of data) {
-        if (clock() >= deadline) break;
-        exigir(
-          await admin
-            .from("mail_messages")
-            .update(await filtrarPeloCabecalho(token, m.provider_message_id as string, f))
-            .eq("id", m.id),
-          "mail_messages",
-        );
       }
       continue;
     }
@@ -300,15 +286,7 @@ export async function advanceScan(
         scan = { ...scan, last_error: null };
       }
 
-      const { data: next, error } = await admin
-        .from("mail_messages")
-        .select("id, provider_message_id, received_at, attempts")
-        .eq("scan_id", scan.id)
-        .eq("status", "candidate")
-        .order("received_at", { ascending: false })
-        .limit(1);
-      if (error) throw new Error(`mail_messages: ${error.message}`);
-      const m = next?.[0];
+      const m = await proximoDaFila(admin, scan.id);
       if (!m) {
         const counts = await scanCounts(admin, scan.id);
         if ((counts.processing ?? 0) > 0) return status; // outra chamada está terminando
@@ -335,25 +313,87 @@ export async function advanceScan(
   return status;
 }
 
+/** O e-mail não existe mais, ou não dá para ler: tentar de novo não adianta. */
+const semVolta = (e: unknown) =>
+  (e instanceof GmailError && [400, 404, 410].includes(e.status)) || e instanceof GmailFormatoError;
+/** O Gmail pediu para parar (limite, acesso): não é culpa deste e-mail. */
+const gmailPediuParaParar = (e: unknown) =>
+  e instanceof GmailError && [401, 403, 429].includes(e.status);
+
 /**
- * O que gravar de um e-mail depois de ler o cabeçalho. Um e-mail que já não existe no Gmail,
- * ou que veio fora do formato, sai da fila sozinho: antes ele prendia todos os outros. Gmail
- * fora do ar ou no limite sobe como erro, e a rodada seguinte tenta de novo.
+ * Filtra um lote pelo cabeçalho. Devolve true quando a fila acabou. Um e-mail com problema
+ * não prende os outros: o que não existe mais sai da fila; o que falha por outro motivo, com
+ * o Gmail no ar, tem 3 rodadas (`falharam` guarda os desta) e depois vira erro. Gmail fora do
+ * ar ou no limite interrompe a rodada sem contar tentativa.
  */
-async function filtrarPeloCabecalho(token: string, id: string, f: typeof fetch) {
-  try {
-    const meta = await getMeta(token, id, f);
-    return {
-      status: headerDecision(meta) === "candidate" ? "candidate" : "skipped",
-      received_at: meta.receivedAt,
-      sender_domain: senderDomain(meta.from).slice(0, 255) || null,
-      class: classify(meta.subject, ""),
-    };
-  } catch (e) {
-    if (e instanceof GmailError && e.status === 404) return { status: "skipped" };
-    if (e instanceof GmailFormatoError) return { status: "error", error: e.message };
-    throw e;
+async function filtrarLote(
+  admin: SupabaseClient,
+  scanId: string,
+  token: string,
+  f: typeof fetch,
+  falharam: Map<string, unknown>,
+  acabouOTempo: () => boolean,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("mail_messages")
+    .select("id, provider_message_id, attempts")
+    .eq("scan_id", scanId)
+    .eq("status", "listed")
+    .order("attempts")
+    .limit(25);
+  if (error) throw new Error(`mail_messages: ${error.message}`);
+  if (!data?.length) return true;
+  const lote = data.filter((m) => !falharam.has(m.id as string));
+  // Só sobrou o que já falhou nesta rodada: a próxima tenta de novo.
+  if (!lote.length) throw falharam.get(data[0].id as string);
+  const gravar = async (id: string, patch: Record<string, unknown>) =>
+    exigir(await admin.from("mail_messages").update(patch).eq("id", id), "mail_messages");
+  for (const m of lote) {
+    if (acabouOTempo()) break;
+    const id = m.id as string;
+    try {
+      const meta = await getMeta(token, m.provider_message_id as string, f);
+      await gravar(id, {
+        status: headerDecision(meta) === "candidate" ? "candidate" : "skipped",
+        received_at: meta.receivedAt,
+        sender_domain: senderDomain(meta.from).slice(0, 255) || null,
+        class: classify(meta.subject, ""),
+        attempts: 0,
+      });
+    } catch (e) {
+      if (gmailPediuParaParar(e)) throw e;
+      if (e instanceof GmailError && semVolta(e)) {
+        await gravar(id, { status: "skipped" });
+        continue;
+      }
+      // Se o Gmail nem responde pelo perfil, o problema não é o e-mail: lança e para aqui.
+      await gmailProfile(token, f);
+      const tentativas = Number(m.attempts ?? 0) + 1;
+      const desiste = semVolta(e) || tentativas >= MAX_TENTATIVAS_POR_EMAIL;
+      await gravar(id, {
+        attempts: tentativas,
+        ...(desiste ? { status: "error", error: (e as Error).message.slice(0, 300) } : {}),
+      });
+      if (!desiste) falharam.set(id, e);
+    }
   }
+  return false;
+}
+
+/** Mudança e cancelamento primeiro: o teto do dia não pode deixá-los para amanhã. */
+async function proximoDaFila(admin: SupabaseClient, scanId: string) {
+  const fila = () =>
+    admin
+      .from("mail_messages")
+      .select("id, provider_message_id, received_at, attempts")
+      .eq("scan_id", scanId)
+      .eq("status", "candidate");
+  for (const q of [fila().in("class", ["change", "cancellation"]), fila()]) {
+    const { data, error } = await q.order("received_at", { ascending: false }).limit(1);
+    if (error) throw new Error(`mail_messages: ${error.message}`);
+    if (data?.length) return data[0];
+  }
+  return null;
 }
 
 /** A reserva da leitura falhou no banco: o erro sobe para a rodada, não vira erro do e-mail. */
@@ -380,9 +420,20 @@ async function processMessage(
   const done = async (patch: Record<string, unknown>) => {
     exigir(await admin.from("mail_messages").update(patch).eq("id", m.id), "mail_messages");
   };
+  const lido = await getBody(token, m.provider_message_id, f).catch((e: unknown) => ({ erro: e }));
+  if ("erro" in lido) {
+    const e = lido.erro;
+    // A reserva já contou esta tentativa. Falha passageira volta para a fila e para a rodada.
+    if (semVolta(e) || Number(m.attempts ?? 0) + 1 >= MAX_TENTATIVAS_POR_EMAIL) {
+      await done({ status: "error", error: (e as Error).message.slice(0, 300) });
+      return "ok";
+    }
+    await done({ status: "candidate" });
+    throw e;
+  }
+  const { meta, text } = lido;
   try {
-    const { meta, text } = await getBody(token, m.provider_message_id, f);
-    if (bodyDecision(text) === "skip") {
+    if (bodyDecision(text, classify(meta.subject, "")) === "skip") {
       await done({ status: "not_booking" });
       return "ok";
     }
@@ -510,7 +561,9 @@ export async function syncAccounts(
     if (acc.last_sync_at && (acc.last_sync_at as string) > cutoff) continue;
     const userId = acc.user_id as string;
     const current = await latestScan(admin, userId);
-    if (current && ACTIVE_STATUSES.includes(current.status)) continue; // varredura em andamento
+    const andando = current && ACTIVE_STATUSES.includes(current.status) ? current : null;
+    // A busca completa espera a confirmação do custo: nela não entra nada sozinho.
+    if (andando && andando.kind !== "sync") continue;
     try {
       const token = await accessToken(admin, userId, f);
       const ids = new Set<string>();
@@ -527,6 +580,8 @@ export async function syncAccounts(
         } while (page && ++pages < 5);
       } catch (e) {
         if (!(e instanceof GmailError) || e.status !== 404) throw e;
+        // O marcador novo é lido antes da busca: o que chegar durante ela vem na próxima.
+        historyId = (await gmailProfile(token, f)).historyId || null;
         for (const q of recentQueries()) {
           (await listMessageIds(token, q, null, f)).ids.forEach((id) => ids.add(id));
         }
@@ -534,22 +589,19 @@ export async function syncAccounts(
       // Só o que ainda não foi visto (varreduras anteriores) entra na fila.
       const fresh = await unseen(admin, userId, [...ids]);
       if (fresh.length) {
-        const { data: scan, error: e1 } = await admin
-          .from("mail_scans")
-          .insert({ user_id: userId, kind: "sync", status: "filtering" })
-          .select("id")
-          .single();
-        if (e1 || !scan) throw new Error(`mail_scans: ${e1?.message}`);
+        const scanId = andando?.id ?? (await novaSincronizacao(admin, userId));
         const { error: e2 } = await admin.from("mail_messages").upsert(
           fresh.map((id) => ({
             user_id: userId,
-            scan_id: scan.id,
+            scan_id: scanId,
             provider_message_id: id,
             status: "listed",
           })),
           { onConflict: "user_id,provider_message_id", ignoreDuplicates: true },
         );
         if (e2) throw new Error(`mail_messages: ${e2.message}`);
+        // Leitura que já ia na etapa da IA volta a filtrar, para incluir os que chegaram.
+        if (andando) await setScan(admin, scanId, { status: "filtering" });
         found += fresh.length;
       }
       exigir(
@@ -574,6 +626,16 @@ export async function syncAccounts(
     }
   }
   return { synced, found };
+}
+
+async function novaSincronizacao(admin: SupabaseClient, userId: string): Promise<string> {
+  const { data, error } = await admin
+    .from("mail_scans")
+    .insert({ user_id: userId, kind: "sync", status: "filtering" })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(`mail_scans: ${error?.message}`);
+  return data.id as string;
 }
 
 async function unseen(admin: SupabaseClient, userId: string, ids: string[]): Promise<string[]> {

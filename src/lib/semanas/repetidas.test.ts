@@ -121,6 +121,22 @@ describe("passagem repetida: bordas", () => {
     expect(repetidas([...salvador, SEGUNDA, VOLTA])).toEqual([]);
   });
 
+  it("linha 4 com volta por outra cidade: Campinas ou conexão em Confins também é volta", () => {
+    const ida = voo("2027-01-31T14:00", "SDU>CGH");
+    const denovo = voo("2027-02-03T07:00", "SDU>CGH");
+    const porCampinas = voo("2027-02-02T19:00", "VCP>SDU");
+    expect(repetidas([ida, porCampinas, denovo, VOLTA])).toEqual([]);
+    const porConfins = [voo("2027-02-02T15:00", "CGH>CNF"), voo("2027-02-02T18:00", "CNF>SDU")];
+    expect(repetidas([ida, ...porConfins, denovo, VOLTA])).toEqual([]);
+  });
+
+  it("com três idas, o aviso não sai de novo quando a primeira fica para trás", () => {
+    const terca = voo("2027-02-02T07:00", "SDU>CGH");
+    const [antes] = repetidas([ONIBUS, SEGUNDA, terca]);
+    const [depois] = repetidas([SEGUNDA, terca]);
+    expect(depois.key).toBe(antes.key);
+  });
+
   it("idas de semanas diferentes não são repetidas", () => {
     expect(repetidas([SEGUNDA, voo("2027-02-07T14:00", "SDU>CGH")])).toEqual([]);
   });

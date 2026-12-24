@@ -38,6 +38,8 @@ const fakeFetch = vi.fn(async (input: RequestInfo | URL) => {
   if (url.startsWith("https://oauth2.googleapis.com/token"))
     return Response.json({ access_token: "at", expires_in: 3599 });
   const u = new URL(url);
+  if (u.pathname.endsWith("/profile"))
+    return Response.json({ emailAddress: "a@example.com", historyId: "900" });
   if (u.pathname.endsWith("/history")) {
     if (u.searchParams.get("startHistoryId") === "old") return new Response("", { status: 404 });
     return Response.json({
@@ -272,6 +274,32 @@ describe("varredura do Gmail", () => {
 });
 
 describe("sincronização contínua", () => {
+  it("com a fila antiga andando, e-mail novo entra nela", async () => {
+    account();
+    db.rows("mail_scans").push({
+      ...scan("processing"),
+      kind: "sync",
+      created_at: "2026-11-01T00:00:00Z",
+    });
+    await syncAccounts(db.client(), now, Date.now() + 5_000, fakeFetch as never);
+    expect(db.rows("mail_scans")).toHaveLength(1);
+    expect(db.rows("mail_scans")[0].status).toBe("filtering");
+    const m5 = db.rows("mail_messages").find((m) => m.provider_message_id === "m5");
+    expect(m5).toMatchObject({ scan_id: "s1", status: "listed" });
+    // A busca completa espera a confirmação do custo: nela não entra nada sozinho.
+    db.rows("mail_scans")[0].kind = "full";
+    db.rows("mail_accounts")[0].last_sync_at = null;
+    db.set("mail_messages", []);
+    await syncAccounts(db.client(), now, Date.now() + 5_000, fakeFetch as never);
+    expect(db.rows("mail_messages")).toEqual([]);
+  });
+
+  it("histórico vencido: guarda o marcador novo, para não refazer a busca de 30 dias sempre", async () => {
+    account({ history_id: "old" });
+    await syncAccounts(db.client(), now, Date.now() + 5_000, fakeFetch as never);
+    expect(db.rows("mail_accounts")[0].history_id).toBe("900");
+  });
+
   const account = (o: Record<string, unknown> = {}) =>
     db.rows("mail_accounts").push({
       user_id: "u1",
@@ -374,13 +402,72 @@ describe("um e-mail com problema não prende a fila (visto em produção em 24/1
     expect(["torto", "m1"].map(statusOf)).toEqual(["error", "extracted"]);
   });
 
-  it("Gmail fora do ar (500): nada é descartado, e a falha vai para o registro", async () => {
+  /** Tudo do Gmail falha (o login no Google continua respondendo). */
+  const foraDoAr = (async (input: RequestInfo | URL) =>
+    String(input).startsWith("https://oauth2")
+      ? fakeFetch(input)
+      : new Response("", { status: 500 })) as typeof fetch;
+
+  it("Gmail fora do ar: nada é descartado nem conta tentativa, e a falha vai para o registro", async () => {
     fila("m1", "m4");
-    const fora = menos("m1", () => new Response("", { status: 500 }));
-    await expect(filtrar(fora)).rejects.toThrow("Gmail respondeu 500");
+    for (let i = 0; i < 5; i++)
+      await advanceRunningScans(db.client(), Date.now() + 5_000, foraDoAr);
     expect(["m1", "m4"].map(statusOf)).toEqual(["listed", "listed"]);
-    await advanceRunningScans(db.client(), Date.now() + 5_000, fora);
+    expect(db.rows("mail_messages").map((m) => m.attempts)).toEqual([0, 0]);
     expect(registrarFalha).toHaveBeenCalledWith("agendador:gmail-busca", expect.any(Error));
+  });
+
+  it("um e-mail que falha sempre: os outros são filtrados já, e na 3ª rodada ele sai da fila", async () => {
+    fila("ruim", "m1");
+    const f = menos("ruim", () => new Response("", { status: 500 }));
+    const rodada = () => advanceRunningScans(db.client(), Date.now() + 5_000, f);
+    await rodada();
+    expect(["ruim", "m1"].map(statusOf)).toEqual(["listed", "candidate"]);
+    await rodada();
+    expect(statusOf("ruim")).toBe("listed");
+    await rodada();
+    expect(["ruim", "m1"].map(statusOf)).toEqual(["error", "extracted"]);
+  });
+
+  it("limite do Gmail (429): espera a próxima rodada, sem culpar o e-mail", async () => {
+    fila("m1");
+    const f = menos("m1", () => new Response("", { status: 429 }));
+    await expect(filtrar(f)).rejects.toThrow("Gmail respondeu 429");
+    expect(db.rows("mail_messages")[0]).toMatchObject({ status: "listed", attempts: 0 });
+  });
+
+  it("login do Google fora do ar: a fila espera; acesso revogado: a leitura para com o motivo", async () => {
+    fila("m1");
+    const login = (status: number, error: string) =>
+      (async () => Response.json({ error }, { status })) as unknown as typeof fetch;
+    await expect(filtrar(login(503, "backend_error"))).rejects.toThrow();
+    expect(db.rows("mail_scans")[0].status).toBe("filtering");
+    expect(await filtrar(login(400, "invalid_grant"))).toBe("error");
+  });
+
+  it("falha passageira ao abrir o corpo: o e-mail volta para a fila; na 3ª vez, vira erro", async () => {
+    fila("m1");
+    const f = (async (input: RequestInfo | URL) =>
+      String(input).includes("format=full")
+        ? new Response("", { status: 500 })
+        : fakeFetch(input)) as typeof fetch;
+    const rodada = () => advanceRunningScans(db.client(), Date.now() + 5_000, f);
+    await rodada();
+    expect(statusOf("m1")).toBe("candidate");
+    await rodada();
+    await rodada();
+    expect(statusOf("m1")).toBe("error");
+    expect(extract).not.toHaveBeenCalled();
+  });
+
+  it("mudança e cancelamento são lidos antes dos outros", async () => {
+    META.mud = { from: "Gol <noreply@voegol.com.br>", subject: "Seu voo foi alterado" };
+    BODY.mud = BODY.m6;
+    fila("m1", "mud", "m5");
+    await filtrar(fakeFetch as never);
+    const assuntos = extract.mock.calls.map((c) => c[1].email.assunto);
+    expect(assuntos[0]).toBe("Seu voo foi alterado");
+    expect(assuntos).toHaveLength(3);
   });
 
   it("fila com mais de mil e-mails: o que passou no filtro é lido, mesmo depois da milésima linha", async () => {

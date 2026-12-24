@@ -44,9 +44,16 @@ const IDA: Trecho = ["SDU", "CGH", "2027-01-18T07:00"];
 const VOLTA: Trecho = ["CGH", "SDU", "2027-01-21T19:00"];
 const TARDE: Trecho = ["CGH", "SDU", "2027-01-21T20:30"];
 
-function email(campos: Partial<BookingDraft>, trechos: Trecho[], id = "e1"): Candidate {
+/** `classe`: o que o assunto diz que o e-mail é (mail_messages.class). */
+function email(
+  campos: Partial<BookingDraft>,
+  trechos: Trecho[],
+  id = "e1",
+  classe = "confirmation",
+): Candidate & { classe: string } {
   return {
     id,
+    classe,
     receivedAt: `2027-01-10T1${id.slice(1)}:00:00Z`,
     draft: {
       ...emptyDraft(),
@@ -66,17 +73,30 @@ function email(campos: Partial<BookingDraft>, trechos: Trecho[], id = "e1"): Can
   };
 }
 function ler(
-  candidates: Candidate[],
-  over: { now?: string; bookings?: BookingRow[]; alteradaEm?: Map<string, string> } = {},
+  candidates: (Candidate & { classe: string })[],
+  over: {
+    now?: string;
+    bookings?: BookingRow[];
+    flights?: FlightRow[];
+    alteradaEm?: Map<string, string>;
+  } = {},
 ) {
+  const flights = over.flights ?? VOOS;
   const bookings = over.bookings ?? [passagem()];
   const decisions = decideCandidates({
     candidates,
     bookings,
-    flights: VOOS,
+    flights,
     alteradaEm: over.alteradaEm,
   });
-  const mudancas = mudancasDeVoo({ decisions, bookings, flights: VOOS, now: over.now ?? AGORA });
+  const mudancas = mudancasDeVoo({
+    decisions,
+    candidates,
+    bookings,
+    flights,
+    alteradaEm: over.alteradaEm ?? new Map(),
+    now: over.now ?? AGORA,
+  });
   return { mudancas, novas: novasParaAvisar(decisions, mudancas) };
 }
 const COM_CODIGO = { locator: "ABC123" };
@@ -124,7 +144,7 @@ describe("a companhia muda o voo por e-mail", () => {
   });
 
   it("o mesmo e-mail reenviado não gera outro aviso; uma segunda mudança gera", () => {
-    const chave = (...c: Candidate[]) => ler(c).mudancas.map((m) => m.key);
+    const chave = (...c: ReturnType<typeof email>[]) => ler(c).mudancas.map((m) => m.key);
     const um = email(COM_CODIGO, [TARDE]);
     expect(chave(um, email(COM_CODIGO, [TARDE], "e2"))).toEqual(chave(um));
     const outra = email(COM_CODIGO, [["CGH", "SDU", "2027-01-21T21:00"]], "e2");
@@ -144,13 +164,67 @@ describe("a companhia muda o voo por e-mail", () => {
     expect(ler([nova])).toEqual({ mudancas: [], novas: ["e1"] });
   });
 
-  it("voo que já saiu, ou e-mail mais antigo que a última mudança: não diz que o voo mudou", () => {
+  it("voo que já saiu: não diz que o voo mudou", () => {
     expect(ler([email(COM_CODIGO, [TARDE])], { now: "2027-01-22T12:00:00Z" }).mudancas).toEqual([]);
+  });
+
+  it("confirmação velha, de antes de a pessoa corrigir a passagem, não é mudança", () => {
     const alteradaEm = new Map([["b1", "2027-01-10T14:00:00Z"]]);
-    expect(ler([email(COM_CODIGO, [TARDE])], { alteradaEm })).toEqual({
-      mudancas: [],
-      novas: ["e1"],
+    expect(ler([email(COM_CODIGO, [TARDE])], { alteradaEm }).mudancas).toEqual([]);
+  });
+
+  it("confirmação velha na fila não cala a mudança que chegou depois", () => {
+    const alteradaEm = new Map([["b1", "2027-01-10T11:30:00Z"]]);
+    const { mudancas, novas } = ler(
+      [email(COM_CODIGO, [VOLTA], "e1"), email(COM_CODIGO, [TARDE], "e2")],
+      { alteradaEm },
+    );
+    expect(mudancas).toHaveLength(1);
+    expect(mudancas[0].texto).toContain("Depois: qui 21/01 às 20:30");
+    expect(novas).toEqual([]);
+  });
+
+  it("marcar o check-in depois do e-mail (mexe na passagem) não apaga o aviso de mudança", () => {
+    const alteradaEm = new Map([["b1", "2027-01-10T14:00:00Z"]]);
+    const mudou = email(COM_CODIGO, [TARDE], "e1", "change");
+    expect(ler([mudou], { alteradaEm }).mudancas).toHaveLength(1);
+    const cancelou = email({ ...COM_CODIGO, status: "cancelled" }, [VOLTA], "e1", "cancellation");
+    expect(ler([cancelou], { alteradaEm }).mudancas).toHaveLength(1);
+  });
+
+  it("duas pessoas no mesmo voo: uma mudança, e nenhum cancelamento falso", () => {
+    const duas = [VOOS[0], VOOS[1], { ...VOOS[1], id: "f-bia" }].map((f, i) => ({
+      ...f,
+      passenger: ["Ana", "Ana", "Bia"][i],
+    }));
+    const { mudancas } = ler([email(COM_CODIGO, [TARDE])], { flights: duas });
+    expect(mudancas.map((m) => m.titulo)).toEqual([expect.stringContaining("Seu voo mudou")]);
+    const cancelado = ler([email({ ...COM_CODIGO, status: "cancelled" }, [VOLTA])], {
+      flights: duas,
     });
+    for (const m of cancelado.mudancas) expect(m.titulo.match(/CGH → SDU/g)).toHaveLength(1);
+  });
+
+  it("cancelamento que cita um trecho que a passagem não tem: não acusa os voos dela", () => {
+    const outro = email({ ...COM_CODIGO, status: "cancelled" }, [
+      ["GRU", "GIG", "2027-01-25T10:00"],
+    ]);
+    const { mudancas } = ler([outro]);
+    expect(mudancas).toHaveLength(1);
+    expect(mudancas[0].titulo).toBe("Cancelamento a conferir");
+    expect(mudancas[0].texto).toBe(
+      "Um e-mail de cancelamento tem o código ABC123, mas cita outro trecho.",
+    );
+  });
+
+  it("troca de aeroporto no mesmo dia: 'Seu voo mudou?', com as duas rotas", () => {
+    const { mudancas, novas } = ler([email(COM_CODIGO, [["CGH", "GIG", "2027-01-21T20:00"]])]);
+    expect(mudancas).toHaveLength(1);
+    expect(mudancas[0]).toMatchObject({
+      titulo: "Seu voo mudou? CGH → GIG",
+      texto: "Antes: qui 21/01 às 19:00, CGH → SDU. Depois: qui 21/01 às 20:00, CGH → GIG.",
+    });
+    expect(novas).toEqual([]);
   });
 
   it("passagem que a pessoa já cancelou não volta como mudança", () => {

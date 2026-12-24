@@ -42,14 +42,30 @@ describe("pré-filtro: o que não pode ser descartado", () => {
     "Seu voo foi antecipado",
     "Aviso de atraso do voo LA3000",
     "Alterações na sua viagem",
+    "Alteramos o horário do seu voo",
+    "Your flight has changed",
+    "Seu voo foi alterado: aproveite para escolher outro sem custo",
   ])("linha 6: %s → lido, e classificado como mudança", (assunto) => {
     expect(daCompanhia(assunto)).toBe("candidate");
     expect(classify(assunto, "")).toBe("change");
   });
 
-  it("linha 7: voo cancelado → lido, e classificado como cancelamento", () => {
-    expect(daCompanhia("Seu voo foi cancelado")).toBe("candidate");
-    expect(classify("Seu voo foi cancelado", "")).toBe("cancellation");
+  it.each([
+    "Seu voo foi cancelado",
+    "Seus voos foram cancelados",
+    "Voos cancelados",
+    "Cancelamos o seu voo",
+    "Your flight has been cancelled",
+  ])("linha 7: %s → lido, e classificado como cancelamento", (assunto) => {
+    expect(daCompanhia(assunto)).toBe("candidate");
+    expect(classify(assunto, "")).toBe("cancellation");
+  });
+
+  it("corpo curto de mudança, só com o localizador, também é lido", () => {
+    const corpo = "Localizador: ABC123. Seu voo de 21/01 das 19h passou para 20h30.";
+    expect(bodyDecision(corpo)).toBe("skip");
+    expect(bodyDecision(corpo, "change")).toBe("candidate");
+    expect(bodyDecision("Sem nenhum sinal de viagem.", "change")).toBe("skip");
   });
 
   it.each([
