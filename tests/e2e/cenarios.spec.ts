@@ -2330,6 +2330,16 @@ test("Passagens sempre certas: mudança sem código, dois bilhetes, já passaram
       reserva: "TESTE1",
     },
   });
+  const semLeitura = await admin()
+    .from("mail_messages")
+    .insert({
+      user_id: ana.id,
+      provider_message_id: "certas-sem-leitura",
+      sender_domain: "agencia.example.com",
+      received_at: emDias(-3, 9),
+      status: "error",
+    });
+  expect(semLeitura.error).toBeNull();
   await entrar(context, ana, baseURL!);
 
   // Todos os avisos, na tela que mostra a lista inteira.
@@ -2358,6 +2368,13 @@ test("Passagens sempre certas: mudança sem código, dois bilhetes, já passaram
   await page.getByRole("button", { name: "Limpar as que já passaram" }).click();
   await expect(page.getByText(/Já passaram/)).toHaveCount(0);
   await expect(page.getByRole("checkbox")).toHaveCount(2);
+
+  // E-mail que o app não conseguiu ler: aparece, com o caminho para conferir, e sai da lista.
+  const naoLidos = page.getByRole("region", { name: "1 e-mail que o app não conseguiu ler" });
+  await expect(naoLidos).toContainText("agencia.example.com");
+  await expect(naoLidos.getByRole("link", { name: /Abrir no Gmail/ })).toBeVisible();
+  await naoLidos.getByRole("button", { name: "Já conferi" }).click();
+  await expect(naoLidos).toHaveCount(0);
 
   // Confirmar a mudança: o voo passa para 12:55 e o aviso some.
   await page.getByRole("checkbox", { name: /SDU → CGH/ }).check();

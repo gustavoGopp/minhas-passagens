@@ -498,6 +498,11 @@ async function processMessage(
       await done({ status: "candidate", attempts: Number(m.attempts ?? 0) });
       throw e;
     }
+    // Apagado no Gmail enquanto esperava: não há o que ler, nem o que conferir.
+    if (e instanceof GmailError && [404, 410].includes(e.status)) {
+      await done({ status: "skipped" });
+      return "ok";
+    }
     // A reserva já contou esta tentativa. Falha passageira volta para a fila e para a rodada.
     if (semVolta(e) || Number(m.attempts ?? 0) + 1 >= MAX_TENTATIVAS_POR_EMAIL) {
       await done({ status: "error", error: (e as Error).message.slice(0, 300) });
