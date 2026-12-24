@@ -19,7 +19,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <div
         id="conteudo"
         tabIndex={-1}
-        className="mx-auto w-full max-w-3xl flex-1 px-4 pt-6 pb-28 outline-none lg:px-8 lg:pt-8 lg:pb-10"
+        className="mx-auto w-full max-w-3xl flex-1 px-4 pt-6 pb-28 outline-none lg:max-w-4xl lg:px-8 lg:pt-8 lg:pb-10"
       >
         <Suspense fallback={<p className="text-apagado text-sm">Carregando sua conta…</p>}>
           <UserGate>{children}</UserGate>

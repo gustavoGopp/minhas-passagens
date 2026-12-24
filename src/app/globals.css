@@ -1,13 +1,14 @@
 @import "tailwindcss";
 
 /*
- * Visual "Painel de embarque" (direção A3, aprovada pelo dono em 01/12/2026;
- * docs/DESIGN.md). A hora é o herói, linha em vez de caixa, um botão cheio por
- * tela e o amarelo de placa só para o que tem prazo.
+ * Visual "Janela" (docs/DESIGN.md), pedido pelo dono em 24/12/2026: o equilíbrio entre
+ * a tela do dia do voo e o "Painel de embarque" (A3). A hora é o herói, a viagem é uma
+ * janela com o céu da hora, blocos claros de canto redondo, um botão cheio por tela e o
+ * amarelo de placa só para o que tem prazo.
  *
  * A escala zinc continua redefinida com neutros frios, para os poucos usos crus que
- * restam. Os cantos seguem a escala da A3: 3, 6 e 14 px, pelos nomes do Tailwind,
- * para todas as telas mudarem juntas.
+ * restam. Os cantos têm escala própria (4 a 24 px), pelos nomes do Tailwind, para todas
+ * as telas mudarem juntas.
  */
 @theme {
   --color-zinc-50: #f7f8fa;
@@ -27,13 +28,13 @@
   --color-brand-dark-soft: #2b3744;
   --color-on-brand-muted: #b6c2ce;
 
-  --radius-xs: 3px;
-  --radius-sm: 3px;
-  --radius-md: 3px;
-  --radius-lg: 6px;
-  --radius-xl: 6px;
-  --radius-2xl: 6px;
-  --radius-3xl: 14px;
+  --radius-xs: 4px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+  --radius-2xl: 20px;
+  --radius-3xl: 24px;
 }
 
 /*
@@ -46,12 +47,12 @@
   color-scheme: light;
 
   /* Piso e tinta */
-  --background: #f4f6f8;
+  --background: #edf2f7;
   --foreground: #101b28;
   --superficie: #ffffff;
   --fundo-sutil: #e8ecf1;
   --marcado: #e1e6ec;
-  --linha: #d4dae1;
+  --linha: #dbe2ea;
   --linha-forte: #7e8b99;
   --texto-forte: #101b28;
   --texto-medio: #2f3c4c;
@@ -61,6 +62,10 @@
   --marca-forte: #2a3747;
   --sobre-marca: #ffffff;
   --sobre-marca-apagado: #b6c2ce;
+  /* Céu: ação discreta, item ativo, gráfico e o que já está comprado */
+  --ceu: #1b5f92;
+  --ceu-medio: #4a90c2;
+  --ceu-fundo: #dbe9f5;
   /* Sinal: o amarelo de placa, só no que tem prazo */
   --sinal: #ffc800;
   --sobre-sinal: #17130a;
@@ -94,6 +99,9 @@
     --marca-forte: #c9d3dd;
     --sobre-marca: #0e141b;
     --sobre-marca-apagado: #c3ccd6;
+    --ceu: #8ec7ee;
+    --ceu-medio: #5a9fce;
+    --ceu-fundo: #1b3247;
     --sinal: #ffcb1f;
     --sobre-sinal: #17130a;
     --foco: #ffcb1f;
@@ -125,6 +133,9 @@
   --color-marca-forte: var(--marca-forte);
   --color-sobre-marca: var(--sobre-marca);
   --color-sobre-marca-apagado: var(--sobre-marca-apagado);
+  --color-ceu: var(--ceu);
+  --color-ceu-medio: var(--ceu-medio);
+  --color-ceu-fundo: var(--ceu-fundo);
   --color-sinal: var(--sinal);
   --color-sobre-sinal: var(--sobre-sinal);
   --color-foco: var(--foco);
@@ -159,4 +170,11 @@ body {
     outline: 2px solid var(--foco);
     outline-offset: 2px;
   }
+}
+
+/* O recorte de bilhete (dois meios círculos nas laterais) do saldo de créditos. */
+.bilhete {
+  mask:
+    radial-gradient(circle 11px at 0 50%, #0000 98%, #000) 0 / 51% 100% no-repeat,
+    radial-gradient(circle 11px at 100% 50%, #0000 98%, #000) 100% / 51% 100% no-repeat;
 }

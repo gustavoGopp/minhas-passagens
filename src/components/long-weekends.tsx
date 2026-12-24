@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { monitorLongWeekendAction } from "@/app/(app)/app/monitor/actions";
-import { SectionTitle, acaoDeLinha } from "@/components/ui";
+import { lista, SectionTitle, acaoDeLinha } from "@/components/ui";
 import type { LongWeekendItem } from "@/lib/holidays/context";
 import { bridgeSuggestion, describeLongWeekend, longWeekendDays } from "@/lib/prices/rule";
 
@@ -12,7 +12,7 @@ export function LongWeekends({ items }: { items: LongWeekendItem[] }) {
     <section className="flex flex-col gap-2" aria-labelledby="feriadoes">
       <SectionTitle id="feriadoes">Próximos feriadões</SectionTitle>
       {items.length ? (
-        <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+        <ul className={lista}>
           {items.map(({ lw, monitors }) => {
             const ponte = bridgeSuggestion(lw);
             return (

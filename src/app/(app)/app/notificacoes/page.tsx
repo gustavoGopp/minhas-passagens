@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
 import {
+  lista,
   Esperando,
   acaoDeLinha,
   button,
@@ -25,7 +26,7 @@ import { TestButton } from "./test-button";
 export const metadata = { title: "Notificações" };
 
 /**
- * Notificações (visual A3, docs/DESIGN.md): os canais em linhas, cada um com a
+ * Notificações (docs/DESIGN.md): os canais em linhas, cada um com a
  * caixa de receber, a situação em palavra e a ação; "Salvar" é o único botão cheio.
  * Canal que não pode entregar fica com a caixa desmarcada e travada, ao lado do que
  * falta (G3 da auditoria de telas).
@@ -39,7 +40,7 @@ export default function NotificacoesPage({
     <main className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <Voltar href="/app/conta">Mais</Voltar>
-        <h1 className="text-2xl font-semibold tracking-tight">Notificações</h1>
+        <h1 className="font-placa text-3xl font-bold">Notificações</h1>
       </div>
       <AvisoDoEndereco busca={searchParams} tipo="preferencias" parametro="salvo" />
       <Suspense fallback={<Esperando />}>
@@ -166,8 +167,8 @@ async function Settings() {
   return (
     <>
       <p className="text-texto-medio">
-        O app avisa quando o check-in abre e 24 horas antes do voo, e também de conflito de horário,
-        trecho faltando, compra repetida e crédito vencendo.
+        O app avisa do check-in (na abertura e 24 horas antes do voo), de conflito, trecho faltando,
+        compra repetida e crédito vencendo.
       </p>
 
       {canais.nenhum ? (
@@ -182,7 +183,7 @@ async function Settings() {
       <section aria-labelledby="onde-avisar" className="flex flex-col gap-3">
         <SectionTitle id="onde-avisar">Onde avisar</SectionTitle>
         <form id="preferencias" action={savePrefsAction} hidden />
-        <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+        <ul className={lista}>
           <li className={linha}>
             <CaixaDoCanal name="notify_telegram" canal={canais.telegram} marcada={prefs.telegram}>
               Telegram
@@ -241,7 +242,7 @@ async function Settings() {
       {log.length ? (
         <section aria-labelledby="ultimos" className="flex flex-col gap-2">
           <SectionTitle id="ultimos">Últimos avisos</SectionTitle>
-          <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+          <ul className={lista}>
             {log.map((l) => {
               const s = situacaoDoAviso({
                 status: l.status === "failed" || l.status === "sending" ? l.status : "sent",

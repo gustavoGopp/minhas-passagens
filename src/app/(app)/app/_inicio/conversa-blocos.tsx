@@ -1,3 +1,4 @@
+import { Janela } from "@/components/ceu";
 import { Estado } from "@/components/ui";
 import type { Bloco, Viagem } from "@/lib/conversa/blocos";
 
@@ -46,32 +47,45 @@ function Peca({ bloco, grande }: { bloco: Bloco; grande: boolean }) {
 
 function LinhaDaViagem({ v, grande }: { v: Viagem; grande: boolean }) {
   return (
-    <div className="flex flex-col gap-1">
-      <p className="font-placa text-texto-forte flex items-baseline gap-3 font-semibold">
-        <span className={`tabular-nums ${grande ? "text-4xl" : "text-2xl"}`}>{v.hora}</span>{" "}
-        <span className={grande ? "text-2xl" : "text-xl"}>{v.rota}</span>
-      </p>
-      <p className="text-texto-forte font-medium">
-        {v.dia}
-        <span className="text-apagado font-normal"> · {v.falta}</span>
-      </p>
-      <p className="text-texto-medio text-sm">
-        {v.quem}
-        {v.codigo ? (
-          <>
-            {" · código "}
-            <b className="font-placa text-texto-forte text-base font-semibold tracking-[0.08em]">
-              {v.codigo}
-            </b>
-          </>
-        ) : null}
-      </p>
-      {v.nota ? <p className="text-texto-medio text-sm">{v.nota}</p> : null}
-      {v.checkin ? (
-        <p className="text-sm">
-          <Estado tom="ok">{v.checkin === "aberto" ? "Check-in aberto" : "Check-in feito"}</Estado>
+    <div className="flex items-start gap-3.5">
+      <Janela
+        origem={v.rota.slice(0, 3)}
+        hora={v.hora}
+        className={grande ? "h-20 w-15 rounded-[20px]" : undefined}
+      />
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="font-placa text-texto-forte flex flex-wrap items-baseline gap-3 font-semibold">
+          <span
+            className={`tabular-nums ${grande ? "text-5xl leading-none font-bold" : "text-2xl"}`}
+          >
+            {v.hora}
+          </span>{" "}
+          <span className={grande ? "text-2xl" : "text-xl"}>{v.rota}</span>
         </p>
-      ) : null}
+        <p className="text-texto-forte font-medium">
+          {v.dia}
+          <span className="text-apagado font-normal"> · {v.falta}</span>
+        </p>
+        <p className="text-texto-medio text-sm">
+          {v.quem}
+          {v.codigo ? (
+            <>
+              {" · código "}
+              <b className="font-placa text-texto-forte text-base font-semibold tracking-[0.08em]">
+                {v.codigo}
+              </b>
+            </>
+          ) : null}
+        </p>
+        {v.nota ? <p className="text-texto-medio text-sm">{v.nota}</p> : null}
+        {v.checkin ? (
+          <p className="text-sm">
+            <Estado tom="ok">
+              {v.checkin === "aberto" ? "Check-in aberto" : "Check-in feito"}
+            </Estado>
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }

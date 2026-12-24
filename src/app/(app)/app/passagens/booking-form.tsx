@@ -274,7 +274,7 @@ function Trecho({
 }) {
   const campo = campoDoTrecho(n);
   return (
-    <div className="border-linha bg-superficie flex flex-col gap-3 rounded-lg border p-3">
+    <div className="bg-superficie flex flex-col gap-3 rounded-2xl p-4">
       <p className="font-placa text-base font-semibold" aria-hidden>
         Trecho {n}
       </p>
@@ -409,7 +409,7 @@ function PerguntaDaCidade({
           key={a.iata}
           type="button"
           onClick={() => escolher(a.iata)}
-          className="border-linha-forte text-texto-forte hover:border-texto-forte flex min-h-11 flex-col items-start rounded-lg border px-3 py-2 text-left"
+          className="bg-ceu-fundo text-texto-forte hover:ring-ceu flex min-h-11 flex-col items-start rounded-xl px-3 py-2 text-left hover:ring-2"
         >
           <span className="font-semibold">{a.iata}</span>
           <span className="text-texto-medio text-sm font-normal">
@@ -698,7 +698,7 @@ function ConferirHora({
   onConferir: (v: boolean) => void;
 }) {
   return (
-    <div className="border-linha-forte bg-fundo-sutil flex flex-col gap-1 rounded-lg border p-3">
+    <div className="bg-fundo-sutil flex flex-col gap-1 rounded-xl p-3">
       <Estado tom="confira">Confira a hora da partida</Estado>
       <p className="text-texto-medio pl-7 text-sm">
         A data veio do Calendário; a hora começa em 00:00. Troque pela hora do voo, no horário do
@@ -729,7 +729,7 @@ function AvisoAeroporto({
 }) {
   const marca = useMarcas();
   return (
-    <div className="border-linha-forte bg-fundo-sutil flex flex-col gap-2 rounded-lg border p-3 text-sm">
+    <div className="bg-fundo-sutil flex flex-col gap-2 rounded-xl p-3 text-sm">
       <p className="text-texto-forte flex gap-2">
         <span aria-hidden className="font-semibold">
           ⚠

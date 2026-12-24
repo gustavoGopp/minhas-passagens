@@ -3,7 +3,7 @@ import { useActionState, useRef, useState } from "react";
 import { semApagar } from "@/components/sem-apagar";
 import { AvisoSalvo } from "@/components/aviso-salvo";
 import { PendingButton } from "@/components/pending-button";
-import { acaoDeLinha, button, SectionTitle, Abridor } from "@/components/ui";
+import { lista, acaoDeLinha, button, SectionTitle, Abridor } from "@/components/ui";
 import { desfazerUsoAction, usarCreditoAction, type CreditFormState } from "../../creditos/actions";
 
 export interface OpcaoDeCredito {
@@ -45,7 +45,7 @@ export function PagoComCredito({
     <section aria-labelledby="pago-com-credito" className="flex flex-col gap-2">
       <SectionTitle id="pago-com-credito">Pago com crédito</SectionTitle>
       {usos.length ? (
-        <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+        <ul className={lista}>
           {usos.map((u) => (
             <li key={u.id} className="flex items-center justify-between gap-3 py-2">
               <span className="text-texto-forte">{u.fornecedor}</span>

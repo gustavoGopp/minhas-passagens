@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Esperando, Estado, LinkButton, SectionTitle } from "@/components/ui";
+import { bloco, lista, Esperando, Estado, LinkButton, SectionTitle } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
@@ -16,6 +16,7 @@ import {
   type MonitorRow,
 } from "@/lib/prices/repo";
 import { expandRule } from "@/lib/prices/rule";
+import { chartSeries } from "@/lib/prices/trend";
 import { ultimoPreco } from "@/lib/prices/ultimo-preco";
 import { jaPassou } from "@/lib/prices/vencidos";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -28,14 +29,14 @@ export const metadata = { title: "Preços" };
 type Params = Promise<{ feriadoes?: string }>;
 
 /**
- * Preços (visual A3, docs/DESIGN.md): sugestões no alto ("Monitorar todos" os
+ * Preços (docs/DESIGN.md): sugestões no alto ("Monitorar todos" os
  * feriadões) e a lista de monitores, cada um com a situação em palavras.
  */
 export default function MonitorPage({ searchParams }: { searchParams: Params }) {
   return (
     <main className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Preços</h1>
+        <h1 className="font-placa text-3xl font-bold">Preços</h1>
         <LinkButton href="/app/monitor/novo" variant="secondary">
           + Novo monitor
         </LinkButton>
@@ -96,6 +97,16 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
   const proximos = proximosFeriadoes(holidays, today);
   const criados = recemCriados(params.feriadoes, monitors);
 
+  const semChave = !chaves.has("travelpayouts");
+  const sugestoes = (
+    <Sugestoes
+      semChave={semChave}
+      feriadoes={sugerirFeriadoes({ monitors, holidays, today }) ? proximos : null}
+    />
+  );
+  // Sem chave nada funciona: vem antes. Só o convite dos feriadões fica embaixo da lista.
+  const emCima = semChave || !monitors.length;
+
   return (
     <>
       {criados ? <FeriadoesCriados ids={criados.ids} nota={criados.nota} /> : null}
@@ -104,14 +115,11 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
           {fraseDoGoogleParado(parado)}
         </Estado>
       ) : null}
-      <Sugestoes
-        semChave={!chaves.has("travelpayouts")}
-        feriadoes={sugerirFeriadoes({ monitors, holidays, today }) ? proximos : null}
-      />
+      {emCima ? sugestoes : null}
       <section aria-labelledby="monitores" className="flex flex-col gap-2">
         <SectionTitle id="monitores">Seus monitores</SectionTitle>
         {monitors.length ? (
-          <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+          <ul className={lista}>
             {monitors.map((m) => {
               const preco = porMonitor.get(m.id);
               const barato = preco?.maisBarato;
@@ -131,11 +139,22 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
                   : null,
                 proximos,
               });
-              return <LinhaDeMonitor key={m.id} id={m.id} linha={linha} />;
+              const historico = chartSeries(
+                checks.filter((c) => c.monitor_id === m.id && !c.error),
+              );
+              return (
+                <LinhaDeMonitor
+                  key={m.id}
+                  id={m.id}
+                  linha={linha}
+                  historico={historico.slice(-30).map((p) => p.cents)}
+                  alvo={m.target_cents}
+                />
+              );
             })}
           </ul>
         ) : (
-          <div className="border-linha flex flex-col items-start gap-3 border-y py-4">
+          <div className={`${bloco} flex flex-col items-start gap-3`}>
             <p className="text-texto-forte">Nenhum monitor ainda.</p>
             <p className="text-apagado text-sm">
               Escolha uma rota e um preço-alvo; o app avisa quando a passagem chegar nele.
@@ -144,6 +163,7 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
           </div>
         )}
       </section>
+      {emCima ? null : sugestoes}
     </>
   );
 }

@@ -10,7 +10,7 @@ import { PilotRunner } from "./pilot-runner";
 export const metadata = { title: "Piloto de preços" };
 
 /**
- * Piloto de preços (visual A3, docs/DESIGN.md): caminho de volta, as comparações em
+ * Piloto de preços (docs/DESIGN.md): caminho de volta, as comparações em
  * seções com tabela de números e "Rodar piloto" como único botão cheio.
  */
 export default function PilotoPage() {
@@ -18,7 +18,7 @@ export default function PilotoPage() {
     <main className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <Voltar href="/app/monitor">Preços</Voltar>
-        <h1 className="text-2xl font-semibold tracking-tight">Piloto de preços</h1>
+        <h1 className="font-placa text-3xl font-bold">Piloto de preços</h1>
         <p className="text-texto-medio">
           Mostra de onde vêm os preços da ponte aérea Rio ↔ São Paulo. Todo dia, o Google Flights
           procura nas suas datas de 2 a 5 meses à frente; nas outras datas, vale a fonte grátis de

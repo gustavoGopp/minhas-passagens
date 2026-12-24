@@ -19,7 +19,7 @@ export function Bloco({
   return (
     <section
       aria-labelledby={id}
-      className="border-linha bg-superficie flex flex-col items-start gap-3 rounded-lg border p-4 sm:p-5"
+      className="bg-superficie flex flex-col items-start gap-3 rounded-2xl p-4 sm:p-5"
     >
       <h2 id={id} className="font-placa text-texto-forte text-xl font-semibold">
         {titulo}

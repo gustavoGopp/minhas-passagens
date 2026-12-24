@@ -64,6 +64,14 @@ const PARES = [
     (t) => FUNDOS.map((f) => [t, f, TEXTO]),
   ),
   ...["texto-forte", "texto-medio", "apagado"].map((t) => [t, "fundo-sutil", TEXTO]),
+  // O azul do céu: ação, item ativo do menu, gráficos e o fundo das viagens compradas.
+  ...["background", "superficie", "ceu-fundo"].map((f) => ["ceu", f, TEXTO]),
+  ...["texto-forte", "texto-medio", "apagado", "sucesso", "erro"].map((t) => [
+    t,
+    "ceu-fundo",
+    TEXTO,
+  ]),
+  ["ceu-medio", "superficie", BORDA],
   ["sobre-marca", "marca", TEXTO],
   ["sobre-marca", "marca-forte", TEXTO],
   ["sobre-marca-apagado", "marca", TEXTO, ["claro"]],

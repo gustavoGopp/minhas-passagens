@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Janela } from "@/components/ceu";
 import { monthGrid, MONTH_NAMES, WEEKDAYS_LONG } from "@/lib/calendar/grid";
 import type { MarcasDoDia } from "@/lib/calendar/dia";
 import { diaComFoco } from "@/lib/calendar/teclado";
@@ -37,6 +38,11 @@ export function Sinal({
       <path d={DESENHO[qual]} />
     </svg>
   );
+}
+
+/** A viagem do dia, na janela com o céu da saída. */
+function JanelaDoDia({ v }: { v: MarcasDoDia["viagens"][number] }) {
+  return <Janela origem={v.rota.slice(0, 3)} hora={v.hora} className="h-8 w-6 rounded-[9px]" />;
 }
 
 /** O que o leitor de tela ouve em cada dia: a data e tudo o que há nele. */
@@ -97,19 +103,21 @@ function Dia({
       </span>
       <span className="sr-only">{descricao(dia, m, hoje)}</span>
       <span aria-hidden className="flex items-center gap-0.5 sm:hidden">
-        {m?.viagens.some((v) => !v.onibus) ? <Sinal qual="voo" /> : null}
+        {primeira ? <JanelaDoDia v={primeira} /> : null}
         {m?.viagens.some((v) => v.onibus) ? <Sinal qual="onibus" /> : null}
         {m?.problema ? <Sinal qual="problema" className={aberto ? "" : "text-erro"} /> : null}
+        {nomeDoFeriado ? <Sinal qual="feriado" /> : null}
         {m?.sua ? <Sinal qual="sua" /> : null}
       </span>
       {primeira ? (
-        <span aria-hidden className="hidden flex-col sm:flex">
-          <span className="font-placa text-sm leading-tight font-semibold tabular-nums">
-            {primeira.hora}
-            {m!.viagens.length > 1 ? ` +${m!.viagens.length - 1}` : ""}
-          </span>
-          <span className="text-xs leading-tight whitespace-nowrap">
-            {primeira.onibus ? "ônibus" : primeira.rota}
+        <span aria-hidden className="hidden items-center gap-1.5 sm:flex">
+          <JanelaDoDia v={primeira} />
+          <span className="flex flex-col">
+            <span className="font-placa text-base leading-tight font-semibold tabular-nums">
+              {primeira.hora}
+              {m!.viagens.length > 1 ? ` +${m!.viagens.length - 1}` : ""}
+            </span>
+            {primeira.onibus ? <span className="text-xs leading-tight">ônibus</span> : null}
           </span>
         </span>
       ) : null}
@@ -123,7 +131,7 @@ function Dia({
         </span>
       ) : null}
       {nomeDoFeriado ? (
-        <span aria-hidden className="w-full truncate text-xs leading-tight">
+        <span aria-hidden className="hidden w-full truncate text-xs leading-tight sm:block">
           {nomeDoFeriado}
         </span>
       ) : null}
@@ -208,6 +216,7 @@ export function Legenda() {
     ["voo", "voo", ""],
     ["onibus", "ônibus", ""],
     ["problema", "problema", "text-erro"],
+    ["feriado", "feriado", ""],
     ["sua", "data sua", ""],
   ];
   return (
@@ -217,7 +226,11 @@ export function Legenda() {
     >
       {itens.map(([qual, nome, cor]) => (
         <li key={qual} className="flex items-center gap-1.5">
-          <Sinal qual={qual} className={cor} />
+          {qual === "voo" ? (
+            <Janela origem="SDU" hora="09:00" className="h-5 w-4 rounded-md" />
+          ) : (
+            <Sinal qual={qual} className={cor} />
+          )}
           {nome}
         </li>
       ))}

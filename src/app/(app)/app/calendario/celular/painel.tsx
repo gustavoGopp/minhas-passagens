@@ -68,7 +68,7 @@ function LinkNovo({ link, webcal }: { link: string; webcal: string }) {
     }
   }
   return (
-    <div className="border-linha bg-superficie flex flex-col gap-3 rounded-lg border p-4">
+    <div className="bg-superficie flex flex-col gap-3 rounded-2xl p-4">
       <label className="flex flex-col gap-1 text-sm font-medium">
         Seu link
         <input
