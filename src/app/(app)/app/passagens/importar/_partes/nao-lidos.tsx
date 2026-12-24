@@ -23,12 +23,12 @@ export function NaoLidos({ emails, total }: NaoLidosDoGmail) {
           : `${total} e-mails que o app não conseguiu ler`}
       </SectionTitle>
       <p className="text-texto-medio">
-        Pode haver uma passagem aqui. Abra no Gmail e, se houver, cadastre em{" "}
-        <Link href="/app/passagens/nova" className="underline underline-offset-4">
-          Nova passagem
-        </Link>
-        .{total > emails.length ? ` Mostrando os ${emails.length} mais novos.` : null}
+        Pode haver uma passagem aqui. Abra no Gmail e, se houver, cadastre no app.
+        {total > emails.length ? ` Mostrando os ${emails.length} mais novos.` : null}
       </p>
+      <Link href="/app/passagens/nova" className={acaoDeLinha}>
+        Cadastrar uma passagem <span aria-hidden>›</span>
+      </Link>
       <ul className="divide-linha border-linha flex flex-col divide-y border-y">
         {emails.map((e) => (
           <li key={e.id} className="flex flex-col gap-1 pt-3 pb-1">
@@ -47,10 +47,12 @@ export function NaoLidos({ emails, total }: NaoLidosDoGmail) {
                 target="_blank"
                 rel="noreferrer"
               >
-                Abrir no Gmail
-                <span className="sr-only">
-                  {" "}
-                  o e-mail de {e.remetente ?? "remetente não identificado"}
+                <span>
+                  Abrir no Gmail
+                  <span className="sr-only">
+                    {" "}
+                    o e-mail de {e.remetente ?? "remetente não identificado"}
+                  </span>
                 </span>{" "}
                 <span aria-hidden>›</span>
               </a>
