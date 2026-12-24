@@ -86,6 +86,8 @@ export interface Contexto {
   outros?: AvisoDeOutroMonitor[];
   /** Voos que a pessoa já tem neste trecho: o preço dessas datas não vira aviso. */
   voosNoTrecho?: VooNoTrecho[];
+  /** Dias em que a pessoa disse "Não viajo": o preço deles também não vira aviso. */
+  semViagem?: Set<string>;
 }
 
 /**
@@ -132,7 +134,7 @@ export function avaliarOfertas(
   );
   const alerts = evaluateAlerts({
     monitor: m,
-    best: new Map([...best].filter(([d]) => !compradas.has(d))),
+    best: new Map([...best].filter(([d]) => !compradas.has(d) && !ctx.semViagem?.has(d))),
     history: ctx.history,
     lastAlerted: ctx.lastAlerted,
     outros: ctx.outros,
