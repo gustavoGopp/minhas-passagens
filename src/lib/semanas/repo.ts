@@ -6,7 +6,16 @@ import { addDays } from "@/lib/holidays/dates";
 import type { NotifyEvent } from "@/lib/notify/events";
 import { lerRegraGravada } from "@/lib/prices/linha";
 import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
-import { rotinaDe, type MonitorDaRotina, type PrecoVisto, type Rotina } from "./semanas";
+import type { HolidayEvent } from "@/lib/holidays/types";
+import type { BookingRow, FlightRow } from "@/lib/trips/draft";
+import {
+  proximasSemanas,
+  rotinaDe,
+  type MonitorDaRotina,
+  type PrecoVisto,
+  type Rotina,
+  type Semana,
+} from "./semanas";
 
 const DIA_MS = 86_400_000;
 /** Teto de linhas por leitura (o mesmo da API do Supabase). */
@@ -75,6 +84,28 @@ export async function precosVistos(
     });
   }
   return [...primeira.values()];
+}
+
+/** As próximas semanas da pessoa, para as telas; null se não há rotina (sem monitor semanal). */
+export async function semanasDaPessoa(
+  client: SupabaseClient,
+  p: {
+    userId: string;
+    monitores: MonitorDaRotina[];
+    bookings: BookingRow[];
+    flights: FlightRow[];
+    holidays: HolidayEvent[];
+    homeCity: string | null;
+    timeZone: string;
+    now: string;
+    quantas: number;
+  },
+): Promise<Semana[] | null> {
+  const rotina = rotinaDe(p.monitores, p.homeCity);
+  if (!rotina) return null;
+  const ate = addDays(p.now.slice(0, 10), (p.quantas + 1) * 7);
+  const precos = await precosVistos(client, p.userId, rotina, p.now, ate);
+  return proximasSemanas({ ...p, rotina, precos });
 }
 
 /** Monitores ligados, com a regra conferida; o que está fora do formato fica de fora. */

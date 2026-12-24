@@ -57,8 +57,8 @@ export type Perna =
   /** `passou`: o voo já saiu. */
   | { tipo: "comprada"; voo: FlightRow; passou: boolean }
   | { tipo: "outro-meio" }
-  /** `datas`: os dias do trecho em que ainda dá para ir. */
-  | { tipo: "falta"; datas: string[]; preco: PrecoVisto | null }
+  /** `datas`: os dias do trecho em que ainda dá para ir. `monitorId`: quem mostra o preço. */
+  | { tipo: "falta"; datas: string[]; preco: PrecoVisto | null; monitorId: string }
   /** Os dias do trecho passaram sem compra. */
   | { tipo: "passou" };
 
@@ -163,7 +163,8 @@ function pernaFaltando(s: Sentido, datas: string[], precos: PrecoVisto[], agora:
         Date.parse(agora.iso) - Date.parse(p.vistoEm) <= PRECO_VALE_MS,
     )
     .sort((a, b) => a.cents - b.cents || a.date.localeCompare(b.date));
-  return { tipo: "falta", datas: restam, preco };
+  const monitorId = preco?.monitorId ?? s.monitores[0].id;
+  return { tipo: "falta", datas: restam, preco, monitorId };
 }
 
 /** Ainda há algo pela frente nesta perna? */

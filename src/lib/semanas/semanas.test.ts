@@ -143,6 +143,7 @@ describe("tabela 1: painel Próximas semanas", () => {
       tipo: "falta",
       datas: ["2027-01-14", "2027-01-15"],
       preco: precos[1],
+      monitorId: "volta",
     });
   });
 

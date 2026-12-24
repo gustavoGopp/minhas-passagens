@@ -607,6 +607,108 @@ test("Início", async ({ page, context, baseURL }, info) => {
   await expect(proximo.getByRole("link", { name: "Fazer check-in na Gol" })).toBeVisible();
 });
 
+// Segunda entrega (não é cenário de aceitação): a rotina de quem mora no Rio, semana a
+// semana. Tabela 1: https://claude.ai/artifact/8JpEQ9XFrDbfo8ito1tdGT
+test("Próximas semanas", async ({ page, context, baseURL }, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  // Daqui a quantos dias é o domingo que abre a semana depois da que vem.
+  const hoje = new Date(emDias(0, 12)).getUTCDay();
+  const domingo = 14 - hoje;
+  const dia = (n: number) => emDias(domingo + n, 12).slice(0, 10);
+  const curto = (n: number) => `${dia(n).slice(8, 10)}/${dia(n).slice(5, 7)}`;
+  const monitor = async (origin: string, destination: string, dias: number[]) => {
+    const r = await db
+      .from("price_monitors")
+      .insert({
+        user_id: ana.id,
+        kind: "weekly",
+        origin,
+        destination,
+        rule: {
+          kind: "weekly",
+          slots: dias.map((weekday) => ({ weekday, from: "00:00", to: "23:59" })),
+        },
+        target_cents: 25000,
+        active: true,
+        next_check_at: "2099-01-01T00:00:00Z",
+      })
+      .select("id")
+      .single();
+    if (r.error) throw r.error;
+    return r.data.id as string;
+  };
+  await monitor("SDU", "CGH", [0, 1]);
+  const volta = await monitor("CGH", "SDU", [4, 5]);
+  const checagem = await db
+    .from("price_checks")
+    .insert({
+      monitor_id: volta,
+      user_id: ana.id,
+      provider: "travelpayouts",
+      min_price_cents: 24000,
+    })
+    .select("id")
+    .single();
+  if (checagem.error) throw checagem.error;
+  const precos = await db.from("price_observations").insert(
+    [24000, 31000].map((price_cents, i) => ({
+      monitor_id: volta,
+      check_id: checagem.data.id,
+      user_id: ana.id,
+      flight_date: dia(4 + i),
+      departs_local: `${dia(4 + i)}T20:10`,
+      airline: "G3",
+      price_cents,
+      provider: "travelpayouts",
+    })),
+  );
+  if (precos.error) throw precos.error;
+  await semearVoo(ana, {
+    localizador: "TESTES1",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(domingo + 1, 7),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTES2",
+    origem: "CGH",
+    destino: "SSA",
+    partidaUtc: emDias(domingo + 3, 12),
+  });
+  await entrar(context, ana, baseURL!);
+
+  await page.goto("/app");
+  const semanas = page.getByRole("region", { name: "Próximas semanas" });
+  await expect(page.getByRole("region", { name: "Depois" })).toHaveCount(0);
+  await expect(semanas.getByRole("listitem")).toHaveCount(4);
+  const semana = semanas.getByRole("listitem").filter({ hasText: `${curto(0)} a ${curto(6)}` });
+  await expect(semana.getByRole("link", { name: /^Ida/ })).toContainText(
+    `seg ${curto(1)} às 07:00`,
+  );
+  await expect(semana.getByRole("link", { name: /^Ida/ })).toContainText("Comprada");
+  const falta = semana.getByRole("link", { name: /^Volta/ });
+  await expect(falta).toContainText(/Falta, .*qui .* às 20:10.*Menor preço: R\$\s240/);
+  await expect(semana.getByRole("link", { name: /SSA/ })).toHaveCount(1);
+  await conferirTela(page, info, "inicio-com-semanas");
+
+  await falta.click();
+  await expect(page).toHaveURL(new RegExp(`/app/monitor/${volta}$`));
+
+  await page.goto("/app/semanas");
+  await expect(page.getByRole("heading", { level: 1, name: "Próximas semanas" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(8);
+  await conferirTela(page, info, "proximas-semanas");
+});
+
+// Quem não tem monitor semanal vê o que fazer, em vez de uma lista vazia.
+test("Próximas semanas sem monitor", async ({ page, context, baseURL }, info) => {
+  await entrar(context, await pessoa("Ana"), baseURL!);
+  await page.goto("/app/semanas");
+  await expect(page.getByRole("link", { name: "Novo monitor" }).last()).toBeVisible();
+  await conferirTela(page, info, "proximas-semanas-sem-monitor");
+});
+
 // Apoio à repaginação (não é cenário de aceitação): a passagem abre para olhar, e o
 // formulário fica em "Editar".
 test("Passagem para olhar", async ({ page, context, baseURL }, info) => {
