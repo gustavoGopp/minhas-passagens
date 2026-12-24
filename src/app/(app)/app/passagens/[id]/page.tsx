@@ -4,7 +4,15 @@ import { Checkin } from "@/components/checkin";
 import { CopiarLocalizador } from "@/components/copiar-localizador";
 import { PendingButton } from "@/components/pending-button";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
-import { LinkButton, SectionTitle, Voltar } from "@/components/ui";
+import {
+  Esperando,
+  LinkButton,
+  SectionTitle,
+  Voltar,
+  acaoDeLinha,
+  acaoDePerigo,
+  Abridor,
+} from "@/components/ui";
 import { airportTimeZone } from "@/lib/airports";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { airlineName, isBus } from "@/lib/trips/airlines";
@@ -20,6 +28,7 @@ import {
 } from "@/lib/trips/passagem";
 import { getTrip } from "@/lib/trips/repo";
 import { formatBRL, formatMoney } from "@/lib/trips/summary";
+import { numeroDoVoo } from "@/lib/trips/visual";
 import { utcToLocal } from "@/lib/trips/time";
 import { CreditForm } from "../../creditos/credit-form";
 import { CreditList } from "../../creditos/credit-list";
@@ -40,9 +49,11 @@ export default function PassagemPage({
 }) {
   return (
     <main className="flex flex-col gap-6">
-      <Voltar href="/app/passagens">Passagens</Voltar>
+      <Voltar solto href="/app/passagens">
+        Passagens
+      </Voltar>
       <AvisoDoEndereco busca={searchParams} tipo="passagem" parametro="salvo" />
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Passagem params={params} />
       </Suspense>
     </main>
@@ -54,7 +65,10 @@ function Trecho({ f, nome, now }: { f: FlightRow; nome: string; now: string }) {
   const pontos = [f.origin_place, f.destination_place].filter(Boolean).join(" → ");
   const extra = isBus(f.airline)
     ? [pontos, chega ? `chega ${chega}` : null]
-    : [chega ? `chega ${chega}` : null, f.flight_number ? `voo ${f.flight_number}` : null];
+    : [
+        chega ? `chega ${chega}` : null,
+        f.flight_number ? `voo ${numeroDoVoo(f.flight_number, f.airline)}` : null,
+      ];
   return (
     <section aria-labelledby={`trecho-${f.id}`} className="flex flex-col gap-1 py-3">
       <h3 id={`trecho-${f.id}`} className="text-apagado">
@@ -177,10 +191,8 @@ async function Passagem({ params }: { params: Params }) {
           usos={usosTodos}
           showBookingLink={false}
         />
-        <details>
-          <summary className="text-texto-forte flex min-h-11 cursor-pointer items-center text-sm font-medium underline underline-offset-4">
-            Registrar reembolso ou crédito
-          </summary>
+        <details className="group">
+          <Abridor>Registrar reembolso ou crédito</Abridor>
           <div className="pt-2">
             <CreditForm
               bookingId={b.id}
@@ -254,17 +266,14 @@ function CancelarOuApagar({ b }: { b: Reserva }) {
             name="status"
             value={b.status === "cancelled" ? "active" : "cancelled"}
           />
-          <button
-            className="text-apagado hover:text-texto-forte min-h-11 min-w-11 text-sm underline underline-offset-4"
-            type="submit"
-          >
+          <button className={acaoDeLinha} type="submit">
             {b.status === "cancelled" ? "Reativar" : "Marcar como cancelada"}
           </button>
         </form>
         <form action={deleteBookingAction}>
           <input type="hidden" name="id" value={b.id} />
           <PendingButton
-            className="text-erro min-h-11 min-w-11 text-sm underline underline-offset-4"
+            className={acaoDePerigo}
             pendingLabel="Apagando…"
             confirm={
               b.source === "email"

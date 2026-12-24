@@ -2,7 +2,7 @@
 import { useActionState, useState } from "react";
 import { AvisoSalvo } from "@/components/aviso-salvo";
 import { PendingButton } from "@/components/pending-button";
-import { acaoDeLinha, button, SectionTitle } from "@/components/ui";
+import { acaoDeLinha, button, SectionTitle, Abridor } from "@/components/ui";
 import { desfazerUsoAction, usarCreditoAction, type CreditFormState } from "../../creditos/actions";
 
 export interface OpcaoDeCredito {
@@ -78,10 +78,8 @@ function Formulario({ bookingId, opcoes }: { bookingId: string; opcoes: OpcaoDeC
   const [escolhido, setEscolhido] = useState(opcoes[0].id);
   const sugerido = opcoes.find((o) => o.id === escolhido)?.sugerido ?? "";
   return (
-    <details>
-      <summary className="text-texto-forte flex min-h-11 cursor-pointer items-center text-sm font-medium underline underline-offset-4">
-        Paguei com crédito
-      </summary>
+    <details className="group">
+      <Abridor>Paguei com crédito</Abridor>
       <form action={action} className="flex flex-col gap-4 pt-2">
         <input type="hidden" name="booking_id" value={bookingId} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

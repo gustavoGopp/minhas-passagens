@@ -1,7 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
-import { acaoDeLinha, button, Estado, Marcar, SectionTitle, Voltar } from "@/components/ui";
+import {
+  Esperando,
+  acaoDeLinha,
+  button,
+  Estado,
+  Marcar,
+  SectionTitle,
+  Voltar,
+} from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { envOpcional } from "@/lib/env";
 import { getConfig } from "@/lib/notify/config";
@@ -34,7 +42,7 @@ export default function NotificacoesPage({
         <h1 className="text-2xl font-semibold tracking-tight">Notificações</h1>
       </div>
       <AvisoDoEndereco busca={searchParams} tipo="preferencias" parametro="salvo" />
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Settings />
       </Suspense>
     </main>

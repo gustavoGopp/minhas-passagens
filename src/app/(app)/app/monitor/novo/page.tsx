@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { SectionTitle, Voltar } from "@/components/ui";
+import { Esperando, SectionTitle, Voltar, acaoDeLinha } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { dataParaMonitor } from "@/lib/calendar/dia";
 import { loadHolidayContext } from "@/lib/holidays/context";
@@ -44,7 +44,7 @@ function monitorNaData(dia: string, semanas: number): MonitorInput {
 export default function NovoMonitorPage({ searchParams }: { searchParams: Params }) {
   return (
     <main className="flex flex-col gap-6">
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Form searchParams={searchParams} />
       </Suspense>
     </main>
@@ -67,9 +67,13 @@ async function Form({ searchParams }: { searchParams: Params }) {
   return (
     <>
       {naData ? (
-        <Voltar href={`/app/calendario?dia=${naData.dia}`}>Calendário</Voltar>
+        <Voltar solto href={`/app/calendario?dia=${naData.dia}`}>
+          Calendário
+        </Voltar>
       ) : (
-        <Voltar href="/app/monitor">Preços</Voltar>
+        <Voltar solto href="/app/monitor">
+          Preços
+        </Voltar>
       )}
       <h1 className="text-2xl font-semibold tracking-tight">Novo monitor</h1>
       {naData ? (
@@ -97,10 +101,7 @@ function Atalhos({ jaTemPonte }: { jaTemPonte: boolean }) {
     <section className="border-linha flex flex-col gap-3 border-t pt-4" aria-labelledby="ponte">
       <SectionTitle id="ponte">Ponte aérea semanal, de uma vez</SectionTitle>
       {jaTemPonte ? (
-        <Link
-          href="/app/monitor"
-          className="text-texto-medio hover:text-texto-forte inline-flex min-h-11 items-center self-start underline underline-offset-4"
-        >
+        <Link href="/app/monitor" className={`${acaoDeLinha} self-start`}>
           Você já monitora a ponte aérea nos dois sentidos
           <span aria-hidden="true">&nbsp;›</span>
         </Link>
@@ -114,11 +115,8 @@ function Atalhos({ jaTemPonte }: { jaTemPonte: boolean }) {
           <PonteAereaForm />
         </>
       )}
-      <Link
-        href="/app/monitor/piloto"
-        className="text-apagado hover:text-texto-forte inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4"
-      >
-        Conferir quantas datas a fonte grátis cobre
+      <Link href="/app/monitor/piloto" className={`${acaoDeLinha} self-start`}>
+        Conferir quantas datas a fonte grátis cobre <span aria-hidden>›</span>
       </Link>
     </section>
   );

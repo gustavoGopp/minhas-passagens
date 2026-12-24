@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LinkButton, SectionTitle } from "@/components/ui";
+import { LinkButton, SectionTitle, acaoDeLinha } from "@/components/ui";
 import type { OnboardingStep } from "@/lib/onboarding";
 
 /** Uma linha no fim do Início enquanto faltar passo: "Configuração: 2 de 5 passos". */
@@ -15,7 +15,7 @@ export function LinhaConfiguracao({ passos }: { passos: OnboardingStep[] }) {
       <span className="text-texto-medio">
         Configuração: {feitos} de {passos.length} passos
       </span>
-      <span className="text-apagado">
+      <span className="font-placa text-apagado text-base font-medium">
         Continuar <span aria-hidden>›</span>
       </span>
     </Link>
@@ -44,11 +44,8 @@ export function ContaNova({ passos }: { passos: OnboardingStep[] }) {
         </p>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:hidden">
           <LinkButton href="/app/passagens/nova">Nova passagem</LinkButton>
-          <Link
-            href="/app/passagens/importar"
-            className="text-texto-forte inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
-          >
-            Importar do Gmail
+          <Link href="/app/passagens/importar" className={acaoDeLinha}>
+            Importar do Gmail <span aria-hidden>›</span>
           </Link>
         </div>
       </section>

@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { OfflineSync } from "@/components/offline-sync";
-import { LinkButton } from "@/components/ui";
+import { LinkButton, Esperando } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { getMailAccount } from "@/lib/mail/accounts";
@@ -42,7 +42,7 @@ export default function AppHome() {
           + Nova
         </LinkButton>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando passagens…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Painel />
       </Suspense>
     </main>

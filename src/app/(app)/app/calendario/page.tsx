@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { LongWeekends } from "@/components/long-weekends";
-import { LinkButton } from "@/components/ui";
+import { acaoDeLinha, LinkButton, Esperando } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { dataParaMonitor, lerDia, marcasDoMes } from "@/lib/calendar/dia";
 import { MONTH_NAMES } from "@/lib/calendar/grid";
@@ -30,7 +30,7 @@ type Params = Promise<{ ano?: string; mes?: string; dia?: string }>;
 export default function CalendarioPage({ searchParams }: { searchParams: Params }) {
   return (
     <main className="flex flex-col gap-6">
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando calendário…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Calendario searchParams={searchParams} />
       </Suspense>
     </main>
@@ -151,11 +151,8 @@ async function Calendario({ searchParams }: { searchParams: Params }) {
         ano={ano}
         itens={overrides.filter((o) => o.action === "hide" && o.date.startsWith(`${ano}-`))}
       />
-      <Link
-        href="/app/calendario/celular"
-        className="text-apagado hover:text-texto-forte inline-flex min-h-11 items-center self-start text-sm"
-      >
-        Ver os voos no calendário do celular <span aria-hidden>&nbsp;›</span>
+      <Link href="/app/calendario/celular" className={`${acaoDeLinha} self-start`}>
+        Ver os voos no calendário do celular <span aria-hidden>›</span>
       </Link>
       <p className="text-apagado text-sm">
         Feriados estaduais e municipais: {REGIONAL_SOURCE}. Pontos facultativos federais mudam por

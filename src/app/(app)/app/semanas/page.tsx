@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { LinkButton, Voltar } from "@/components/ui";
+import { Esperando, LinkButton, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listMonitors } from "@/lib/prices/repo";
@@ -21,7 +21,7 @@ export default function SemanasPage() {
         <Voltar href="/app">Início</Voltar>
         <h1 className="text-2xl font-semibold tracking-tight">Próximas semanas</h1>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Semanas />
       </Suspense>
     </main>

@@ -1,4 +1,4 @@
-import { LinkButton, button } from "@/components/ui";
+import { LinkButton, button, acaoDePerigo } from "@/components/ui";
 import { PendingButton } from "@/components/pending-button";
 import { deleteMonitorAction, toggleMonitorAction } from "../../actions";
 import { CheckNowButton } from "../check-now-button";
@@ -30,7 +30,7 @@ export function Apagar({ id }: { id: string }) {
       <form action={deleteMonitorAction}>
         <input type="hidden" name="id" value={id} />
         <PendingButton
-          className="text-erro min-h-11 min-w-11 text-sm underline underline-offset-4"
+          className={acaoDePerigo}
           pendingLabel="Apagando…"
           confirm="Apagar este monitor e o histórico de preços dele? Não dá para desfazer."
         >

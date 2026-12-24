@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState, type ReactNode } from "react";
 import { AvisoSalvo } from "@/components/aviso-salvo";
-import { button, campo, Marcar, rotulo } from "@/components/ui";
+import { button, campo, Marcar, rotulo, Abridor } from "@/components/ui";
 import type { Profile } from "@/lib/profiles/repo";
 import { saveProfileAction, type ProfileFormState } from "./actions";
 
@@ -101,9 +101,7 @@ export function ProfileForm({
       </Grupo>
 
       <details className="group">
-        <summary className="text-apagado hover:text-texto-forte inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm">
-          Mais opções <span aria-hidden>›</span>
-        </summary>
+        <Abridor>Mais opções</Abridor>
         <label className={`${rotulo} pt-2`}>
           Fuso horário
           <input className={campo} name="timezone" defaultValue={profile.timezone} />

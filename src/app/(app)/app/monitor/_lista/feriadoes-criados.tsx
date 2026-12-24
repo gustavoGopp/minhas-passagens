@@ -1,3 +1,4 @@
+import { acaoDeLinha } from "@/components/ui";
 import { desfazerFeriadoesAction } from "../actions";
 import { Icone } from "./icone";
 
@@ -17,10 +18,7 @@ export function FeriadoesCriados({ ids, nota }: { ids: string[]; nota: string | 
       </p>
       <form action={desfazerFeriadoesAction}>
         <input type="hidden" name="ids" value={ids.join(",")} />
-        <button
-          type="submit"
-          className="text-texto-forte inline-flex min-h-11 items-center px-2 text-sm underline underline-offset-4"
-        >
+        <button type="submit" className={acaoDeLinha}>
           Desfazer
         </button>
       </form>

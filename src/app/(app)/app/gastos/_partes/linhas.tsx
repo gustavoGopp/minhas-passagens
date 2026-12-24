@@ -29,6 +29,7 @@ export function Linha({
   valor,
   apoioDoValor,
   placa = false,
+  barra = null,
 }: {
   nome: string;
   apoio?: string;
@@ -36,21 +37,30 @@ export function Linha({
   apoioDoValor?: string;
   /** Nome na letra de placa (rotas com códigos de aeroporto). */
   placa?: boolean;
+  /** Largura da barra embaixo da linha, de 0 a 100 (`barras`); null: sem barra. */
+  barra?: number | null;
 }) {
   return (
-    <li className="flex min-h-12 items-start justify-between gap-3 py-3">
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className={`text-texto-forte ${placa ? "font-placa text-lg font-semibold" : ""}`}>
-          {nome}
+    <li className="flex min-h-12 flex-col justify-center gap-2 py-3">
+      <span className="flex items-start justify-between gap-3">
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className={`text-texto-forte ${placa ? "font-placa text-lg font-semibold" : ""}`}>
+            {nome}
+          </span>
+          {apoio ? <span className="text-apagado text-sm">{apoio}</span> : null}
         </span>
-        {apoio ? <span className="text-apagado text-sm">{apoio}</span> : null}
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-0.5">
-        <span className="font-placa text-texto-forte text-xl font-semibold tabular-nums">
-          {valor}
+        <span className="flex shrink-0 flex-col items-end gap-0.5">
+          <span className="font-placa text-texto-forte text-xl font-semibold tabular-nums">
+            {valor}
+          </span>
+          {apoioDoValor ? <span className="text-apagado text-sm">{apoioDoValor}</span> : null}
         </span>
-        {apoioDoValor ? <span className="text-apagado text-sm">{apoioDoValor}</span> : null}
       </span>
+      {barra == null ? null : (
+        <span aria-hidden data-barra className="bg-fundo-sutil block h-1 w-full rounded-sm">
+          <span className="bg-linha-forte block h-full rounded-sm" style={{ width: `${barra}%` }} />
+        </span>
+      )}
     </li>
   );
 }

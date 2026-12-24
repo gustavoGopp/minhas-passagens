@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { SectionTitle, Voltar } from "@/components/ui";
+import { Esperando, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { situacaoDoLink } from "@/lib/calendar/situacao";
 import { getProfile } from "@/lib/profiles/repo";
@@ -16,7 +16,9 @@ export const metadata = { title: "Calendário no celular" };
 export default function CalendarioNoCelularPage() {
   return (
     <main className="flex flex-col gap-6">
-      <Voltar href="/app/calendario">Calendário</Voltar>
+      <Voltar solto href="/app/calendario">
+        Calendário
+      </Voltar>
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Calendário no celular</h1>
         <p className="text-texto-medio">
@@ -24,7 +26,7 @@ export default function CalendarioNoCelularPage() {
           Você adiciona o link uma vez.
         </p>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Situacao />
       </Suspense>
       <ComoAdicionar />

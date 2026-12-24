@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { GastoDaIA } from "@/components/gasto-da-ia";
-import { SectionTitle, Voltar } from "@/components/ui";
+import { Esperando, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listIntegrationsPublic, type Provider } from "@/lib/integrations/repo";
 import { PROVIDER_INFO } from "@/lib/integrations/providers";
@@ -28,10 +28,10 @@ export default function IntegracoesPage({
           navegador, e o uso é cobrado só na sua conta de cada serviço.
         </p>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <GmailCard searchParams={searchParams} />
       </Suspense>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <IntegrationsList />
       </Suspense>
       <Suspense fallback={null}>

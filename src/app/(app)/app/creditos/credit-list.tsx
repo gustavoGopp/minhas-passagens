@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PendingButton } from "@/components/pending-button";
-import { acaoDeLinha } from "@/components/ui";
+import { acaoDeLinha, Abridor, acaoDePerigo } from "@/components/ui";
 import { descricaoDoCredito, situacaoDoCredito, type TomDoCredito } from "@/lib/trips/creditos";
 import type { CreditRow, CreditUseRow } from "@/lib/trips/rules";
 import { confirmacaoAoApagar } from "@/lib/trips/uso-de-credito";
@@ -76,7 +76,7 @@ export function CreditList({
                 <input type="hidden" name="id" value={c.id} />
                 <input type="hidden" name="booking_id" value={c.booking_id ?? ""} />
                 <PendingButton
-                  className={`${acaoDeLinha} text-erro hover:text-erro-forte`}
+                  className={acaoDePerigo}
                   pendingLabel="Apagando…"
                   confirm={confirmacaoAoApagar(c, usos)}
                 >
@@ -96,7 +96,7 @@ function AtualizarSaldo({ c }: { c: CreditRow }) {
   const saldo = ((c.remaining_cents ?? c.amount_cents) / 100).toFixed(2).replace(".", ",");
   return (
     <details className="group">
-      <summary className={`${acaoDeLinha} list-none`}>Atualizar saldo</summary>
+      <Abridor>Atualizar saldo</Abridor>
       <form action={updateRemainingAction} className="flex flex-wrap items-end gap-3 pb-3">
         <input type="hidden" name="id" value={c.id} />
         <label className="text-texto-medio flex flex-col gap-1 text-sm">

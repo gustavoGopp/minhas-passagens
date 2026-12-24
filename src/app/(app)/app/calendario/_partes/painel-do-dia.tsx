@@ -1,7 +1,9 @@
+import { acaoDeLinha } from "@/components/ui";
 import Link from "next/link";
 import { nomeDoDia } from "@/lib/calendar/dia";
 import type { HolidayEvent } from "@/lib/holidays";
 import { airportTimeZone } from "@/lib/airports";
+import { numeroDoVoo } from "@/lib/trips/visual";
 import { airlineName, isBus } from "@/lib/trips/airlines";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
 import type { LinhaPendencia } from "@/lib/trips/pendencias";
@@ -36,9 +38,6 @@ export function tipoDoFeriado(e: HolidayEvent): string {
   }
 }
 
-const acaoPequena =
-  "text-apagado hover:text-texto-forte min-h-11 text-sm underline underline-offset-4";
-
 function Feriado({ e, customId }: { e: HolidayEvent; customId?: string }) {
   return (
     <li className="flex items-center justify-between gap-3 py-1">
@@ -62,7 +61,7 @@ function Feriado({ e, customId }: { e: HolidayEvent; customId?: string }) {
             <input type="hidden" name="key" value={e.key} />
           </>
         )}
-        <button className={acaoPequena} type="submit">
+        <button className={acaoDeLinha} type="submit">
           {customId ? "Remover" : "Ocultar"}
         </button>
       </form>
@@ -76,7 +75,7 @@ function Viagem({ f, perto }: { f: FlightRow; perto: string | null }) {
   const onibus = isBus(f.airline);
   const quem = onibus
     ? [f.origin_place, f.destination_place].filter(Boolean).join(" → ")
-    : [airlineName(f.airline), f.flight_number].filter(Boolean).join(" ");
+    : [airlineName(f.airline), numeroDoVoo(f.flight_number, f.airline)].filter(Boolean).join(" ");
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-3 py-2">
       <span className="font-placa text-3xl font-semibold tabular-nums">
@@ -85,11 +84,8 @@ function Viagem({ f, perto }: { f: FlightRow; perto: string | null }) {
       <span className="font-placa text-lg font-semibold">
         {f.origin} → {f.destination}
       </span>{" "}
-      <Link
-        href={`/app/passagens/${f.booking_id}`}
-        className="text-texto-forte inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
-      >
-        Ver passagem
+      <Link href={`/app/passagens/${f.booking_id}`} className={acaoDeLinha}>
+        Ver passagem <span aria-hidden>›</span>
       </Link>
       <span className="text-apagado text-sm">
         {f.arrives_at ? `chega ${hora(f.arrives_at, f.destination)}` : ""}

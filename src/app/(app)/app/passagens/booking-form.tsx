@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { button, Estado } from "@/components/ui";
+import { button, Estado, acaoDeLinha } from "@/components/ui";
 import { listAirports } from "@/lib/airports";
 import { AIRLINES, BUS, CHANNELS, isBus } from "@/lib/trips/airlines";
 import { emptyLeg, unknownAirports, type BookingDraft, type LegDraft } from "@/lib/trips/draft";
@@ -347,11 +347,7 @@ function Trecho({
         <DetalhesDoTrecho l={l} n={n} bus={bus} setLeg={setLeg} />
       </div>
       {remover ? (
-        <button
-          type="button"
-          className="text-apagado hover:text-texto-forte min-h-11 self-start text-sm underline underline-offset-4"
-          onClick={remover}
-        >
+        <button type="button" className={`${acaoDeLinha} self-start`} onClick={remover}>
           Remover trecho
         </button>
       ) : null}

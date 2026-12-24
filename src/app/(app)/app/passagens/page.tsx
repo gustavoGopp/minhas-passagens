@@ -2,7 +2,15 @@ import { Suspense } from "react";
 import { LinhaDeViagem } from "@/components/linha-de-viagem";
 import Link from "next/link";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
-import { button, Estado, LinkButton, SectionTitle, Voltar } from "@/components/ui";
+import {
+  button,
+  Estado,
+  LinkButton,
+  SectionTitle,
+  Voltar,
+  acaoDeLinha,
+  Esperando,
+} from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
@@ -20,7 +28,7 @@ type Params = Promise<{ q?: string; salvas?: string }>;
 export default function PassagensPage({ searchParams }: { searchParams: Params }) {
   return (
     <main className="flex flex-col gap-6">
-      <div className="lg:hidden">
+      <div className="-mb-5 lg:hidden">
         <Voltar href="/app">Início</Voltar>
       </div>
       <div className="flex items-center justify-between gap-3">
@@ -30,7 +38,7 @@ export default function PassagensPage({ searchParams }: { searchParams: Params }
         </LinkButton>
       </div>
       <AvisoDoEndereco busca={searchParams} tipo="passagens" parametro="salvas" />
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando passagens…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Lista searchParams={searchParams} />
       </Suspense>
     </main>
@@ -189,10 +197,7 @@ function Busca({ q }: { q: string }) {
 
 function LimparBusca() {
   return (
-    <Link
-      href="/app/passagens"
-      className="text-texto-forte inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
-    >
+    <Link href="/app/passagens" className={acaoDeLinha}>
       Limpar busca
     </Link>
   );

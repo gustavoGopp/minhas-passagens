@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { SectionTitle, Voltar } from "@/components/ui";
+import { Esperando, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { proximoVencimento, saldoTotal } from "@/lib/trips/creditos";
 import { listCreditUses, listCredits } from "@/lib/trips/credits-repo";
@@ -27,7 +27,7 @@ export default function CreditosPage() {
         </div>
         <h1 className="text-2xl font-semibold tracking-tight">Créditos e reembolsos</h1>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Credits />
       </Suspense>
     </main>
