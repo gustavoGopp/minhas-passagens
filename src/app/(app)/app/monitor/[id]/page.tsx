@@ -199,7 +199,7 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
         <PriceChart points={chartSeries(checks)} targetCents={m.target_cents} />
       </section>
       <Avisos avisos={avisos} />
-      <Apagar id={id} />
+      <Apagar id={id} vencido={vencido} />
     </>
   );
 }

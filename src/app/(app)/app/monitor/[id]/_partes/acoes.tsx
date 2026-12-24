@@ -26,7 +26,7 @@ export function Acoes({ id, ativo, vencido }: { id: string; ativo: boolean; venc
 }
 
 /** "Apagar", discreto no fim. Pergunta antes, porque o histórico de preços vai junto (C13). */
-export function Apagar({ id }: { id: string }) {
+export function Apagar({ id, vencido }: { id: string; vencido: boolean }) {
   return (
     <section
       aria-label="Apagar o monitor"
@@ -42,7 +42,9 @@ export function Apagar({ id }: { id: string }) {
           Apagar
         </PendingButton>
       </form>
-      <p className="text-apagado text-sm">Para parar sem perder o histórico, use “Pausar”.</p>
+      {vencido ? null : (
+        <p className="text-apagado text-sm">Para parar sem perder o histórico, use “Pausar”.</p>
+      )}
     </section>
   );
 }

@@ -69,10 +69,10 @@ export async function saveMonitorAction(
   const religa = Boolean(antes && ganhouDatasNovas(antes.rule, parsed.data.rule, hoje));
   const savedId = await saveMonitor(
     user.id,
-    religa ? { ...parsed.data, active: true } : parsed.data,
+    religa && !antes?.active ? { ...parsed.data, active: true } : parsed.data,
     tz,
     id || undefined,
-    // Com outras datas, não é mais o monitor daquele feriadão, que a limpeza pausaria.
+    // Com outras datas, não é mais o monitor daquele feriadão.
     religa ? { long_weekend: null } : {},
   );
   refresh(savedId);

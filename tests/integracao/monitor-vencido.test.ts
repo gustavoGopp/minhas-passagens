@@ -24,6 +24,7 @@ afterAll(async () => {
 it("pausa só o de datas passadas", async () => {
   const janela = { from: "00:00", to: "23:59" };
   const monitor = (name: string, rule: object, kind = "dates") => ({
+    long_weekend: null as string | null,
     user_id: ana.id,
     name,
     kind,
@@ -41,6 +42,8 @@ it("pausa só o de datas passadas", async () => {
   const criados = await admin()
     .from("price_monitors")
     .insert([
+      // Nasceu de um feriadão, mas a pessoa trocou as datas: não é pausado.
+      { ...monitor("era feriadão", datas("2027-04-02")), long_weekend: "2027-02-06" },
       monitor("passou", datas("2027-02-10", "2027-02-12")),
       monitor("ainda vem", datas("2027-02-10", "2027-04-02")),
       monitor("semanal", { kind: "weekly", slots: [{ weekday: 1, ...janela }] }, "weekly"),
@@ -59,6 +62,7 @@ it("pausa só o de datas passadas", async () => {
   expect(error).toBeNull();
   expect(data?.map((m) => [m.name, m.active, m.next_check_at !== null])).toEqual([
     ["ainda vem", true, true],
+    ["era feriadão", true, true],
     ["passou", false, false],
     ["semanal", true, true],
   ]);

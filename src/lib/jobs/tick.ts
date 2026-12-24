@@ -411,7 +411,7 @@ async function deliverNew(
 
 /**
  * Uma vez por dia (UTC): apaga observações > 180 dias e checagens > 365 dias,
- * e pausa monitores de feriadão que já passou.
+ * e pausa monitores cujas datas já passaram.
  */
 async function dailyRetention(
   admin: SupabaseClient,
@@ -432,15 +432,6 @@ async function dailyRetention(
       .delete({ count: "exact" })
       .lt("checked_at", cut.price_checks);
     if (checks.error) throw new Error(checks.error.message);
-    // Monitores de feriadão já passado ficam pausados (sem datas a checar).
-    exigir(
-      await admin
-        .from("price_monitors")
-        .update({ active: false, next_check_at: null })
-        .eq("active", true)
-        .lt("long_weekend", new Date(Date.parse(now) - 10 * 86_400_000).toISOString().slice(0, 10)),
-      "Falha ao pausar monitores de feriadão passado",
-    );
     // Uma falha aqui não segura o apagamento do que vem abaixo.
     await pausarVencidos(admin, now).catch(falhou("agendador:monitores-vencidos"));
     // Candidatos da importação do Gmail: apagados 30 dias depois da decisão.
@@ -463,7 +454,10 @@ async function dailyRetention(
   }
 }
 
-/** Monitores de datas escolhidas que já passaram também ficam pausados (issue 133). */
+/**
+ * Monitores de datas que já passaram ficam pausados, os de um feriadão inclusive (issue 133).
+ * Vale a regra gravada, não o feriadão de origem: a pessoa pode ter trocado as datas.
+ */
 async function pausarVencidos(admin: SupabaseClient, now: string) {
   const { data, error } = await admin
     .from("price_monitors")
