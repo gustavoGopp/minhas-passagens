@@ -3,7 +3,7 @@
 // com números inventados.
 import { describe, expect, it } from "vitest";
 import type { CreditRow } from "@/lib/trips/rules";
-import { classify, headerDecision } from "./prefilter";
+import { classify, corpoFalaDoVoo, headerDecision } from "./prefilter";
 import { lerVouchers, paraConfirmar, voucherGuardado, type Voucher } from "./voucher";
 
 const EMAIL = `Olá, Ana
@@ -30,6 +30,10 @@ const VOUCHER: Voucher = {
 describe("leitura do voucher, sem IA", () => {
   it("lê valor, número, validade e reserva; a data é a de Brasília", () => {
     expect(ler()).toEqual([VOUCHER]);
+  });
+
+  it("o e-mail só do voucher não fala de voo mudado: não gasta leitura com IA", () => {
+    expect(corpoFalaDoVoo(EMAIL)).toBe(false);
   });
 
   it("sem validade no texto → voucher sem validade; data que não existe → também", () => {

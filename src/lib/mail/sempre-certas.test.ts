@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { emptyDraft, type BookingDraft, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { AVISO_MUDANCA_DE_QUAL, decideCandidates, type Candidate } from "./dedupe";
 import { doisBilhetes } from "./dois-bilhetes";
+import { AVISO_CANCELA_PARTE } from "./juntar";
 import { eventoDaMudanca, mudancasDeVoo } from "./mudancas";
 import { idsQueJaPassaram } from "./passadas";
 import { classify, corpoFalaDoVoo } from "./prefilter";
@@ -327,9 +328,25 @@ describe("regra 1: nada some por causa da mudança", () => {
     expect(decisions[0]).toMatchObject({ desmarcada: true, aviso: AVISO_MUDANCA_DE_QUAL });
   });
 
+  it("cancelamento da volta e mudança da ida para outro dia → a linha fala dos dois", () => {
+    const { decisions } = ler(
+      [
+        email({ locator: "TESTE1", amount: "200,00" }, [CEDO, VOLTA], antigo),
+        mudou([VOLTA], { status: "cancelled" }, { id: "e2", em: "2027-01-05T10:00:00Z" }),
+        mudou([["SDU", "CGH", "2027-01-19T06:35"]], {}, { id: "e3" }),
+      ],
+      undefined,
+      idaEVolta,
+    );
+    const linha = decisions.find((d) => d.kind === "new");
+    expect(linha?.aviso).toContain(AVISO_CANCELA_PARTE);
+    expect(linha?.aviso).toContain(AVISO_MUDANCA_DE_QUAL);
+  });
+
   it("regra de tarifa na confirmação não é mudança; o aviso de fato é", () => {
     const assunto = "Confirmação da sua compra";
     expect(classify(assunto, "Alteração de voo: taxa de R$ 450,00")).toBe("confirmation");
+    expect(classify(assunto, "Houve mudança de horário do seu voo.")).toBe("change");
     expect(classify(assunto, "Seu voo AD4040 foi alterado.")).toBe("change");
   });
 
@@ -337,7 +354,12 @@ describe("regra 1: nada some por causa da mudança", () => {
     "Seu voo foi cancelado.",
     "Seu voo AD4040 foi alterado.",
     "O horário do seu voo mudou.",
-    "Mudança de horário",
+    "Mudança de horário do seu voo",
+    "Devido ao cancelamento do seu voo AD4040, você recebeu um voucher.",
+    "Seu voo AD4040 de Rio de Janeiro (SDU) para São Paulo (CGH) do dia 18/01 foi cancelado.",
+    "Voo cancelado: AD4040",
+    "Cancelamos o seu voo",
+    "Seu voo\nsofreu uma alteração",
   ])("'%s' no corpo fala do voo", (corpo) => expect(corpoFalaDoVoo(corpo)).toBe(true));
 });
 

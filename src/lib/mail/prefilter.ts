@@ -100,11 +100,18 @@ const CITA_MUDANCA =
 /** O fato, e não a regra da tarifa ("alteração de voo: taxa de…"). */
 const VOO_MUDOU =
   /\bvoos?\b[^.!?\n]{0,40}(\b(foi|foram) (alterad|remarcad|reprogramad|reacomodad|adiad|antecipad)|\bmud(ou|aram)\b)/i;
-const VOO_CANCELADO = /\bvoos?\b[^.!?\n]{0,40}\b(foi|foram) cancelad/i;
+const HOUVE_MUDANCA = /\bhouve (uma )?(altera[çc][ãa]o|mudan[çc]a)\b/i;
 
-/** O corpo fala de mudança ou cancelamento do voo: precisa ser lido, mesmo com um voucher. */
-export const corpoFalaDoVoo = (text: string) =>
-  [CITA_MUDANCA, VOO_MUDOU, VOO_CANCELADO].some((r) => r.test(text));
+const FATO = "cancel|alter[aou]|mudan|mudou|remarc|reprogram|reacomod|adiad|antecipad|atras";
+const VOO_PERTO_DO_FATO = new RegExp(
+  `\\bv[oô]os?\\b[\\s\\S]{0,120}\\b(${FATO})|\\b(${FATO})[\\s\\S]{0,60}\\bv[oô]os?\\b`,
+  "i",
+);
+/**
+ * O corpo pode falar de mudança ou cancelamento do voo: precisa ser lido, mesmo com um
+ * voucher junto. Na dúvida, sim: o custo é uma leitura; o erro contrário perde a notícia.
+ */
+export const corpoFalaDoVoo = (text: string) => VOO_PERTO_DO_FATO.test(text);
 
 /** Tipo do e-mail, para a tela de revisão (remarcação e cancelamento viram propostas). */
 export function classify(subject: string, text: string): MailClass {
@@ -118,7 +125,7 @@ export function classify(subject: string, text: string): MailClass {
     (CONFIRMED_WORDS.test(subject) ||
       /\b(confirma[çc][ãa]o|e-?ticket)(?![\wÀ-ÿ])/i.test(subject)) &&
     !/\bnov[oa]\b|\batualizad[oa]/i.test(subject);
-  if (VOO_MUDOU.test(t)) return "change";
+  if (VOO_MUDOU.test(t) || HOUVE_MUDANCA.test(t)) return "change";
   if (!compra && (CITA_MUDANCA.test(t) || /remarca[çc][ãa]o/i.test(t))) return "change";
   if (/reembolso|cr[ée]dito|voucher/i.test(subject)) return "credit";
   if (/check-?in|cart[ãa]o de embarque/i.test(subject)) return "checkin";

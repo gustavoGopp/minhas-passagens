@@ -5,7 +5,14 @@ import {
   type FlightRow,
   type LegDraft,
 } from "@/lib/trips/draft";
-import { agrupar, juntarMudanca, type Email, type Grupo, type Junta } from "./juntar";
+import {
+  agrupar,
+  ehAvisoDeCancelamento,
+  juntarMudanca,
+  type Email,
+  type Grupo,
+  type Junta,
+} from "./juntar";
 import { saoOutrasPessoas } from "./pessoas";
 
 /**
@@ -424,7 +431,13 @@ export function decideCandidates(input: {
       cadastrada && junta
         ? contraACadastrada(cadastrada, junta, reais)
         : passagemNova({ ...g, junta: junta ?? null }, junta?.draft ?? c.draft);
-    if (semSaber.has(g)) decisao = { ...decisao, desmarcada: true, aviso: AVISO_MUDANCA_DE_QUAL };
+    if (semSaber.has(g)) {
+      // Soma ao que a linha já dizia: um cancelamento de trecho não pode ficar calado.
+      const jaDizia = decisao.aviso ?? junta?.aviso ?? undefined;
+      const cancela = junta?.parcial || junta?.reativada || ehAvisoDeCancelamento(jaDizia);
+      const avisos = [cancela ? jaDizia : null, AVISO_MUDANCA_DE_QUAL];
+      decisao = { ...decisao, desmarcada: true, aviso: avisos.filter(Boolean).join(" ") };
+    }
     if (decisao.kind === "new" && !decisao.aviso) {
       const aviso = pareceCadastrada(junta?.draft ?? c.draft, cadastradas);
       if (aviso) decisao = { ...decisao, desmarcada: true, aviso };
