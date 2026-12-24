@@ -70,7 +70,7 @@ const brDate = (iso: string) => iso.split("-").reverse().join("/");
 /** Trechos de reservas ativas, em ordem de partida. */
 export function activeFlights(
   flights: FlightRow[],
-  bookings: Map<string, BookingRow>,
+  bookings: Map<string, Pick<BookingRow, "status">>,
 ): FlightRow[] {
   return flights
     .filter((f) => bookings.get(f.booking_id)?.status === "active")
@@ -83,7 +83,7 @@ type Reservas = Map<string, BookingRow>;
  * Duas pessoas no mesmo voo, na mesma passagem, são um trecho só para as regras de
  * horário e de volta. "Por outro meio" marcado para uma vale para as duas.
  */
-function semRepetirPassageiro(flights: FlightRow[]): FlightRow[] {
+export function semRepetirPassageiro(flights: FlightRow[]): FlightRow[] {
   const vistos = new Map<string, FlightRow>();
   for (const f of flights) {
     const k = `${f.booking_id}|${route(f)}|${Date.parse(f.departs_at)}`;

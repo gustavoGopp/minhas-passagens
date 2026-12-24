@@ -1,0 +1,166 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { registrarFalha } from "@/lib/falhas";
+import { addDays } from "@/lib/holidays/dates";
+import type { NotifyEvent } from "@/lib/notify/events";
+import { lerRegraGravada } from "@/lib/prices/linha";
+import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
+import { rotinaDe, type MonitorDaRotina, type PrecoVisto, type Rotina } from "./semanas";
+
+const DIA_MS = 86_400_000;
+/** Teto de linhas por leitura (o mesmo da API do Supabase). */
+const LIMITE = 1000;
+
+const observacaoSchema = z.object({
+  monitor_id: z.string(),
+  flight_date: z.string(),
+  departs_local: z.string(),
+  price_cents: z.coerce.number(),
+  observed_at: z.string(),
+});
+
+const vooSchema = z.object({
+  id: z.string(),
+  booking_id: z.string(),
+  airline: z.string(),
+  flight_number: z.string().nullable(),
+  origin: z.string(),
+  destination: z.string(),
+  departs_at: z.string(),
+  arrives_at: z.string().nullable(),
+  passenger: z.string().nullable(),
+  checkin_done: z.boolean(),
+  ignore_missing_leg: z.boolean(),
+  ignore_missing_return: z.boolean(),
+  bookings: z.object({ id: z.string(), status: z.enum(["active", "cancelled", "rebooked"]) }),
+});
+
+/**
+ * O menor preço de cada data, na última vez em que cada monitor a viu (até 3 dias atrás).
+ * Funciona com o cliente da pessoa ou com o do servidor (agendador).
+ */
+export async function precosVistos(
+  client: SupabaseClient,
+  userId: string,
+  rotina: Rotina | null,
+  now: string,
+  ate: string,
+): Promise<PrecoVisto[]> {
+  const ids = [rotina?.ida, rotina?.volta].flatMap((s) => s?.monitores.map((m) => m.id) ?? []);
+  if (!ids.length) return [];
+  const { data, error } = await client
+    .from("price_observations")
+    .select("monitor_id, flight_date, departs_local, price_cents, observed_at")
+    .eq("user_id", userId)
+    .in("monitor_id", ids)
+    .gte("observed_at", new Date(Date.parse(now) - 3 * DIA_MS).toISOString())
+    .gte("flight_date", addDays(now.slice(0, 10), -1))
+    .lte("flight_date", ate)
+    .order("observed_at", { ascending: false })
+    .order("price_cents")
+    .limit(LIMITE);
+  if (error) throw new Error(`Falha ao ler os preços das semanas: ${error.message}`);
+  // A primeira linha de cada data é a da última checagem, com o menor preço.
+  const primeira = new Map<string, PrecoVisto>();
+  for (const o of z.array(observacaoSchema).parse(data ?? [])) {
+    const chave = `${o.monitor_id}|${o.flight_date}`;
+    if (primeira.has(chave)) continue;
+    primeira.set(chave, {
+      monitorId: o.monitor_id,
+      date: o.flight_date,
+      time: o.departs_local.slice(11, 16),
+      cents: o.price_cents,
+      vistoEm: o.observed_at,
+    });
+  }
+  return [...primeira.values()];
+}
+
+/** Monitores ligados, com a regra conferida; o que está fora do formato fica de fora. */
+async function monitoresDaRotina(admin: SupabaseClient, userId: string) {
+  const { data, error } = await admin
+    .from("price_monitors")
+    .select("id, active, origin, destination, rule")
+    .eq("user_id", userId)
+    .eq("active", true)
+    .eq("kind", "weekly")
+    .order("created_at");
+  if (error) throw new Error(`Falha ao ler os monitores: ${error.message}`);
+  const lidos: MonitorDaRotina[] = [];
+  for (const m of data ?? []) {
+    try {
+      const [origin, destination] = [String(m.origin).trim(), String(m.destination).trim()];
+      const rule = lerRegraGravada(m.rule, String(m.id));
+      lidos.push({ id: String(m.id), active: true, origin, destination, rule });
+    } catch (e) {
+      await registrarFalha("agendador:regra-do-monitor", e);
+    }
+  }
+  return lidos;
+}
+
+async function resumoDe(
+  admin: SupabaseClient,
+  p: { id: string; timezone: string | null; home_city: string | null },
+  now: string,
+): Promise<NotifyEvent | null> {
+  const timeZone = p.timezone || "America/Sao_Paulo";
+  const dia = diaDoResumo(now, timeZone);
+  if (!dia) return null;
+  // O agendador roda a cada 5 minutos: depois que o resumo saiu, não refaz a conta.
+  const saiu = await admin
+    .from("notification_log")
+    .select("id")
+    .eq("user_id", p.id)
+    .eq("event_key", chaveDoResumo(dia))
+    .eq("status", "sent")
+    .limit(1);
+  if (saiu.error) throw new Error(`notification_log: ${saiu.error.message}`);
+  if (saiu.data?.length) return null;
+
+  const [voos, monitores] = await Promise.all([
+    admin
+      .from("flights")
+      .select(
+        "id, booking_id, airline, flight_number, origin, destination, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return, bookings!inner(id, status)",
+      )
+      .eq("user_id", p.id)
+      .eq("bookings.status", "active")
+      // A ida de ontem ainda é a ida desta semana.
+      .gte("departs_at", new Date(Date.parse(now) - 7 * DIA_MS).toISOString())
+      .order("departs_at")
+      .limit(LIMITE),
+    monitoresDaRotina(admin, p.id),
+  ]);
+  if (voos.error) throw new Error(`Falha ao ler os voos do resumo: ${voos.error.message}`);
+  const flights = z.array(vooSchema).parse(voos.data ?? []);
+  const rotina = rotinaDe(monitores, p.home_city);
+  return resumoDeDomingo({
+    rotina,
+    bookings: flights.map((f) => f.bookings),
+    flights,
+    precos: await precosVistos(admin, p.id, rotina, now, addDays(dia, 35)),
+    now,
+    timeZone,
+  });
+}
+
+/** O resumo de domingo devido agora, por pessoa. Falha de uma não tira o das outras. */
+export async function avisosDoResumo(
+  admin: SupabaseClient,
+  now: string,
+): Promise<Map<string, NotifyEvent[]>> {
+  const avisos = new Map<string, NotifyEvent[]>();
+  const { data, error } = await admin.from("profiles").select("id, timezone, home_city");
+  if (error) throw new Error(`Falha ao ler os perfis do resumo: ${error.message}`);
+  for (const p of data ?? []) {
+    try {
+      const resumo = await resumoDe(admin, p, now);
+      if (resumo) avisos.set(String(p.id), [resumo]);
+    } catch (e) {
+      await registrarFalha("agendador:resumo-de-domingo", e);
+    }
+  }
+  return avisos;
+}

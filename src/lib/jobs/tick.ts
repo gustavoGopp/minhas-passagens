@@ -29,6 +29,7 @@ import {
 import { avisosDoGoogleParado } from "@/lib/prices/google-situacao";
 import { lerRegraGravada } from "@/lib/prices/linha";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
+import { avisosDoResumo } from "@/lib/semanas/repo";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { exigir } from "@/lib/supabase/exigir";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
@@ -485,17 +486,21 @@ async function syncFoundEvents(admin: SupabaseClient, now: string) {
   return out;
 }
 
-/** Avisos que não saem das passagens: achados do Gmail e Google Flights parado. */
+/** Avisos com leitura própria: achados do Gmail, Google Flights parado e resumo de domingo. */
 async function avisosExtras(admin: SupabaseClient, now: string) {
   const nenhum = () => new Map<string, NotifyEvent[]>();
-  const [gmail, google] = await Promise.all([
+  const [gmail, google, resumo] = await Promise.all([
     syncFoundEvents(admin, now).catch(nenhum),
     avisosDoGoogleParado(admin, now).catch(async (e) => {
       await registrarFalha("agendador:google-parado", e);
       return nenhum();
     }),
+    avisosDoResumo(admin, now).catch(async (e) => {
+      await registrarFalha("agendador:resumo-de-domingo", e);
+      return nenhum();
+    }),
   ]);
-  return (userId: string) => [...(gmail.get(userId) ?? []), ...(google.get(userId) ?? [])];
+  return (userId: string) => [gmail, google, resumo].flatMap((a) => a.get(userId) ?? []);
 }
 
 /** Para `.catch(...)`: grava a falha no registro e devolve o `{ error }` do resultado do ciclo. */

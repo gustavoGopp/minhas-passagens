@@ -1,0 +1,251 @@
+/**
+ * "Próximas semanas" (tabela 1 da segunda entrega): em cada semana, a ida e a volta da
+ * rotina da pessoa, comprada ou faltando. A rotina sai dos monitores semanais ligados e
+ * da cidade onde a pessoa mora. O painel do Início e o resumo de domingo leem daqui.
+ * Lógica pura.
+ */
+import type { HolidayEvent } from "@/lib/holidays/types";
+import { addDays, weekday } from "@/lib/holidays/dates";
+import {
+  cidadeDe,
+  cidadeDoTrecho,
+  datasDaPerna,
+  diaDaPartida,
+  mesmasCidades,
+  pernaDaSemana,
+  primeiroDiaDaPerna,
+} from "@/lib/prices/resolvidas";
+import type { MonitorRule, WeeklySlot } from "@/lib/prices/types";
+import type { BookingRow, FlightRow } from "@/lib/trips/draft";
+import { activeFlights, semRepetirPassageiro } from "@/lib/trips/rules";
+import { utcToLocal } from "@/lib/trips/time";
+
+export interface MonitorDaRotina {
+  id: string;
+  active: boolean;
+  origin: string;
+  destination: string;
+  rule: MonitorRule;
+}
+
+/** Um dos dois sentidos da rotina: a rota e os dias da semana em que a pessoa costuma ir. */
+interface Sentido {
+  origin: string;
+  destination: string;
+  dias: number[];
+  slots: WeeklySlot[];
+  monitores: { id: string }[];
+}
+
+export interface Rotina {
+  /** Sai da cidade de casa. */
+  ida: Sentido | null;
+  /** Chega na cidade de casa. */
+  volta: Sentido | null;
+}
+
+/** O menor preço de uma data na última vez em que ela foi vista. */
+export interface PrecoVisto {
+  monitorId: string;
+  date: string;
+  time: string;
+  cents: number;
+  vistoEm: string;
+}
+
+export type Perna =
+  /** `passou`: o voo já saiu. */
+  | { tipo: "comprada"; voo: FlightRow; passou: boolean }
+  | { tipo: "outro-meio" }
+  /** `datas`: os dias do trecho em que ainda dá para ir. */
+  | { tipo: "falta"; datas: string[]; preco: PrecoVisto | null }
+  /** Os dias do trecho passaram sem compra. */
+  | { tipo: "passou" };
+
+export interface Semana {
+  inicio: string;
+  fim: string;
+  /** null: a rotina não tem este sentido. */
+  ida: Perna | null;
+  volta: Perna | null;
+  /** Viagens da semana que não são a ida nem a volta. */
+  outras: FlightRow[];
+  feriados: string[];
+}
+
+/** Preço visto há mais do que isto não aparece. */
+const PRECO_VALE_MS = 3 * 86_400_000;
+
+function sentido(
+  monitores: MonitorDaRotina[],
+  rota: { origin: string; destination: string } | undefined,
+): Sentido | null {
+  if (!rota) return null;
+  const doTrecho = monitores.filter((m) => mesmasCidades(m, rota));
+  const slots = doTrecho.flatMap((m) => (m.rule.kind === "weekly" ? m.rule.slots : []));
+  if (!slots.length) return null;
+  return {
+    origin: rota.origin,
+    destination: rota.destination,
+    dias: [...new Set(slots.map((s) => s.weekday))],
+    slots,
+    monitores: doTrecho.map((m) => ({ id: m.id })),
+  };
+}
+
+/**
+ * A rotina da pessoa: os monitores semanais ligados entre a cidade de casa e a outra ponta
+ * (a do primeiro monitor que passa por casa). Sem monitor assim, ou sem cidade de casa, null.
+ */
+export function rotinaDe(monitores: MonitorDaRotina[], homeCity: string | null): Rotina | null {
+  if (!homeCity) return null;
+  const casa = cidadeDoTrecho(homeCity);
+  const semanais = monitores.filter(
+    (m) =>
+      m.active &&
+      m.rule.kind === "weekly" &&
+      (cidadeDe(m.origin) === casa) !== (cidadeDe(m.destination) === casa),
+  );
+  const ponta = (m: MonitorDaRotina) =>
+    cidadeDe(m.origin) === casa ? cidadeDe(m.destination) : cidadeDe(m.origin);
+  const daRotina = semanais.filter((m) => ponta(m) === ponta(semanais[0]));
+  const ida = sentido(
+    daRotina,
+    daRotina.find((m) => cidadeDe(m.origin) === casa),
+  );
+  const volta = sentido(
+    daRotina,
+    daRotina.find((m) => cidadeDe(m.destination) === casa),
+  );
+  return ida || volta ? { ida, volta } : null;
+}
+
+/** A semana começa no primeiro dia da ida; só com volta, no domingo. */
+const comecoDaSemana = (r: Rotina) => (r.ida ? (primeiroDiaDaPerna(r.ida.dias) ?? 0) : 0);
+
+/** Os dias de um sentido na semana que começa em `inicio`. */
+function datasNaSemana(s: Sentido, inicio: string): string[] {
+  const primeiro = primeiroDiaDaPerna(s.dias) ?? 0;
+  return datasDaPerna(s.dias, addDays(inicio, (primeiro - weekday(inicio) + 7) % 7));
+}
+
+interface Agora {
+  iso: string;
+  dia: string;
+  hora: string;
+}
+
+/** Os voos de cada sentido, pela semana a que pertencem (a data da perna mais próxima). */
+function voosDoSentido(s: Sentido | null, voos: FlightRow[]): Map<string, FlightRow[]> {
+  const porSemana = new Map<string, FlightRow[]>();
+  if (!s) return porSemana;
+  for (const f of voos) {
+    if (!mesmasCidades(f, s)) continue;
+    const [primeira] = pernaDaSemana(s.dias, diaDaPartida(f));
+    porSemana.set(primeira, [...(porSemana.get(primeira) ?? []), f]);
+  }
+  return porSemana;
+}
+
+function pernaFaltando(s: Sentido, datas: string[], precos: PrecoVisto[], agora: Agora): Perna {
+  const restam = datas.filter((d) => {
+    if (d !== agora.dia) return d > agora.dia;
+    return s.slots.some((x) => x.weekday === weekday(d) && x.to > agora.hora);
+  });
+  if (!restam.length) return { tipo: "passou" };
+  const ids = new Set(s.monitores.map((m) => m.id));
+  const [preco = null] = precos
+    .filter(
+      (p) =>
+        ids.has(p.monitorId) &&
+        restam.includes(p.date) &&
+        (p.date > agora.dia || p.time > agora.hora) &&
+        Date.parse(agora.iso) - Date.parse(p.vistoEm) <= PRECO_VALE_MS,
+    )
+    .sort((a, b) => a.cents - b.cents || a.date.localeCompare(b.date));
+  return { tipo: "falta", datas: restam, preco };
+}
+
+/** Ainda há algo pela frente nesta perna? */
+const viva = (p: Perna | null, datas: string[], hoje: string) =>
+  p?.tipo === "falta" ||
+  (p?.tipo === "comprada" && !p.passou) ||
+  (p?.tipo === "outro-meio" && datas.some((d) => d >= hoje));
+
+export function proximasSemanas(input: {
+  rotina: Rotina;
+  bookings: Pick<BookingRow, "id" | "status">[];
+  flights: FlightRow[];
+  precos: PrecoVisto[];
+  holidays: HolidayEvent[];
+  now: string;
+  timeZone: string;
+  quantas: number;
+}): Semana[] {
+  const { rotina, precos, holidays, quantas } = input;
+  const local = utcToLocal(input.now, input.timeZone);
+  const agora: Agora = { iso: input.now, dia: local.slice(0, 10), hora: local.slice(11, 16) };
+  const voos = semRepetirPassageiro(
+    activeFlights(input.flights, new Map(input.bookings.map((b) => [b.id, b]))),
+  );
+  const passou = (f: FlightRow) => Date.parse(f.departs_at) <= Date.parse(agora.iso);
+  const seguinte = (f: FlightRow | undefined) => f && voos[voos.indexOf(f) + 1];
+
+  const idas = voosDoSentido(rotina.ida, voos);
+  const voltas = voosDoSentido(rotina.volta, voos);
+  // Na semana com duas idas, a ida é a primeira; com duas voltas, a volta é a última.
+  const usados = new Set([
+    ...[...idas.values()].map((l) => l[0].id),
+    ...[...voltas.values()].map((l) => l[l.length - 1].id),
+  ]);
+
+  const semana = (inicio: string) => {
+    const fim = addDays(inicio, 6);
+    const datasIda = rotina.ida ? datasNaSemana(rotina.ida, inicio) : [];
+    const datasVolta = rotina.volta ? datasNaSemana(rotina.volta, inicio) : [];
+    const ida = idas.get(datasIda[0])?.[0];
+    const volta = voltas.get(datasVolta[0])?.at(-1);
+    const perna = (
+      s: Sentido | null,
+      f: FlightRow | undefined,
+      datas: string[],
+      outroMeio: boolean | undefined,
+    ): Perna | null => {
+      if (!s) return null;
+      if (f) return { tipo: "comprada", voo: f, passou: passou(f) };
+      if (outroMeio) return { tipo: "outro-meio" };
+      return pernaFaltando(s, datas, precos, agora);
+    };
+    const s: Semana = {
+      inicio,
+      fim,
+      ida: perna(rotina.ida, ida, datasIda, volta?.ignore_missing_leg),
+      volta: perna(
+        rotina.volta,
+        volta,
+        datasVolta,
+        ida?.ignore_missing_return || seguinte(ida)?.ignore_missing_leg,
+      ),
+      outras: voos.filter((f) => {
+        const dia = diaDaPartida(f);
+        return !usados.has(f.id) && !passou(f) && dia >= inicio && dia <= fim;
+      }),
+      feriados: [
+        ...new Set(
+          holidays
+            .filter((h) => h.kind !== "observance" && h.date <= fim && h.endDate >= inicio)
+            .map((h) => h.name),
+        ),
+      ],
+    };
+    const segue =
+      viva(s.ida, datasIda, agora.dia) || viva(s.volta, datasVolta, agora.dia) || s.outras.length;
+    return segue ? [s] : [];
+  };
+
+  const atual = addDays(agora.dia, -((weekday(agora.dia) - comecoDaSemana(rotina) + 7) % 7));
+  // A semana anterior entra na conta: a volta dela pode ter sido comprada para hoje.
+  return Array.from({ length: quantas + 2 }, (_, i) => addDays(atual, (i - 1) * 7))
+    .flatMap(semana)
+    .slice(0, quantas);
+}
