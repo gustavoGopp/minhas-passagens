@@ -15,7 +15,7 @@ vi.mock("@/lib/integrations/repo", () => ({
 const registrarFalha = vi.fn();
 vi.mock("@/lib/falhas", () => ({ registrarFalha: (...a: unknown[]) => registrarFalha(...a) }));
 
-const { advanceRunningScans, advanceScan, syncAccounts } = await import("./scan");
+const { advanceRunningScans, advanceScan, startScan, syncAccounts } = await import("./scan");
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64url");
 const META: Record<string, { from: string; subject: string; unsub?: boolean }> = {
@@ -328,6 +328,174 @@ describe("sincronização contínua", () => {
     await syncAccounts(db.client(), now, Date.now() + 5_000, f);
     expect(db.rows("mail_scans")).toHaveLength(1);
     expect(db.rows("mail_scans")[0]).toMatchObject({ status: "listing", kind: "full" });
+  });
+
+  describe("leituras que pararam no meio (785 e-mails em produção, 24/12)", () => {
+    const parada = (o: Record<string, unknown>, ...ids: string[]) => {
+      const id = `velha-${db.rows("mail_scans").length}`;
+      db.rows("mail_scans").push({
+        ...scan("error"),
+        id,
+        kind: "sync",
+        created_at: "2026-11-01T00:00:00Z",
+        updated_at: "2026-11-01T00:00:00Z",
+        ...o,
+      });
+      for (const m of ids)
+        db.rows("mail_messages").push({
+          id: `linha-${m}`,
+          user_id: "u1",
+          scan_id: id,
+          provider_message_id: m,
+          status: "listed",
+          attempts: 0,
+        });
+      return id;
+    };
+    const semNovos = (async (input: RequestInfo | URL) =>
+      String(input).includes("/history")
+        ? Response.json({ history: [], historyId: "200" })
+        : fakeFetch(input)) as typeof fetch;
+    const sincronizar = () => syncAccounts(db.client(), now, Date.now() + 5_000, semNovos);
+    const scanDe = (m: string) =>
+      db.rows("mail_messages").find((x) => x.provider_message_id === m)?.scan_id;
+
+    it("os e-mails que não foram lidos voltam para a fila, numa leitura nova", async () => {
+      account();
+      const a = parada({}, "m5", "m4");
+      const b = parada({ status: "review" }, "m6");
+      db.rows("mail_messages").at(-1)!.status = "candidate";
+      expect(await sincronizar()).toEqual({ synced: 1, found: 3 });
+      const nova = db.rows("mail_scans").at(-1)!;
+      expect([a, b]).not.toContain(nova.id);
+      expect(nova).toMatchObject({ kind: "sync", status: "filtering" });
+      expect(["m5", "m4", "m6"].map(scanDe)).toEqual([nova.id, nova.id, nova.id]);
+      // O que já tinha sido lido fica onde estava.
+      expect(scanDe("m1")).toBeUndefined();
+      await advanceRunningScans(db.client(), Date.now() + 5_000, semNovos);
+      expect(["m5", "m4", "m6"].map(statusOf)).toEqual(["extracted", "skipped", "extracted"]);
+    });
+
+    it("com uma leitura andando, entram nela", async () => {
+      account();
+      parada({}, "m5");
+      const atual = parada({ status: "processing", created_at: "2026-11-09T00:00:00Z" });
+      await sincronizar();
+      expect(scanDe("m5")).toBe(atual);
+      expect(db.rows("mail_scans").find((s) => s.id === atual)?.status).toBe("filtering");
+    });
+
+    it("não retoma: busca cancelada, busca completa, leitura que parou há menos de 3 horas", async () => {
+      account();
+      parada({ status: "cancelled" }, "m2");
+      parada({ kind: "full" }, "m3");
+      parada({ updated_at: "2026-11-10T10:00:00.000Z" }, "m4");
+      expect(await sincronizar()).toEqual({ synced: 1, found: 0 });
+      expect(db.rows("mail_scans")).toHaveLength(3);
+      // E as que não são retomadas não escondem a que é.
+      const velha = parada({}, "m5");
+      db.rows("mail_accounts")[0].last_sync_at = null;
+      expect(await sincronizar()).toEqual({ synced: 1, found: 1 });
+      expect(scanDe("m5")).not.toBe(velha);
+    });
+
+    it("chave recusada ou sem crédito: o e-mail volta para a fila em vez de virar erro", async () => {
+      account();
+      parada({}, "m5");
+      await sincronizar();
+      extract.mockResolvedValue({
+        ok: false,
+        error: "Sua chave da Anthropic foi recusada. Atualize em Integrações.",
+        chamadas: [],
+      });
+      await advanceRunningScans(db.client(), Date.now() + 5_000, semNovos);
+      expect(db.rows("mail_scans").at(-1)?.status).toBe("error");
+      expect(db.rows("mail_messages").at(-1)).toMatchObject({ status: "candidate", attempts: 0 });
+
+      // Antes de 3 horas, espera. Depois, é retomado e lido.
+      const parou = db.rows("mail_scans").at(-1)!;
+      parou.updated_at = "2026-11-10T11:00:00.000Z";
+      db.rows("mail_accounts")[0].last_sync_at = null;
+      expect(await sincronizar()).toEqual({ synced: 1, found: 0 });
+      parou.updated_at = "2026-11-10T08:00:00.000Z";
+      db.rows("mail_accounts")[0].last_sync_at = null;
+      expect(await sincronizar()).toEqual({ synced: 1, found: 1 });
+      extract.mockResolvedValue({
+        ok: true,
+        data: { bookings: [], warnings: [] },
+        avisos: [],
+        chamadas: [],
+      });
+      await advanceRunningScans(db.client(), Date.now() + 5_000, semNovos);
+      expect(statusOf("m5")).toBe("not_booking");
+    });
+
+    it("cancelar enquanto a IA responde 'chave recusada' continua cancelado", async () => {
+      account();
+      const id = parada({ status: "processing" }, "m5");
+      db.rows("mail_messages").at(-1)!.status = "candidate";
+      const linha = db.rows("mail_scans").find((s) => s.id === id)!;
+      extract.mockImplementation(async () => {
+        linha.status = "cancelled";
+        return { ok: false, error: "Sua chave da Anthropic foi recusada.", chamadas: [] };
+      });
+      await advanceRunningScans(db.client(), Date.now() + 5_000, semNovos);
+      expect(linha.status).toBe("cancelled");
+    });
+
+    it("e-mail cuja leitura caiu no meio não fica preso quando a leitura fecha", async () => {
+      account();
+      const id = parada({ status: "filtering" }, "m5");
+      const m = db.rows("mail_messages").at(-1)!;
+      Object.assign(m, { status: "processing", attempts: 1, updated_at: new Date().toISOString() });
+      await advanceRunningScans(db.client(), Date.now() + 5_000, semNovos);
+      expect(db.rows("mail_scans").find((s) => s.id === id)?.status).toBe("processing");
+      // Numa leitura que já fechou, a retomada leva junto.
+      db.rows("mail_scans").find((s) => s.id === id)!.status = "review";
+      db.rows("mail_scans").find((s) => s.id === id)!.updated_at = "2026-11-01T00:00:00Z";
+      expect(await sincronizar()).toEqual({ synced: 1, found: 1 });
+      expect(scanDe("m5")).not.toBe(id);
+    });
+
+    it("a busca completa nova leva o que ficou na fila de qualquer leitura parada", async () => {
+      account();
+      parada({ status: "error", kind: "full" }, "m5");
+      parada({ status: "cancelled" }, "m6");
+      await startScan(db.client(), "u1");
+      const nova = db.rows("mail_scans").at(-1)!;
+      expect(nova.status).toBe("listing");
+      expect(["m5", "m6"].map(scanDe)).toEqual([nova.id, nova.id]);
+    });
+
+    it("a leitura automática que vira busca completa também leva; a já confirmada, não", async () => {
+      account();
+      parada({ status: "cancelled" }, "m5");
+      const atual = parada({ status: "processing", created_at: "2026-11-09T00:00:00Z" });
+      await startScan(db.client(), "u1");
+      expect(db.rows("mail_scans").at(-1)).toMatchObject({ kind: "full", status: "listing" });
+      expect(scanDe("m5")).toBe(atual);
+      // Confirmada e lendo: nada entra sem o custo passar pela pessoa.
+      db.rows("mail_scans").at(-1)!.status = "processing";
+      const m6 = db.rows("mail_messages").at(-1)!;
+      m6.scan_id = "velha-0";
+      await startScan(db.client(), "u1");
+      expect(m6.scan_id).toBe("velha-0");
+    });
+
+    it("virou busca completa no meio de um lote: espera a confirmação, não vai para a IA", async () => {
+      account();
+      const id = parada({ status: "filtering" }, "m5");
+      const linha = db.rows("mail_scans").find((s) => s.id === id)!;
+      const vira = (async (input: RequestInfo | URL) => {
+        if (String(input).includes("format=metadata")) linha.kind = "full";
+        return semNovos(input);
+      }) as typeof fetch;
+      await advanceRunningScans(db.client(), Date.now() + 5_000, vira);
+      expect(linha.status).toBe("filtering");
+      await advanceRunningScans(db.client(), Date.now() + 5_000, vira);
+      expect(linha.status).toBe("awaiting_confirmation");
+      expect(extract).not.toHaveBeenCalled();
+    });
   });
 
   it("histórico vencido: guarda o marcador novo, para não refazer a busca de 30 dias sempre", async () => {

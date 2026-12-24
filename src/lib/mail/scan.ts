@@ -66,6 +66,9 @@ export interface ScanRow {
   finished_at: string | null;
 }
 
+/** E-mail ainda sem resposta. "processing" numa leitura parada é uma queda no meio. */
+const NA_FILA = ["listed", "candidate", "processing"];
+
 const SCAN_COLS =
   "id, user_id, kind, status, query_index, page_token, last_error, created_at, confirmed_at, finished_at";
 /** Mensagens "processing" paradas há mais que isto voltam para a fila (queda no meio). */
@@ -92,7 +95,7 @@ export async function latestScan(admin: SupabaseClient, userId: string): Promise
 export async function startScan(admin: SupabaseClient, userId: string): Promise<void> {
   const current = await latestScan(admin, userId);
   if (current && ACTIVE_STATUSES.includes(current.status)) {
-    if (current.kind === "sync")
+    if (current.kind === "sync") {
       await setScan(admin, current.id, {
         kind: "full",
         status: "listing",
@@ -100,11 +103,34 @@ export async function startScan(admin: SupabaseClient, userId: string): Promise<
         page_token: null,
         last_error: null,
       });
+      await levarSobras(admin, userId, current.id);
+    }
     return;
   }
-  const { error } = await admin.from("mail_scans").insert({ user_id: userId, status: "listing" });
-  if (error && !/duplicate key/i.test(error.message))
-    throw new Error(`mail_scans: ${error.message}`);
+  const { data, error } = await admin
+    .from("mail_scans")
+    .insert({ user_id: userId, status: "listing" })
+    .select("id")
+    .single();
+  if (error && /duplicate key/i.test(error.message)) return;
+  if (error || !data) throw new Error(`mail_scans: ${error?.message}`);
+  await levarSobras(admin, userId, data.id as string);
+}
+
+/**
+ * O que ficou na fila de leituras paradas entra na busca completa que começa: ela não lista de
+ * novo o que já foi visto, e nela o custo passa pela confirmação da pessoa.
+ */
+async function levarSobras(admin: SupabaseClient, userId: string, scanId: string) {
+  exigir(
+    await admin
+      .from("mail_messages")
+      .update({ scan_id: scanId })
+      .eq("user_id", userId)
+      .in("status", NA_FILA)
+      .neq("scan_id", scanId),
+    "mail_messages",
+  );
 }
 
 async function setScan(admin: SupabaseClient, id: string, patch: Partial<ScanRow>) {
@@ -121,13 +147,10 @@ async function mudarEtapa(
   id: string,
   de: ScanStatus,
   patch: Partial<ScanRow>,
+  tipo?: ScanRow["kind"],
 ): Promise<boolean> {
-  const { data, error } = await admin
-    .from("mail_scans")
-    .update(patch)
-    .eq("id", id)
-    .eq("status", de)
-    .select("id");
+  const muda = admin.from("mail_scans").update(patch).eq("id", id).eq("status", de);
+  const { data, error } = await (tipo ? muda.eq("kind", tipo) : muda).select("id");
   if (error) throw new Error(`mail_scans: ${error.message}`);
   return Boolean(data?.length);
 }
@@ -216,11 +239,8 @@ export async function advanceScan(
   } catch (e) {
     // Só o acesso encerrado para a leitura. Google fora do ar: a fila espera a próxima rodada.
     if (!(e instanceof OAuthError && e.revoked)) throw e;
-    await setScan(admin, scan.id, {
-      status: "error",
-      last_error: (e as Error).message.slice(0, 300),
-    });
-    return "error";
+    const erro = { status: "error" as const, last_error: (e as Error).message.slice(0, 300) };
+    return (await mudarEtapa(admin, scan.id, scan.status, erro)) ? "error" : scan.status;
   }
   let status = scan.status;
   let queryIndex = scan.query_index;
@@ -228,9 +248,14 @@ export async function advanceScan(
 
   const falharam = new Map<string, unknown>();
   while (clock() < deadline) {
-    // Relê o estado a cada passo: "Cancelar" na tela (ou outra chamada) vale na hora.
-    const fresh = await admin.from("mail_scans").select("status").eq("id", scan.id).maybeSingle();
-    if (fresh.data && fresh.data.status !== status) return fresh.data.status as ScanStatus;
+    // Relê o estado a cada passo: "Cancelar" e "busca completa" na tela valem na hora.
+    const { data: agora } = await admin
+      .from("mail_scans")
+      .select("status, kind")
+      .eq("id", scan.id)
+      .maybeSingle();
+    if (agora && (agora.status !== status || (scan.kind && agora.kind !== scan.kind)))
+      return agora.status as ScanStatus;
     if (status === "listing") {
       const queries = scanQueries();
       const page = await listMessageIds(token, queries[queryIndex], pageToken, f);
@@ -259,10 +284,12 @@ export async function advanceScan(
       if (await filtrarLote(admin, scan.id, token, f, falharam, () => clock() >= deadline)) {
         const counts = await scanCounts(admin, scan.id);
         // Sincronização: o dono já autorizou a leitura automática; varredura cheia pede confirmação.
-        const temCandidato = (counts.candidate ?? 0) > 0;
+        // "processing" é leitura que caiu no meio: a etapa da IA a devolve à fila.
+        const temCandidato = (counts.candidate ?? 0) + (counts.processing ?? 0) > 0;
         const seguinte = scan.kind === "sync" ? "processing" : "awaiting_confirmation";
         const nova = temCandidato
-          ? (await mudarEtapa(admin, scan.id, "filtering", { status: seguinte })) && seguinte
+          ? (await mudarEtapa(admin, scan.id, "filtering", { status: seguinte }, scan.kind)) &&
+            seguinte
           : await fecharLeitura(admin, scan.id, "filtering");
         if (!nova) continue;
         status = nova;
@@ -274,11 +301,12 @@ export async function advanceScan(
     if (status === "processing") {
       const apiKey = await getDecryptedKeyWith(admin, scan.user_id, "anthropic").catch(() => null);
       if (!apiKey) {
-        await setScan(admin, scan.id, {
-          status: "error",
+        const erro = {
+          status: "error" as const,
           last_error: "Falta a chave da Anthropic em Integrações.",
-        });
-        return "error";
+        };
+        if (await mudarEtapa(admin, scan.id, "processing", erro)) return "error";
+        continue;
       }
       // Reservas antigas (queda no meio) voltam para a fila, até a 3ª tentativa;
       // depois viram erro e não são cobradas de novo (P25).
@@ -506,12 +534,15 @@ async function processMessage(
     );
     await registrarChamadas(scan.user_id, origem, r.chamadas, admin, reserva);
     if (!r.ok) {
-      await done({ status: "error", error: r.error.slice(0, 300) });
-      // Chave recusada ou sem crédito: para a varredura em vez de errar cada e-mail.
+      // Chave recusada ou sem crédito: para a varredura em vez de errar cada e-mail. Este
+      // volta para a fila, sem gastar tentativa, para a próxima leitura (retomarParadas ou
+      // uma busca completa nova).
       if (/chave|créditos/i.test(r.error)) {
-        await setScan(admin, scan.id, { status: "error", last_error: r.error.slice(0, 300) });
-        return "stop";
+        await done(naFila);
+        const erro = { status: "error" as const, last_error: r.error.slice(0, 300) };
+        return (await mudarEtapa(admin, scan.id, "processing", erro)) ? "stop" : "ok";
       }
+      await done({ status: "error", error: r.error.slice(0, 300) });
       return "ok";
     }
     const bookings = r.data.bookings.filter((b) => b.flights.length > 0);
@@ -649,6 +680,7 @@ export async function syncAccounts(
         if (andando) await incluirNaFila(admin, userId, andando.id, fresh);
         found += fresh.length;
       }
+      found += await retomarParadas(admin, userId, now);
       exigir(
         await admin
           .from("mail_accounts")
@@ -671,6 +703,50 @@ export async function syncAccounts(
     }
   }
   return { synced, found };
+}
+
+/** Espera antes de retomar: chave recusada ou sem crédito não vira uma tentativa por rodada. */
+const RETOMAR_DEPOIS_DE_MS = 3 * 3600_000;
+
+/**
+ * E-mails que ficaram na fila de uma leitura automática que já parou (erro no meio) passam
+ * para a leitura em andamento, ou para uma nova. Fora disso: a busca completa (só anda com o
+ * custo confirmado), a leitura cancelada pela pessoa e a que parou há pouco.
+ */
+async function retomarParadas(admin: SupabaseClient, userId: string, now: string): Promise<number> {
+  const scans = () => admin.from("mail_scans").select("id").eq("user_id", userId);
+  const limite = new Date(Date.parse(now) - RETOMAR_DEPOIS_DE_MS).toISOString();
+  const fora = new Set<string>();
+  for (const { data, error } of await Promise.all([
+    scans().eq("kind", "full"),
+    scans().in("status", ["cancelled", ...ACTIVE_STATUSES]),
+    scans().gte("updated_at", limite),
+  ])) {
+    if (error) throw new Error(`mail_scans: ${error.message}`);
+    for (const s of data ?? []) fora.add(s.id as string);
+  }
+  const deFora = `(${[...fora].join(",")})`;
+  const conta = admin
+    .from("mail_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .in("status", NA_FILA);
+  const { count, error } = await (fora.size ? conta.not("scan_id", "in", deFora) : conta);
+  if (error) throw new Error(`mail_messages: ${error.message}`);
+  if (!count) return 0;
+
+  const atual = await latestScan(admin, userId);
+  const andando = atual && ACTIVE_STATUSES.includes(atual.status) ? atual : null;
+  if (andando && andando.kind !== "sync") return 0;
+  const destino = andando?.id ?? (await novaSincronizacao(admin, userId));
+  const muda = admin
+    .from("mail_messages")
+    .update({ scan_id: destino })
+    .eq("user_id", userId)
+    .in("status", NA_FILA);
+  exigir(await (fora.size ? muda.not("scan_id", "in", deFora) : muda), "mail_messages");
+  await mudarEtapa(admin, destino, "processing", { status: "filtering" });
+  return count;
 }
 
 /**

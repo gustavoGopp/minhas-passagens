@@ -50,6 +50,7 @@ vi.mock("@/lib/extract/extract", async (original) => ({
 
 const { saveGmailConnection } = await import("@/lib/mail/accounts");
 const { saveIntegration } = await import("@/lib/integrations/repo");
+const { syncAccounts } = await import("@/lib/mail/scan");
 const { startScanAction, advanceScanAction, confirmScanAction, importCandidatesAction } =
   await import("@/app/(app)/app/passagens/importar/actions");
 
@@ -116,6 +117,7 @@ function gmailFalso(url: URL, c: { metodo: string }) {
   if (c.metodo !== "GET") return json({ error: "método" }, 405);
   const caminho = url.pathname.replace("/gmail/v1/users/me", "");
   if (caminho === "/messages") return json({ messages: caixa.ids.map((id) => ({ id })) });
+  if (caminho === "/history") return json({ history: [], historyId: "2000" });
   const id = decodeURIComponent(caminho.replace("/messages/", ""));
   const e = EMAILS[id];
   if (!e) return json({ error: "não encontrado" }, 404);
@@ -269,6 +271,55 @@ describe("importar passagens do Gmail", () => {
     expect(await linhas("bookings")).toHaveLength(2);
     expect(await linhas("flights")).toHaveLength(2);
     expect(await linhas("mail_messages")).toHaveLength(3);
+  });
+
+  it("e-mails de uma leitura que parou no meio passam todos para uma nova, mesmo mais de mil", async () => {
+    const db = admin();
+    const antiga = "2026-12-01T12:00:00Z";
+    const parada = async (status: string, updated_at: string, n: number) => {
+      const s = await db
+        .from("mail_scans")
+        .insert({ user_id: ana.id, kind: "sync", status, created_at: antiga, updated_at })
+        .select("id")
+        .single();
+      expect(s.error).toBeNull();
+      const id = s.data!.id as string;
+      const m = await db.from("mail_messages").insert(
+        Array.from({ length: n }, (_, i) => ({
+          user_id: ana.id,
+          scan_id: id,
+          provider_message_id: `parado-${status}-${n}-${i}`,
+          status: "listed",
+        })),
+      );
+      expect(m.error).toBeNull();
+      return id;
+    };
+    const quantos = async (scan: string) =>
+      (
+        await db
+          .from("mail_messages")
+          .select("id", { count: "exact", head: true })
+          .eq("scan_id", scan)
+          .eq("status", "listed")
+      ).count;
+    const agora = new Date().toISOString();
+    const velha = await parada("error", antiga, 1200);
+    const cancelada = await parada("cancelled", antiga, 2);
+    const recente = await parada("error", agora, 3);
+    await db
+      .from("mail_accounts")
+      .update({ auto_sync: true, last_sync_at: null })
+      .eq("user_id", ana.id);
+
+    await syncAccounts(db, agora, Date.now() + 20_000);
+
+    const nova = (await linhas("mail_scans")).find((s) => s.status === "filtering");
+    expect(nova).toMatchObject({ kind: "sync" });
+    expect(await quantos(nova!.id as string)).toBe(1200);
+    expect(await quantos(velha)).toBe(0);
+    expect(await quantos(cancelada)).toBe(2);
+    expect(await quantos(recente)).toBe(3);
   });
 
   it("só o Google (token e Gmail) foi chamado; nenhuma outra rede", () => {
