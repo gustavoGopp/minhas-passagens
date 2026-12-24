@@ -2,11 +2,17 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { registrarFalha } from "@/lib/falhas";
+import { holidaysAround, overridesFromRows, type HolidayEvent } from "@/lib/holidays";
 import { addDays } from "@/lib/holidays/dates";
+import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import type { NotifyEvent } from "@/lib/notify/events";
 import { lerRegraGravada } from "@/lib/prices/linha";
+import {
+  COLUNAS_DOS_FERIADOS,
+  holidayPreferences,
+  type PerfilDosFeriados,
+} from "@/lib/profiles/repo";
 import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
-import type { HolidayEvent } from "@/lib/holidays/types";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import {
   proximasSemanas,
@@ -133,7 +139,7 @@ async function monitoresDaRotina(admin: SupabaseClient, userId: string) {
 
 async function resumoDe(
   admin: SupabaseClient,
-  p: { id: string; timezone: string | null; home_city: string | null },
+  p: PerfilDosFeriados & { id: string; timezone: string | null; home_city: string | null },
   now: string,
 ): Promise<NotifyEvent | null> {
   const timeZone = p.timezone || "America/Sao_Paulo";
@@ -150,7 +156,7 @@ async function resumoDe(
   if (saiu.error) throw new Error(`notification_log: ${saiu.error.message}`);
   if (saiu.data?.length) return null;
 
-  const [voos, monitores] = await Promise.all([
+  const [voos, monitores, ajustes] = await Promise.all([
     admin
       .from("flights")
       .select(
@@ -163,7 +169,13 @@ async function resumoDe(
       .order("departs_at")
       .limit(LIMITE),
     monitoresDaRotina(admin, p.id),
+    admin
+      .from("holiday_overrides")
+      .select("action, date, event_key, name, kind")
+      .eq("user_id", p.id),
   ]);
+  if (ajustes.error)
+    throw new Error(`Falha ao ler os feriados do resumo: ${ajustes.error.message}`);
   if (voos.error) throw new Error(`Falha ao ler os voos do resumo: ${voos.error.message}`);
   const flights = z.array(vooSchema).parse(voos.data ?? []);
   const rotina = rotinaDe(monitores, p.home_city);
@@ -172,6 +184,11 @@ async function resumoDe(
     bookings: flights.map((f) => f.bookings),
     flights,
     precos: await precosVistos(admin, p.id, rotina, now, addDays(dia, 42)),
+    holidays: holidaysAround(
+      dia,
+      holidayPreferences(p, lugaresDaRotina(monitores)),
+      overridesFromRows(ajustes.data ?? []),
+    ),
     now,
     timeZone,
   });
@@ -183,7 +200,9 @@ export async function avisosDoResumo(
   now: string,
 ): Promise<Map<string, NotifyEvent[]>> {
   const avisos = new Map<string, NotifyEvent[]>();
-  const { data, error } = await admin.from("profiles").select("id, timezone, home_city");
+  const { data, error } = await admin
+    .from("profiles")
+    .select(`id, timezone, home_city, ${COLUNAS_DOS_FERIADOS}`);
   if (error) throw new Error(`Falha ao ler os perfis do resumo: ${error.message}`);
   for (const p of data ?? []) {
     try {

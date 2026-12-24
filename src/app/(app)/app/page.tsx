@@ -7,6 +7,7 @@ import { getMailAccount } from "@/lib/mail/accounts";
 import { offlineSnapshot } from "@/lib/offline";
 import { onboardingSteps } from "@/lib/onboarding";
 import { listMonitors } from "@/lib/prices/repo";
+import { nomeDoFeriado } from "@/lib/holidays";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { holidaysNearFlight } from "@/lib/notify/holiday-events";
 import { listCredits } from "@/lib/trips/credits-repo";
@@ -64,7 +65,7 @@ async function Painel() {
   const profile = feriados.profile;
   /** "Perto de Natal": a véspera de feriado muda o que a pessoa faz (aeroporto cheio). */
   const perto = (f: (typeof flights)[number]) => {
-    const nomes = [...new Set(holidaysNearFlight(feriados.holidays, f).map((h) => h.name))];
+    const nomes = [...new Set(holidaysNearFlight(feriados.holidays, f).map(nomeDoFeriado))];
     return nomes.length ? `Perto de ${nomes.join(", ")}` : null;
   };
   const tem = (p: string) => integracoes.some((i) => i.provider === p);

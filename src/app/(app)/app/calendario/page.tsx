@@ -5,11 +5,10 @@ import { acaoDeLinha, LinkButton, Esperando } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { dataParaMonitor, lerDia, marcasDoMes } from "@/lib/calendar/dia";
 import { MONTH_NAMES } from "@/lib/calendar/grid";
-import { getHolidays, REGIONAL_SOURCE } from "@/lib/holidays";
+import { getHolidays, nomeDoFeriado, REGIONAL_SOURCE } from "@/lib/holidays";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listOverrides } from "@/lib/holidays/repo";
 import { flightLocalDate, holidaysNearFlight } from "@/lib/notify/holiday-events";
-import { holidayPreferences } from "@/lib/profiles/repo";
 import { pendencias } from "@/lib/trips/pendencias";
 import { listTrips } from "@/lib/trips/repo";
 import { activeFlights, computeAlerts } from "@/lib/trips/rules";
@@ -63,7 +62,7 @@ async function Calendario({ searchParams }: { searchParams: Params }) {
   const ym = `${ano}-${String(mes).padStart(2, "0")}`;
   const nomeDoMes = MONTH_NAMES[mes - 1].toLowerCase();
 
-  const prefs = holidayPreferences(ctx.profile);
+  const { prefs } = ctx;
   const eventos = getHolidays(ano, prefs, overrides);
   // Feriados dos anos vizinhos contam para viagens perto da virada do ano.
   const emVolta = [
@@ -93,13 +92,18 @@ async function Calendario({ searchParams }: { searchParams: Params }) {
     overrides.filter((o) => o.action === "add").map((o) => [`${o.date}|${o.name}`, o.id]),
   );
   const perto = (f: (typeof flights)[number]) => {
-    const nomes = [...new Set(holidaysNearFlight(emVolta, f).map((h) => h.name))];
+    const nomes = [...new Set(holidaysNearFlight(emVolta, f).map(nomeDoFeriado))];
     return nomes.length ? `Perto de ${nomes.join(", ")}` : null;
   };
   const profile = ctx.profile;
+  const ufs = [...new Set([profile?.uf, ...(prefs.tambem ?? []).map((l) => l.uf)].filter(Boolean))];
   const quais = [
-    profile?.uf ? `Nacionais + ${profile.uf}` : "Só nacionais",
-    profile?.holiday_city ? " + sua cidade" : "",
+    ufs.length ? `Nacionais + ${ufs.join(" + ")}` : "Só nacionais",
+    prefs.tambem?.length
+      ? " + cidades da sua rotina"
+      : profile?.holiday_city
+        ? " + sua cidade"
+        : "",
     profile?.show_jewish_holidays ? " + judaicos" : "",
     profile?.show_christian_holidays ? " + cristãos" : "",
   ].join("");

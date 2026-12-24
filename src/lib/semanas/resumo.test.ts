@@ -61,6 +61,7 @@ const resumo = (
     bookings: [{ id: "ativa", status: "active" } as BookingRow],
     flights,
     precos,
+    holidays: [],
     now: DOMINGO_9H,
     timeZone: SP,
     ...over,

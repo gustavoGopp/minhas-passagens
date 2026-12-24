@@ -4,6 +4,7 @@
  * comprar nas próximas 4 semanas, com o menor preço. Lógica pura.
  */
 import { airportTimeZone } from "@/lib/airports";
+import type { HolidayEvent } from "@/lib/holidays";
 import { addDays, weekday } from "@/lib/holidays/dates";
 import type { NotifyEvent } from "@/lib/notify/events";
 import { diaEHora } from "@/lib/prices/detalhe";
@@ -54,6 +55,7 @@ export function resumoDeDomingo(input: {
   bookings: Pick<BookingRow, "id" | "status">[];
   flights: FlightRow[];
   precos: PrecoVisto[];
+  holidays: HolidayEvent[];
   now: string;
   timeZone: string;
 }): NotifyEvent | null {
@@ -61,9 +63,7 @@ export function resumoDeDomingo(input: {
   const hoje = utcToLocal(now, timeZone).slice(0, 10);
   const fim = addDays(hoje, 6);
   // A semana que já acabou, com a volta marcada para hoje, não ocupa a vaga de uma das 4.
-  const lidas = rotina
-    ? proximasSemanas({ ...input, rotina, holidays: [], quantas: SEMANAS_A_FRENTE + 1 })
-    : [];
+  const lidas = rotina ? proximasSemanas({ ...input, rotina, quantas: SEMANAS_A_FRENTE + 1 }) : [];
   const semanas = lidas.slice(0, SEMANAS_A_FRENTE + (lidas[0]?.fim < hoje ? 1 : 0));
 
   const nome = new Map<string, string>();

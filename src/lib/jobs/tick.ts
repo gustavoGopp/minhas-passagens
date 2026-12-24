@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarFalha, limparFalhasAntigas } from "@/lib/falhas";
 import { limparConsumoAntigo } from "@/lib/extract/consumo";
 import { holidaysAround, overridesFromRows } from "@/lib/holidays";
+import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import { listDecryptedKeys } from "@/lib/integrations/repo";
 import { gmailHealth } from "@/lib/mail/accounts";
 import { advanceRunningScans, syncAccounts } from "@/lib/mail/scan";
@@ -210,7 +211,7 @@ export async function runTick(
             monitors: monitorsBy.get(userId) ?? [],
             holidays: holidaysAround(
               localToday,
-              holidayPreferences(p),
+              holidayPreferences(p, lugaresDaRotina(monitorsBy.get(userId) ?? [])),
               overridesFromRows(overridesBy.get(userId) ?? []),
             ),
             today: localToday,

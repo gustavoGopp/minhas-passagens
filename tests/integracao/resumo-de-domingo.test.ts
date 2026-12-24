@@ -162,6 +162,30 @@ describe("resumo de domingo", () => {
     expect(p.resumos()).toEqual([]);
   });
 
+  it("semana de Carnaval não é cobrada; quem escondeu os feriados dela é cobrado, só ele", async () => {
+    const [ana, bruno] = [await pessoa(), await pessoa()];
+    for (const p of [ana, bruno]) {
+      await monitor(p.id, "SDU", "CGH", [0, 1]);
+      await monitor(p.id, "CGH", "SDU", [4, 5]);
+    }
+    const r = await admin()
+      .from("holiday_overrides")
+      .insert(
+        ["2027-02-08", "2027-02-09", "2027-02-10"].map((date) => ({
+          user_id: bruno.id,
+          action: "hide",
+          date,
+        })),
+      );
+    expect(r.error).toBeNull();
+    // Domingo de Carnaval, 9h em Brasília.
+    await ciclo("2027-02-07T12:00:00Z");
+    expect(ana.resumos()[0]).toContain("faltam 6 trechos");
+    expect(ana.resumos()[0]).not.toContain("Ida de 07 ou 08/02");
+    expect(bruno.resumos()[0]).toContain("faltam 8 trechos");
+    expect(bruno.resumos()[0]).toContain("Ida de 07 ou 08/02");
+  });
+
   it("os voos e os preços de uma pessoa não aparecem no resumo de outra", async () => {
     const ana = await pessoa();
     const bruno = await pessoa();

@@ -4,7 +4,7 @@
  * da cidade onde a pessoa mora. O painel do Início e o resumo de domingo leem daqui.
  * Lógica pura.
  */
-import type { HolidayEvent } from "@/lib/holidays/types";
+import { nomeDoFeriado, type HolidayEvent } from "@/lib/holidays";
 import { addDays, weekday } from "@/lib/holidays/dates";
 import {
   cidadeDe,
@@ -21,6 +21,7 @@ import type { MonitorRule, WeeklySlot } from "@/lib/prices/types";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { activeFlights, semRepetirPassageiro } from "@/lib/trips/rules";
 import { utcToLocal } from "@/lib/trips/time";
+import { diasDoTrecho, trabalhoDaRotina, type Dias } from "./trabalho";
 
 export interface MonitorDaRotina {
   id: string;
@@ -31,7 +32,7 @@ export interface MonitorDaRotina {
 }
 
 /** Um dos dois sentidos da rotina: a rota e os dias da semana em que a pessoa costuma ir. */
-interface Sentido {
+export interface Sentido {
   origin: string;
   destination: string;
   dias: number[];
@@ -61,6 +62,8 @@ export type Perna =
   | { tipo: "outro-meio" }
   /** `datas`: os dias do trecho em que ainda dá para ir. `monitorId`: quem mostra o preço. */
   | { tipo: "falta"; datas: string[]; preco: PrecoVisto | null; monitorId: string }
+  /** Semana quase toda de feriado (src/lib/semanas/trabalho.ts): não precisa comprar. */
+  | { tipo: "feriado" }
   /** Os dias do trecho passaram sem compra. */
   | { tipo: "passou" };
 
@@ -149,9 +152,16 @@ export function voosDoSentido(s: Sentido | null, voos: FlightRow[]): Map<string,
   return porSemana;
 }
 
-function pernaFaltando(s: Sentido, datas: string[], precos: PrecoVisto[], agora: Agora): Perna {
+function pernaFaltando(
+  s: Sentido,
+  { datas, ate }: Dias,
+  precos: PrecoVisto[],
+  agora: Agora,
+): Perna {
   const restam = datas.filter((d) => {
     if (d !== agora.dia) return d > agora.dia;
+    const limite = ate.get(d);
+    if (limite) return limite > agora.hora;
     return s.slots.some((x) => x.weekday === weekday(d) && x.to > agora.hora);
   });
   if (!restam.length) return { tipo: "passou" };
@@ -173,7 +183,7 @@ function pernaFaltando(s: Sentido, datas: string[], precos: PrecoVisto[], agora:
 const viva = (p: Perna | null, datas: string[], hoje: string) =>
   p?.tipo === "falta" ||
   (p?.tipo === "comprada" && !p.passou) ||
-  (p?.tipo === "outro-meio" && datas.some((d) => d >= hoje));
+  ((p?.tipo === "outro-meio" || p?.tipo === "feriado") && datas.some((d) => d >= hoje));
 
 export function proximasSemanas(input: {
   rotina: Rotina;
@@ -202,6 +212,8 @@ export function proximasSemanas(input: {
     ...[...voltas.values()].map((l) => l[l.length - 1].id),
   ]);
 
+  const trabalho = trabalhoDaRotina(rotina);
+
   const semana = (inicio: string) => {
     const fim = addDays(inicio, 6);
     const datasIda = rotina.ida ? datasNaSemana(rotina.ida, inicio) : [];
@@ -213,21 +225,31 @@ export function proximasSemanas(input: {
       f: FlightRow | undefined,
       datas: string[],
       outroMeio: boolean | undefined,
+      qual: "ida" | "volta",
     ): Perna | null => {
       if (!s) return null;
       if (f) return { tipo: "comprada", voo: f, passou: passou(f) };
       if (outroMeio) return { tipo: "outro-meio" };
-      return pernaFaltando(s, datas, precos, agora);
+      const dias = diasDoTrecho({
+        trabalho,
+        qual,
+        datas,
+        voos: { ida: idas, volta: voltas },
+        holidays,
+      });
+      if (!dias) return { tipo: "feriado" };
+      return pernaFaltando(s, dias, precos, agora);
     };
     const s: Semana = {
       inicio,
       fim,
-      ida: perna(rotina.ida, ida, datasIda, volta?.ignore_missing_leg),
+      ida: perna(rotina.ida, ida, datasIda, volta?.ignore_missing_leg, "ida"),
       volta: perna(
         rotina.volta,
         volta,
         datasVolta,
         ida?.ignore_missing_return || seguinte(ida)?.ignore_missing_leg,
+        "volta",
       ),
       outras: voos.filter((f) => {
         const dia = diaDaPartida(f);
@@ -237,7 +259,7 @@ export function proximasSemanas(input: {
         ...new Set(
           holidays
             .filter((h) => h.kind !== "observance" && h.date <= fim && h.endDate >= inicio)
-            .map((h) => h.name),
+            .map(nomeDoFeriado),
         ),
       ],
     };
