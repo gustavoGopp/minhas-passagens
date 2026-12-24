@@ -112,6 +112,26 @@ async function setScan(admin: SupabaseClient, id: string, patch: Partial<ScanRow
   if (error) throw new Error(`mail_scans: ${error.message}`);
 }
 
+/**
+ * Troca a etapa só se ela ainda for a esperada. Devolve false quando a pessoa (Cancelar,
+ * busca completa) ou outra rodada mexeu antes: aí vale o que está gravado.
+ */
+async function mudarEtapa(
+  admin: SupabaseClient,
+  id: string,
+  de: ScanStatus,
+  patch: Partial<ScanRow>,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("mail_scans")
+    .update(patch)
+    .eq("id", id)
+    .eq("status", de)
+    .select("id");
+  if (error) throw new Error(`mail_scans: ${error.message}`);
+  return Boolean(data?.length);
+}
+
 const ESTADOS_DA_MENSAGEM = [
   "listed",
   "skipped",
@@ -222,18 +242,19 @@ export async function advanceScan(
       if (await filtrarLote(admin, scan.id, token, f, falharam, () => clock() >= deadline)) {
         const counts = await scanCounts(admin, scan.id);
         // Sincronização: o dono já autorizou a leitura automática; varredura cheia pede confirmação.
-        status =
+        const seguinte: ScanStatus =
           (counts.candidate ?? 0) === 0
             ? "review"
             : scan.kind === "sync"
               ? "processing"
               : "awaiting_confirmation";
-        await setScan(admin, scan.id, {
-          status,
-          ...(status === "review" ? { finished_at: new Date().toISOString() } : {}),
+        const mudou = await mudarEtapa(admin, scan.id, "filtering", {
+          status: seguinte,
+          ...(seguinte === "review" ? { finished_at: new Date().toISOString() } : {}),
         });
+        if (!mudou) continue;
+        status = seguinte;
         if (status !== "processing") return status;
-        continue;
       }
       continue;
     }
@@ -290,8 +311,16 @@ export async function advanceScan(
       if (!m) {
         const counts = await scanCounts(admin, scan.id);
         if ((counts.processing ?? 0) > 0) return status; // outra chamada está terminando
-        await setScan(admin, scan.id, { status: "review", finished_at: new Date().toISOString() });
-        return "review";
+        // Chegou e-mail novo durante a leitura: volta a filtrar em vez de fechar.
+        const seguinte: ScanStatus = counts.listed ? "filtering" : "review";
+        const mudou = await mudarEtapa(admin, scan.id, "processing", {
+          status: seguinte,
+          ...(seguinte === "review" ? { finished_at: new Date().toISOString() } : {}),
+        });
+        if (!mudou) continue;
+        if (seguinte === "review") return "review";
+        status = seguinte;
+        continue;
       }
       // Reserva: só quem mudar candidate → processing extrai (não paga duas vezes).
       // Cada reserva conta uma tentativa; a conferência do valor atual impede que
@@ -347,7 +376,11 @@ async function filtrarLote(
   // Só sobrou o que já falhou nesta rodada: a próxima tenta de novo.
   if (!lote.length) throw falharam.get(data[0].id as string);
   const gravar = async (id: string, patch: Record<string, unknown>) =>
-    exigir(await admin.from("mail_messages").update(patch).eq("id", id), "mail_messages");
+    exigir(
+      // Só enquanto está na fila: a tela e o agendador podem pegar o mesmo lote.
+      await admin.from("mail_messages").update(patch).eq("id", id).eq("status", "listed"),
+      "mail_messages",
+    );
   for (const m of lote) {
     if (acabouOTempo()) break;
     const id = m.id as string;
@@ -423,6 +456,12 @@ async function processMessage(
   const lido = await getBody(token, m.provider_message_id, f).catch((e: unknown) => ({ erro: e }));
   if ("erro" in lido) {
     const e = lido.erro;
+    // Limite do Gmail, ou Gmail fora do ar: não é culpa do e-mail, e não conta tentativa.
+    const noAr = () => gmailProfile(token, f).then(Boolean, () => false);
+    if (!semVolta(e) && (gmailPediuParaParar(e) || !(await noAr()))) {
+      await done({ status: "candidate", attempts: Number(m.attempts ?? 0) });
+      throw e;
+    }
     // A reserva já contou esta tentativa. Falha passageira volta para a fila e para a rodada.
     if (semVolta(e) || Number(m.attempts ?? 0) + 1 >= MAX_TENTATIVAS_POR_EMAIL) {
       await done({ status: "error", error: (e as Error).message.slice(0, 300) });
@@ -600,8 +639,7 @@ export async function syncAccounts(
           { onConflict: "user_id,provider_message_id", ignoreDuplicates: true },
         );
         if (e2) throw new Error(`mail_messages: ${e2.message}`);
-        // Leitura que já ia na etapa da IA volta a filtrar, para incluir os que chegaram.
-        if (andando) await setScan(admin, scanId, { status: "filtering" });
+        if (andando) await incluirNaFila(admin, userId, andando.id, fresh);
         found += fresh.length;
       }
       exigir(
@@ -626,6 +664,39 @@ export async function syncAccounts(
     }
   }
   return { synced, found };
+}
+
+/**
+ * Os e-mails novos entraram numa leitura que já andava. Se ela ia na etapa da IA, volta a
+ * filtrar. Se acabou ou foi cancelada enquanto o app falava com o Gmail, fica como está e os
+ * novos ganham outra. Se virou a busca completa, seguem nela.
+ */
+async function incluirNaFila(
+  admin: SupabaseClient,
+  userId: string,
+  scanId: string,
+  novos: string[],
+): Promise<void> {
+  if (await mudarEtapa(admin, scanId, "processing", { status: "filtering" })) return;
+  const { data, error } = await admin
+    .from("mail_scans")
+    .select("status")
+    .eq("id", scanId)
+    .maybeSingle();
+  if (error) throw new Error(`mail_scans: ${error.message}`);
+  if (data && ACTIVE_STATUSES.includes(data.status as ScanStatus)) return;
+  const outra = await novaSincronizacao(admin, userId);
+  for (let i = 0; i < novos.length; i += 200)
+    exigir(
+      await admin
+        .from("mail_messages")
+        .update({ scan_id: outra })
+        .eq("user_id", userId)
+        .eq("scan_id", scanId)
+        .eq("status", "listed")
+        .in("provider_message_id", novos.slice(i, i + 200)),
+      "mail_messages",
+    );
 }
 
 async function novaSincronizacao(admin: SupabaseClient, userId: string): Promise<string> {

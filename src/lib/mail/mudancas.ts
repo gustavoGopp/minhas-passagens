@@ -126,10 +126,15 @@ function daDecisao(d: CandidateDecision, voos: FlightRow[], agora: number): Muda
  * O e-mail que traz a mudança ainda vale? Vale se chegou depois da última mexida na passagem,
  * ou se o próprio assunto fala em mudança ou cancelamento: marcar o check-in também mexe na
  * passagem, e não quer dizer que a pessoa viu o e-mail. Uma confirmação de compra velha, de
- * antes de a pessoa corrigir o horário, não vale.
+ * antes de a pessoa corrigir o horário, não vale; nem um aviso mais velho que o e-mail que
+ * ela já importou para a mesma passagem.
  */
-function aindaVale(d: CandidateDecision, emails: EmailPendente[], mudadaEm: number): boolean {
-  if (Number.isNaN(mudadaEm)) return true;
+function aindaVale(
+  d: CandidateDecision,
+  emails: EmailPendente[],
+  mudadaEm: number,
+  importadoEm: number,
+): boolean {
   const depois = new Set([
     ...(d.mudanca?.muda ?? []).map((m) => m.depois),
     ...(d.mudanca?.entra ?? []).map((e) => e.depois),
@@ -140,7 +145,9 @@ function aindaVale(d: CandidateDecision, emails: EmailPendente[], mudadaEm: numb
       (cancela && e.draft.status === "cancelled") ||
       e.draft.legs.some((l) => depois.has(l.departure_local.slice(0, 16)));
     const avisaMudanca = e.classe === "change" || e.classe === "cancellation";
-    return traz && (avisaMudanca || Date.parse(e.receivedAt) >= mudadaEm);
+    const recebido = Date.parse(e.receivedAt);
+    if (!traz || recebido < importadoEm) return false;
+    return avisaMudanca || !(recebido < mudadaEm);
   });
 }
 
@@ -151,6 +158,8 @@ export function mudancasDeVoo(input: {
   flights: FlightRow[];
   /** Última mexida em cada passagem (dela ou de um trecho), por id. */
   alteradaEm: Map<string, string>;
+  /** Quando chegou o e-mail mais novo já importado para cada passagem, por id. */
+  importadoEm: Map<string, string>;
   now: string;
 }): MudancaDeVoo[] {
   const ativas = new Set(input.bookings.filter((b) => b.status === "active").map((b) => b.id));
@@ -159,7 +168,8 @@ export function mudancasDeVoo(input: {
     if (d.kind !== "update" && d.kind !== "cancel") return [];
     if (!d.bookingId || !ativas.has(d.bookingId)) return [];
     const emails = (d.junta?.de ?? [d.id]).flatMap((id) => doId.get(id) ?? []);
-    if (!aindaVale(d, emails, Date.parse(input.alteradaEm.get(d.bookingId) ?? ""))) return [];
+    const quando = (m: Map<string, string>) => Date.parse(m.get(d.bookingId ?? "") ?? "");
+    if (!aindaVale(d, emails, quando(input.alteradaEm), quando(input.importadoEm))) return [];
     const voos = input.flights
       .filter((f) => f.booking_id === d.bookingId)
       .sort((a, b) => a.departs_at.localeCompare(b.departs_at));

@@ -294,6 +294,42 @@ describe("sincronização contínua", () => {
     expect(db.rows("mail_messages")).toEqual([]);
   });
 
+  /** Entre a leitura do estado e a gravação, alguém mexe na varredura. */
+  const mexendo = (patch: Record<string, unknown>) =>
+    (async (input: RequestInfo | URL) => {
+      if (String(input).includes("/history")) Object.assign(db.rows("mail_scans")[0], patch);
+      return fakeFetch(input);
+    }) as typeof fetch;
+  const filaAntiga = () =>
+    db.rows("mail_scans").push({
+      ...scan("processing"),
+      kind: "sync",
+      created_at: "2026-11-01T00:00:00Z",
+    });
+  const doM5 = () => db.rows("mail_messages").find((m) => m.provider_message_id === "m5");
+
+  it.each(["cancelled", "review"])(
+    "a varredura virou %s no meio: ela fica como está e o e-mail novo ganha outra",
+    async (status) => {
+      account();
+      filaAntiga();
+      await syncAccounts(db.client(), now, Date.now() + 5_000, mexendo({ status }));
+      const [antiga, nova] = db.rows("mail_scans");
+      expect(antiga.status).toBe(status);
+      expect(nova).toMatchObject({ kind: "sync", status: "filtering" });
+      expect(doM5()?.scan_id).toBe(nova.id);
+    },
+  );
+
+  it("a pessoa pediu a busca completa no meio: a listagem dela não é pulada", async () => {
+    account();
+    filaAntiga();
+    const f = mexendo({ status: "listing", kind: "full" });
+    await syncAccounts(db.client(), now, Date.now() + 5_000, f);
+    expect(db.rows("mail_scans")).toHaveLength(1);
+    expect(db.rows("mail_scans")[0]).toMatchObject({ status: "listing", kind: "full" });
+  });
+
   it("histórico vencido: guarda o marcador novo, para não refazer a busca de 30 dias sempre", async () => {
     account({ history_id: "old" });
     await syncAccounts(db.client(), now, Date.now() + 5_000, fakeFetch as never);
@@ -458,6 +494,37 @@ describe("um e-mail com problema não prende a fila (visto em produção em 24/1
     await rodada();
     expect(statusOf("m1")).toBe("error");
     expect(extract).not.toHaveBeenCalled();
+  });
+
+  it("limite do Gmail ao abrir o corpo: não conta tentativa do e-mail", async () => {
+    fila("m1");
+    const f = (async (input: RequestInfo | URL) =>
+      String(input).includes("format=full")
+        ? new Response("", { status: 429 })
+        : fakeFetch(input)) as typeof fetch;
+    for (let i = 0; i < 4; i++) await advanceRunningScans(db.client(), Date.now() + 5_000, f);
+    expect(db.rows("mail_messages")[0]).toMatchObject({ status: "candidate", attempts: 0 });
+  });
+
+  it("e-mail que entra enquanto a leitura termina não fica para trás", async () => {
+    fila("m1");
+    extract.mockImplementationOnce(async () => {
+      fila("m5"); // chegou no meio da leitura do m1
+      db.rows("mail_scans")[0].status = "processing";
+      return { ok: true, data: { bookings: [], warnings: [] }, avisos: [], chamadas: [] };
+    });
+    expect(await filtrar(fakeFetch as never)).toBe("review");
+    expect(statusOf("m5")).toBe("extracted");
+  });
+
+  it("tela e agendador no mesmo lote: e-mail que o outro já leu não volta para a fila", async () => {
+    fila("m1");
+    const f = menos("m1", () => {
+      db.rows("mail_messages")[0].status = "extracted"; // o outro foi mais rápido
+      return Response.json({ id: "m1", payload: { headers: [] } });
+    });
+    await filtrar(f);
+    expect(statusOf("m1")).toBe("extracted");
   });
 
   it("mudança e cancelamento são lidos antes dos outros", async () => {

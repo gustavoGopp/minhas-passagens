@@ -79,6 +79,7 @@ function ler(
     bookings?: BookingRow[];
     flights?: FlightRow[];
     alteradaEm?: Map<string, string>;
+    importadoEm?: Map<string, string>;
   } = {},
 ) {
   const flights = over.flights ?? VOOS;
@@ -95,6 +96,7 @@ function ler(
     bookings,
     flights,
     alteradaEm: over.alteradaEm ?? new Map(),
+    importadoEm: over.importadoEm ?? new Map(),
     now: over.now ?? AGORA,
   });
   return { mudancas, novas: novasParaAvisar(decisions, mudancas) };
@@ -190,6 +192,15 @@ describe("a companhia muda o voo por e-mail", () => {
     expect(ler([mudou], { alteradaEm }).mudancas).toHaveLength(1);
     const cancelou = email({ ...COM_CODIGO, status: "cancelled" }, [VOLTA], "e1", "cancellation");
     expect(ler([cancelou], { alteradaEm }).mudancas).toHaveLength(1);
+  });
+
+  it("aviso de mudança mais velho que o e-mail já importado não volta atrás", () => {
+    const alteradaEm = new Map([["b1", "2027-01-10T14:00:00Z"]]);
+    const importadoEm = new Map([["b1", "2027-01-10T12:00:00Z"]]);
+    const velho = email(COM_CODIGO, [TARDE], "e1", "change"); // recebido às 11h
+    expect(ler([velho], { alteradaEm, importadoEm }).mudancas).toEqual([]);
+    const novo = email(COM_CODIGO, [TARDE], "e3", "change"); // recebido às 13h
+    expect(ler([novo], { alteradaEm, importadoEm }).mudancas).toHaveLength(1);
   });
 
   it("duas pessoas no mesmo voo: uma mudança, e nenhum cancelamento falso", () => {

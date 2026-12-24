@@ -40,6 +40,24 @@ async function pendentes(client: SupabaseClient, userId: string): Promise<Achado
   }));
 }
 
+/** Quando chegou o e-mail mais novo que a pessoa já importou para cada passagem. */
+async function ultimosImportados(client: SupabaseClient, userId: string) {
+  const { data, error } = await client
+    .from("import_candidates")
+    .select("booking_id, received_at")
+    .eq("user_id", userId)
+    .eq("status", "imported")
+    .not("booking_id", "is", null)
+    .not("received_at", "is", null)
+    .order("received_at", { ascending: false })
+    .limit(1000);
+  if (error) throw new Error(`import_candidates: ${error.message}`);
+  const out = new Map<string, string>();
+  for (const c of data ?? [])
+    if (!out.has(String(c.booking_id))) out.set(String(c.booking_id), String(c.received_at));
+  return out;
+}
+
 /** A mesma decisão da tela de importar, com todos os e-mails pendentes de uma vez. */
 async function decidir(
   client: SupabaseClient,
@@ -48,11 +66,14 @@ async function decidir(
   viagens: Viagens,
   now: string,
 ) {
-  const alteradaEm = await ultimasMudancas(userId, client);
+  const [alteradaEm, importadoEm] = await Promise.all([
+    ultimasMudancas(userId, client),
+    ultimosImportados(client, userId),
+  ]);
   const decisions = decideCandidates({ candidates, ...viagens, alteradaEm });
   return {
     decisions,
-    mudancas: mudancasDeVoo({ decisions, candidates, ...viagens, alteradaEm, now }),
+    mudancas: mudancasDeVoo({ decisions, candidates, ...viagens, alteradaEm, importadoEm, now }),
   };
 }
 

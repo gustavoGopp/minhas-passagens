@@ -189,6 +189,23 @@ describe("voo mudado por e-mail", () => {
     expect(p.recebidos("Seu voo mudou? CGH → SDU")).toHaveLength(1);
   });
 
+  it("aviso mais velho que o e-mail já importado não volta atrás", async () => {
+    const p = await pessoa();
+    await voo(p.id, "TESTE9", "CGH>SDU", "2027-03-19T00:00:00Z");
+    const passagem = await admin().from("bookings").select("id").eq("user_id", p.id).single();
+    const partida = "2027-03-18T20:30";
+    await emailLido(p.id, DE_MANHA, { locator: "TESTE9", rota: "CGH>SDU", partida });
+    const r = await admin()
+      .from("import_candidates")
+      .update({ status: "imported", booking_id: passagem.data!.id })
+      .eq("user_id", p.id);
+    expect(r.error).toBeNull();
+    const antes = new Date(Date.now() - 3_600_000);
+    await emailLido(p.id, DE_MANHA, { locator: "TESTE9", rota: "CGH>SDU", partida }, antes);
+    await ciclo(DE_MANHA);
+    expect(p.recebidos("Seu voo mudou")).toEqual([]);
+  });
+
   it("passagem que o app não tem continua como 'Passagens novas no Gmail'", async () => {
     const p = await pessoa();
     await emailLido(p.id, DE_MANHA, {
