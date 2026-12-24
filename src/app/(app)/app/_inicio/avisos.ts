@@ -1,10 +1,15 @@
+import { registrarFalha } from "@/lib/falhas";
 import type { HolidayEvent } from "@/lib/holidays/types";
+import { mudancasPendentes } from "@/lib/mail/mudancas-repo";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { alvosPelaFrente, checagensNoAlvo } from "@/lib/prices/no-alvo";
 import { listChecks, precosDasChecagens, type MonitorRow } from "@/lib/prices/repo";
 import { pendencias } from "@/lib/trips/pendencias";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { semValor } from "@/lib/trips/reports";
-import { computeAlerts, type CreditRow } from "@/lib/trips/rules";
+import type { CreditRow } from "@/lib/trips/rules";
+import { alertasDaPessoa } from "@/lib/semanas/repetidas";
+import { rotinaDe } from "@/lib/semanas/semanas";
 
 /** Monitores ativos com preço no alvo em alguma data que a pessoa ainda não comprou. */
 export async function precosNoAlvo(
@@ -48,8 +53,16 @@ export async function avisos(input: {
   now: string;
 }) {
   const { bookings, flights, credits, now } = input;
+  const supabase = await createSupabaseServerClient();
   return pendencias({
-    alerts: computeAlerts({ bookings, flights, credits, now, homeCity: input.homeCity }),
+    alerts: alertasDaPessoa({
+      bookings,
+      flights,
+      credits,
+      now,
+      homeCity: input.homeCity,
+      rotina: rotinaDe(input.monitores, input.homeCity),
+    }),
     flights,
     credits,
     proximoId: input.proximoId,
@@ -59,5 +72,12 @@ export async function avisos(input: {
       holidays: input.holidays,
     }),
     semValor: bookings.filter(semValor).length,
+    mudancas: await mudancasPendentes(supabase, input.userId, { bookings, flights }, now).catch(
+      async (e) => {
+        // Os outros avisos continuam na tela; a falha fica no registro.
+        await registrarFalha("inicio:mudancas-de-voo", e);
+        return [];
+      },
+    ),
   });
 }

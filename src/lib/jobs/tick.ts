@@ -5,7 +5,8 @@ import { limparConsumoAntigo } from "@/lib/extract/consumo";
 import { holidaysAround, overridesFromRows } from "@/lib/holidays";
 import { listDecryptedKeys } from "@/lib/integrations/repo";
 import { gmailHealth } from "@/lib/mail/accounts";
-import { advanceRunningScans, syncAccounts, syncFoundEvent } from "@/lib/mail/scan";
+import { advanceRunningScans, syncAccounts } from "@/lib/mail/scan";
+import { avisosDoGmail } from "@/lib/mail/mudancas-repo";
 import { gmailExpiredEvent } from "@/lib/mail/status";
 import { getConfig, setConfig } from "@/lib/notify/config";
 import {
@@ -29,6 +30,7 @@ import {
 import { avisosDoGoogleParado } from "@/lib/prices/google-situacao";
 import { lerRegraGravada } from "@/lib/prices/linha";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
+import { rotinaDe } from "@/lib/semanas/semanas";
 import { avisosDoResumo } from "@/lib/semanas/repo";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { exigir } from "@/lib/supabase/exigir";
@@ -104,7 +106,7 @@ export async function runTick(
     admin
       .from("price_monitors")
       .select(
-        "id, user_id, name, kind, origin, destination, rule, horizon_weeks, active, long_weekend",
+        "id, user_id, name, kind, origin, destination, rule, horizon_weeks, active, long_weekend, created_at",
       )
       .eq("active", true),
     admin.from("holiday_overrides").select("user_id, action, date, event_key, name, kind"),
@@ -197,7 +199,7 @@ export async function runTick(
         flights: userFlights,
         credits: creditsBy.get(userId) ?? [],
         now,
-        homeCity: p.home_city ?? null,
+        ...casaERotina(p.home_city, monitorsBy.get(userId)),
       });
       try {
         const localToday = utcToLocal(now, tz).slice(0, 10);
@@ -457,40 +459,14 @@ async function dailyRetention(
   }
 }
 
-/**
- * Avisos "Passagens novas no Gmail": sincronizações concluídas nos últimos 2 dias
- * que deixaram candidatos pendentes (um aviso por sincronização).
- */
-async function syncFoundEvents(admin: SupabaseClient, now: string) {
-  const since = new Date(Date.parse(now) - 2 * 86_400_000).toISOString();
-  const out = new Map<string, NotifyEvent[]>();
-  const { data: scans, error } = await admin
-    .from("mail_scans")
-    .select("id, user_id, created_at")
-    .eq("kind", "sync")
-    .eq("status", "review")
-    .gte("finished_at", since)
-    .limit(50);
-  if (error) return out;
-  for (const sc of scans ?? []) {
-    const { data } = await admin
-      .from("import_candidates")
-      .select("id")
-      .eq("user_id", sc.user_id)
-      .eq("status", "pending")
-      .gte("created_at", sc.created_at);
-    if (!data?.length) continue;
-    const userId = sc.user_id as string;
-    out.set(userId, [...(out.get(userId) ?? []), syncFoundEvent(sc.id as string, data.length)]);
-  }
-  return out;
-}
-
 /** Avisos com leitura própria: achados do Gmail, Google Flights parado e resumo de domingo. */
 async function avisosExtras(admin: SupabaseClient, now: string) {
   const nenhum = () => new Map<string, NotifyEvent[]>();
   const [gmail, google, resumo] = await Promise.all([
-    syncFoundEvents(admin, now).catch(nenhum),
+    avisosDoGmail(admin, now).catch(async (e) => {
+      await registrarFalha("agendador:gmail-avisos", e);
+      return nenhum();
+    }),
     avisosDoGoogleParado(admin, now).catch(async (e) => {
       await registrarFalha("agendador:google-parado", e);
       return nenhum();
@@ -503,16 +479,27 @@ async function avisosExtras(admin: SupabaseClient, now: string) {
   return (userId: string) => [gmail, google, resumo].flatMap((a) => a.get(userId) ?? []);
 }
 
+/** A cidade de casa e a rotina (monitores semanais) da pessoa, para os avisos de viagem. */
+function casaERotina(homeCity: string | null | undefined, monitores: HolidayMonitor[] = []) {
+  const casa = homeCity ?? null;
+  return { homeCity: casa, rotina: rotinaDe(monitores, casa) };
+}
+
 /** Para `.catch(...)`: grava a falha no registro e devolve o `{ error }` do resultado do ciclo. */
 /**
  * Monitores para os avisos de feriado, com a regra conferida (P27). Regra fora do
  * formato: o monitor fica de fora dos avisos e a falha vai para o registro.
  */
 async function monitoresDosAvisos(
-  linhas: (Omit<HolidayMonitor, "rule"> & { rule: unknown; user_id: string })[],
+  linhas: (Omit<HolidayMonitor, "rule"> & {
+    rule: unknown;
+    user_id: string;
+    created_at: string;
+  })[],
 ): Promise<(HolidayMonitor & { user_id: string })[]> {
   const lidos: (HolidayMonitor & { user_id: string })[] = [];
-  for (const m of linhas) {
+  // Do mais antigo ao mais novo, como nas telas: o primeiro diz qual é a rotina.
+  for (const m of [...linhas].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     try {
       const rule = lerRegraGravada(m.rule, m.id);
       lidos.push({ ...m, origin: m.origin.trim(), destination: m.destination.trim(), rule });

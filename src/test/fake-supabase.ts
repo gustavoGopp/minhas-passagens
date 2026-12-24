@@ -142,6 +142,8 @@ class Query implements PromiseLike<{
       );
     }
     if (this.max != null) out = out.slice(0, this.max);
+    const count = out.length;
+    if (this.op === "select") out = out.slice(0, this.db.maxLinhas);
     const data = this.op === "select" || this.returning ? out.map((r) => ({ ...r })) : null;
     if (this.one) {
       if (!out.length)
@@ -150,7 +152,7 @@ class Query implements PromiseLike<{
           : { data: null, error: null };
       return { data: { ...out[0] }, error: null };
     }
-    return { data, error: null, count: out.length };
+    return { data, error: null, count };
   }
 
   then<A, B>(
@@ -169,6 +171,8 @@ class Query implements PromiseLike<{
 
 export class FakeDb {
   private tables = new Map<string, Row[]>();
+  /** Teto de linhas por leitura; a API do Supabase tem um de 1.000. */
+  maxLinhas = Infinity;
   rows(t: string) {
     if (!this.tables.has(t)) this.tables.set(t, []);
     return this.tables.get(t)!;

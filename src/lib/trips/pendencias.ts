@@ -87,6 +87,8 @@ export function pendencias(input: {
   alvos: { id: string; nome: string; cents: number }[];
   /** Quantas passagens estão sem valor, pela mesma conta de Gastos (issue 120). */
   semValor?: number;
+  /** Voos que um e-mail ainda não conferido diz que mudaram ou foram cancelados. */
+  mudancas?: { key: string; titulo: string; texto: string }[];
 }): LinhaPendencia[] {
   const voo = new Map(input.flights.map((f) => [f.id, f]));
   const out: LinhaPendencia[] = [];
@@ -171,6 +173,17 @@ export function pendencias(input: {
       href: `/app/monitor/${m.id}`,
     });
 
+  // Vêm antes dos outros problemas: o horário que o app mostra pode estar errado.
+  out.unshift(
+    ...(input.mudancas ?? []).map((m): LinhaPendencia => ({
+      key: m.key,
+      tipo: "problema",
+      texto: `${m.titulo}. ${m.texto}`,
+      acao: "Conferir",
+      href: "/app/passagens/importar",
+    })),
+  );
+
   const n = input.semValor ?? 0;
   if (n)
     out.push({
@@ -209,6 +222,19 @@ function linhaDoAviso(
         texto: `${a.title}: ${a.detail.replace(/^Só /, "").replace(/ entre.*$/, "")}`,
         acao: "Ver",
         href: `/app/passagens/${a.bookingIds[0]}`,
+      };
+    case "repeated_leg":
+      return {
+        key: a.key,
+        tipo: "problema",
+        texto: `${a.title}. Cancele a que não for usar.`,
+        acao: "Ver",
+        href: `/app/passagens/${a.bookingIds[0]}`,
+        outroMeio: {
+          qual: "trecho",
+          flightId: a.flightIds[a.flightIds.length - 1],
+          rotulo: / idas /.test(a.title) ? "Voltei por outro meio" : "Fui por outro meio",
+        },
       };
     case "missing_leg":
       return {

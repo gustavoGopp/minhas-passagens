@@ -1,4 +1,5 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { planLegChanges, type BookingRow, type FlightRow, type rowsFromDraft } from "./draft";
 
@@ -11,8 +12,10 @@ const FLIGHT_COLS =
 
 export async function listTrips(
   userId: string,
+  /** O agendador não tem sessão: passa o cliente do servidor. */
+  client?: SupabaseClient,
 ): Promise<{ bookings: BookingRow[]; flights: FlightRow[] }> {
-  const supabase = await createSupabaseServerClient();
+  const supabase = client ?? (await createSupabaseServerClient());
   const [b, f] = await Promise.all([
     supabase.from("bookings").select(BOOKING_COLS).eq("user_id", userId),
     supabase.from("flights").select(FLIGHT_COLS).eq("user_id", userId).order("departs_at"),
@@ -27,8 +30,11 @@ export async function listTrips(
  * carimba `updated_at` sozinho a cada gravação. A importação usa para não deixar um
  * e-mail antigo desfazer uma mudança mais nova.
  */
-export async function ultimasMudancas(userId: string): Promise<Map<string, string>> {
-  const supabase = await createSupabaseServerClient();
+export async function ultimasMudancas(
+  userId: string,
+  client?: SupabaseClient,
+): Promise<Map<string, string>> {
+  const supabase = client ?? (await createSupabaseServerClient());
   const [b, f] = await Promise.all([
     supabase.from("bookings").select("id, updated_at").eq("user_id", userId),
     supabase.from("flights").select("booking_id, updated_at").eq("user_id", userId),

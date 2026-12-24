@@ -1,7 +1,9 @@
 import { airportTimeZone } from "@/lib/airports";
 import { checkinReminderTimes, checkinRule, checkinState } from "@/lib/trips/checkin";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
-import { activeFlights, computeAlerts, type CreditRow } from "@/lib/trips/rules";
+import { alertasDaPessoa } from "@/lib/semanas/repetidas";
+import type { Rotina } from "@/lib/semanas/semanas";
+import { activeFlights, type CreditRow } from "@/lib/trips/rules";
 import { formatInZone } from "@/lib/trips/time";
 
 export interface NotifyEvent {
@@ -38,6 +40,8 @@ export function dueEvents(input: {
   credits: CreditRow[];
   now: string;
   homeCity?: string | null;
+  /** Sem ela, não há aviso de passagem repetida na semana. */
+  rotina?: Rotina | null;
 }): NotifyEvent[] {
   const now = Date.parse(input.now);
   const bookings = new Map(input.bookings.map((b) => [b.id, b]));
@@ -70,7 +74,7 @@ export function dueEvents(input: {
     }
   }
 
-  for (const a of computeAlerts(input)) {
+  for (const a of alertasDaPessoa({ ...input, rotina: input.rotina ?? null })) {
     if (a.type === "checkin") continue; // coberto acima
     if (a.type === "check_date") continue; // conferência de dados: só na tela, sem e-mail
     events.push({

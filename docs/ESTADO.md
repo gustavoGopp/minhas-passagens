@@ -2,7 +2,7 @@
 
 Teto de uma tela (60 linhas, conferido por teste). Aqui fica só o que está em aberto. Decisões estão em `DECISOES.md`, pendências nas issues do GitHub e o histórico no Git.
 
-Atualizado em 23/12/2026. O trabalho com sessões de agente voltou; `SEM-SESSOES.md` vale se ele parar de novo.
+Atualizado em 24/12/2026. O trabalho com sessões de agente voltou; `SEM-SESSOES.md` vale se ele parar de novo.
 
 ## Onde estamos
 
@@ -13,7 +13,8 @@ Atualizado em 23/12/2026. O trabalho com sessões de agente voltou; `SEM-SESSOES
 - **Entrega de confiabilidade (23/12):** tabelas aprovadas em https://claude.ai/artifact/5oGC9FsbvNHZKcjakfNL4Y. Dois monitores no mesmo voo dividem a busca e o aviso (129); limite do Google e chave recusada aparecem em Preços, com um aviso por mês (119); falha de busca vai para o registro (131); trecho faltando antes de intervalo longo (121); menos alarme falso (128); passagens sem valor em "Precisa de você" (120); taxa à parte em compra em dinheiro é erro no corretor (116). Trouxe também os PRs 159, 163, 166 e 167.
 - **Entrega das semanas (24/12):** painel "Próximas semanas" no Início e em `/app/semanas`; o que já foi comprado sai dos avisos de preço e das buscas no Google; resumo de domingo às 9h. Tabelas em https://claude.ai/artifact/8JpEQ9XFrDbfo8ito1tdGT. Não há como dizer "não viajo nesta semana" nem desligar só o resumo: os dois pedem mudança no banco.
 - **Entrega visual (24/12):** as mesmas regras, com telas mais limpas: próximo voo em menos linhas, ações sem sublinhado, barras em Gastos, topo igual em todas as telas.
-- **Próxima entrega:** a definir com o dono; as três que ele pediu em 23/12 estão feitas.
+- **Entrega dos e-mails de mudança e da passagem repetida (24/12, issue 123):** tabela aprovada pelo dono no chat, nos testes de `src/lib/semanas/repetidas.test.ts`, `src/lib/mail/mudancas.test.ts` e `src/lib/mail/prefiltro.test.ts`. A leitura automática do Gmail estava parada desde 22/12, com 1.154 e-mails na fila e nenhuma falha registrada; causa provável: um e-mail apagado prendia a fila. Depois da publicação, conferir com `gmail.sql` e `falhas.sql` (origem `agendador:gmail-busca`). A extração nunca leu um e-mail real de mudança de voo (issue 57). Limites: e-mails de uma leitura que terminou em erro não voltam para a fila; ida com conexão mais ida direta na mesma semana não é reconhecida como repetida.
+- **Próxima entrega:** a definir com o dono.
 - **Avisos:** anotados como "enviando" antes de sair, 5 testes de envio por dia (PR 112) e 3 casos raros dos avisos de preço corrigidos (PR 141).
 - **Telas (auditoria de 03/12, https://claude.ai/artifact/MEzs1Vsw8WFaYymc1FNjDq):** 3 graves e 6 médios no ar (PRs 138, 140, 145, 146, 147, 149, 150, 152 e 154); leves em 3 PRs (157, 158 e o do monitor e do Piloto). O que ficou sem fazer está na descrição do último deles.
 - **Velocidade (PR 156):** medida em 04/12. Banco (us-east-1) e funções da Vercel (iad1) já estão na mesma região; cada troca de tela leva de 0,3 a 0,45 s mais a viagem Brasil–Estados Unidos. Não há defeito de lentidão; cache de dados foi avaliado e recusado (risco de dado velho). O passo grande seria levar banco e servidor juntos para São Paulo.
@@ -34,7 +35,7 @@ Atualizado em 23/12/2026. O trabalho com sessões de agente voltou; `SEM-SESSOES
 ## Em aberto
 
 - Pendências em ordem de valor: seção 6 de `SEM-SESSOES.md`. As issues 116 a 136 vêm da auditoria de 03/12 (https://claude.ai/artifact/9FPG5gx1zUbGkjxgXqpxfa).
-- Importação: limites conhecidos numa issue de 04/12; pré-filtro descarta e-mail de alteração de voo (123); remetentes da Azul e da Trip.com sem conferência com e-mail real (56); gabarito sem remarcação e cancelamento (57); valor da Zupper vazio (58).
+- Importação: limites conhecidos numa issue de 04/12; remetentes da Azul e da Trip.com sem conferência com e-mail real (56); gabarito sem remarcação e cancelamento (57); valor da Zupper vazio (58).
 - O texto de erro em inglês ainda é gravado em `src/lib/prices/repo.ts` e `src/lib/mail/scan.ts`; a tela traduz ao mostrar (PR 145).
 - A tela do Piloto de preços mostra a comparação do modelo antigo (14 dias); só o texto foi atualizado.
 - M7, e-mail de entrada: depende de comprar um domínio `.com.br`.

@@ -47,6 +47,13 @@ export class GmailError extends Error {
   }
 }
 
+/** O Gmail respondeu, mas não no formato da API. */
+export class GmailFormatoError extends Error {
+  constructor() {
+    super("Gmail: resposta fora do formato");
+  }
+}
+
 const objetoSchema = z.record(z.string(), z.unknown());
 
 async function get(path: string, token: string, f: FetchLike) {
@@ -57,7 +64,7 @@ async function get(path: string, token: string, f: FetchLike) {
   if (!res.ok) throw new GmailError(res.status, `Gmail respondeu ${res.status}`);
   // Cada leitor abaixo confere os campos que usa; aqui só se exige um objeto.
   const lido = objetoSchema.safeParse(await res.json());
-  if (!lido.success) throw new Error("Gmail: resposta fora do formato");
+  if (!lido.success) throw new GmailFormatoError();
   return lido.data;
 }
 
@@ -132,7 +139,7 @@ const partSchema: z.ZodType<Part> = z.lazy(() =>
 function lerPayload(j: Record<string, unknown>): Part {
   if (j.payload == null) return {};
   const lido = partSchema.safeParse(j.payload);
-  if (!lido.success) throw new Error("Gmail: resposta fora do formato");
+  if (!lido.success) throw new GmailFormatoError();
   return lido.data;
 }
 

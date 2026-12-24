@@ -24,7 +24,6 @@ export const TETO_DE_FUNCAO = 150;
 export const TETOS_HERDADOS = {
   "src/lib/holidays/hebrew.ts": 157,
   "src/lib/jobs/tick.ts": 229,
-  "src/lib/mail/scan.ts": 160,
 };
 
 const tamanhoDeFuncao = (max) => [
