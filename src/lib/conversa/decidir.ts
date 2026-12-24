@@ -325,7 +325,11 @@ function viagens(frase: string, dito: Dito, e: Entendido, c: Contexto): Decisao 
     blocos.push(nota(`E mais ${achadas.length - lista.length}, em Passagens.`));
   // "Próximo voo para tal lugar" pode não ser o primeiro da lista: diz o que vem antes.
   if (proximo && servem[0] && !achadas.includes(servem[0]))
-    blocos.push(nota(`Antes dela: ${rota(servem[0])}, ${quando(servem[0], c.now)}.`));
+    blocos.push(
+      nota(
+        `Antes dela: ${rota(servem[0])}, ${quando(servem[0], c.now)}, ${viagem(servem[0], c.now).quem}.`,
+      ),
+    );
   const texto = lista.length === 1 ? "Esta é a viagem:" : "Estas são as viagens:";
   return resposta(incerta ? "Não achei bem assim. Veja se é isto:" : texto, {
     blocos,

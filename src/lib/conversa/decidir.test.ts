@@ -5,7 +5,7 @@ import { proximasSemanas, rotinaDe } from "@/lib/semanas/semanas";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { spendByMonth } from "@/lib/trips/reports";
 import { montarContexto, paraOModelo, type MonitorDaConversa } from "./contexto";
-import type { Bloco } from "./blocos";
+import { viagem, type Bloco } from "./blocos";
 import { antesQueVale, decidir as decidirEmBlocos } from "./decidir";
 import { entendidoSchema, type Entendido } from "./schema";
 
@@ -675,7 +675,7 @@ describe("a IA aponta errado", () => {
     expect(ver("Quando é meu próximo voo?", "v3")).toMatchObject({
       linhas: [
         expect.stringContaining("13/01/2027"),
-        expect.stringMatching(/^Antes dela.*04\/01\/2027/),
+        expect.stringMatching(/^Antes dela.*04\/01\/2027.*, (Azul|Gol|LATAM|Ônibus)/),
       ],
     });
     expect(ver("Tenho voo dia 15?", "v1")).toMatchObject({
@@ -1009,5 +1009,22 @@ describe("na hora, só o pedido claro", () => {
       contexto([], [], [passagem("a")]),
     );
     expect(JSON.stringify(d)).toMatch(/total de 2026 inteiro/);
+  });
+});
+
+describe("a viagem na resposta", () => {
+  const f = {
+    origin: "SDU",
+    destination: "CGH",
+    departs_at: "2027-01-03T21:00:00Z",
+    airline: "AD",
+    flight_number: "6406",
+  };
+  it.each([
+    ["2026-12-24T12:00:00Z", "dom., 03/01/2027", "Daqui a 10 dias"],
+    ["2027-01-02T12:00:00Z", "dom., 03/01", "Amanhã"],
+    ["2027-01-03T12:00:00Z", "dom., 03/01", "Hoje"],
+  ])("em %s: %s, %s", (now, dia, falta) => {
+    expect(viagem(f, now)).toMatchObject({ dia, hora: "18:00", rota: "SDU → CGH", falta });
   });
 });

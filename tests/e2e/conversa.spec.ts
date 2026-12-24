@@ -103,22 +103,55 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
 
     // Falado: o texto aparece enquanto ouve e vai sozinho quando a pessoa para.
     const microfone = fale.getByRole("button", { name: "Falar" });
-    const ouvir = (evento: { frase?: string; erro?: string }) =>
-      page.evaluate(({ frase, erro }) => {
+    const ouvir = (evento: { frase?: string; erro?: string; provisorio?: boolean }) =>
+      page.evaluate(({ frase, erro, provisorio }) => {
         const f = (window as unknown as { falso: Record<string, (e?: unknown) => void> }).falso;
-        if (frase) f.onresult({ resultIndex: 0, results: [[{ transcript: frase }]] });
+        if (frase)
+          f.onresult({
+            resultIndex: 0,
+            results: [Object.assign([{ transcript: frase }], { isFinal: !provisorio })],
+          });
         if (erro) f.onerror({ error: erro });
         if (erro || !frase) f.onend();
       }, evento);
     await microfone.click();
     await ouvir({ erro: "not-allowed" });
     await expect(fale.getByText(/não liberou o microfone/)).toBeVisible();
+    // O aviso não esconde a resposta que já estava na tela.
+    await expect(fale.getByText("SDU → SSA")).toBeVisible();
+    // Corrigiu à mão enquanto ouvia: o microfone fecha e nada vai sozinho.
+    const campo = fale.getByLabel("Fale com o app");
+    await microfone.click();
+    await ouvir({ frase: "Não viajo na semana do dia 4" });
+    await campo.fill("Não viajo na semana do dia 14");
+    await expect(microfone).toHaveAttribute("aria-pressed", "false");
+    await ouvir({});
+    await expect(campo).toHaveValue("Não viajo na semana do dia 14");
+    // O navegador não deu a frase por certa: fica no campo, para a pessoa enviar.
+    await microfone.click();
+    await ouvir({ frase: "Não viajo", provisorio: true });
+    await ouvir({});
+    await expect(fale.getByText(/Confira o que eu ouvi/)).toBeVisible();
+    await expect(campo).toHaveValue("Não viajo");
+    expect(await marcas()).toBe(0);
     await microfone.click();
     await ouvir({ frase: "Comprei ônibus, 120 reais" });
     await expect(fale.getByLabel("Fale com o app")).toHaveValue("Comprei ônibus, 120 reais");
     await expect(microfone).toHaveAttribute("aria-pressed", "true");
     await conferirTela(page, info, "conversa-6-ouvindo");
+    // Enquanto a resposta não vem, aparece a frase de agora, não a anterior.
+    let soltar = () => {};
+    const preso = new Promise<void>((r) => (soltar = r));
+    await page.route("**/app", async (rota) => {
+      if (rota.request().method() === "POST") await preso;
+      await rota.continue();
+    });
     await microfone.click();
+    await expect(fale.getByText("Um momento…")).toBeVisible();
+    await expect(fale.getByText("Você: “Comprei ônibus, 120 reais”")).toBeVisible();
+    soltar();
+    await expect(fale.getByText("Confira antes de salvar:")).toBeVisible();
+    await page.unroute("**/app");
     await expect(fale.getByText("Você: “Comprei ônibus, 120 reais”")).toBeVisible();
     await expect(fale.getByText(/^R\$\s120,00$/)).toBeVisible();
     await conferirTela(page, info, "conversa-3-compra");
@@ -128,7 +161,11 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
       (await admin().from("bookings").select("status").eq("user_id", ana.id)).data;
     expect(await passagens()).toHaveLength(1);
     await dizer("Comprei ônibus, R$ 120");
+    // Salvar com o microfone aberto fecha o microfone.
+    await microfone.click();
+    await ouvir({ frase: "Cancelei" });
     await fale.getByRole("button", { name: "Salvar" }).click();
+    await expect(microfone).toHaveAttribute("aria-pressed", "false");
     await expect(fale.getByText("Passagem salva.")).toBeVisible();
     expect(await passagens()).toHaveLength(2);
 

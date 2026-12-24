@@ -22,7 +22,7 @@ export default function PrivacidadePage() {
       <h1 className="font-placa text-texto-forte text-3xl font-semibold tracking-tight">
         Política de Privacidade
       </h1>
-      <p className="text-apagado text-sm">Atualizada em 3 de novembro de 2026.</p>
+      <p className="text-apagado text-sm">Atualizada em 24 de dezembro de 2026.</p>
 
       <p className={p}>
         O Minhas Passagens é um app pessoal, de código aberto, que organiza passagens aéreas,
@@ -72,8 +72,8 @@ export default function PrivacidadePage() {
       </p>
       <p className={p}>
         O botão de microfone usa o reconhecimento de voz do navegador: quem ouve e transcreve é a
-        empresa do navegador (o Google, no Chrome; a Apple, no Safari). O app não recebe nem guarda
-        o áudio, só o texto.
+        empresa do navegador (o Google, no Chrome; a Apple, no Safari). O app não recebe o áudio, só
+        o texto, que também não fica guardado.
       </p>
 
       <h2 className={h2}>Onde ficam os dados</h2>

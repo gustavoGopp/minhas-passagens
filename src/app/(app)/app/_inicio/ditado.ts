@@ -40,8 +40,15 @@ const ERROS: Record<string, string> = {
 const nuncaMuda = () => () => {};
 const construtor = () => window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
-/** `aoOuvir`: o texto até agora. `aoTerminar`: a frase inteira, quando a pessoa para de falar. */
-export function useDitado(aoOuvir: (texto: string) => void, aoTerminar: (texto: string) => void) {
+/**
+ * `aoOuvir`: o texto até agora. `aoTerminar`: a frase inteira, quando a pessoa para de falar.
+ * Frase longa demais ou que o navegador não deu por certa fica no campo, para a pessoa enviar.
+ */
+export function useDitado(
+  maximo: number,
+  aoOuvir: (texto: string) => void,
+  aoTerminar: (texto: string) => void,
+) {
   const existe = useSyncExternalStore(
     nuncaMuda,
     () => Boolean(construtor()),
@@ -73,6 +80,7 @@ export function useDitado(aoOuvir: (texto: string) => void, aoTerminar: (texto: 
     if (!Reconhecer || atual.current) return;
     const r = new Reconhecer();
     let dito = "";
+    let certo = false;
     let falhou = "";
     r.lang = "pt-BR";
     r.interimResults = true;
@@ -82,6 +90,7 @@ export function useDitado(aoOuvir: (texto: string) => void, aoTerminar: (texto: 
       dito = Array.from(e.results, (x) => x[0]?.transcript ?? "")
         .join("")
         .trim();
+      certo = Array.from(e.results).every((x) => x.isFinal);
       aoOuvir(dito);
     };
     r.onerror = (e) => {
@@ -92,8 +101,10 @@ export function useDitado(aoOuvir: (texto: string) => void, aoTerminar: (texto: 
       atual.current = null;
       setOuvindo(false);
       if (falhou) setErro(falhou);
-      else if (dito) aoTerminar(dito);
-      else setErro(ERROS["no-speech"]);
+      else if (!dito) setErro(ERROS["no-speech"]);
+      else if (dito.length > maximo) setErro("Ficou longo demais. Encurte e toque em Enviar.");
+      else if (!certo) setErro("Confira o que eu ouvi e toque em Enviar.");
+      else aoTerminar(dito);
     };
     atual.current = r;
     setErro("");
@@ -113,7 +124,16 @@ export function useDitado(aoOuvir: (texto: string) => void, aoTerminar: (texto: 
     erro,
     comecar,
     /** Terminou de falar: envia o que ouviu. */
-    parar: () => atual.current?.stop(),
+    parar() {
+      const r = atual.current;
+      r?.stop();
+      // Há navegador que não avisa o fim: sem isto, ficaria "Ouvindo…" para sempre.
+      setTimeout(() => {
+        if (!r || atual.current !== r) return;
+        r.onend?.();
+        r.abort();
+      }, 3000);
+    },
     largar,
   };
 }

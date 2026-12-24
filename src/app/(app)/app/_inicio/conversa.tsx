@@ -31,28 +31,23 @@ export function Conversa() {
     if (estado.antes && !estado.erro) campoRef.current?.focus();
   }, [estado]);
 
-  function mandar(fd: FormData) {
-    setEnviada(String(fd.get("frase") ?? "").trim());
-    agir(fd);
-  }
-  const ditado = useDitado(
-    (texto) => setFrase(texto.slice(0, MAX_FRASE)),
-    (texto) => {
-      const fd = new FormData();
-      fd.set("passo", "frase");
-      fd.set("frase", texto.slice(0, MAX_FRASE));
-      startTransition(() => mandar(fd));
-    },
-  );
-  /** Escreveu e enviou com o microfone aberto: vale o que está no campo. */
-  function enviar(fd: FormData) {
-    ditado.largar();
-    mandar(fd);
-  }
+  const ditado = useDitado(MAX_FRASE, setFrase, (texto) => {
+    const fd = new FormData();
+    fd.set("passo", "frase");
+    fd.set("frase", texto);
+    // Fora da transição: dentro dela, o React só mostraria a frase depois da resposta.
+    setEnviada(texto);
+    startTransition(() => agir(fd));
+  });
 
   return (
-    <section aria-labelledby="fale" className="flex flex-col gap-2">
-      <form action={enviar} className="flex flex-col gap-1">
+    // Qualquer envio daqui (a frase, Salvar, Desfazer) fecha o microfone: nada vai depois, sozinho.
+    <section
+      aria-labelledby="fale"
+      className="flex flex-col gap-2"
+      onSubmit={() => ditado.largar()}
+    >
+      <form action={agir} onSubmit={() => setEnviada(frase.trim())} className="flex flex-col gap-1">
         <input type="hidden" name="passo" value="frase" />
         <label
           id="fale"
@@ -68,7 +63,11 @@ export function Conversa() {
               id="frase"
               name="frase"
               value={frase}
-              onChange={(ev) => setFrase(ev.target.value)}
+              onChange={(ev) => {
+                // Corrigiu à mão: vale o que está escrito, e a pessoa é quem envia.
+                ditado.largar();
+                setFrase(ev.target.value);
+              }}
               maxLength={MAX_FRASE}
               autoComplete="off"
               enterKeyHint="send"
@@ -101,10 +100,9 @@ export function Conversa() {
               : "Escreva ou dite pelo microfone do teclado."}
         </p>
       </form>
-      <div role="status" className="flex flex-col">
-        {ditado.erro ? (
-          <Estado tom="confira">{ditado.erro}</Estado>
-        ) : esperando ? (
+      <div role="status" className="flex flex-col gap-2">
+        {ditado.erro ? <Estado tom="confira">{ditado.erro}</Estado> : null}
+        {esperando ? (
           <div className={cartao}>
             {enviada ? <Dito frase={enviada} /> : null}
             <p className="text-texto-medio">Um momento…</p>
