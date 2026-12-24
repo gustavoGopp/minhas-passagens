@@ -9,6 +9,8 @@ const LABEL: Record<string, string> = {
   processing: "Lendo as passagens com IA…",
 };
 
+const ESPERA_MS = 5_000;
+
 /** Mantém a varredura andando enquanto a tela está aberta (o agendador continua se fechar). */
 export function ScanRunner({ initial }: { initial: string }) {
   const router = useRouter();
@@ -19,12 +21,19 @@ export function ScanRunner({ initial }: { initial: string }) {
     running.current = true;
     (async () => {
       let errors = 0;
+      let parado = false;
+      let antes: ProgressState = { status: "", total: 0, done: 0 };
       while (running.current) {
+        // Nada andou (teto do dia, outra rodada terminando): não insiste sem parar.
+        if (parado) await new Promise((ok) => setTimeout(ok, ESPERA_MS));
+        if (!running.current) break;
         const r = await advanceScanAction().catch(() => null);
         if (!r) {
           if (++errors > 3) break;
           continue;
         }
+        parado = r.status === antes.status && r.done === antes.done;
+        antes = r;
         setP(r);
         if (!["listing", "filtering", "processing"].includes(r.status)) {
           router.refresh();

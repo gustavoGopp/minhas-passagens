@@ -466,6 +466,36 @@ describe("sincronização contínua", () => {
       expect(nova.status).toBe("listing");
       expect(["m5", "m6"].map(scanDe)).toEqual([nova.id, nova.id]);
     });
+
+    it("a leitura automática que vira busca completa também leva; a já confirmada, não", async () => {
+      account();
+      parada({ status: "cancelled" }, "m5");
+      const atual = parada({ status: "processing", created_at: "2026-11-09T00:00:00Z" });
+      await startScan(db.client(), "u1");
+      expect(db.rows("mail_scans").at(-1)).toMatchObject({ kind: "full", status: "listing" });
+      expect(scanDe("m5")).toBe(atual);
+      // Confirmada e lendo: nada entra sem o custo passar pela pessoa.
+      db.rows("mail_scans").at(-1)!.status = "processing";
+      const m6 = db.rows("mail_messages").at(-1)!;
+      m6.scan_id = "velha-0";
+      await startScan(db.client(), "u1");
+      expect(m6.scan_id).toBe("velha-0");
+    });
+
+    it("virou busca completa no meio de um lote: espera a confirmação, não vai para a IA", async () => {
+      account();
+      const id = parada({ status: "filtering" }, "m5");
+      const linha = db.rows("mail_scans").find((s) => s.id === id)!;
+      const vira = (async (input: RequestInfo | URL) => {
+        if (String(input).includes("format=metadata")) linha.kind = "full";
+        return semNovos(input);
+      }) as typeof fetch;
+      await advanceRunningScans(db.client(), Date.now() + 5_000, vira);
+      expect(linha.status).toBe("filtering");
+      await advanceRunningScans(db.client(), Date.now() + 5_000, vira);
+      expect(linha.status).toBe("awaiting_confirmation");
+      expect(extract).not.toHaveBeenCalled();
+    });
   });
 
   it("histórico vencido: guarda o marcador novo, para não refazer a busca de 30 dias sempre", async () => {

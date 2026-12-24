@@ -95,7 +95,7 @@ export async function latestScan(admin: SupabaseClient, userId: string): Promise
 export async function startScan(admin: SupabaseClient, userId: string): Promise<void> {
   const current = await latestScan(admin, userId);
   if (current && ACTIVE_STATUSES.includes(current.status)) {
-    if (current.kind === "sync")
+    if (current.kind === "sync") {
       await setScan(admin, current.id, {
         kind: "full",
         status: "listing",
@@ -103,6 +103,8 @@ export async function startScan(admin: SupabaseClient, userId: string): Promise<
         page_token: null,
         last_error: null,
       });
+      await levarSobras(admin, userId, current.id);
+    }
     return;
   }
   const { data, error } = await admin
@@ -112,15 +114,21 @@ export async function startScan(admin: SupabaseClient, userId: string): Promise<
     .single();
   if (error && /duplicate key/i.test(error.message)) return;
   if (error || !data) throw new Error(`mail_scans: ${error?.message}`);
-  // O que ficou na fila de leituras paradas entra nesta: a busca não lista de novo o que já
-  // foi visto, e aqui o custo passa pela confirmação da pessoa.
+  await levarSobras(admin, userId, data.id as string);
+}
+
+/**
+ * O que ficou na fila de leituras paradas entra na busca completa que começa: ela não lista de
+ * novo o que já foi visto, e nela o custo passa pela confirmação da pessoa.
+ */
+async function levarSobras(admin: SupabaseClient, userId: string, scanId: string) {
   exigir(
     await admin
       .from("mail_messages")
-      .update({ scan_id: data.id })
+      .update({ scan_id: scanId })
       .eq("user_id", userId)
       .in("status", NA_FILA)
-      .neq("scan_id", data.id),
+      .neq("scan_id", scanId),
     "mail_messages",
   );
 }
@@ -139,13 +147,10 @@ async function mudarEtapa(
   id: string,
   de: ScanStatus,
   patch: Partial<ScanRow>,
+  tipo?: ScanRow["kind"],
 ): Promise<boolean> {
-  const { data, error } = await admin
-    .from("mail_scans")
-    .update(patch)
-    .eq("id", id)
-    .eq("status", de)
-    .select("id");
+  const muda = admin.from("mail_scans").update(patch).eq("id", id).eq("status", de);
+  const { data, error } = await (tipo ? muda.eq("kind", tipo) : muda).select("id");
   if (error) throw new Error(`mail_scans: ${error.message}`);
   return Boolean(data?.length);
 }
@@ -234,11 +239,8 @@ export async function advanceScan(
   } catch (e) {
     // Só o acesso encerrado para a leitura. Google fora do ar: a fila espera a próxima rodada.
     if (!(e instanceof OAuthError && e.revoked)) throw e;
-    await mudarEtapa(admin, scan.id, scan.status, {
-      status: "error",
-      last_error: (e as Error).message.slice(0, 300),
-    });
-    return "error";
+    const erro = { status: "error" as const, last_error: (e as Error).message.slice(0, 300) };
+    return (await mudarEtapa(admin, scan.id, scan.status, erro)) ? "error" : scan.status;
   }
   let status = scan.status;
   let queryIndex = scan.query_index;
@@ -246,9 +248,14 @@ export async function advanceScan(
 
   const falharam = new Map<string, unknown>();
   while (clock() < deadline) {
-    // Relê o estado a cada passo: "Cancelar" na tela (ou outra chamada) vale na hora.
-    const fresh = await admin.from("mail_scans").select("status").eq("id", scan.id).maybeSingle();
-    if (fresh.data && fresh.data.status !== status) return fresh.data.status as ScanStatus;
+    // Relê o estado a cada passo: "Cancelar" e "busca completa" na tela valem na hora.
+    const { data: agora } = await admin
+      .from("mail_scans")
+      .select("status, kind")
+      .eq("id", scan.id)
+      .maybeSingle();
+    if (agora && (agora.status !== status || (scan.kind && agora.kind !== scan.kind)))
+      return agora.status as ScanStatus;
     if (status === "listing") {
       const queries = scanQueries();
       const page = await listMessageIds(token, queries[queryIndex], pageToken, f);
@@ -281,7 +288,8 @@ export async function advanceScan(
         const temCandidato = (counts.candidate ?? 0) + (counts.processing ?? 0) > 0;
         const seguinte = scan.kind === "sync" ? "processing" : "awaiting_confirmation";
         const nova = temCandidato
-          ? (await mudarEtapa(admin, scan.id, "filtering", { status: seguinte })) && seguinte
+          ? (await mudarEtapa(admin, scan.id, "filtering", { status: seguinte }, scan.kind)) &&
+            seguinte
           : await fecharLeitura(admin, scan.id, "filtering");
         if (!nova) continue;
         status = nova;
@@ -293,11 +301,12 @@ export async function advanceScan(
     if (status === "processing") {
       const apiKey = await getDecryptedKeyWith(admin, scan.user_id, "anthropic").catch(() => null);
       if (!apiKey) {
-        await mudarEtapa(admin, scan.id, "processing", {
-          status: "error",
+        const erro = {
+          status: "error" as const,
           last_error: "Falta a chave da Anthropic em Integrações.",
-        });
-        return "error";
+        };
+        if (await mudarEtapa(admin, scan.id, "processing", erro)) return "error";
+        continue;
       }
       // Reservas antigas (queda no meio) voltam para a fila, até a 3ª tentativa;
       // depois viram erro e não são cobradas de novo (P25).
@@ -531,8 +540,7 @@ async function processMessage(
       if (/chave|créditos/i.test(r.error)) {
         await done(naFila);
         const erro = { status: "error" as const, last_error: r.error.slice(0, 300) };
-        await mudarEtapa(admin, scan.id, "processing", erro);
-        return "stop";
+        return (await mudarEtapa(admin, scan.id, "processing", erro)) ? "stop" : "ok";
       }
       await done({ status: "error", error: r.error.slice(0, 300) });
       return "ok";

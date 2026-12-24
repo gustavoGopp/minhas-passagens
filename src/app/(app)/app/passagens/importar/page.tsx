@@ -153,7 +153,7 @@ async function ImportState() {
         />
       ) : scan?.status === "awaiting_confirmation" ? (
         <Confirmar
-          candidatos={counts?.candidate ?? 0}
+          candidatos={(counts?.candidate ?? 0) + (counts?.processing ?? 0)}
           total={counts?.total ?? 0}
           temChave={temChave}
         />
