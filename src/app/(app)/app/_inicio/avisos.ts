@@ -1,5 +1,6 @@
 import { registrarFalha } from "@/lib/falhas";
 import type { HolidayEvent } from "@/lib/holidays/types";
+import type { MudancaDeVoo } from "@/lib/mail/mudancas";
 import { mudancasPendentes } from "@/lib/mail/mudancas-repo";
 import { vouchersPendentes } from "@/lib/mail/vouchers-repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -58,6 +59,23 @@ export async function precosNoAlvo(
 }
 
 /**
+ * O que os e-mails por conferir dizem dos voos: para "Precisa de você" e para a tela do dia
+ * do voo. Se a leitura falhar, o resto da tela continua e a falha fica no registro.
+ */
+export async function mudancasDoInicio(
+  userId: string,
+  viagens: { bookings: BookingRow[]; flights: FlightRow[] },
+  now: string,
+): Promise<MudancaDeVoo[]> {
+  return mudancasPendentes(await createSupabaseServerClient(), userId, viagens, now).catch(
+    async (e) => {
+      await registrarFalha("inicio:mudancas-de-voo", e);
+      return [];
+    },
+  );
+}
+
+/**
  * Todos os avisos de "Precisa de você", na ordem da lista. O Início mostra os
  * primeiros (`noInicio`); a tela /app/avisos mostra todos.
  */
@@ -71,6 +89,8 @@ export async function avisos(input: {
   holidays: HolidayEvent[];
   /** O próximo voo, cujo check-in o Início já mostra no alto (null: mostra todos). */
   proximoId: string | null;
+  /** De `mudancasDoInicio`. */
+  mudancas: MudancaDeVoo[];
   now: string;
 }) {
   const { bookings, flights, credits, now } = input;
@@ -101,12 +121,6 @@ export async function avisos(input: {
       return [];
     }),
     semValor: bookings.filter(semValor).length,
-    mudancas: await mudancasPendentes(supabase, input.userId, { bookings, flights }, now).catch(
-      async (e) => {
-        // Os outros avisos continuam na tela; a falha fica no registro.
-        await registrarFalha("inicio:mudancas-de-voo", e);
-        return [];
-      },
-    ),
+    mudancas: input.mudancas,
   });
 }
