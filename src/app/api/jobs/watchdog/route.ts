@@ -5,6 +5,7 @@ import {
   backupCheck,
   backupCheckOverdue,
   backupFalhouEmail,
+  bancoForaEmail,
   ultimaExecucaoDoBackup,
   isTickStale,
   minutesSince,
@@ -13,6 +14,7 @@ import {
   staleTickEmail,
   unknownBackupEmail,
 } from "@/lib/jobs/health";
+import { comPrazo } from "@/lib/jobs/prazo";
 import { runTick } from "@/lib/jobs/tick";
 import { falhasDesde, registrarFalha } from "@/lib/falhas";
 import { resumoDasFalhas } from "@/lib/falhas-resumo";
@@ -29,6 +31,7 @@ export const maxDuration = 60;
  * Vigia diário (Vercel Cron, independente do pg_cron). Se o último tick tiver
  * mais de 30 minutos: roda um tick de reconciliação (no máximo 1 por hora) e
  * manda e-mail ao dono da instância com a chave Resend dele (no máximo 1 a cada 20 h).
+ * Se o banco não responder, avisa só com o que está nas variáveis da Vercel.
  * Também confere a data do último backup no GitHub e avisa se passar de 8 dias,
  * e manda o resumo das falhas do servidor das últimas 24 horas, se houver (P23).
  * Exige CRON_SECRET na Vercel (o cron envia "Authorization: Bearer <CRON_SECRET>"):
@@ -47,7 +50,15 @@ export async function GET(request: NextRequest) {
   }
 
   const now = new Date().toISOString();
-  const cfg = await getConfig(["last_tick_at", "app_url"]);
+  let cfg: Awaited<ReturnType<typeof getConfig<"last_tick_at" | "app_url">>>;
+  try {
+    cfg = await comPrazo(getConfig(["last_tick_at", "app_url"]));
+  } catch (e) {
+    return NextResponse.json(
+      { ok: false, banco: "fora", emailed: await avisarBancoFora(e) },
+      { status: 503 },
+    );
+  }
   const appUrl = (cfg.app_url ?? envOpcional().NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
   const minutes = minutesSince(cfg.last_tick_at, now);
   if (!isTickStale(cfg.last_tick_at, now)) {
@@ -79,6 +90,21 @@ export async function GET(request: NextRequest) {
   const backup = await checkBackup(now);
   const falhas = await checkFalhas(now, appUrl);
   return NextResponse.json({ ok: true, stale: true, minutes, reconciled, emailed, backup, falhas });
+}
+
+/**
+ * O banco não respondeu: o e-mail e a chave do dono, que moram nele, não estão ao alcance.
+ * Sobram DONO_EMAIL e RESEND_API_KEY, das variáveis da Vercel; sem elas, ninguém é avisado
+ * por aqui. O vigia roda uma vez por dia, então não há o que repetir.
+ */
+async function avisarBancoFora(erro: unknown): Promise<boolean> {
+  // Só no registro da Vercel: gravar a falha pediria o banco que não respondeu.
+  console.error("[falha] vigia:banco", erro);
+  const env = envOpcional();
+  const dono = donoConfigurado(env.DONO_EMAIL);
+  if (dono.tipo !== "email" || !env.RESEND_API_KEY) return false;
+  const mail = bancoForaEmail();
+  return (await sendEmailDetailed(dono.email, mail.subject, mail.text, null)).ok;
 }
 
 /**
