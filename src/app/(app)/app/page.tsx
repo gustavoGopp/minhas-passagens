@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { OfflineSync } from "@/components/offline-sync";
 import { LinkButton } from "@/components/ui";
@@ -11,20 +10,26 @@ import { listMonitors } from "@/lib/prices/repo";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { holidaysNearFlight } from "@/lib/notify/holiday-events";
 import { listCredits } from "@/lib/trips/credits-repo";
+import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { noInicio } from "@/lib/trips/pendencias";
 import { listTrips } from "@/lib/trips/repo";
+import { semanasDaPessoa } from "@/lib/semanas/repo";
+import { SEMANAS_A_FRENTE } from "@/lib/semanas/resumo";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { upcomingFlights } from "@/lib/trips/summary";
 import { avisos } from "./_inicio/avisos";
 import { ContaNova, LinhaConfiguracao } from "./_inicio/configuracao";
 import { Depois } from "./_inicio/depois";
 import { PrecisaDeVoce } from "./_inicio/precisa-de-voce";
 import { ProximaViagem } from "./_inicio/proxima-viagem";
+import { ProximasSemanas } from "./_inicio/proximas-semanas";
 
 export const metadata = { title: "Início" };
 
 /**
  * Início (visual A3, docs/DESIGN.md): o próximo voo, até 3 avisos de "Precisa de você"
- * (o resto em /app/avisos) e as próximas viagens. Todas as viagens ficam em Passagens; feriadões, no Calendário;
+ * (o resto em /app/avisos) e as próximas semanas da rotina, com o que falta comprar (sem
+ * monitor semanal, as próximas viagens). Todas as viagens ficam em Passagens; feriadões, no Calendário;
  * números do mês, em Gastos.
  */
 export default function AppHome() {
@@ -84,18 +89,33 @@ async function Painel() {
     );
 
   const proximo = proximas[0];
-  const { linhas, verTodos } = noInicio(
-    await avisos({
+  const homeCity = profile?.home_city ?? null;
+  const timeZone = profile?.timezone || DEFAULT_TZ;
+  const [todos, semanas] = await Promise.all([
+    avisos({
       userId: user.id,
       bookings,
       flights,
       credits,
       monitores,
-      homeCity: profile?.home_city ?? null,
+      homeCity,
+      holidays: feriados.holidays,
       proximoId: proximo?.id ?? null,
       now,
     }),
-  );
+    semanasDaPessoa(await createSupabaseServerClient(), {
+      userId: user.id,
+      monitores,
+      bookings,
+      flights,
+      holidays: feriados.holidays,
+      homeCity,
+      timeZone,
+      now,
+      quantas: SEMANAS_A_FRENTE,
+    }),
+  ]);
+  const { linhas, verTodos } = noInicio(todos);
 
   return (
     <>
@@ -113,7 +133,11 @@ async function Painel() {
       )}
       <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
         <PrecisaDeVoce linhas={linhas} verTodos={verTodos} />
-        <Depois viagens={proximas.slice(1, 5)} nota={perto} />
+        {semanas ? (
+          <ProximasSemanas semanas={semanas} now={now} timeZone={timeZone} />
+        ) : (
+          <Depois viagens={proximas.slice(1, 5)} nota={perto} />
+        )}
       </div>
       <LinhaConfiguracao passos={passos} />
     </>

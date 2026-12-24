@@ -1,0 +1,176 @@
+// Tabela 3 da segunda entrega: o resumo de domingo sai uma vez, pelos canais de sempre, com
+// os voos, o check-in e o que falta comprar. O texto está em src/lib/semanas/resumo.test.ts.
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { admin, instalarRedeFalsa, json, novaPessoa, rede, type PessoaTeste } from "./apoio";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
+vi.mock("web-push", () => ({ default: { sendNotification: vi.fn() } }));
+
+const { runTick } = await import("@/lib/jobs/tick");
+
+// Domingo, 07/03/2027, em Brasília.
+const AS_8H55 = "2027-03-07T11:55:00Z";
+const AS_9H = "2027-03-07T12:00:00Z";
+const AS_9H05 = "2027-03-07T12:05:00Z";
+const AS_11H = "2027-03-07T14:00:00Z";
+const SEGUNDA = "2027-03-08T14:00:00Z";
+const JANELA = { from: "00:00", to: "23:59" };
+
+const pessoas: PessoaTeste[] = [];
+let chat = 9700;
+const telegram = { fora: false };
+
+beforeAll(() =>
+  instalarRedeFalsa({
+    "api.telegram.org": () =>
+      telegram.fora ? json({ ok: false }, 500) : json({ ok: true, result: { message_id: 1 } }),
+  }),
+);
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  for (const p of pessoas) await admin().auth.admin.deleteUser(p.id);
+});
+
+async function pessoa() {
+  const p = await novaPessoa("resumo");
+  pessoas.push(p);
+  const db = admin();
+  const meuChat = chat++;
+  for (const r of [
+    await db
+      .from("profiles")
+      .update({ notify_telegram: true, home_city: "Rio de Janeiro" })
+      .eq("id", p.id),
+    await db.from("telegram_links").insert({ user_id: p.id, chat_id: meuChat, linked_at: AS_9H }),
+  ])
+    expect(r.error).toBeNull();
+  const resumos = () =>
+    rede
+      .para("api.telegram.org")
+      .map((c) => JSON.parse(c.corpo) as { chat_id: number; text: string })
+      .filter((c) => c.chat_id === meuChat && c.text.startsWith("Sua semana"))
+      .map((c) => c.text);
+  return { id: p.id, resumos };
+}
+
+async function monitor(userId: string, origin: string, destination: string, dias: number[]) {
+  const { data, error } = await admin()
+    .from("price_monitors")
+    .insert({
+      user_id: userId,
+      kind: "weekly",
+      origin,
+      destination,
+      rule: { kind: "weekly", slots: dias.map((weekday) => ({ weekday, ...JANELA })) },
+      target_cents: 25000,
+      active: true,
+      next_check_at: "2027-12-01T00:00:00Z",
+    })
+    .select("id")
+    .single();
+  expect(error).toBeNull();
+  return data!.id as string;
+}
+async function voo(userId: string, departs_at: string, status = "active") {
+  const b = await admin()
+    .from("bookings")
+    .insert({ user_id: userId, locator: "TESTE1", airline: "G3", status })
+    .select("id")
+    .single();
+  const f = await admin().from("flights").insert({
+    booking_id: b.data!.id,
+    user_id: userId,
+    airline: "G3",
+    origin: "SDU",
+    destination: "CGH",
+    departs_at,
+  });
+  expect(f.error).toBeNull();
+}
+async function preco(userId: string, monitorId: string, cents: number, observed_at: string) {
+  const { error } = await admin().from("price_observations").insert({
+    monitor_id: monitorId,
+    user_id: userId,
+    flight_date: "2027-03-11",
+    departs_local: "2027-03-11T20:10",
+    airline: "G3",
+    price_cents: cents,
+    provider: "travelpayouts",
+    observed_at,
+  });
+  expect(error).toBeNull();
+}
+const ciclo = (now: string) => runTick({ now, recordTick: false });
+
+describe("resumo de domingo", () => {
+  it("linhas 1 e 8: sai às 9h, uma vez só, com o voo e o trecho que falta pelo preço da última checagem", async () => {
+    const p = await pessoa();
+    await monitor(p.id, "SDU", "CGH", [0, 1]);
+    const volta = await monitor(p.id, "CGH", "SDU", [4, 5]);
+    await voo(p.id, "2027-03-08T10:00:00Z");
+    // O de R$ 150 é de antes de ontem: vale o de hoje, mesmo mais caro.
+    await preco(p.id, volta, 15000, "2027-03-05T12:00:00Z");
+    await preco(p.id, volta, 26000, "2027-03-07T10:00:00Z");
+    await preco(p.id, volta, 24000, "2027-03-07T10:00:00Z");
+
+    await ciclo(AS_8H55);
+    expect(p.resumos()).toEqual([]);
+    await ciclo(AS_9H);
+    await ciclo(AS_9H05);
+    expect(p.resumos()).toHaveLength(1);
+    const [texto] = p.resumos();
+    expect(texto).toContain("Sua semana: 1 viagem, faltam 7 trechos");
+    expect(texto).toContain("Ida: seg 08/03 às 07:00, SDU → CGH, Gol. Check-in aberto.");
+    expect(texto).toMatch(/Volta de 11 ou 12\/03: R\$\s240, qui 11\/03 às 20:10\./);
+    expect(texto).toContain("/app/semanas");
+  });
+
+  it("linhas 2 e 3: se o app voltou às 11h, sai às 11h; se só voltou na segunda, não sai", async () => {
+    const p = await pessoa();
+    await monitor(p.id, "SDU", "CGH", [0, 1]);
+    telegram.fora = true;
+    await ciclo(AS_9H);
+    telegram.fora = false;
+    await ciclo(AS_11H);
+    expect(p.resumos()).toHaveLength(2); // a tentativa que falhou e a que chegou
+    // Quem não recebeu nada no domingo inteiro também não recebe na segunda.
+    const q = await pessoa();
+    await monitor(q.id, "SDU", "CGH", [0, 1]);
+    await ciclo(SEGUNDA);
+    expect(q.resumos()).toEqual([]);
+  });
+
+  it("no horário de silêncio o resumo espera; quando ele acaba, sai", async () => {
+    const p = await pessoa();
+    await monitor(p.id, "SDU", "CGH", [0, 1]);
+    const r = await admin()
+      .from("profiles")
+      .update({ quiet_hours_start: "22:00", quiet_hours_end: "10:00" })
+      .eq("id", p.id);
+    expect(r.error).toBeNull();
+    await ciclo(AS_9H);
+    expect(p.resumos()).toEqual([]);
+    await ciclo(AS_11H);
+    expect(p.resumos()).toHaveLength(1);
+  });
+
+  it("linha 4: sem voo e sem rotina, não sai nada; passagem cancelada não conta", async () => {
+    const p = await pessoa();
+    await voo(p.id, "2027-03-08T10:00:00Z", "cancelled");
+    await ciclo(AS_9H);
+    expect(p.resumos()).toEqual([]);
+  });
+
+  it("os voos e os preços de uma pessoa não aparecem no resumo de outra", async () => {
+    const ana = await pessoa();
+    const bruno = await pessoa();
+    await monitor(ana.id, "SDU", "CGH", [0, 1]);
+    const doBruno = await monitor(bruno.id, "CGH", "SDU", [4, 5]);
+    await voo(bruno.id, "2027-03-08T10:00:00Z");
+    await preco(bruno.id, doBruno, 24000, AS_8H55);
+    await ciclo(AS_9H);
+    expect(ana.resumos()[0]).toContain("nenhuma viagem");
+    expect(ana.resumos()[0]).not.toContain("R$");
+  });
+});

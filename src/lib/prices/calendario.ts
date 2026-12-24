@@ -59,6 +59,7 @@ export interface TrechoDaPessoa {
   origin: string;
   destination: string;
   departs_at: string;
+  arrives_at?: string | null;
   status: string;
 }
 
