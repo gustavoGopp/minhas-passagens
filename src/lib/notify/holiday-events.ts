@@ -1,6 +1,6 @@
 import { airportTimeZone } from "@/lib/airports";
 import { addDays, diffDays } from "@/lib/holidays/dates";
-import { holidaysNear, type HolidayEvent } from "@/lib/holidays";
+import { holidaysNear, nomeDoFeriado, type HolidayEvent } from "@/lib/holidays";
 import {
   bridgeSuggestion,
   describeLongWeekend,
@@ -67,7 +67,11 @@ export function holidaysNearFlight(
 
 function uniqueNames(list: HolidayEvent[]): string {
   const seen = new Map<string, string>();
-  for (const h of list) if (!seen.has(h.name)) seen.set(h.name, `${h.name} (${ddmm(h.date)})`);
+  for (const h of list) {
+    const nome = nomeDoFeriado(h);
+    const onde = h.onde ? `${h.onde}, ` : "";
+    if (!seen.has(nome)) seen.set(nome, `${h.name} (${onde}${ddmm(h.date)})`);
+  }
   return [...seen.values()].join(", ");
 }
 

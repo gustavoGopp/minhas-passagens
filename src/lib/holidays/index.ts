@@ -4,11 +4,14 @@ import {
   brazilNationalHolidays,
   brazilStateHolidays,
   christianObservances,
+  listCities,
+  listStates,
 } from "./brazil";
 import { jewishHolidays } from "./hebrew";
-import type { HolidayEvent, HolidayKind } from "./types";
+import type { HolidayEvent, HolidayKind, Lugar } from "./types";
 
-export type { HolidayEvent, HolidayKind, HolidaySource } from "./types";
+export type { HolidayEvent, HolidayKind, HolidaySource, Lugar } from "./types";
+export { nomeDoFeriado } from "./nome";
 export { listCities, listStates, REGIONAL_SOURCE } from "./brazil";
 
 export interface HolidayPreferences {
@@ -21,6 +24,8 @@ export interface HolidayPreferences {
   showJewish?: boolean;
   /** Calendário judaico de Israel (padrão: diáspora). */
   jewishIsrael?: boolean;
+  /** Outras cidades da rotina, além da do perfil (`lugaresDaRotina`). */
+  tambem?: Lugar[];
 }
 
 export interface HolidayOverride {
@@ -56,11 +61,19 @@ export function getHolidays(
   for (const e of events) {
     const k = `${e.date}|${normalizeName(e.name)}`;
     const prev = byKey.get(k);
-    if (!prev || KIND_RANK[e.kind] > KIND_RANK[prev.kind]) byKey.set(k, e);
+    const maisForte = !prev || KIND_RANK[e.kind] > KIND_RANK[prev.kind] ? e : prev;
+    // O facultativo nacional que a pessoa não quer ver não torna nacional o feriado do estado.
+    const nacional = [e, prev].some(
+      (x) =>
+        x?.nacional ||
+        (x?.source === "br_national" && (x.kind === "holiday" || prefs.showOptional !== false)),
+    );
+    byKey.set(k, nacional ? { ...maisForte, nacional } : maisForte);
   }
   events = [...byKey.values()];
 
   if (prefs.showOptional === false) events = events.filter((e) => e.kind !== "optional");
+  if (prefs.tambem?.length) events = comOutrosLugares(events, year, prefs);
 
   for (const o of overrides) {
     if (!o.date.startsWith(`${year}-`)) continue;
@@ -82,6 +95,52 @@ export function getHolidays(
 
   return events.sort(
     (a, b) => a.date.localeCompare(b.date) || KIND_RANK[b.kind] - KIND_RANK[a.kind],
+  );
+}
+
+/**
+ * Soma os feriados dos outros lugares da rotina e diz onde vale cada feriado que não é
+ * nacional. O que já estava na lista fica como está: quem o escondeu continua sem vê-lo.
+ */
+function comOutrosLugares(
+  events: HolidayEvent[],
+  year: number,
+  prefs: HolidayPreferences,
+): HolidayEvent[] {
+  const chave = (e: HolidayEvent) => `${e.date}|${normalizeName(e.name)}`;
+  const todos = new Map(events.map((e) => [chave(e), e]));
+  for (const l of prefs.tambem ?? []) {
+    const doLugar = [
+      ...brazilStateHolidays(year, l.uf),
+      ...(l.city ? brazilCityHolidays(year, l.city) : []),
+    ];
+    for (const e of doLugar) {
+      if (e.kind === "optional" && prefs.showOptional === false) continue;
+      if (!todos.has(chave(e))) todos.set(chave(e), e);
+    }
+  }
+  return [...todos.values()].map((e) => {
+    const onde = e.nacional ? undefined : nomeDaRegiao(e);
+    return onde ? { ...e, onde } : e;
+  });
+}
+
+/** "BR-RJ" e "BR-RJ-RJ" → "Rio de Janeiro"; feriado que não é de estado nem de cidade, undefined. */
+function nomeDaRegiao(e: HolidayEvent): string | undefined {
+  const codigo = e.region.replace("BR-", "");
+  if (e.source === "br_state") return listStates().find((s) => s.uf === codigo)?.name;
+  if (e.source === "br_city") return listCities().find((c) => c.code === codigo)?.name;
+  return undefined;
+}
+
+/** O feriado (ou facultativo) é folga neste lugar? O que a pessoa cadastrou vale em todos. */
+export function folgaEm(e: HolidayEvent, l: Lugar): boolean {
+  if (e.kind === "observance") return false;
+  return (
+    e.nacional === true ||
+    e.source === "custom" ||
+    e.region === `BR-${l.uf}` ||
+    (l.city !== null && e.region === `BR-${l.city}`)
   );
 }
 

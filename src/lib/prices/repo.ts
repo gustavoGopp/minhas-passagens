@@ -5,6 +5,7 @@ import { airportTimeZone } from "@/lib/airports";
 import { registrarFalha } from "@/lib/falhas";
 import { holidaysAround, overridesFromRows, type HolidayEvent } from "@/lib/holidays";
 import { getDecryptedKeyWith } from "@/lib/integrations/repo";
+import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { utcToLocal } from "@/lib/trips/time";
@@ -283,18 +284,28 @@ export async function checkMonitorsSoon(userId: string, provider: string) {
   );
 }
 
-/** Feriados do ano corrente e do seguinte conforme as preferências do usuário. */
+/** Feriados do ano corrente e do seguinte: os do perfil e os das cidades da rotina. */
 export async function holidaysFor(
   client: SupabaseClient,
   userId: string,
   profile: Profile | null,
   today: string,
 ): Promise<HolidayEvent[]> {
-  const { data } = await client
-    .from("holiday_overrides")
-    .select("action, date, event_key, name, kind")
-    .eq("user_id", userId);
-  return holidaysAround(today, holidayPreferences(profile), overridesFromRows(data ?? []));
+  const [ajustes, semanais] = await Promise.all([
+    client
+      .from("holiday_overrides")
+      .select("action, date, event_key, name, kind")
+      .eq("user_id", userId),
+    client
+      .from("price_monitors")
+      .select(MONITOR_COLS)
+      .eq("user_id", userId)
+      .eq("active", true)
+      .eq("kind", "weekly"),
+  ]);
+  exigir(semanais, "Falha ao ler os monitores da rotina");
+  const prefs = holidayPreferences(profile, lugaresDaRotina((semanais.data ?? []).map(toRow)));
+  return holidaysAround(today, prefs, overridesFromRows(ajustes.data ?? []));
 }
 
 export type PerformResult =

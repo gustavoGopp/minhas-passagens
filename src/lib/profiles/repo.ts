@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { listAirportCities } from "@/lib/airports";
+import type { HolidayPreferences, Lugar } from "@/lib/holidays";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const UF_LIST = [
@@ -118,9 +119,29 @@ export async function updateProfile(userId: string, input: ProfileUpdate): Promi
   if (error) throw new Error(`Falha ao salvar o perfil: ${error.message}`);
 }
 
-/** Converte o perfil nas preferências usadas por getHolidays(). */
-export function holidayPreferences(profile: Profile | null) {
+/** As colunas do perfil que dizem quais feriados a pessoa vê. */
+export const COLUNAS_DOS_FERIADOS =
+  "uf, holiday_city, show_optional_holidays, show_christian_holidays, show_jewish_holidays, jewish_israel";
+export type PerfilDosFeriados = Pick<
+  Profile,
+  | "uf"
+  | "holiday_city"
+  | "show_optional_holidays"
+  | "show_christian_holidays"
+  | "show_jewish_holidays"
+  | "jewish_israel"
+>;
+
+/**
+ * Converte o perfil nas preferências usadas por getHolidays(). `tambem`: as cidades da
+ * rotina, para o feriado da outra ponta aparecer.
+ */
+export function holidayPreferences(
+  profile: PerfilDosFeriados | null,
+  tambem: Lugar[] = [],
+): HolidayPreferences {
   return {
+    tambem,
     uf: profile?.uf ?? null,
     city: profile?.holiday_city ?? null,
     showOptional: profile?.show_optional_holidays ?? true,

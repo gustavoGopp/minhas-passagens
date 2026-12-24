@@ -1,4 +1,5 @@
 import { addDays, diffDays, weekday } from "@/lib/holidays/dates";
+import { nomeDoFeriado } from "@/lib/holidays/nome";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import type { MonitorRule, Target, TimeWindow } from "./types";
 
@@ -43,7 +44,7 @@ export function longWeekends(holidays: HolidayEvent[], from: string, to: string)
   const names = new Map<string, string[]>();
   for (const e of holidays.filter(isDayOffHoliday)) {
     for (let d = e.date; d <= e.endDate; d = addDays(d, 1)) {
-      names.set(d, [...(names.get(d) ?? []), e.name]);
+      names.set(d, [...(names.get(d) ?? []), nomeDoFeriado(e)]);
     }
   }
   const off = new Set<string>(names.keys());

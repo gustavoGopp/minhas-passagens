@@ -21,4 +21,14 @@ export interface HolidayEvent {
   /** Dia de jejum (Yom Kipur, Tishá BeAv). */
   fast?: boolean;
   note?: string;
+  /** Também é data nacional, embora a versão guardada seja a do estado ou da cidade. */
+  nacional?: boolean;
+  /** Onde vale, quando há feriados de mais de um lugar e este não é nacional. */
+  onde?: string;
+}
+
+/** Um lugar com feriados próprios: o estado e, se estiver na lista, a cidade ("SP-SP"). */
+export interface Lugar {
+  uf: string;
+  city: string | null;
 }

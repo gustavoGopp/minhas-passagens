@@ -56,6 +56,12 @@ export function ListaDeSemanas({
   );
 }
 
+const SEM_COMPRA = {
+  "outro-meio": "Por outro meio",
+  feriado: "Semana de feriado",
+  passou: "Já passou",
+} as const;
+
 function LinhaDaPerna({
   nome,
   perna,
@@ -103,7 +109,7 @@ function LinhaDaPerna({
       />
     );
   }
-  return <Linha nome={nome} texto={perna.tipo === "outro-meio" ? "Por outro meio" : "Já passou"} />;
+  return <Linha nome={nome} texto={SEM_COMPRA[perna.tipo]} />;
 }
 
 /** Uma viagem já comprada: o dia e a hora, com o caminho para a passagem. */

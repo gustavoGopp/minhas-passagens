@@ -22,6 +22,7 @@ const TIPO: Record<HolidayEvent["kind"], string> = {
 /** "feriado nacional", "ponto facultativo estadual SP", "data sua". */
 export function tipoDoFeriado(e: HolidayEvent): string {
   const tipo = TIPO[e.kind];
+  if (e.onde) return `${tipo} ${e.source === "br_state" ? "estadual" : "municipal"}, ${e.onde}`;
   switch (e.source) {
     case "br_national":
       return `${tipo} nacional`;
