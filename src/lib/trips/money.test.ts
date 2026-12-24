@@ -46,4 +46,9 @@ describe("leitura de valores em reais", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.message).toContain("1.250,50");
   });
+
+  // Fora da tabela, pela mesma regra dos pontos fora do lugar (issue 135).
+  it("recusa pontos fora do lugar também com centavos", () => {
+    expect(parseMoney("1.2.3,00").ok).toBe(false);
+  });
 });
