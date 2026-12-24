@@ -4,6 +4,7 @@
  * confere a cota da fonte de preços: nunca gera custo sozinho. Lógica pura.
  */
 import type { HolidayEvent } from "@/lib/holidays/types";
+import { MAX_TARGET_DATES } from "./hybrid";
 import type { MonitorInput } from "./schema";
 import {
   expandRule,
@@ -75,7 +76,7 @@ function usoDaFonte(
     .filter((m) => m.active && m.provider === provider)
     .reduce((soma, m) => {
       const n = expandRule(m.rule, { today, horizonWeeks: m.horizon_weeks, holidays }).length;
-      return soma + estimateQuota(n, m.frequency, provider).perMonth;
+      return soma + estimateQuota(Math.min(n, MAX_TARGET_DATES), m.frequency, provider).perMonth;
     }, 0);
 }
 

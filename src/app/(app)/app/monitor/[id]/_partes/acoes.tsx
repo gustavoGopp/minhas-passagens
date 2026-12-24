@@ -3,25 +3,30 @@ import { PendingButton } from "@/components/pending-button";
 import { deleteMonitorAction, toggleMonitorAction } from "../../actions";
 import { CheckNowButton } from "../check-now-button";
 
-/** Ações do monitor, todas de contorno: verificar agora, editar, pausar ou retomar. */
-export function Acoes({ id, ativo }: { id: string; ativo: boolean }) {
+/**
+ * Ações do monitor, todas de contorno: verificar agora, editar, pausar ou retomar. Com as
+ * datas no passado (`vencido`) só dá para editar: trocar as datas já o religa.
+ */
+export function Acoes({ id, ativo, vencido }: { id: string; ativo: boolean; vencido: boolean }) {
   return (
     <div className="flex flex-wrap items-start gap-2">
-      <CheckNowButton id={id} />
+      {vencido ? null : <CheckNowButton id={id} />}
       <LinkButton href={`/app/monitor/${id}/editar`} variant="secondary">
         Editar
       </LinkButton>
-      <form action={toggleMonitorAction}>
-        <input type="hidden" name="id" value={id} />
-        <input type="hidden" name="active" value={String(!ativo)} />
-        <button className={button.secondary}>{ativo ? "Pausar" : "Retomar"}</button>
-      </form>
+      {vencido ? null : (
+        <form action={toggleMonitorAction}>
+          <input type="hidden" name="id" value={id} />
+          <input type="hidden" name="active" value={String(!ativo)} />
+          <button className={button.secondary}>{ativo ? "Pausar" : "Retomar"}</button>
+        </form>
+      )}
     </div>
   );
 }
 
 /** "Apagar", discreto no fim. Pergunta antes, porque o histórico de preços vai junto (C13). */
-export function Apagar({ id }: { id: string }) {
+export function Apagar({ id, vencido }: { id: string; vencido: boolean }) {
   return (
     <section
       aria-label="Apagar o monitor"
@@ -37,7 +42,9 @@ export function Apagar({ id }: { id: string }) {
           Apagar
         </PendingButton>
       </form>
-      <p className="text-apagado text-sm">Para parar sem perder o histórico, use “Pausar”.</p>
+      {vencido ? null : (
+        <p className="text-apagado text-sm">Para parar sem perder o histórico, use “Pausar”.</p>
+      )}
     </section>
   );
 }

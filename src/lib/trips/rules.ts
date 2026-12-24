@@ -1,5 +1,5 @@
 import { airportTimeZone, findAirport } from "@/lib/airports";
-import { isBus } from "./airlines";
+import { DURACAO_DO_ONIBUS_MIN, isBus } from "./airlines";
 import { checkinState } from "./checkin";
 import type { BookingRow, FlightRow } from "./draft";
 import { utcToLocal } from "./time";
@@ -57,8 +57,7 @@ const MISSING_LEG_WINDOW = 30 * 24 * HOUR;
 /** Avisa da volta não comprada para idas que saem nos próximos 45 dias. */
 const MISSING_RETURN_WINDOW_DAYS = 45;
 
-/** Ônibus sem chegada informada: 6h30 (Rio–São Paulo). */
-const DEFAULT_BUS_DURATION = 390 * 60_000;
+const DEFAULT_BUS_DURATION = DURACAO_DO_ONIBUS_MIN * 60_000;
 
 const arrival = (f: FlightRow) =>
   f.arrives_at

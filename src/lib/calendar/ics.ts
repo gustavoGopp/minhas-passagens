@@ -6,7 +6,7 @@
  * Base: o PR 37, de outra sessão.
  */
 import { findAirport } from "@/lib/airports";
-import { airlineName } from "@/lib/trips/airlines";
+import { airlineName, DURACAO_DO_ONIBUS_MIN, isBus } from "@/lib/trips/airlines";
 
 export interface FeedBooking {
   id: string;
@@ -27,7 +27,7 @@ export interface FeedFlight {
 
 /** Voos passados que ainda entram no calendário. */
 export const FEED_PAST_DAYS = 365;
-/** Duração usada quando o trecho não tem horário de chegada. */
+/** Duração usada quando o voo não tem horário de chegada. */
 export const DEFAULT_DURATION_MIN = 60;
 const UID_DOMAIN = "minhas-passagens";
 
@@ -101,13 +101,16 @@ export function feedFlights(
 
 function evento(f: FeedFlight, appUrl: string, now: string): string[] {
   const start = Date.parse(f.departs_at);
+  const onibus = isBus(f.airline);
+  const duracao = onibus ? DURACAO_DO_ONIBUS_MIN : DEFAULT_DURATION_MIN;
   const endIso =
     f.arrives_at && Date.parse(f.arrives_at) > start
       ? f.arrives_at
-      : new Date(start + DEFAULT_DURATION_MIN * 60_000).toISOString();
+      : new Date(start + duracao * 60_000).toISOString();
   const link = `${appUrl}/app/passagens/${f.booking_id}`;
   const stamp = icsDate(f.updated_at ?? now);
-  const airport = findAirport(f.origin);
+  // O ônibus sai da rodoviária ou de outro ponto, não do aeroporto da rota.
+  const airport = onibus ? undefined : findAirport(f.origin);
   return [
     "BEGIN:VEVENT",
     `UID:${f.id}@${UID_DOMAIN}`,

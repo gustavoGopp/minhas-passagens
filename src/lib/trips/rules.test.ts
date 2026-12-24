@@ -273,6 +273,10 @@ describe("relatórios", () => {
         "2026-11-02",
       ),
     ).toEqual([{ label: "LATAM", cents: 15000, miles: 0, count: 1 }]);
+    // Crédito em outra moeda fica fora da soma em reais (issue 135).
+    expect(creditBalances([base, { ...base, id: "w", currency: "USD" }], "2026-11-02")).toEqual([
+      { label: "LATAM", cents: 15000, miles: 0, count: 1 },
+    ]);
   });
 });
 

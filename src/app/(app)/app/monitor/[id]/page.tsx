@@ -13,9 +13,17 @@ import { datasParaChecar } from "@/lib/prices/formulario";
 import { linhaDoMonitor } from "@/lib/prices/lista";
 import { erroDaChecagem } from "../erro-da-checagem";
 import { datasComOnibus } from "@/lib/prices/onibus-no-dia";
-import { getMonitor, listChecks, listObservations, type MonitorRow } from "@/lib/prices/repo";
+import {
+  getMonitor,
+  listChecks,
+  listObservations,
+  precosDasChecagens,
+  type MonitorRow,
+} from "@/lib/prices/repo";
 import { describeRule } from "@/lib/prices/rule";
 import { chartSeries } from "@/lib/prices/trend";
+import { aindaVaiSair, ultimoPreco } from "@/lib/prices/ultimo-preco";
+import { jaPassou } from "@/lib/prices/vencidos";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { listTrips } from "@/lib/trips/repo";
 import { Acoes, Apagar } from "./_partes/acoes";
@@ -70,7 +78,12 @@ async function avisosDo(id: string): Promise<Aviso[]> {
 }
 
 /** Um preço por data (o menor de cada uma), com o link de compra e o ônibus do dia. */
-async function precosPorData(userId: string, m: MonitorRow, checkId: string | undefined) {
+async function precosPorData(
+  userId: string,
+  m: MonitorRow,
+  checkId: string | undefined,
+  now: string,
+) {
   if (!checkId) return [];
   const [obs, trips] = await Promise.all([
     listObservations(userId, m.id, checkId),
@@ -80,11 +93,11 @@ async function precosPorData(userId: string, m: MonitorRow, checkId: string | un
   const onibus = datasComOnibus(
     trips.flights.map((f) => ({ ...f, status: situacao.get(f.booking_id) ?? "" })),
     m,
-    new Date().toISOString(),
+    now,
   );
   const porData = new Map<string, PrecoDoDia>();
   for (const o of obs) {
-    if (porData.has(o.flight_date)) continue;
+    if (porData.has(o.flight_date) || !aindaVaiSair(o.departs_local, m.origin, now)) continue;
     const url = googleFlightsUrlFor({
       bookingUrl: o.booking_url,
       origin: m.origin,
@@ -110,7 +123,17 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
   if (!m) notFound();
   const tz = ctx.profile?.timezone ?? "America/Sao_Paulo";
   const ok = checks.filter((c) => !c.error);
-  const [precos, avisos] = await Promise.all([precosPorData(user.id, m, ok[0]?.id), avisosDo(id)]);
+  const now = new Date().toISOString();
+  const checagens = ok.slice(0, 2);
+  const [precos, avisos, vistos] = await Promise.all([
+    precosPorData(user.id, m, ok[0]?.id, now),
+    avisosDo(id),
+    precosDasChecagens(
+      user.id,
+      checagens.map((c) => c.id),
+    ),
+  ]);
+  const { ultima, maisBarato } = ultimoPreco({ checagens, precos: vistos, origin: m.origin, now });
   const barato = [...precos].sort((a, b) => a.o.price_cents - b.o.price_cents)[0];
   const datas = datasParaChecar({
     rule: m.rule,
@@ -120,18 +143,18 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
     today: ctx.today,
     holidays: ctx.holidays,
   });
+  const vencido = jaPassou(m.rule, ctx.today);
   const linha = linhaDoMonitor({
     monitor: { ...m, last_error: erroDaChecagem(m.last_error) },
     temChave: integrations.some((i) => i.provider === m.provider),
     datas: datas.n,
-    ultima: ok[0]
-      ? { preco: ok[0].min_price_cents, anterior: ok[1]?.min_price_cents ?? null }
-      : null,
-    maisBarato: barato
+    jaPassou: vencido,
+    ultima,
+    maisBarato: maisBarato
       ? {
-          data: barato.o.flight_date,
-          hora: barato.o.departs_local.slice(11, 16),
-          companhia: barato.o.airline,
+          data: maisBarato.flight_date,
+          hora: maisBarato.departs_local.slice(11, 16),
+          companhia: maisBarato.airline,
         }
       : null,
   });
@@ -152,7 +175,7 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
           <p>{datas.texto}</p>
         </div>
       </header>
-      <Acoes id={id} ativo={m.active} />
+      <Acoes id={id} ativo={m.active} vencido={vencido} />
 
       <section aria-labelledby="ultima" className="flex flex-col gap-2">
         <SectionTitle id="ultima">Preços agora</SectionTitle>
@@ -162,6 +185,7 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
               falhou: Boolean(m.last_error),
               checadoEm: m.last_checked_at,
               ultimaComPreco: ok[0] ?? null,
+              jaPartiram: Boolean(ultima?.jaPartiram),
             },
             tz,
           )}
@@ -175,7 +199,7 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
         <PriceChart points={chartSeries(checks)} targetCents={m.target_cents} />
       </section>
       <Avisos avisos={avisos} />
-      <Apagar id={id} />
+      <Apagar id={id} vencido={vencido} />
     </>
   );
 }

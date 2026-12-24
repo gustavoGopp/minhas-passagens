@@ -25,6 +25,7 @@ export async function precosNoAlvo(
     holidays: HolidayEvent[];
     rotina: Rotina | null;
     marcas: SemViagem[];
+    now: string;
   },
 ) {
   const ativos = monitores.filter((m) => m.active);
@@ -37,12 +38,15 @@ export async function precosNoAlvo(
   return alvosPelaFrente({
     monitores: ativos,
     checagens,
-    precos: await precosDasChecagens(
-      userId,
-      checagensNoAlvo(ativos, checagens).map((c) => c.id),
-    ),
+    // Uma leitura por checagem: juntas, passariam do teto de linhas do banco.
+    precos: (
+      await Promise.all(
+        checagensNoAlvo(ativos, checagens).map((c) => precosDasChecagens(userId, [c.id])),
+      )
+    ).flat(),
     trechos: viagens.flights.map((f) => ({ ...f, status: situacao.get(f.booking_id) ?? "" })),
     holidays: viagens.holidays,
+    now: viagens.now,
     semViagem: (rota) =>
       datasSemViagem({
         rotina: viagens.rotina,
@@ -90,6 +94,7 @@ export async function avisos(input: {
       holidays: input.holidays,
       rotina,
       marcas: await lerMarcas(supabase, input.userId),
+      now,
     }),
     vouchers: await vouchersPendentes(input.userId, credits, now).catch(async (e) => {
       await registrarFalha("inicio:vouchers", e);

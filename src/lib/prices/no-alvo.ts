@@ -3,6 +3,7 @@ import type { HolidayEvent } from "@/lib/holidays/types";
 import type { TrechoDaPessoa } from "./calendario";
 import { datasResolvidas, voosNoTrecho } from "./resolvidas";
 import type { MonitorRule } from "./types";
+import { aindaVaiSair, type PrecoVisto } from "./ultimo-preco";
 
 export interface ChecagemComPreco {
   id: string;
@@ -25,7 +26,7 @@ export function checagensNoAlvo<C extends ChecagemComPreco>(
 }
 
 /**
- * Monitores com preço no alvo em alguma data que a pessoa ainda não comprou, com o menor
+ * Monitores com preço no alvo em algum voo que ainda vai sair e a pessoa não comprou, com o menor
  * desses preços. Checagem sem o preço de cada data guardado vale pelo menor preço dela.
  */
 export function alvosPelaFrente(input: {
@@ -38,9 +39,10 @@ export function alvosPelaFrente(input: {
     target_cents: number;
   }[];
   checagens: ChecagemComPreco[];
-  precos: { check_id: string | null; flight_date: string; price_cents: number }[];
+  precos: Omit<PrecoVisto, "airline">[];
   trechos: TrechoDaPessoa[];
   holidays: HolidayEvent[];
+  now: string;
   /** Dias de "Não viajo" na rota do monitor (só o semanal). */
   semViagem?: (m: { origin: string; destination: string }) => Set<string>;
 }): { id: string; nome: string; cents: number }[] {
@@ -57,7 +59,12 @@ export function alvosPelaFrente(input: {
     const cents = daChecagem.length
       ? Math.min(
           ...daChecagem
-            .filter((p) => !compradas.has(p.flight_date) && !semViagem?.has(p.flight_date))
+            .filter(
+              (p) =>
+                !compradas.has(p.flight_date) &&
+                !semViagem?.has(p.flight_date) &&
+                aindaVaiSair(p.departs_local, m.origin, input.now),
+            )
             .map((p) => p.price_cents),
         )
       : c.min_price_cents!;

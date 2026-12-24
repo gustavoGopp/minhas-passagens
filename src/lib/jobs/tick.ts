@@ -30,6 +30,7 @@ import {
 } from "@/lib/prices/jobs";
 import { avisosDoGoogleParado } from "@/lib/prices/google-situacao";
 import { lerRegraGravada } from "@/lib/prices/linha";
+import { vencidos } from "@/lib/prices/vencidos";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { rotinaDe } from "@/lib/semanas/semanas";
 import { avisosDoResumo } from "@/lib/semanas/repo";
@@ -410,7 +411,7 @@ async function deliverNew(
 
 /**
  * Uma vez por dia (UTC): apaga observações > 180 dias e checagens > 365 dias,
- * e pausa monitores de feriadão que já passou.
+ * e pausa monitores cujas datas já passaram.
  */
 async function dailyRetention(
   admin: SupabaseClient,
@@ -431,15 +432,8 @@ async function dailyRetention(
       .delete({ count: "exact" })
       .lt("checked_at", cut.price_checks);
     if (checks.error) throw new Error(checks.error.message);
-    // Monitores de feriadão já passado ficam pausados (sem datas a checar).
-    exigir(
-      await admin
-        .from("price_monitors")
-        .update({ active: false, next_check_at: null })
-        .eq("active", true)
-        .lt("long_weekend", new Date(Date.parse(now) - 10 * 86_400_000).toISOString().slice(0, 10)),
-      "Falha ao pausar monitores de feriadão passado",
-    );
+    // Uma falha aqui não segura o apagamento do que vem abaixo.
+    await pausarVencidos(admin, now).catch(falhou("agendador:monitores-vencidos"));
     // Candidatos da importação do Gmail: apagados 30 dias depois da decisão.
     exigir(
       await admin
@@ -458,6 +452,37 @@ async function dailyRetention(
     await registrarFalha("agendador:limpeza-diaria", e);
     return { error: (e as Error).message };
   }
+}
+
+/**
+ * Monitores de datas que já passaram ficam pausados, os de um feriadão inclusive (issue 133).
+ * Vale a regra gravada, não o feriadão de origem: a pessoa pode ter trocado as datas.
+ */
+async function pausarVencidos(admin: SupabaseClient, now: string) {
+  const { data, error } = await admin
+    .from("price_monitors")
+    .select("id, rule")
+    .eq("active", true)
+    .eq("kind", "dates");
+  if (error) throw new Error(`Falha ao ler os monitores de datas: ${error.message}`);
+  const lidos: { id: string; rule: ReturnType<typeof lerRegraGravada> }[] = [];
+  for (const m of data ?? []) {
+    try {
+      lidos.push({ id: String(m.id), rule: lerRegraGravada(m.rule, String(m.id)) });
+    } catch (e) {
+      await registrarFalha("agendador:regra-do-monitor", e);
+    }
+  }
+  const ids = vencidos(lidos, now);
+  if (!ids.length) return;
+  exigir(
+    await admin
+      .from("price_monitors")
+      .update({ active: false, next_check_at: null })
+      .in("id", ids)
+      .eq("active", true),
+    "Falha ao pausar monitores de datas passadas",
+  );
 }
 
 /** Avisos com leitura própria: achados do Gmail, Google Flights parado e resumo de domingo. */

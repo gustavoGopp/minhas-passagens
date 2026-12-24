@@ -3,8 +3,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { addOverride, removeOverride } from "@/lib/holidays/repo";
+import { isRealDate } from "@/lib/trips/time";
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
+const isoDate = z.string().refine(isRealDate, "Essa data não existe");
 
 export interface AddHolidayState {
   ok?: boolean;

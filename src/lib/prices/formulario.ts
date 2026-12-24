@@ -4,6 +4,7 @@
  */
 import type { HolidayEvent } from "@/lib/holidays/types";
 import { airlineName } from "@/lib/trips/airlines";
+import { MAX_TARGET_DATES } from "./hybrid";
 import { expandRule, WEEKDAYS_PT } from "./rule";
 import { estimateQuota, PROVIDER_QUOTA } from "./schedule";
 import type { Frequency, MonitorRule, PriceProviderId } from "./types";
@@ -74,7 +75,7 @@ function semDatas(rule: MonitorRule, semanas: number): string {
 }
 
 /**
- * Quantas datas o monitor vai checar e quantas consultas isso dá por mês.
+ * Quantas datas uma checagem vai olhar (no máximo MAX_TARGET_DATES) e quantas consultas isso dá por mês.
  * `problema` pede destaque: nada para checar, ou a fonte vai cobrar.
  */
 export function datasParaChecar(input: {
@@ -85,11 +86,12 @@ export function datasParaChecar(input: {
   today: string;
   holidays?: HolidayEvent[];
 }): { n: number; texto: string; problema: boolean } {
-  const n = expandRule(input.rule, {
+  const total = expandRule(input.rule, {
     today: input.today,
     horizonWeeks: input.horizonWeeks,
     holidays: input.holidays,
   }).length;
+  const n = Math.min(total, MAX_TARGET_DATES);
   if (!n) {
     return {
       n,
@@ -98,7 +100,8 @@ export function datasParaChecar(input: {
     };
   }
   const q = estimateQuota(n, input.frequency, input.provider);
-  const conta = `${n} ${n === 1 ? "data" : "datas"} para checar, cerca de ${q.perMonth.toLocaleString("pt-BR")} consultas por mês.`;
+  const corte = total > n ? ` (as mais próximas, de ${total})` : "";
+  const conta = `${n} ${n === 1 ? "data" : "datas"} para checar${corte}, cerca de ${q.perMonth.toLocaleString("pt-BR")} consultas por mês.`;
   const gratis = PROVIDER_QUOTA[input.provider].freePerMonth;
   const nome = NOME_DA_FONTE[input.provider];
   if (q.usdPerMonth) {

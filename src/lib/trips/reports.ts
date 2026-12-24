@@ -165,11 +165,11 @@ export function averageByRoute(bookings: BookingRow[], flights: FlightRow[]): Ro
     .sort((a, b) => b.legs - a.legs);
 }
 
-/** Saldo de créditos ativos (não vencidos) por fornecedor. */
+/** Saldo em reais dos créditos ativos (não vencidos) por fornecedor. */
 export function creditBalances(credits: CreditRow[], todayIso: string): SpendLine[] {
   const map = new Map<string, SpendLine>();
   for (const c of credits) {
-    if (c.kind !== "credit") continue;
+    if (c.kind !== "credit" || c.currency !== "BRL") continue;
     if (c.expires_on && c.expires_on < todayIso) continue;
     const left = c.remaining_cents ?? c.amount_cents;
     if (left <= 0) continue;
