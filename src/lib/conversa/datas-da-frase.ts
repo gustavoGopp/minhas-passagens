@@ -1,8 +1,10 @@
 /**
- * As datas que a pessoa escreveu, lidas sem IA, para conferir o que a IA entendeu: se ela
- * disse "dia 14" e a IA escolheu outro dia, o app pergunta em vez de gravar. Lógica pura.
+ * O que a pessoa escreveu, lido sem IA, para conferir o que a IA entendeu: datas, horas,
+ * ida ou volta e moeda. Se ela disse "dia 14" e a IA escolheu outro dia, o app pergunta em
+ * vez de gravar. O que esta leitura não reconhece fica de fora, e quem chama decide se
+ * pede confirmação. Lógica pura.
  */
-import { weekday } from "@/lib/holidays/dates";
+import { addDays, weekday } from "@/lib/holidays/dates";
 
 const MESES = [
   "janeiro",
@@ -19,72 +21,232 @@ const MESES = [
   "dezembro",
 ];
 const DIAS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
+const UNIDADES = ["um", "dois", "tres", "quatro", "cinco", "seis", "sete", "oito", "nove"];
+const DE_DEZ_A_VINTE =
+  "dez onze doze treze quatorze quinze dezesseis dezessete dezoito dezenove vinte".split(" ");
+/** Os números por extenso até 31: o ditado às vezes escreve "dia quatorze". */
+const POR_EXTENSO = new Map<string, number>([
+  ["primeiro", 1],
+  ["catorze", 14],
+  ...UNIDADES.map((u, i): [string, number] => [u, i + 1]),
+  ...DE_DEZ_A_VINTE.map((u, i): [string, number] => [u, i + 10]),
+  ...UNIDADES.map((u, i): [string, number] => [`vinte e ${u}`, i + 21]),
+  ["trinta", 30],
+  ["trinta e um", 31],
+]);
+const EXTENSO = [...POR_EXTENSO.keys()].sort((a, b) => b.length - a.length).join("|");
 
-/** Minúsculas e sem acento: o ditado às vezes troca. */
-const simples = (s: string) =>
-  s
+/** Minúsculas, sem acento, com número e mês abreviado por inteiro. */
+function simples(s: string) {
+  let t = s
     .toLowerCase()
+    .replace(/(\d)[ºª°]/g, "$1")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
+  const numero = (_: string, antes: string, n: string) => `${antes}${POR_EXTENSO.get(n)}`;
+  t = t.replace(new RegExp(`\\b(dias? |semana d[oe] |das |as )(${EXTENSO})\\b`, "g"), numero);
+  t = t.replace(new RegExp(`(\\d(?:,| e| a| ou) )(${EXTENSO})\\b`, "g"), numero);
+  t = t.replace(new RegExp(`()\\b(${EXTENSO})(?= de (?:${MESES.join("|")})\\b)`, "g"), numero);
+  return t.replace(
+    /\b(\d{1,2})(?: de)? (jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b/g,
+    (_, dia: string, mes: string) => `${dia} de ${MESES.find((m) => m.startsWith(mes))}`,
+  );
+}
 
 interface Citada {
   dia: number;
   mes: number | null;
 }
-
-export function mesesCitados(frase: string): number[] {
-  const t = simples(frase);
-  return MESES.flatMap((m, i) => (new RegExp(`\\b${m}\\b`).test(t) ? [i + 1] : []));
+interface Hora {
+  /** "das 7" pode ser 7 ou 19. */
+  horas: number[];
+  minuto: number | null;
+}
+export interface Dito {
+  datas: Citada[];
+  meses: number[];
+  anos: number[];
+  /** 0: esta semana; 1: a semana que vem. */
+  semana: 0 | 1 | null;
+  diasDaSemana: number[];
+  horas: Hora[];
+  sentido: "ida" | "volta" | null;
 }
 
-function diasCitados(frase: string): Citada[] {
-  const t = simples(frase);
-  const citadas: Citada[] = [];
+function lerDatas(texto: string, hoje: string) {
+  const datas: Citada[] = [];
+  const anos: number[] = [];
   const nota = (dia: string, mes: number | null) => {
     const d = Number(dia);
-    if (d >= 1 && d <= 31 && (mes === null || (mes >= 1 && mes <= 12)))
-      citadas.push({ dia: d, mes });
+    if (d >= 1 && d <= 31 && (mes === null || (mes >= 1 && mes <= 12))) datas.push({ dia: d, mes });
   };
-  for (const m of t.matchAll(/\b(\d{1,2})\/(\d{1,2})\b/g)) nota(m[1], Number(m[2]));
-  for (const m of t.matchAll(/\b(\d{1,2}) de ([a-z]+)\b/g)) {
-    const mes = MESES.indexOf(m[2]) + 1;
-    if (mes) nota(m[1], mes);
-  }
-  for (const m of t.matchAll(/\bdias? (\d{1,2})(?!\d|\/|:|h\b| de [a-z])/g)) nota(m[1], null);
-  return citadas;
+  // Cada data lida sai do texto, para não contar duas vezes.
+  let t = texto.replace(
+    /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?\b/g,
+    (_, dia: string, mes: string, ano?: string) => {
+      nota(dia, Number(mes));
+      if (ano) anos.push(Number(ano) % 100 === Number(ano) ? 2000 + Number(ano) : Number(ano));
+      return " ";
+    },
+  );
+  t = t.replace(
+    new RegExp(`\\b(\\d{1,2}) de (${MESES.join("|")})\\b`, "g"),
+    (_, dia: string, mes: string) => {
+      nota(dia, MESES.indexOf(mes) + 1);
+      return " ";
+    },
+  );
+  t = t.replace(/\b(depois de )?amanha\b/g, (_, depois?: string) => {
+    const d = addDays(hoje, depois ? 2 : 1);
+    nota(d.slice(8, 10), Number(d.slice(5, 7)));
+    return " ";
+  });
+  const N = String.raw`\d{1,2}(?!\d|[:.,]\d|h|%| horas| reais| mil)`;
+  const lista = new RegExp(
+    `\\b(?:dias?|semana d[oe]|[ao] d[oe]) (${N}(?:(?:,| e| a| ou)(?: d[oe])?(?: dia)? ${N})*)`,
+    "g",
+  );
+  for (const m of t.matchAll(lista)) for (const n of m[1].match(/\d+/g) ?? []) nota(n, null);
+  return { datas, anos };
 }
 
-const casa = (c: Citada, meses: number[], data: string) => {
-  const [mes, dia] = [Number(data.slice(5, 7)), Number(data.slice(8, 10))];
-  if (dia !== c.dia) return false;
-  if (c.mes !== null) return c.mes === mes;
-  return !meses.length || meses.includes(mes);
-};
-
-/**
- * As datas escolhidas combinam com o dia que a pessoa disse? Sem dia na frase, sim. Dia
- * sem mês vale para a primeira opção da lista que o contém ("dia 14" é o próximo dia 14).
- * `opcoes`: as datas de cada opção, em ordem.
- */
-export function combinaComODia(frase: string, escolhidas: string[], opcoes: string[][]): boolean {
-  const citadas = diasCitados(frase);
-  if (!citadas.length) return true;
-  const meses = mesesCitados(frase);
-  const mesPorFora = meses.length > 0 || /\b(mes que vem|proximo mes)\b/.test(simples(frase));
-  return citadas.some((c) => {
-    if (!escolhidas.some((d) => casa(c, meses, d))) return false;
-    if (c.mes !== null || mesPorFora) return true;
-    const primeira = opcoes.find((datas) => datas.some((d) => casa(c, meses, d)));
-    return !primeira || escolhidas.some((d) => primeira.includes(d));
+function lerHoras(t: string): Hora[] {
+  const achadas = [
+    ...t.matchAll(/\b(\d{1,2})(?::(\d{2})\b|h(\d{2})?\b| horas\b)(?: da (manha|tarde|noite)\b)?/g),
+    ...t.matchAll(
+      /\b(?:as|das) (\d{1,2})()()(?![\d:h]| horas)(?! (?!da (?:manha|tarde|noite)\b)[a-z])(?: da (manha|tarde|noite)\b)?/g,
+    ),
+  ];
+  return achadas.flatMap((m) => {
+    const h = Number(m[1]);
+    if (h > 23) return [];
+    const minuto = m[2] || m[3];
+    const tarde = h < 12 ? h + 12 : h;
+    const horas = m[4] === "manha" ? [h] : m[4] ? [tarde] : [...new Set([h, tarde])];
+    return [{ horas, minuto: minuto ? Number(minuto) : null }];
   });
 }
 
-/** Há um dia escrito na frase? */
-export const citaDia = (frase: string) => diasCitados(frase).length > 0;
-
-/** O dia da semana escrito na frase é o de alguma das datas? Sem dia da semana, sim. */
-export function combinaComODiaDaSemana(frase: string, datas: string[]): boolean {
+/** Lê uma frase só. */
+function ler(frase: string, hoje: string): Dito {
   const t = simples(frase);
-  const citados = DIAS.flatMap((d, i) => (new RegExp(`\\b${d}\\b`).test(t) ? [i] : []));
-  return !citados.length || datas.some((d) => citados.includes(weekday(d)));
+  const tem = (r: RegExp) => r.test(t);
+  const palavra = (p: string) => new RegExp(`\\b${p}\\b`).test(t);
+  const { datas, anos } = lerDatas(t, hoje);
+  const meses = MESES.flatMap((m, i) => (palavra(m) ? [i + 1] : []));
+  const [ano, mes] = [Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7))];
+  const mesRelativo = (n: number) => {
+    const total = ano * 12 + mes - 1 + n;
+    meses.push((total % 12) + 1);
+    anos.push(Math.floor(total / 12));
+  };
+  if (tem(/\b(mes que vem|proximo mes|mes seguinte)\b/)) mesRelativo(1);
+  if (tem(/\b(este|esse|neste|nesse|deste|desse) mes\b/)) mesRelativo(0);
+  if (tem(/\b(mes passado|ultimo mes)\b/)) mesRelativo(-1);
+  if (tem(/\bano passado\b/)) anos.push(ano - 1);
+  if (tem(/\b(este|esse|neste|nesse|deste|desse) ano\b/)) anos.push(ano);
+  if (tem(/\bano que vem\b/)) anos.push(ano + 1);
+  for (const m of t.matchAll(/\b(?:de|em|ano) (20\d{2})\b(?! reais)/g)) anos.push(Number(m[1]));
+  const [ida, volta] = [palavra("ida"), palavra("volta")];
+  return {
+    datas,
+    meses,
+    anos,
+    semana: tem(/\b(semana que vem|proxima semana)\b/)
+      ? 1
+      : tem(/\b(esta|essa|nesta|nessa|desta|dessa) semana\b/)
+        ? 0
+        : null,
+    diasDaSemana: DIAS.flatMap((d, i) => (palavra(d) ? [i] : [])),
+    horas: lerHoras(t),
+    sentido: ida === volta ? null : ida ? "ida" : "volta",
+  };
 }
+
+const temAlgo = (d: Dito) =>
+  d.semana !== null ||
+  d.sentido !== null ||
+  [d.datas, d.meses, d.anos, d.diasDaSemana, d.horas].some((x) => x.length > 0);
+
+/** A resposta manda sobre o que foi dito antes; o que ela não diz continua valendo. */
+function juntar(antes: Dito, d: Dito): Dito {
+  if (!temAlgo(d)) return antes;
+  const { horas, sentido } = d;
+  if (d.datas.length || d.semana !== null) return d;
+  return {
+    semana: antes.semana,
+    datas: d.meses.length ? antes.datas.map((x) => ({ ...x, mes: null })) : antes.datas,
+    meses: d.meses.length ? d.meses : antes.meses,
+    anos: d.anos.length ? d.anos : antes.anos,
+    diasDaSemana: d.diasDaSemana.length ? d.diasDaSemana : antes.diasDaSemana,
+    horas,
+    sentido,
+  };
+}
+
+/** O que a pessoa disse, somando as frases anteriores quando ela responde a uma pergunta. */
+export const oQueDisse = (frase: string, antes: string, hoje: string): Dito =>
+  [...antes.split(/\. |\n/), frase].map((f) => ler(f, hoje)).reduce(juntar);
+
+const casa = (c: Citada, d: Dito, data: string) => {
+  const [ano, mes, dia] = data.split("-").map(Number);
+  if (dia !== c.dia || (d.anos.length && !d.anos.includes(ano))) return false;
+  if (c.mes !== null) return c.mes === mes;
+  return !d.meses.length || d.meses.includes(mes);
+};
+
+/**
+ * As datas escolhidas combinam com tudo o que a pessoa disse? Sem data na frase, sim.
+ * Todo dia citado precisa estar entre as escolhidas. Dia sem mês vale para a primeira
+ * opção da lista que o contém ("dia 14" é o próximo dia 14).
+ * `opcoes`: as datas de cada opção, em ordem.
+ */
+export function combinaComODia(d: Dito, escolhidas: string[], opcoes: string[][]): boolean {
+  if (!d.datas.length)
+    return (
+      (!d.meses.length || escolhidas.some((x) => d.meses.includes(Number(x.slice(5, 7))))) &&
+      (!d.anos.length || escolhidas.some((x) => d.anos.includes(Number(x.slice(0, 4)))))
+    );
+  return d.datas.every((c) => {
+    if (!escolhidas.some((x) => casa(c, d, x))) return false;
+    if (c.mes !== null || d.meses.length) return true;
+    const primeira = opcoes.find((datas) => datas.some((x) => casa(c, d, x)));
+    return !primeira || escolhidas.some((x) => primeira.includes(x));
+  });
+}
+
+/** Os dias da semana ditos estão todos entre as datas? Sem dia da semana, sim. */
+export const combinaComODiaDaSemana = (d: Dito, datas: string[]) =>
+  d.diasDaSemana.every((n) => datas.some((x) => weekday(x) === n));
+
+/** `local`: "YYYY-MM-DDTHH:mm". Sem hora na frase, sim. */
+export function combinaComAHora(d: Dito, local: string): boolean {
+  const [h, m] = local.slice(11, 16).split(":").map(Number);
+  return (
+    !d.horas.length ||
+    d.horas.some((x) => x.horas.includes(h) && (x.minuto === null || x.minuto === m))
+  );
+}
+
+/** "Entre", "depois do dia"…: a data dita é um limite, não o dia da viagem. */
+export const falaDeIntervalo = (frase: string) =>
+  /\b(entre|ate|depois|antes|a partir|desde)\b/.test(simples(frase));
+
+/** Dólar, euro e outras: o app não troca moeda. */
+export const falaDeOutraMoeda = (frase: string) =>
+  /\b(dolar|dolares|euros?|libras?|pesos?|usd|eur|gbp|ars|clp|francos?|ienes?)\b|us\$|u\$|[€£¥]/.test(
+    simples(frase),
+  );
+
+/** Quantos dias atrás ela disse que comprou. */
+export function diasDesdeACompra(frase: string): number {
+  const t = simples(frase);
+  return /\banteontem\b/.test(t) ? 2 : /\bontem\b/.test(t) ? 1 : 0;
+}
+
+/** Fala de um tipo ou companhia, que o total de gastos não separa. */
+export const falaDeCompanhia = (frase: string) =>
+  /\b(onibus|buser|aviao|voos?|aereas?|azul|gol|latam|tam)\b/.test(simples(frase));
+
+/** "Próximo voo", "próxima viagem". */
+export const pedeOProximo = (frase: string) => /\bproxim[oa]\b/.test(simples(frase));

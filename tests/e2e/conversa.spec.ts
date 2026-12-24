@@ -62,7 +62,10 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
       (await admin().from("trechos_sem_viagem").select("id").eq("user_id", ana.id)).data?.length;
 
     await conferirTela(page, info, "conversa-1-campo");
-    await dizer("Não viajo nessa semana");
+    // Sem data na frase, o app mostra a semana e espera o toque.
+    await dizer("Não viajo no feriado");
+    expect(await marcas()).toBe(0);
+    await fale.getByRole("button", { name: "Confirmar" }).click();
     await expect(fale.getByText(/^Marquei que você não viaja/)).toBeVisible();
     await expect(
       page.getByRole("region", { name: "Próximas semanas" }).getByText("Não viajo"),

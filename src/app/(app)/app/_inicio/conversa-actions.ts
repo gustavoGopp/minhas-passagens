@@ -18,10 +18,19 @@ import { draftSchema, purchaseAfterFlight, rowsFromDraft } from "@/lib/trips/dra
 import { createTrip, getTrip, setCheckin, setTripStatus } from "@/lib/trips/repo";
 
 const uuid = z.uuid();
+const cidade = z.string().trim().min(1).max(80);
 /** O que o botão Confirmar manda de volta; tudo é conferido de novo aqui. */
 const confirmarSchema = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("compra"), rascunho: draftSchema }),
   z.object({ tipo: z.literal("cancelamento"), bookingId: uuid }),
+  z.object({
+    tipo: z.literal("semana"),
+    trechos: z
+      .array(z.object({ de: cidade, para: cidade, dia: z.iso.date() }))
+      .min(1)
+      .max(2),
+    soltar: z.array(uuid).max(50),
+  }),
   z.object({
     tipo: z.literal("alvo"),
     ids: z.array(uuid).min(1).max(20),
@@ -123,11 +132,8 @@ async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>):
   switch (d.tipo) {
     case "resposta":
       return { texto: d.texto, linhas: d.linhas, link: d.link };
-    case "marcar": {
-      const ids = await marcar(userId, d.trechos, d.soltar);
-      atualizar();
-      return { texto: d.texto, desfazer: JSON.stringify({ tipo: "marcas", ids }) };
-    }
+    case "marcar":
+      return marcar(userId, d.trechos, d.soltar, d.texto);
     case "desmarcar":
       await apagarMarcas(await createSupabaseServerClient(), userId, d.ids);
       atualizar();
@@ -139,6 +145,8 @@ async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>):
         texto: d.texto,
         desfazer: JSON.stringify({ tipo: "checkin", flightId: d.flightId }),
       };
+    case "confirmar-semana":
+      return pronto(d, "Confirmar", { tipo: "semana", trechos: d.trechos, soltar: d.soltar });
     case "confirmar-compra":
       return pronto(d, "Salvar", { tipo: "compra", rascunho: d.rascunho });
     case "confirmar-cancelamento":
@@ -158,14 +166,21 @@ const pronto = (
   confirmar: { rotulo, dados: JSON.stringify(dados) },
 });
 
-async function marcar(userId: string, trechos: TrechoDaSemana[], soltar: string[]) {
+async function marcar(
+  userId: string,
+  trechos: TrechoDaSemana[],
+  soltar: string[],
+  texto: string,
+): Promise<Saida> {
   const client = await createSupabaseServerClient();
   await apagarMarcas(client, userId, soltar);
   await gravarMarcas(client, userId, trechos);
   const marcas = await lerMarcas(client, userId);
-  return marcas
+  const ids = marcas
     .filter((m) => trechos.some((t) => t.de === m.de && t.para === m.para && t.dia === m.dia))
     .map((m) => m.id);
+  atualizar();
+  return { texto, desfazer: JSON.stringify({ tipo: "marcas", ids }) };
 }
 
 async function confirmar(userId: string, dados: unknown): Promise<Saida> {
@@ -192,6 +207,13 @@ async function confirmar(userId: string, dados: unknown): Promise<Saida> {
         desfazer: JSON.stringify({ tipo: "cancelamento", bookingId: c.bookingId }),
       };
     }
+    case "semana":
+      return marcar(
+        userId,
+        c.trechos,
+        c.soltar,
+        "Marquei que você não viaja nessa semana. Não cobro nem aviso preço.",
+      );
     case "alvo": {
       if (!(await mudarAlvo(userId, c.ids, c.cents))) return { erro: "Não achei esse monitor." };
       atualizar();

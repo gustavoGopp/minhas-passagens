@@ -30,7 +30,7 @@ export interface Contexto {
   /** Trechos ativos pela frente, em ordem: v1, v2… */
   viagens: FlightRow[];
   passagens: Map<string, BookingRow>;
-  /** Passagens com algum trecho que já aconteceu. */
+  /** Passagens com algum trecho que já partiu. */
   comTrechoUsado: Set<string>;
   /** s1, s2…; null sem monitor semanal. */
   semanas: Semana[] | null;
@@ -51,9 +51,7 @@ export function montarContexto(p: {
   meses: MonthLine[];
 }): Contexto {
   const passagens = new Map(p.bookings.map((b) => [b.id, b]));
-  const passou = p.flights.filter(
-    (f) => Date.parse(f.arrives_at ?? f.departs_at) < Date.parse(p.now),
-  );
+  const passou = p.flights.filter((f) => Date.parse(f.departs_at) < Date.parse(p.now));
   return {
     now: p.now,
     comTrechoUsado: new Set(passou.map((f) => f.booking_id)),
