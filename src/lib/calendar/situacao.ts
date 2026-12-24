@@ -11,7 +11,8 @@ export function situacaoDoLink(
   if (!feed.last_fetched_at) {
     return {
       desde,
-      leitura: "O calendário ainda não leu o link. Depois de adicionar, pode levar algumas horas.",
+      leitura:
+        "O calendário ainda não leu o link. Depois de adicionar, o Google Agenda pode levar até um dia.",
     };
   }
   const lido = utcToLocal(feed.last_fetched_at, timeZone);

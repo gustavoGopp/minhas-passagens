@@ -13,6 +13,9 @@ export type AirlineCode = (typeof AIRLINES)[number]["code"];
  */
 export const BUS = "BUS";
 
+/** Ônibus sem chegada informada: 6h30 (Rio–São Paulo), nos alertas e no calendário do celular. */
+export const DURACAO_DO_ONIBUS_MIN = 390;
+
 export function isBus(code: string): boolean {
   return code === BUS;
 }

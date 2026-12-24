@@ -22,6 +22,8 @@ describe("situacaoDoLink", () => {
         { created_at: "2026-12-01T13:00:00Z", last_fetched_at: null },
         "America/Sao_Paulo",
       ).leitura,
-    ).toBe("O calendário ainda não leu o link. Depois de adicionar, pode levar algumas horas.");
+    ).toBe(
+      "O calendário ainda não leu o link. Depois de adicionar, o Google Agenda pode levar até um dia.",
+    );
   });
 });

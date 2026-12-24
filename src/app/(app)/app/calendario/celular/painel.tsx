@@ -28,7 +28,7 @@ export function Painel({ situacao }: { situacao: { desde: string; leitura: strin
               <PendingButton
                 className={button.secondary}
                 pendingLabel="Gerando…"
-                confirm="Gerar um link novo? O link atual para de funcionar na hora."
+                confirm="Gerar um link novo? O link atual para de funcionar na hora. No aparelho que usa o link atual, apague o calendário antigo e adicione o novo: ele pode guardar voos velhos."
               >
                 Gerar novo link
               </PendingButton>
@@ -37,7 +37,7 @@ export function Painel({ situacao }: { situacao: { desde: string; leitura: strin
               <PendingButton
                 className={acaoDePerigo}
                 pendingLabel="Desligando…"
-                confirm="Desligar o calendário no celular? O link para de funcionar e os voos somem de lá."
+                confirm="Desligar o calendário no celular? O link para de funcionar. O aparelho pode guardar os últimos voos: apague o calendário nele também."
               >
                 Desligar
               </PendingButton>

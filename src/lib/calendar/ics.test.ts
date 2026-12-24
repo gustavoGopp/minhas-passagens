@@ -111,6 +111,33 @@ describe("buildCalendar", () => {
     expect(ics).not.toMatch(/Localizador|locator|R\$|BRL|ATTENDEE|ORGANIZER/i);
   });
 
+  it("ônibus sem chegada dura 6h30, sem dizer que sai do aeroporto (issue 126)", () => {
+    const onibus = voo({
+      airline: "BUS",
+      flight_number: null,
+      departs_at: "2026-12-11T02:30:00.000Z",
+      arrives_at: null,
+    });
+    const doOnibus = (f: FeedFlight) =>
+      buildCalendar({ flights: [f], bookings, appUrl: APP, now: NOW });
+    expect(doOnibus(onibus)).toContain("DTEND:20261211T090000Z");
+    expect(doOnibus(onibus)).not.toContain("LOCATION");
+    expect(doOnibus({ ...onibus, arrives_at: "2026-12-11T08:40:00.000Z" })).toContain(
+      "DTEND:20261211T084000Z",
+    );
+  });
+
+  it("voo traz o aeroporto de saída; fora da lista de aeroportos, sem local", () => {
+    expect(ics).toContain("LOCATION:Santos Dumont (SDU)");
+    const fora = buildCalendar({
+      flights: [voo({ origin: "ZZZ" })],
+      bookings,
+      appUrl: APP,
+      now: NOW,
+    });
+    expect(fora).not.toContain("LOCATION");
+  });
+
   it("trecho sem chegada dura uma hora", () => {
     const sem = buildCalendar({
       flights: [voo({ arrives_at: null })],
