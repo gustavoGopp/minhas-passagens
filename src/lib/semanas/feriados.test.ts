@@ -6,7 +6,7 @@ import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { resumoDeDomingo } from "./resumo";
 import { proximasSemanas, rotinaDe, type MonitorDaRotina } from "./semanas";
 
-// Tabela da sexta entrega (feriados do Rio e de São Paulo), no cartão da thread "Considerar
+// Tabela da sexta entrega, aprovada pelo dono em 24/12/2026 no cartão da thread "Considerar
 // feriados do Rio e São Paulo". Cada "linha N" é um item dela. Trabalha em São Paulo.
 const MONITORES: MonitorDaRotina[] = [
   { id: "para-sp", active: true, ...PONTE_AEREA.rioSp },
