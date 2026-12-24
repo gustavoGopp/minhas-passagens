@@ -140,7 +140,12 @@ async function ImportState() {
   const user = await getCurrentUser();
   const { account, temChave, scan, counts, candidates, naoLidos } = await carregar(user.id);
   if (!googleClient() || !account || account.status !== "active")
-    return <SemGmail expirado={account?.status === "expired"} />;
+    return (
+      <>
+        <SemGmail expirado={account?.status === "expired"} />
+        <NaoLidos {...naoLidos} />
+      </>
+    );
 
   const running = scan && RUNNING_STATUSES.includes(scan.status);
   return (
@@ -163,7 +168,8 @@ async function ImportState() {
           antes={
             scan?.status === "review" ? (
               <Estado tom="ok">
-                Última busca em {ddmmyyyy(scan.finished_at)}: nada novo para importar
+                Última busca em {ddmmyyyy(scan.finished_at)}:{" "}
+                {naoLidos.total ? "nenhuma passagem nova lida" : "nada novo para importar"}
               </Estado>
             ) : scan?.status === "error" ? (
               <p role="alert" className="text-erro">
@@ -174,7 +180,7 @@ async function ImportState() {
         />
       ) : null}
       {candidates.length ? <Review userId={user.id} candidates={candidates} /> : null}
-      <NaoLidos emails={naoLidos} />
+      <NaoLidos {...naoLidos} />
     </>
   );
 }

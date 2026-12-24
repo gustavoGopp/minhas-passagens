@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PendingButton } from "@/components/pending-button";
 import { acaoDeLinha, acaoDeResposta, SectionTitle } from "@/components/ui";
 import { gmailLink } from "@/lib/mail/gmail";
-import type { EmailNaoLido } from "@/lib/mail/nao-lidos";
+import type { NaoLidosDoGmail } from "@/lib/mail/nao-lidos";
 import { jaConferiEmailAction } from "../actions";
 
 const diaDeBrasilia = new Intl.DateTimeFormat("pt-BR", {
@@ -13,21 +13,21 @@ const diaDeBrasilia = new Intl.DateTimeFormat("pt-BR", {
 });
 
 /** E-mails que a leitura não conseguiu abrir ou entender. Sem nenhum, não aparece. */
-export function NaoLidos({ emails }: { emails: EmailNaoLido[] }) {
+export function NaoLidos({ emails, total }: NaoLidosDoGmail) {
   if (!emails.length) return null;
   return (
     <section aria-labelledby="nao-lidos" className="flex flex-col gap-2">
       <SectionTitle id="nao-lidos">
-        {emails.length === 1
+        {total === 1
           ? "1 e-mail que o app não conseguiu ler"
-          : `${emails.length} e-mails que o app não conseguiu ler`}
+          : `${total} e-mails que o app não conseguiu ler`}
       </SectionTitle>
       <p className="text-texto-medio">
         Pode haver uma passagem aqui. Abra no Gmail e, se houver, cadastre em{" "}
         <Link href="/app/passagens/nova" className="underline underline-offset-4">
           Nova passagem
         </Link>
-        .
+        .{total > emails.length ? ` Mostrando os ${emails.length} mais novos.` : null}
       </p>
       <ul className="divide-linha border-linha flex flex-col divide-y border-y">
         {emails.map((e) => (
@@ -47,12 +47,21 @@ export function NaoLidos({ emails }: { emails: EmailNaoLido[] }) {
                 target="_blank"
                 rel="noreferrer"
               >
-                Abrir no Gmail <span aria-hidden>›</span>
+                Abrir no Gmail
+                <span className="sr-only">
+                  {" "}
+                  o e-mail de {e.remetente ?? "remetente não identificado"}
+                </span>{" "}
+                <span aria-hidden>›</span>
               </a>
               <form action={jaConferiEmailAction}>
                 <input type="hidden" name="id" value={e.id} />
                 <PendingButton className={acaoDeResposta} pendingLabel="Tirando…">
                   Já conferi
+                  <span className="sr-only">
+                    {" "}
+                    o e-mail de {e.remetente ?? "remetente não identificado"}
+                  </span>
                 </PendingButton>
               </form>
             </div>

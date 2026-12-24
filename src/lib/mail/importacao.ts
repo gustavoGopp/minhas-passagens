@@ -1,5 +1,6 @@
 import "server-only";
 import { COLUNAS_DO_CANDIDATO, passagensDe, type Achado } from "@/lib/mail/candidatos";
+import { GmailError } from "@/lib/mail/gmail";
 import { advanceScan, latestScan, RUNNING_STATUSES, scanCounts, startScan } from "@/lib/mail/scan";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { exigir } from "@/lib/supabase/exigir";
@@ -31,7 +32,11 @@ export async function avancarBusca(userId: string, prazo: number): Promise<Progr
     try {
       status = await advanceScan(admin, scan, prazo);
     } catch (e) {
-      error = (e as Error).message;
+      // O motivo técnico fica no registro de falhas (agendador), não na tela.
+      error =
+        e instanceof GmailError
+          ? "O Gmail não respondeu agora. A busca continua sozinha."
+          : (e as Error).message;
     }
   }
   const c = await scanCounts(admin, scan.id);

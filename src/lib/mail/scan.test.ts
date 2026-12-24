@@ -711,6 +711,9 @@ describe("um e-mail com problema não prende a fila (visto em produção em 24/1
     const f = menos("m1", () => Response.json(corpo, { status: 403 }));
     await expect(filtrar(f)).rejects.toThrow(/^Gmail respondeu 403 \(rateLimitExceeded\)$/);
     expect(db.rows("mail_messages")[0]).toMatchObject({ status: "listed", attempts: 0 });
+    // Motivo fora do formato (frase, e-mail): fica de fora.
+    corpo.error.errors[0].reason = "Cota de pessoa@example.com";
+    await expect(filtrar(f)).rejects.toThrow(/^Gmail respondeu 403$/);
   });
 
   it("login do Google fora do ar: a fila espera; acesso revogado: a leitura para com o motivo", async () => {
@@ -735,6 +738,16 @@ describe("um e-mail com problema não prende a fila (visto em produção em 24/1
     await rodada();
     expect(statusOf("m1")).toBe("error");
     expect(extract).not.toHaveBeenCalled();
+  });
+
+  it("apagado no Gmail antes de abrir o corpo: sai da fila, não vira 'não consegui ler'", async () => {
+    fila("m1");
+    const f = (async (input: RequestInfo | URL) =>
+      String(input).includes("format=full")
+        ? new Response("", { status: 404 })
+        : fakeFetch(input)) as typeof fetch;
+    expect(await filtrar(f)).toBe("review");
+    expect(statusOf("m1")).toBe("skipped");
   });
 
   it("limite do Gmail ao abrir o corpo: não conta tentativa do e-mail", async () => {

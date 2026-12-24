@@ -68,7 +68,8 @@ it("mostra só os que deram erro, do mais novo para o mais antigo, e só os da p
   for (const outro of ["listed", "skipped", "candidate", "processing", "extracted", "not_booking"])
     await email(outro, "2026-12-02T10:00:00Z");
   await email("error", "2026-12-03T10:00:00Z", bia);
-  const lista = await emailsNaoLidos(ana.id);
+  const { emails: lista, total } = await emailsNaoLidos(ana.id);
+  expect(total).toBe(3);
   expect(lista.map((e) => e.id)).toEqual([novo, velho, semData]);
   expect(lista[0]).toEqual({
     id: novo,
@@ -88,4 +89,17 @@ it("'Já conferi' tira só aquele e-mail; o de outra pessoa e o que não deu err
   expect(await situacao(outroMeu)).toBe("error");
   expect(await situacao(naFila)).toBe("candidate");
   expect(await situacao(daBia)).toBe("error");
+});
+
+it("com muitos, mostra os 50 mais novos e diz quantos são ao todo", async () => {
+  const linhas = Array.from({ length: 53 }, (_, i) => ({
+    user_id: ana.id,
+    provider_message_id: `naolido-muitos-${i}`,
+    received_at: new Date(Date.UTC(2026, 10, 1, i)).toISOString(),
+    status: "error",
+  }));
+  expect((await admin().from("mail_messages").insert(linhas)).error).toBeNull();
+  const { emails, total } = await emailsNaoLidos(ana.id);
+  expect([emails.length, total]).toEqual([50, 53]);
+  expect(emails[0].messageId).toBe("naolido-muitos-52");
 });
