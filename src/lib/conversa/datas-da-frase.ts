@@ -202,7 +202,7 @@ function juntar(antes: Dito, d: Dito): Dito {
     anos: d.anos.length ? d.anos : antes.anos,
     diasDaSemana: d.diasDaSemana.length ? d.diasDaSemana : antes.diasDaSemana,
     horas,
-    sentido,
+    sentido: sentido ?? antes.sentido,
   };
 }
 

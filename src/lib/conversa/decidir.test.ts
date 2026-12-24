@@ -940,6 +940,9 @@ describe("na hora, só o pedido claro", () => {
     expect(
       decidir("semana do dia 14", e({ ...x, trechos: "volta" }), c, "Não viajo na volta"),
     ).toMatchObject({ tipo: "marcar", trechos: so });
+    expect(
+      decidir("janeiro", e({ ...x, trechos: "os_dois" }), c, "Não viajo na volta do dia 14"),
+    ).toMatchObject({ tipo: "confirmar-semana", trechos: so });
   });
   it("próxima viagem não é a semana que vem", () => {
     const v = contexto([
