@@ -19,6 +19,7 @@ import { SEMANAS_A_FRENTE } from "@/lib/semanas/resumo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { upcomingFlights } from "@/lib/trips/summary";
 import { avisos } from "./_inicio/avisos";
+import { Conversa } from "./_inicio/conversa";
 import { ContaNova, LinhaConfiguracao } from "./_inicio/configuracao";
 import { Depois } from "./_inicio/depois";
 import { PrecisaDeVoce } from "./_inicio/precisa-de-voce";
@@ -28,7 +29,8 @@ import { ProximasSemanas } from "./_inicio/proximas-semanas";
 export const metadata = { title: "Início" };
 
 /**
- * Início (visual A3, docs/DESIGN.md): o próximo voo, até 3 avisos de "Precisa de você"
+ * Início (visual A3, docs/DESIGN.md): o campo para falar com o app (com a chave da
+ * Anthropic cadastrada), o próximo voo, até 3 avisos de "Precisa de você"
  * (o resto em /app/avisos) e as próximas semanas da rotina, com o que falta comprar (sem
  * monitor semanal, as próximas viagens). Todas as viagens ficam em Passagens; feriadões, no Calendário;
  * números do mês, em Gastos.
@@ -121,6 +123,7 @@ async function Painel() {
   return (
     <>
       {offline}
+      {tem("anthropic") ? <Conversa /> : null}
       {proximo ? (
         <ProximaViagem
           f={proximo}
