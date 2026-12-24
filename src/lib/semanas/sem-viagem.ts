@@ -92,7 +92,10 @@ export function leitorDasMarcas(
   };
   const primeiro = (s: Sentido | null) => primeiroDiaDaPerna(s?.dias ?? []) ?? 0;
   const ateAVolta = (primeiro(rotina.volta) - primeiro(rotina.ida) + 7) % 7;
-  const tambemASeguinte = trabalhoDaRotina(rotina)?.chegada === "volta";
+  // Com um sentido sem monitor não dá para saber onde a semana de trabalho começa: na
+  // dúvida, cobra (marcar de novo é um toque).
+  const incompleta = !comMonitor.ida || !comMonitor.volta;
+  const tambemASeguinte = incompleta || trabalhoDaRotina(rotina)?.chegada === "volta";
   const vizinhos = (qual: Qual, dia: string) => {
     const par = addDays(dia, qual === "ida" ? ateAVolta : -ateAVolta);
     return tambemASeguinte ? [par, addDays(par, qual === "ida" ? -7 : 7)] : [par];
@@ -105,7 +108,9 @@ export function leitorDasMarcas(
     if (!comprados.length) return { marcas: marcadas[qual].get(dia) ?? [], soltar: [] };
     // Sai também a marca já vencida do outro vizinho da compra: sem isso, ela voltaria a
     // valer sozinha quando a marca do trecho comprado fosse apagada.
-    const vencidos = comprados.flatMap((d) => vizinhos(outro, d)).filter((d) => d !== dia);
+    const vencidos = comprados
+      .flatMap((d) => vizinhos(outro, d))
+      .filter((d) => d !== dia && !voos[qual].has(d));
     return {
       marcas: [],
       soltar: [

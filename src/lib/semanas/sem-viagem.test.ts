@@ -4,7 +4,7 @@ import { PONTE_AEREA } from "@/lib/prices/rule";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { resumoDeDomingo } from "./resumo";
 import { datasSemViagem } from "./sem-aviso";
-import type { SemViagem } from "./sem-viagem";
+import { leitorDasMarcas, type SemViagem } from "./sem-viagem";
 import { proximasSemanas, rotinaDe, type MonitorDaRotina } from "./semanas";
 
 // Tabela da sétima entrega ("Não viajo"). Cada "linha N" é uma linha dela:
@@ -185,6 +185,69 @@ describe("achados da auditoria", () => {
     // Sem a compra, a marca vale também com um monitor só.
     const semCompra = semanas({ ...c, flights: [] }).find((s) => s.inicio === "2027-01-17");
     expect(semCompra?.volta?.tipo).toBe("sem-viagem");
+  });
+});
+
+describe("trecho cobrado só deixa de ser cobrado quando a pessoa pede", () => {
+  // Cinco trechos seguidos, com todas as combinações de marcas e de compras.
+  const TRECHOS = [
+    { marca: paraRio("2027-01-14"), voo: voo("2027-01-14T20:00", "CGH>SDU") },
+    { marca: paraSp("2027-01-17"), voo: voo("2027-01-18T07:00", "SDU>CGH") },
+    { marca: paraRio("2027-01-21"), voo: voo("2027-01-21T20:00", "CGH>SDU") },
+    { marca: paraSp("2027-01-24"), voo: voo("2027-01-25T07:00", "SDU>CGH") },
+    { marca: paraRio("2027-01-28"), voo: voo("2027-01-28T20:00", "CGH>SDU") },
+  ];
+  const COMBINACOES = Array.from({ length: 32 }, (_, bits) =>
+    TRECHOS.filter((_, i) => bits & (1 << i)),
+  );
+  const CASOS = COMBINACOES.slice(1).flatMap((m) =>
+    COMBINACOES.map((c) => ({ marcas: m.map((t) => t.marca), comprados: c })),
+  );
+  type Comprados = (typeof CASOS)[number]["comprados"];
+
+  /** Os trechos cobrados, com o que cada um solta ao ser marcado. */
+  function cobrados(casa: string, marcas: SemViagem[], comprados: Comprados, ligados = MONITORES) {
+    const marcado = leitorDasMarcas(
+      rotinaDe(ligados, casa)!,
+      marcas,
+      comprados.map((t) => t.voo),
+    );
+    return new Map(
+      TRECHOS.filter((t) => !comprados.includes(t)).flatMap(({ marca }) => {
+        const m = marcado(marca.de === casa ? "ida" : "volta", marca.dia);
+        return m.marcas.length ? [] : [[marca, m.soltar] as const];
+      }),
+    );
+  }
+
+  it.each([SP, RIO])("marcar um trecho não tira a cobrança de outro (Perfil: %s)", (casa) => {
+    const erros: string[] = [];
+    for (const { marcas, comprados } of CASOS) {
+      const antes = cobrados(casa, marcas, comprados);
+      for (const [marca, soltar] of antes) {
+        const depois = cobrados(
+          casa,
+          [...marcas.filter((m) => m !== marca && !soltar.includes(m.id)), marca],
+          comprados,
+        );
+        const sumiram = [...antes.keys()].filter((m) => !depois.has(m));
+        if (sumiram.length !== 1 || sumiram[0] !== marca)
+          erros.push(`${marca.dia}: ${sumiram.map((m) => m.dia).join()}`);
+      }
+    }
+    expect(erros).toEqual([]);
+  });
+
+  it.each([SP, RIO])("desligar um monitor não tira a cobrança do outro (Perfil: %s)", (casa) => {
+    const erros: string[] = [];
+    for (const { marcas, comprados } of CASOS)
+      for (const monitor of MONITORES) {
+        const de = monitor.id === "para-sp" ? RIO : SP;
+        const so = cobrados(casa, marcas, comprados, [monitor]);
+        for (const marca of cobrados(casa, marcas, comprados).keys())
+          if (marca.de === de && !so.has(marca)) erros.push(`${monitor.id} ${marca.dia}`);
+      }
+    expect(erros).toEqual([]);
   });
 });
 
