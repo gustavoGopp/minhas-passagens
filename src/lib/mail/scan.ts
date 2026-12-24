@@ -506,12 +506,14 @@ async function processMessage(
     );
     await registrarChamadas(scan.user_id, origem, r.chamadas, admin, reserva);
     if (!r.ok) {
-      await done({ status: "error", error: r.error.slice(0, 300) });
-      // Chave recusada ou sem crédito: para a varredura em vez de errar cada e-mail.
+      // Chave recusada ou sem crédito: para a varredura em vez de errar cada e-mail. Este
+      // volta para a fila, sem gastar tentativa, e é retomado depois (retomarParadas).
       if (/chave|créditos/i.test(r.error)) {
+        await done(naFila);
         await setScan(admin, scan.id, { status: "error", last_error: r.error.slice(0, 300) });
         return "stop";
       }
+      await done({ status: "error", error: r.error.slice(0, 300) });
       return "ok";
     }
     const bookings = r.data.bookings.filter((b) => b.flights.length > 0);
@@ -649,6 +651,7 @@ export async function syncAccounts(
         if (andando) await incluirNaFila(admin, userId, andando.id, fresh);
         found += fresh.length;
       }
+      found += await retomarParadas(admin, userId, now);
       exigir(
         await admin
           .from("mail_accounts")
@@ -671,6 +674,51 @@ export async function syncAccounts(
     }
   }
   return { synced, found };
+}
+
+/** Espera antes de retomar: chave recusada ou sem crédito não vira uma tentativa por rodada. */
+const RETOMAR_DEPOIS_DE_MS = 3 * 3600_000;
+
+/**
+ * E-mails que ficaram na fila de uma leitura automática que já parou (erro no meio) passam
+ * para a leitura em andamento, ou para uma nova. Fora disso: a busca completa (só anda com o
+ * custo confirmado), a leitura cancelada pela pessoa e a que parou há pouco.
+ */
+async function retomarParadas(admin: SupabaseClient, userId: string, now: string): Promise<number> {
+  const scans = () => admin.from("mail_scans").select("id").eq("user_id", userId);
+  const limite = new Date(Date.parse(now) - RETOMAR_DEPOIS_DE_MS).toISOString();
+  const fora = new Set<string>();
+  for (const { data, error } of await Promise.all([
+    scans().eq("kind", "full"),
+    scans().in("status", ["cancelled", ...ACTIVE_STATUSES]),
+    scans().gte("updated_at", limite),
+  ])) {
+    if (error) throw new Error(`mail_scans: ${error.message}`);
+    for (const s of data ?? []) fora.add(s.id as string);
+  }
+  const naFila = ["listed", "candidate"];
+  const deFora = `(${[...fora].join(",")})`;
+  const conta = admin
+    .from("mail_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .in("status", naFila);
+  const { count, error } = await (fora.size ? conta.not("scan_id", "in", deFora) : conta);
+  if (error) throw new Error(`mail_messages: ${error.message}`);
+  if (!count) return 0;
+
+  const atual = await latestScan(admin, userId);
+  const andando = atual && ACTIVE_STATUSES.includes(atual.status) ? atual : null;
+  if (andando && andando.kind !== "sync") return 0;
+  const destino = andando?.id ?? (await novaSincronizacao(admin, userId));
+  const muda = admin
+    .from("mail_messages")
+    .update({ scan_id: destino })
+    .eq("user_id", userId)
+    .in("status", naFila);
+  exigir(await (fora.size ? muda.not("scan_id", "in", deFora) : muda), "mail_messages");
+  await mudarEtapa(admin, destino, "processing", { status: "filtering" });
+  return count;
 }
 
 /**

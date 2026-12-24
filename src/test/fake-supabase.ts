@@ -82,6 +82,12 @@ class Query implements PromiseLike<{
     this.filters.push((r) => (r[c] ?? null) === v);
     return this;
   }
+  /** Só a forma usada no app: `.not(coluna, "in", "(a,b)")`. */
+  not(c: string, _op: "in", lista: string) {
+    const fora = lista.replace(/^\(|\)$/g, "").split(",");
+    this.filters.push((r) => r[c] != null && !fora.includes(r[c] as string));
+    return this;
+  }
   order(col: string, o: { ascending?: boolean } = {}) {
     this.orderBy = { col, asc: o.ascending !== false };
     return this;
