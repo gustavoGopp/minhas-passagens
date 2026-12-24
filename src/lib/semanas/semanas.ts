@@ -138,7 +138,7 @@ interface Agora {
 }
 
 /** Os voos de cada sentido, pela semana a que pertencem (a data da perna mais próxima). */
-function voosDoSentido(s: Sentido | null, voos: FlightRow[]): Map<string, FlightRow[]> {
+export function voosDoSentido(s: Sentido | null, voos: FlightRow[]): Map<string, FlightRow[]> {
   const porSemana = new Map<string, FlightRow[]>();
   if (!s) return porSemana;
   for (const f of voos) {

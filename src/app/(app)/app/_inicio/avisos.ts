@@ -4,7 +4,9 @@ import { listChecks, precosDasChecagens, type MonitorRow } from "@/lib/prices/re
 import { pendencias } from "@/lib/trips/pendencias";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { semValor } from "@/lib/trips/reports";
-import { computeAlerts, type CreditRow } from "@/lib/trips/rules";
+import type { CreditRow } from "@/lib/trips/rules";
+import { alertasDaPessoa } from "@/lib/semanas/repetidas";
+import { rotinaDe } from "@/lib/semanas/semanas";
 
 /** Monitores ativos com preço no alvo em alguma data que a pessoa ainda não comprou. */
 export async function precosNoAlvo(
@@ -49,7 +51,14 @@ export async function avisos(input: {
 }) {
   const { bookings, flights, credits, now } = input;
   return pendencias({
-    alerts: computeAlerts({ bookings, flights, credits, now, homeCity: input.homeCity }),
+    alerts: alertasDaPessoa({
+      bookings,
+      flights,
+      credits,
+      now,
+      homeCity: input.homeCity,
+      rotina: rotinaDe(input.monitores, input.homeCity),
+    }),
     flights,
     credits,
     proximoId: input.proximoId,

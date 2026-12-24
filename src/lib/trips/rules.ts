@@ -13,6 +13,8 @@ export type AlertType =
   | "check_date"
   | "duplicate"
   | "bus_and_flight"
+  /** Duas idas ou duas voltas na mesma semana (src/lib/semanas/repetidas.ts). */
+  | "repeated_leg"
   | "credit_expiring";
 
 export interface TripAlert {

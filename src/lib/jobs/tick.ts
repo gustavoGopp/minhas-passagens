@@ -29,6 +29,7 @@ import {
 import { avisosDoGoogleParado } from "@/lib/prices/google-situacao";
 import { lerRegraGravada } from "@/lib/prices/linha";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
+import { rotinaDe } from "@/lib/semanas/semanas";
 import { avisosDoResumo } from "@/lib/semanas/repo";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { exigir } from "@/lib/supabase/exigir";
@@ -106,7 +107,8 @@ export async function runTick(
       .select(
         "id, user_id, name, kind, origin, destination, rule, horizon_weeks, active, long_weekend",
       )
-      .eq("active", true),
+      .eq("active", true)
+      .order("created_at"),
     admin.from("holiday_overrides").select("user_id, action, date, event_key, name, kind"),
     admin.from("mail_accounts").select("user_id, status, connected_at").eq("status", "expired"),
   ]);
@@ -198,6 +200,7 @@ export async function runTick(
         credits: creditsBy.get(userId) ?? [],
         now,
         homeCity: p.home_city ?? null,
+        rotina: rotinaDe(monitorsBy.get(userId) ?? [], p.home_city ?? null),
       });
       try {
         const localToday = utcToLocal(now, tz).slice(0, 10);

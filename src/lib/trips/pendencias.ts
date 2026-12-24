@@ -210,6 +210,19 @@ function linhaDoAviso(
         acao: "Ver",
         href: `/app/passagens/${a.bookingIds[0]}`,
       };
+    case "repeated_leg":
+      return {
+        key: a.key,
+        tipo: "problema",
+        texto: `${a.title}. Cancele a que não for usar.`,
+        acao: "Ver",
+        href: `/app/passagens/${a.bookingIds[0]}`,
+        outroMeio: {
+          qual: "trecho",
+          flightId: a.flightIds[a.flightIds.length - 1],
+          rotulo: / idas /.test(a.title) ? "Voltei por outro meio" : "Fui por outro meio",
+        },
+      };
     case "missing_leg":
       return {
         key: a.key,
