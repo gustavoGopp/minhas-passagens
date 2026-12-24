@@ -1,4 +1,6 @@
 import type { HolidayEvent } from "@/lib/holidays/types";
+import { mudancasPendentes } from "@/lib/mail/mudancas-repo";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { alvosPelaFrente, checagensNoAlvo } from "@/lib/prices/no-alvo";
 import { listChecks, precosDasChecagens, type MonitorRow } from "@/lib/prices/repo";
 import { pendencias } from "@/lib/trips/pendencias";
@@ -50,6 +52,7 @@ export async function avisos(input: {
   now: string;
 }) {
   const { bookings, flights, credits, now } = input;
+  const supabase = await createSupabaseServerClient();
   return pendencias({
     alerts: alertasDaPessoa({
       bookings,
@@ -68,5 +71,6 @@ export async function avisos(input: {
       holidays: input.holidays,
     }),
     semValor: bookings.filter(semValor).length,
+    mudancas: await mudancasPendentes(supabase, input.userId, { bookings, flights }, now),
   });
 }

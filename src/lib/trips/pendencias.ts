@@ -87,6 +87,8 @@ export function pendencias(input: {
   alvos: { id: string; nome: string; cents: number }[];
   /** Quantas passagens estão sem valor, pela mesma conta de Gastos (issue 120). */
   semValor?: number;
+  /** Voos que um e-mail ainda não conferido diz que mudaram ou foram cancelados. */
+  mudancas?: { key: string; titulo: string; texto: string }[];
 }): LinhaPendencia[] {
   const voo = new Map(input.flights.map((f) => [f.id, f]));
   const out: LinhaPendencia[] = [];
@@ -170,6 +172,17 @@ export function pendencias(input: {
       acao: formatBRL(m.cents),
       href: `/app/monitor/${m.id}`,
     });
+
+  // Vêm antes dos outros problemas: o horário que o app mostra pode estar errado.
+  out.unshift(
+    ...(input.mudancas ?? []).map((m): LinhaPendencia => ({
+      key: m.key,
+      tipo: "problema",
+      texto: `${m.titulo}. ${m.texto}`,
+      acao: "Conferir",
+      href: "/app/passagens/importar",
+    })),
+  );
 
   const n = input.semValor ?? 0;
   if (n)
