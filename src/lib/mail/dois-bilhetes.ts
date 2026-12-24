@@ -18,7 +18,7 @@ import {
 import { parseMoney } from "@/lib/trips/money";
 import { formatMoney } from "@/lib/trips/summary";
 import { localDateTimeProblem, localToUtc } from "@/lib/trips/time";
-import type { Candidate, CandidateDecision } from "./dedupe";
+import { AVISO_MUDANCA_DE_QUAL, type Candidate, type CandidateDecision } from "./dedupe";
 import { ehAvisoDeCancelamento, ehCodigoDeCompanhia } from "./juntar";
 import type { MudancaDeVoo } from "./mudancas";
 import { saoOutrasPessoas } from "./pessoas";
@@ -43,10 +43,17 @@ const vendedor = (d: BookingDraft) =>
     .replace(/\.(com|br)\b/g, "")
     .replace(/[^a-z0-9]/g, "");
 
-/** Dois códigos da companhia, ou duas agências diferentes. Na dúvida, não. */
+/**
+ * Dois códigos em compras no site da companhia, ou dois vendedores diferentes que não são ela.
+ * O pedido de um site de empresa ou de milhas também pode ter 6 letras: não vale como código.
+ */
 function saoDuasCompras(a: BookingDraft, b: BookingDraft): boolean {
-  if (ehCodigoDeCompanhia(a) && ehCodigoDeCompanhia(b))
-    return maiusculas(a.locator) !== maiusculas(b.locator);
+  if (a.channel === "airline" && b.channel === "airline")
+    return (
+      ehCodigoDeCompanhia(a) &&
+      ehCodigoDeCompanhia(b) &&
+      maiusculas(a.locator) !== maiusculas(b.locator)
+    );
   if (a.channel === "airline" || b.channel === "airline") return false;
   const [va, vb] = [vendedor(a), vendedor(b)];
   return Boolean(va && vb) && !va.includes(vb) && !vb.includes(va);
@@ -56,6 +63,28 @@ const partida = (l: LegDraft) =>
   localDateTimeProblem(l.departure_local)
     ? NaN
     : Date.parse(localToUtc(l.departure_local, airportTimeZone(l.origin) ?? DEFAULT_TZ));
+
+/** "AD SDU-CGH 2027-01-18": companhia, rota e dia de um trecho. */
+const vooDoDia = (d: BookingDraft, l: LegDraft) =>
+  `${maiusculas(d.airline)} ${maiusculas(l.origin)}-${maiusculas(l.destination)} ${l.departure_local.slice(0, 10)}`;
+
+/**
+ * Voos com cancelamento ou mudança por conferir: um dos bilhetes pode já não valer, e mandar
+ * cancelar o outro faria perder o único bom. O aviso da mudança vem antes.
+ */
+function voosEmDuvida(decisions: CandidateDecision[], doId: Map<string, Candidate>) {
+  const dias = new Set<string>();
+  const trechos = new Set<string>();
+  for (const d of decisions) {
+    for (const l of [...(d.mudanca?.muda ?? []), ...(d.mudanca?.sai ?? [])]) trechos.add(l.id);
+    const c = doId.get(d.id);
+    if (!c) continue;
+    const cancela = c.draft.status === "cancelled" || c.classe === "cancellation";
+    if (cancela || d.aviso === AVISO_MUDANCA_DE_QUAL)
+      for (const l of c.draft.legs) dias.add(vooDoDia(c.draft, l));
+  }
+  return { dias, trechos };
+}
 
 function vooEmComum(a: BookingDraft, b: BookingDraft, agora: number): LegDraft | undefined {
   return a.legs.find(
@@ -91,7 +120,13 @@ export function doisBilhetes(input: {
 }): MudancaDeVoo[] {
   const agora = Date.parse(input.now);
   const doId = new Map(input.candidates.map((c) => [c.id, c]));
-  // Com um cancelamento por conferir, o bilhete pode já não valer: aquele aviso vem antes.
+  const emDuvida = voosEmDuvida(input.decisions, doId);
+  const semDuvida = (draft: BookingDraft): BookingDraft => ({
+    ...draft,
+    legs: draft.legs.filter(
+      (l) => !(l.id && emDuvida.trechos.has(l.id)) && !emDuvida.dias.has(vooDoDia(draft, l)),
+    ),
+  });
   const cancelando = new Set(
     input.decisions.flatMap((d) => (d.kind === "cancel" && d.bookingId ? [d.bookingId] : [])),
   );
@@ -109,9 +144,9 @@ export function doisBilhetes(input: {
     if (d.kind !== "new" || !draft || ehAvisoDeCancelamento(d.aviso)) return [];
     return [{ draft, emails: d.junta?.de ?? [d.id] }];
   });
-  const compras = [...noApp, ...noGmail].filter(
-    ({ draft }) => draft.status !== "cancelled" && !isBus(draft.airline) && temValor(draft),
-  );
+  const compras = [...noApp, ...noGmail]
+    .filter(({ draft }) => draft.status !== "cancelled" && !isBus(draft.airline) && temValor(draft))
+    .map((c) => ({ ...c, draft: semDuvida(c.draft) }));
 
   const avisos = new Map<string, MudancaDeVoo>();
   compras.forEach((a, i) => {

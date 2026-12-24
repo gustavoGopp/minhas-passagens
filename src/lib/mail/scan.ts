@@ -511,20 +511,29 @@ async function processMessage(
     // Voucher da companhia: lido sem IA, espera a pessoa confirmar em Créditos.
     const recebidoEm = meta.receivedAt || m.received_at || "";
     const vouchers = lerVouchers({ de: meta.from, texto: text, recebidoEm });
-    if (vouchers.length) {
-      const { error } = await admin.from("import_candidates").insert(
-        vouchers.map((voucher) => ({
-          user_id: scan.user_id,
-          message_id: m.id,
-          received_at: recebidoEm,
-          draft: { voucher },
-        })),
-      );
+    const guardar = async (rascunhos: object[]) => {
+      if (!rascunhos.length) return;
+      const linhas = rascunhos.map((draft) => ({
+        user_id: scan.user_id,
+        message_id: m.id,
+        received_at: recebidoEm || null,
+        draft,
+      }));
+      const { error } = await admin.from("import_candidates").insert(linhas);
       if (error) throw new Error(`import_candidates: ${error.message}`);
+    };
+    const dosVouchers = vouchers.map((voucher) => ({ voucher }));
+    const soVoucher = async () => {
+      await guardar(dosVouchers);
       await done({ status: "extracted", class: "credit" });
-      return "ok";
-    }
-    if (bodyDecision(text, classify(meta.subject, "")) === "skip") {
+      return "ok" as const;
+    };
+    const tipo = classify(meta.subject, "");
+    // "Seu voo foi alterado" pode trazer o voucher junto: o voo ainda precisa ser lido.
+    const falaDoVoo = ["change", "cancellation", "confirmation"].includes(tipo);
+    if (vouchers.length && !falaDoVoo) return await soVoucher();
+    if (bodyDecision(text, tipo) === "skip") {
+      if (vouchers.length) return await soVoucher();
       await done({ status: "not_booking" });
       return "ok";
     }
@@ -559,23 +568,20 @@ async function processMessage(
         const erro = { status: "error" as const, last_error: r.error.slice(0, 300) };
         return (await mudarEtapa(admin, scan.id, "processing", erro)) ? "stop" : "ok";
       }
+      await guardar(dosVouchers);
       await done({ status: "error", error: r.error.slice(0, 300) });
       return "ok";
     }
     const bookings = r.data.bookings.filter((b) => b.flights.length > 0);
     if (!bookings.length) {
+      if (vouchers.length) return await soVoucher();
       await done({ status: "not_booking", class: classify(meta.subject, text) });
       return "ok";
     }
-    const { error } = await admin.from("import_candidates").insert(
-      bookings.map((b) => ({
-        user_id: scan.user_id,
-        message_id: m.id,
-        received_at: meta.receivedAt || m.received_at,
-        draft: comAvisos(draftFromExtraction(b, "email", receivedOn), r.avisos),
-      })),
-    );
-    if (error) throw new Error(`import_candidates: ${error.message}`);
+    await guardar([
+      ...bookings.map((b) => comAvisos(draftFromExtraction(b, "email", receivedOn), r.avisos)),
+      ...dosVouchers,
+    ]);
     await done({ status: "extracted", class: classify(meta.subject, text) });
     return "ok";
   } catch (e) {

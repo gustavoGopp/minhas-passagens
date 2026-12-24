@@ -183,8 +183,35 @@ function contraACadastrada(cadastrada: Email, junta: Junta, reais: Email[]): Dec
   };
 }
 
+/**
+ * Os e-mails mostram que o código é de outra compra: a confirmação dela, com valor ou com
+ * outro horário, ou uma mudança que cita um horário original diferente do que está no app.
+ */
+function ehDeOutraCompra(app: BookingDraft, reais: Email[], ehMudanca: (id: string) => boolean) {
+  const doDia = (l: LegDraft) => `${rotaDe(l)} ${l.departure_local.slice(0, 10)}`;
+  const noApp = new Map(app.legs.map((l) => [doDia(l), hora(l)]));
+  const horarios = (e: Email, l: LegDraft) =>
+    e.draft.legs.filter((x) => doDia(x) === doDia(l)).map(hora);
+  const primeiraMudanca = reais.findIndex((e) => ehMudanca(e.id));
+  return reais.some((e, i) => {
+    const mudanca = ehMudanca(e.id);
+    if (!mudanca && (e.draft.amount.trim() || e.draft.miles.trim())) return true;
+    return e.draft.legs.some((l) => {
+      const original = noApp.get(doDia(l));
+      if (!original) return false;
+      const citados = horarios(e, l);
+      const trazOriginal = mudanca ? citados.length > 1 : i < primeiraMudanca;
+      return trazOriginal && !citados.includes(original);
+    });
+  });
+}
+
 /** A passagem do app, sem código, que estes e-mails de mudança dizem que mudou de horário. */
-function mudancaDaSemCodigo(cadastrada: Email, reais: Email[]): Junta | null {
+function mudancaDaSemCodigo(
+  cadastrada: Email,
+  reais: Email[],
+  ehMudanca: (id: string) => boolean,
+): Junta | null {
   const { draft } = cadastrada;
   const novo = reais[reais.length - 1];
   const igual = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
@@ -193,6 +220,7 @@ function mudancaDaSemCodigo(cadastrada: Email, reais: Email[]): Junta | null {
   if (reais.some((e) => saoOutrasPessoas(e.draft, draft))) return null;
   // Mudança de antes da compra é de outra passagem.
   if (reais.some((e) => e.receivedAt.slice(0, 10) < draft.purchased_on)) return null;
+  if (ehDeOutraCompra(draft, reais, ehMudanca)) return null;
   const junta = juntarMudanca(cadastrada, reais);
   if (junta.draft.status !== "active" || junta.parcial || junta.reativada) return null;
   // Mesma rota e mesmo dia, em outro horário. Trecho a mais ou a menos já é outra viagem.
@@ -208,15 +236,23 @@ function mudancaDaSemCodigo(cadastrada: Email, reais: Email[]): Junta | null {
 function mudancasSemCodigo(grupos: Grupo[], cadastradas: Email[], classe: Map<string, unknown>) {
   const ligadas = new Map<Grupo, { cadastrada: Email; junta: Junta }>();
   const semSaber = new Set<Grupo>();
-  const donas = new Set<Email>();
+  const ehMudanca = (id: string) => classe.get(id) === "change";
+  // Uma passagem recebe uma mudança por vez: gravar duas de uma vez desfaria a primeira.
+  const donas = new Set(
+    grupos.flatMap((g) => {
+      const c = g.membros.find((m) => m.cadastrada);
+      const reais = g.membros.filter((m) => !m.cadastrada);
+      return c && g.junta && contraACadastrada(c, g.junta, reais).kind !== "duplicate" ? [c] : [];
+    }),
+  );
   const doMaisNovo = [...grupos].sort((a, b) =>
     (b.membros.at(-1)?.receivedAt ?? "").localeCompare(a.membros.at(-1)?.receivedAt ?? ""),
   );
   for (const g of doMaisNovo) {
     if (g.membros.some((m) => m.cadastrada)) continue;
-    if (!g.membros.some((m) => m.draft.locator.trim() && classe.get(m.id) === "change")) continue;
+    if (!g.membros.some((m) => m.draft.locator.trim() && ehMudanca(m.id))) continue;
     const opcoes = cadastradas.flatMap((cadastrada) => {
-      const junta = mudancaDaSemCodigo(cadastrada, g.membros);
+      const junta = mudancaDaSemCodigo(cadastrada, g.membros, ehMudanca);
       return junta ? [{ cadastrada, junta }] : [];
     });
     if (!opcoes.length) continue;

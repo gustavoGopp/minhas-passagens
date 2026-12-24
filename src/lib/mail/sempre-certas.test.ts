@@ -10,6 +10,7 @@ import { AVISO_MUDANCA_DE_QUAL, decideCandidates, type Candidate } from "./dedup
 import { doisBilhetes } from "./dois-bilhetes";
 import { eventoDaMudanca, mudancasDeVoo } from "./mudancas";
 import { idsQueJaPassaram } from "./passadas";
+import { classify } from "./prefilter";
 
 const AGORA = "2027-01-10T15:00:00Z";
 type Trecho = [origem: string, destino: string, partida: string, passageiro?: string];
@@ -201,6 +202,41 @@ describe("regra 1: a companhia muda um voo que está sem código no app", () => 
   });
 });
 
+// Casos que a auditoria de 24/12 achou.
+describe("regra 1: a mudança é de outra compra", () => {
+  it("compra direta na companhia, com valor ou outro horário, e depois a mudança dela → não liga", () => {
+    const compra = (campos: Partial<BookingDraft>) =>
+      email({ locator: "TESTE1", ...campos }, [["SDU", "CGH", "2027-01-18T08:00"]], {
+        id: "e0",
+        em: "2027-01-09T10:00:00Z",
+      });
+    expect(ler([compra({ amount: "300,00" }), mudou([TARDE])]).mudancas).toEqual([]);
+    expect(ler([compra({}), mudou([TARDE])]).mudancas).toEqual([]);
+  });
+
+  it("e-mail que cita um horário original diferente do que está no app → não liga", () => {
+    expect(ler([mudou([["SDU", "CGH", "2027-01-18T08:00"], TARDE])]).mudancas).toEqual([]);
+  });
+
+  it("confirmação que cita a taxa de remarcação no corpo é compra; o assunto de mudança vale", () => {
+    const corpo = "Localizador TESTE1. Remarcação: taxa de R$ 450,00.";
+    expect(classify("Confirmação da sua compra", corpo)).toBe("confirmation");
+    expect(classify("Sua reserva está confirmada", corpo)).toBe("confirmation");
+    expect(classify("Confirmação da alteração do seu voo", corpo)).toBe("change");
+    expect(classify("Reserva TESTE1", corpo)).toBe("change");
+  });
+
+  it("a passagem já tem outra mudança por conferir → uma por vez, para uma não desfazer a outra", () => {
+    const semCodigo = mudou([CEDO, ["CGH", "SDU", "2027-01-21T21:30"]], { locator: "" });
+    const { decisions } = ler([semCodigo, mudou([TARDE], {}, { id: "e2" })], undefined, [
+      voo("f1", CEDO),
+      voo("f2", VOLTA),
+    ]);
+    expect(decisions.map((d) => d.kind)).toEqual(["update", "new"]);
+    expect(decisions[1]).toMatchObject({ desmarcada: true, aviso: AVISO_MUDANCA_DE_QUAL });
+  });
+});
+
 describe("regra 2: dois bilhetes pagos para o mesmo voo", () => {
   const trip = (campos: Partial<BookingDraft> = {}, trecho = VOLTA, opcoes = {}) =>
     email(
@@ -278,6 +314,59 @@ describe("regra 2: dois bilhetes pagos para o mesmo voo", () => {
   });
 });
 
+describe("regra 2: nunca manda cancelar o único bilhete bom", () => {
+  const nova = (hora = "20:10") =>
+    email(
+      { seller: "Trip.com", channel: "agency", amount: "256,17", locator: "PEDIDO12345" },
+      [["CGH", "SDU", `2027-01-21T${hora}`]],
+      { id: "nova" },
+    );
+  const app = (campos: Partial<BookingRow> = {}) => [
+    passagem({ seller: "Decolar", locator: "TESTE1", ...campos }),
+  ];
+  const idaEVolta = [voo("f1", CEDO), voo("f2", VOLTA)];
+
+  it("sem mudança pendente, avisa", () => {
+    expect(ler([nova()], app(), idaEVolta).dois).toHaveLength(1);
+  });
+
+  it.each([
+    ["a companhia cancelou só a volta", app(), mudou([VOLTA], { status: "cancelled" })],
+    ["a companhia mudou o horário", app(), mudou([["CGH", "SDU", "2027-01-21T22:10"]])],
+    [
+      "cancelamento com código, passagem sem código no app",
+      app({ locator: null }),
+      mudou([VOLTA], { status: "cancelled" }, { classe: "cancellation" }),
+    ],
+  ])("%s e a pessoa comprou outro → não avisa", (_, bookings, pendente) => {
+    expect(ler([pendente, nova()], bookings, idaEVolta).dois).toEqual([]);
+  });
+
+  it.each(["corporate", "miles"] as const)(
+    "pedido de 6 números no canal %s e o código da companhia → pode ser a mesma compra",
+    (channel) => {
+      const pedido = email({ seller: "Onfly", channel, amount: "175,83", locator: "482913" }, [
+        VOLTA,
+      ]);
+      const daAzul = email(
+        { seller: "Azul", channel: "airline", amount: "175,83", locator: "TESTE1" },
+        [VOLTA],
+        { id: "e2" },
+      );
+      expect(ler([pedido, daAzul], [], []).dois).toEqual([]);
+    },
+  );
+
+  it("duas pessoas com título antes do nome → não avisa", () => {
+    const da = (nome: string): Trecho => ["CGH", "SDU", "2027-01-21T20:10", nome];
+    const dela = email({ seller: "Trip.com", channel: "agency", amount: "256,17" }, [
+      da("MR JOAO LIMA"),
+    ]);
+    expect(ler([dela], undefined, [voo("f1", da("MR PEDRO SOUZA"))]).dois).toEqual([]);
+    expect(ler([dela], undefined, [voo("f1", da("Sr. João Lima"))]).dois).toHaveLength(1);
+  });
+});
+
 describe("regra 3: e-mail de viagem que já passou", () => {
   const passados = (candidates: (Candidate & { classe: string })[], flights: FlightRow[] = []) => {
     const bookings = flights.length ? [passagem({ locator: "TESTE1" })] : [];
@@ -314,6 +403,17 @@ describe("regra 3: e-mail de viagem que já passou", () => {
     const opcoes = { em: "2027-01-07T10:00:00Z" };
     const mudada = mudou([["SDU", "CGH", "2027-01-08T08:00"]], {}, opcoes);
     expect(passados([mudada], [voo("f1", ida), voo("f2", VOLTA)])).toEqual([]);
+  });
+
+  it("cancelamento da volta que ainda vem, com a ida já feita → fica, no app ou só no Gmail", () => {
+    const ida: Trecho = ["SDU", "CGH", "2027-01-08T07:00"];
+    const cancela = mudou([VOLTA], { status: "cancelled" }, { em: "2027-01-07T10:00:00Z" });
+    expect(passados([cancela], [voo("f1", ida), voo("f2", VOLTA)])).toEqual([]);
+    const compra = email({ locator: "TESTE1", amount: "300,00" }, [ida, VOLTA], {
+      id: "e0",
+      em: "2026-12-01T10:00:00Z",
+    });
+    expect(passados([compra, cancela])).toEqual([]);
   });
 
   it("e-mail com data ilegível ou sem trecho → fica à vista", () => {

@@ -19,7 +19,7 @@ function jaPassou(draft: BookingDraft, primeiroEmail: string, now: string): bool
   );
 }
 
-/** Os ids dos e-mails cuja passagem (a juntada, quando são vários) já passou inteira. */
+/** Os ids dos e-mails cuja passagem já passou inteira, com todos os trechos que eles citam. */
 export function idsQueJaPassaram(
   decisions: CandidateDecision[],
   candidates: Candidate[],
@@ -32,7 +32,13 @@ export function idsQueJaPassaram(
     // O e-mail que entrou na linha de outro segue a linha.
     const linha = (d.coveredBy && decisaoDe.get(d.coveredBy)) || d;
     const emails = (linha.junta?.de ?? [linha.id]).flatMap((id) => doId.get(id) ?? []);
-    const draft = linha.junta?.draft ?? emails[0]?.draft;
+    const base = linha.junta?.draft ?? emails[0]?.draft;
+    // Contam também os trechos que só os e-mails citam: o cancelamento da volta tira a volta
+    // da passagem juntada, mas ainda é notícia de um voo que não chegou.
+    const draft = base && {
+      ...base,
+      legs: [...base.legs, ...emails.flatMap((e) => e.draft.legs)],
+    };
     const primeiro = emails.map((e) => e.receivedAt).sort()[0] ?? "";
     if (draft && jaPassou(draft, primeiro, now)) out.add(d.id);
   }

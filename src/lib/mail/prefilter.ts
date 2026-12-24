@@ -101,7 +101,11 @@ export function classify(subject: string, text: string): MailClass {
   // Só pelo assunto: confirmações costumam citar a "política de cancelamento" no corpo.
   if (CANCEL_WORDS.test(subject)) return "cancellation";
   if (CHANGE_WORDS.test(subject)) return "change";
+  // A confirmação da compra cita a taxa de remarcação no corpo, e não é uma mudança.
+  const compra =
+    CONFIRMED_WORDS.test(subject) || /\b(confirma[çc][ãa]o|e-?ticket)(?![\wÀ-ÿ])/i.test(subject);
   if (
+    !compra &&
     /remarca[çc][ãa]o|altera[çc][ãa]o (de|do|no) (voo|hor[áa]rio)|mudan[çc]a de hor[áa]rio|voo alterado/i.test(
       t,
     )

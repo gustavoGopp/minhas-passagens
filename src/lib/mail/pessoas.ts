@@ -1,6 +1,8 @@
 import type { BookingDraft } from "@/lib/trips/draft";
 
-/** "ANA LIMA SOUZA", "Ana Souza" e "SOUZA/ANA MRS" → "ana". */
+const TITULO = /^(mr|mrs|ms|miss|mstr|sr|sra|srta|dr|dra)\.?\s+(?=\S)/;
+
+/** "ANA LIMA SOUZA", "Sra. Ana Souza" e "SOUZA/ANA MRS" → "ana". */
 function primeiroNome(nome: string): string {
   const depoisDaBarra = nome.includes("/") ? nome.slice(nome.indexOf("/") + 1) : nome;
   return (
@@ -9,6 +11,7 @@ function primeiroNome(nome: string): string {
       .replace(/[\u0300-\u036f]/g, "")
       .trim()
       .toLowerCase()
+      .replace(TITULO, "")
       .split(/\s+/)[0] ?? ""
   );
 }
