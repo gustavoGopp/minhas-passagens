@@ -70,6 +70,11 @@ export default function PrivacidadePage() {
         cada semana e preços-alvo) vão pelo mesmo caminho. O resumo não leva localizador, nome de
         passageiro nem valor pago. A frase não fica guardada no app.
       </p>
+      <p className={p}>
+        O botão de microfone usa o reconhecimento de voz do navegador: quem ouve e transcreve é a
+        empresa do navegador (o Google, no Chrome; a Apple, no Safari). O app não recebe nem guarda
+        o áudio, só o texto.
+      </p>
 
       <h2 className={h2}>Onde ficam os dados</h2>
       <p className={p}>

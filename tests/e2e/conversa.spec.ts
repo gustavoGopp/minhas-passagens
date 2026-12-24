@@ -51,7 +51,27 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
       partidaUtc: emDias(90, 9),
     });
     await entrar(context, ana, baseURL!);
-    await page.goto("/app");
+    // O reconhecimento de voz é do navegador; aqui, um de mentira que ouve o que o teste diz.
+    await page.addInitScript(() => {
+      class Falso {
+        onresult?: (e: unknown) => void;
+        onerror?: (e: unknown) => void;
+        onend?: () => void;
+        start() {
+          (window as unknown as { falso: Falso }).falso = this;
+        }
+        stop() {
+          this.onend?.();
+        }
+        abort() {
+          this.onend?.();
+        }
+      }
+      Object.assign(window, { SpeechRecognition: Falso, webkitSpeechRecognition: Falso });
+    });
+    const inicio = await page.goto("/app");
+    // Sem isto o navegador recusa o microfone sem nem perguntar à pessoa.
+    expect(inicio?.headers()["permissions-policy"]).toContain("microphone=(self)");
     const fale = page.getByRole("region", { name: "Fale com o app" });
     const dizer = async (frase: string) => {
       await fale.getByLabel("Fale com o app").fill(frase);
@@ -77,10 +97,30 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
     expect(await marcas()).toBe(0);
 
     await dizer("Quando é meu próximo voo?");
-    await expect(fale.getByText(/SDU → SSA.*código TESTE9/)).toBeVisible();
+    await expect(fale.getByText("SDU → SSA")).toBeVisible();
+    await expect(fale.getByText(/código TESTE9/)).toBeVisible();
+    await conferirTela(page, info, "conversa-5-resposta");
 
-    await dizer("Comprei ônibus, R$ 120");
-    await expect(fale.getByText(/Pago R\$\s120,00/)).toBeVisible();
+    // Falado: o texto aparece enquanto ouve e vai sozinho quando a pessoa para.
+    const microfone = fale.getByRole("button", { name: "Falar" });
+    const ouvir = (evento: { frase?: string; erro?: string }) =>
+      page.evaluate(({ frase, erro }) => {
+        const f = (window as unknown as { falso: Record<string, (e?: unknown) => void> }).falso;
+        if (frase) f.onresult({ resultIndex: 0, results: [[{ transcript: frase }]] });
+        if (erro) f.onerror({ error: erro });
+        if (erro || !frase) f.onend();
+      }, evento);
+    await microfone.click();
+    await ouvir({ erro: "not-allowed" });
+    await expect(fale.getByText(/não liberou o microfone/)).toBeVisible();
+    await microfone.click();
+    await ouvir({ frase: "Comprei ônibus, 120 reais" });
+    await expect(fale.getByLabel("Fale com o app")).toHaveValue("Comprei ônibus, 120 reais");
+    await expect(microfone).toHaveAttribute("aria-pressed", "true");
+    await conferirTela(page, info, "conversa-6-ouvindo");
+    await microfone.click();
+    await expect(fale.getByText("Você: “Comprei ônibus, 120 reais”")).toBeVisible();
+    await expect(fale.getByText(/^R\$\s120,00$/)).toBeVisible();
     await conferirTela(page, info, "conversa-3-compra");
     await fale.getByRole("button", { name: "Não era isso" }).click();
     await expect(fale.getByText("Certo, não gravei nada.")).toBeVisible();
