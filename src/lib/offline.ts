@@ -1,4 +1,5 @@
 import { airportTimeZone, findAirport } from "@/lib/airports";
+import type { VooDoDia } from "@/lib/dia-do-voo/capa";
 import { airlineName } from "@/lib/trips/airlines";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { formatInZone } from "@/lib/trips/time";
@@ -22,6 +23,8 @@ export interface OfflineFlight {
   flightNumber: string | null;
   airport: string | null;
   locator: string | null;
+  /** O que a tela do dia do voo precisa; quem guardou antes dela existir não tem. */
+  voo?: VooDoDia;
 }
 
 export interface OfflineSnapshot {
@@ -34,7 +37,9 @@ export function offlineSnapshot(
   upcoming: FlightRow[],
   bookings: Map<string, Pick<BookingRow, "locator">>,
   now: string,
+  voos: VooDoDia[] = [],
 ): OfflineSnapshot {
+  const doId = new Map(voos.map((v) => [v.id, v]));
   return {
     savedAt: now,
     flights: upcoming.slice(0, OFFLINE_MAX_FLIGHTS).map((f) => {
@@ -58,6 +63,7 @@ export function offlineSnapshot(
         flightNumber: f.flight_number,
         airport: findAirport(f.origin)?.name ?? null,
         locator: bookings.get(f.booking_id)?.locator ?? null,
+        ...(doId.has(f.id) ? { voo: doId.get(f.id) } : {}),
       };
     }),
   };

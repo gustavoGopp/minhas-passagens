@@ -96,6 +96,16 @@ Três blocos, nesta ordem (peças em `src/app/(app)/app/_inicio/`):
 
 Por último, "Configuração: 2 de 5 passos", em uma linha, enquanto faltar passo. Conta sem passagem vê o convite e "Comece por aqui". Feriadões ficam no Calendário; números do mês, em Gastos.
 
+## Dia do voo
+
+No dia do voo, o Início dá lugar a uma tela só com ele (`_inicio/capa-do-dia.tsx`; regras em `src/lib/dia-do-voo/capa.ts`, aprovadas pelo dono em 24/12). É a tela mais desenhada do app, e o desenho é o céu.
+
+- **O céu** (`src/lib/dia-do-voo/ceu.ts`, `_inicio/ceu.tsx`): SVG próprio, de borda a borda no celular. A cena é a da cidade de onde se sai: Pão de Açúcar com o bondinho, Ponte Estaiada ou, nas outras, morros e torre de controle. A luz é a da hora da saída: amanhecer (5h), manhã (6h30), dia (10h), pôr do sol (17h) e noite (20h). As cores são variáveis de CSS só do desenho, fora da tabela de cores com nome. Nunca leva texto em cima, não muda com o tema do aparelho e não é previsão do tempo. Sem movimento.
+- **Ordem:** o dia; o e-mail por conferir ("Este horário pode ter mudado. Conferir"); o aeroporto fora do costume, em letra de placa grande; a hora, o maior elemento do app; a rota e a companhia; o localizador grande com copiar; o check-in (o único botão cheio); "Mesmos aeroportos das suas outras idas". Com aviso, o céu encolhe; com aeroporto diferente, a hora também.
+- **Depois de sair:** "Saída prevista 07:00, chegada prevista 08:05". Nunca "no horário": o app não sabe.
+- **Embaixo:** os outros voos do dia em linhas, com "Check-in aberto" quando for o caso, "Fale com o app" e "Ver o resto do Início" (`Abridor`), com tudo o que o Início normal mostra.
+- **Sem internet** (`offline/route.ts`): a mesma tela, com "Sem internet. Guardado às 5h12", nas letras do aparelho. Mudou uma, mude a outra.
+
 ## Calendário
 
 Peças em `src/app/(app)/app/calendario/_partes/`; o que marcar em cada dia vem de `src/lib/calendar/dia.ts`.
@@ -210,7 +220,7 @@ Textos de `src/lib/mail/revisao.ts` e `src/lib/trips/conferir.ts`.
 - **Não encontrada** (fora e dentro do app): o que houve, "Ir para o Início" e um caminho discreto. Dentro do app, o texto continua com "pode ter sido apagado" (cenário C7).
 - **Carregando** (`app/loading.tsx`): esqueleto com o título, o bloco principal e linhas com fio, nas cores com nome; o pulso só sem `prefers-reduced-motion`.
 - **Erro** (`components/error-view.tsx` e `global-error.tsx`): "Algo deu errado" com ícone, "Tentar de novo" e "Ir para o Início ›"; o código do erro em `apagado`.
-- **Sem conexão** (`offline/route.ts`, sem React): as cores da A3 repetidas na página; o próximo voo com a hora grande ao lado da rota, o dia e a chegada, o localizador; "Depois" em linhas com data, hora e rota (cenário C6).
+- **Sem conexão** (`offline/route.ts`, sem React; no dia do voo, ver "Dia do voo"): as cores da A3 repetidas na página; o próximo voo com a hora grande ao lado da rota, o dia e a chegada, o localizador; "Depois" em linhas com data, hora e rota (cenário C6).
 
 ## Peças restantes
 

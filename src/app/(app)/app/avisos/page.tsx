@@ -5,7 +5,7 @@ import { loadHolidayContext } from "@/lib/holidays/context";
 import { listMonitors } from "@/lib/prices/repo";
 import { listCredits } from "@/lib/trips/credits-repo";
 import { listTrips } from "@/lib/trips/repo";
-import { avisos } from "../_inicio/avisos";
+import { avisos, mudancasDoInicio } from "../_inicio/avisos";
 import { PrecisaDeVoce } from "../_inicio/precisa-de-voce";
 
 export const metadata = { title: "Precisa de você" };
@@ -36,6 +36,7 @@ async function Lista() {
     loadHolidayContext(user.id),
     listMonitors(user.id),
   ]);
+  const now = new Date().toISOString();
   const linhas = await avisos({
     userId: user.id,
     bookings,
@@ -45,7 +46,8 @@ async function Lista() {
     homeCity: feriados.profile?.home_city ?? null,
     holidays: feriados.holidays,
     proximoId: null,
-    now: new Date().toISOString(),
+    mudancas: await mudancasDoInicio(user.id, { bookings, flights }, now),
+    now,
   });
   return <PrecisaDeVoce linhas={linhas} titulo={false} />;
 }
