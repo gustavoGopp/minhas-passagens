@@ -1,10 +1,11 @@
+import { bloco } from "@/components/ui";
 import { formatBRL } from "@/lib/trips/summary";
 
 /**
  * Histórico do menor preço por checagem (uma série; o título da seção nomeia o
  * gráfico). Linha do alvo tracejada e rotulada, em verde (`sucesso`: no alvo). Pontos
  * cujo menor preço caiu perto de feriado ficam vazados e maiores (forma, não cor) e
- * entram numa legenda. Só cores com nome (visual A3).
+ * entram numa legenda. Só cores com nome.
  * Cada ponto tem dica com data e valor; a tabela da página serve como visão em texto.
  */
 export function PriceChart({
@@ -39,10 +40,10 @@ export function PriceChart({
   const anyHoliday = points.some((p) => p.nearHoliday);
 
   return (
-    <figure className="flex flex-col gap-1">
+    <figure className={`${bloco} m-0 flex flex-col gap-1`}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        className="h-auto w-full"
+        className="h-auto w-full max-w-xl"
         role="img"
         aria-label={`Menor preço por checagem, de ${formatBRL(points[0].cents)} a ${formatBRL(points[points.length - 1].cents)}`}
       >
@@ -83,15 +84,13 @@ export function PriceChart({
           strokeWidth={1.5}
           strokeDasharray="6 4"
         />
-        <text
-          x={W - pad.r}
-          y={y(targetCents) - 5}
-          textAnchor="end"
-          className="fill-sucesso text-[12px] font-medium"
-        >
-          alvo {formatBRL(targetCents)}
-        </text>
-        <path d={d} fill="none" className="stroke-marca" strokeWidth={2.5} strokeLinejoin="round" />
+        <path
+          d={d}
+          fill="none"
+          className="stroke-ceu-medio"
+          strokeWidth={2.5}
+          strokeLinejoin="round"
+        />
         {points.map((p) => (
           <g key={p.at}>
             <circle
@@ -99,7 +98,7 @@ export function PriceChart({
               cy={y(p.cents)}
               r={p.nearHoliday ? 5.5 : 3.5}
               className={
-                p.nearHoliday ? "fill-superficie stroke-marca" : "fill-marca stroke-superficie"
+                p.nearHoliday ? "fill-superficie stroke-ceu" : "fill-ceu stroke-superficie"
               }
               strokeWidth={p.nearHoliday ? 2.5 : 2}
             />
@@ -109,6 +108,16 @@ export function PriceChart({
             </circle>
           </g>
         ))}
+        <text
+          x={W - pad.r}
+          y={y(targetCents) - 5}
+          textAnchor="end"
+          className="fill-sucesso stroke-superficie text-[12px] font-medium"
+          strokeWidth={4}
+          paintOrder="stroke"
+        >
+          alvo {formatBRL(targetCents)}
+        </text>
         <text x={pad.l} y={H - 6} className="fill-apagado text-[12px] tabular-nums">
           {fmtDay(points[0].at)}
         </text>
@@ -124,13 +133,7 @@ export function PriceChart({
       {anyHoliday ? (
         <figcaption className="text-apagado flex items-center gap-1.5 text-sm">
           <svg width="14" height="14" aria-hidden="true">
-            <circle
-              cx="7"
-              cy="7"
-              r="5"
-              strokeWidth={2.5}
-              className="fill-superficie stroke-marca"
-            />
+            <circle cx="7" cy="7" r="5" strokeWidth={2.5} className="fill-superficie stroke-ceu" />
           </svg>
           Menor preço perto de feriado (fora da média de 30 dias)
         </figcaption>

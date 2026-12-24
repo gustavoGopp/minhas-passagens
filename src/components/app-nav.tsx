@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
 /**
- * Menu principal (visual A3, docs/DESIGN.md). Barra de baixo no celular, com 5
+ * Menu principal (docs/DESIGN.md). Barra de baixo no celular, com 5
  * itens; menu lateral no computador (a partir de 1024 px), com o nome do app, os
  * atalhos de nova passagem e mais um item (Créditos). Só um dos dois aparece por
  * vez. Ícones em SVG próprio, 24 px, traço de 1,8.
@@ -151,7 +151,7 @@ function BarraDeBaixo({ pathname }: { pathname: string | null }) {
                 }`}
               >
                 <span
-                  className={`flex h-7 w-12 items-center justify-center rounded-lg ${ativo ? "bg-marcado" : ""}`}
+                  className={`flex h-7 w-14 items-center justify-center rounded-full ${ativo ? "bg-ceu-fundo text-ceu" : ""}`}
                 >
                   <Icone>{item.icone}</Icone>
                 </span>
@@ -178,7 +178,7 @@ function MenuLateral({ pathname }: { pathname: string | null }) {
       <div className="flex flex-col gap-2">
         <Link
           href="/app/passagens/nova"
-          className="border-linha-forte text-texto-forte hover:border-texto-forte font-placa flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 text-base font-semibold"
+          className="bg-ceu-fundo text-ceu hover:ring-ceu font-placa flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-base font-semibold hover:ring-2"
         >
           <Icone className="h-4 w-4">{icone.soma}</Icone>
           Nova passagem
@@ -202,7 +202,7 @@ function MenuLateral({ pathname }: { pathname: string | null }) {
                   aria-current={ativo ? "page" : undefined}
                   className={`flex min-h-11 items-center gap-3 rounded-lg px-3 text-base ${
                     ativo
-                      ? "bg-marcado text-texto-forte font-semibold"
+                      ? "bg-ceu-fundo text-ceu font-semibold"
                       : "text-apagado hover:bg-fundo-sutil hover:text-texto-forte"
                   }`}
                 >
