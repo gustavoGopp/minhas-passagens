@@ -126,6 +126,11 @@ function lerHoras(t: string): Hora[] {
       /\b(?:as|das) (\d{1,2})()()(?![\d:h]| horas)(?! (?!(?:para|pra|pro|de|da|do|e|ja|na|no)\b)[a-z])(?: da (manha|tarde|noite)\b)?/g,
     ),
   ];
+  const turno = /\b(?:da|de|a) (manha|tarde|noite)\b/.exec(t);
+  if (!achadas.length && turno) {
+    const [de, ate] = { manha: [0, 11], tarde: [12, 17], noite: [18, 23] }[turno[1]] ?? [0, 23];
+    return [{ horas: Array.from({ length: ate - de + 1 }, (_, i) => de + i), minuto: null }];
+  }
   return achadas.flatMap((m) => {
     const h = Number(m[1]);
     if (h > 23) return [];
@@ -162,7 +167,7 @@ function ler(frase: string, hoje: string): Dito {
   for (const m of t.matchAll(/\b(?:de|em|ano) (20\d{2})\b(?! reais)/g)) anos.push(Number(m[1]));
   const [estaSemana, queVem] = [
     tem(/\b(esta|essa|nesta|nessa|desta|dessa) semana\b/),
-    tem(/\b(semana que vem|proxima)\b/),
+    tem(/\b(semana que vem|proxima semana)\b/) || tem(/semana e (n?a) (proxima|outra)\b/),
   ];
   const [ida, volta] = [palavra("ida"), palavra("volta")];
   return {
@@ -258,24 +263,23 @@ export const falaDeIntervalo = (frase: string) =>
 export const temNegacao = (frase: string) => /\b(nao|nunca|nem|sem)\b/.test(simples(frase));
 
 /** Palavras que só dizem quando, qual trecho ou qual companhia. */
-const NEUTRAS = new Set(
-  [
-    "eu a o as os na no nas da do das de dia semana mes que vem proxima proximo esta essa nesta",
-    "nessa este esse neste nesse ida volta voo hoje amanha manha tarde noite h horas",
-    "azul gol latam tam feira",
-    ...MESES,
-    ...DIAS,
-  ]
-    .join(" ")
-    .split(" "),
-);
+const NEUTRAS = [
+  "eu a o na no nas da do de dia semana mes que vem proxima proximo esta essa nesta nessa",
+  "este esse neste nesse ida volta amanha",
+  ...MESES,
+].join(" ");
+/** Só no check-in: num "não viajo", falam de um voo, e não da semana. */
+const DO_VOO = [
+  "as os nos das voo hoje manha tarde noite h horas azul gol latam tam feira",
+  ...DIAS,
+].join(" ");
 const DO_PEDIDO = {
   nao_viajo: {
     precisa: /\bnao (vou viajar|viajo|vou|volto)\b/,
     valem: "nao vou viajar viajo volto",
   },
   vou_viajar: { precisa: /\b(vou viajar|viajo)\b/, valem: "vou viajar viajo sim" },
-  checkin_feito: { precisa: /\b(fiz|feito)\b/, valem: "ja fiz feito check in checkin" },
+  checkin_feito: { precisa: /\b(fiz|feito)\b/, valem: `ja fiz feito check in checkin ${DO_VOO}` },
 };
 /**
  * A frase diz só o pedido, e com todas as letras? É o que deixa gravar na hora: qualquer
@@ -285,14 +289,15 @@ export function pedidoClaro(frase: string, acao: keyof typeof DO_PEDIDO): boolea
   const t = simples(frase);
   const { precisa, valem } = DO_PEDIDO[acao];
   const palavras = t.match(/[a-z]+/g) ?? [];
-  const permitidas = new Set(valem.split(" "));
+  const permitidas = new Set(`${valem} ${NEUTRAS}`.split(" "));
   return (
     precisa.test(t) &&
+    (acao !== "checkin_feito" || /\bcheck/.test(t)) &&
     // Uma vez só: "não viajo dia 14, viajo dia 15" são duas coisas.
     !/\b(nao|vou|viaj\w+|volto)\b/.test(acao === "vou_viajar" ? "" : t.replace(precisa, "")) &&
     !t.includes("?") &&
     !falaDeIntervalo(frase) &&
-    palavras.every((p) => permitidas.has(p) || NEUTRAS.has(p))
+    palavras.every((p) => permitidas.has(p))
   );
 }
 
@@ -302,7 +307,7 @@ export const falaEmVoltar = (frase: string) => /\bvolt(o|ar|arei|ei)\b/.test(sim
 /** Pede um pedaço do período, que o total do mês não separa. */
 export const pedeUmPedaco = (frase: string) =>
   falaDeIntervalo(frase) ||
-  /\b(semanas?|dias?|ultimos|semestre|trimestre|quinzena|metade|media|para|pra|pro|economizei)\b/.test(
+  /\b(semanas?|dias?|ultimos|semestre|trimestre|quinzena|metade|media|hotel|hoteis|mais|menos|para|pra|pro|economizei)\b/.test(
     simples(frase),
   );
 
@@ -335,3 +340,6 @@ export const falaDeCompanhia = (frase: string) =>
 
 /** "Próximo voo", "próxima viagem". */
 export const pedeOProximo = (frase: string) => /\bproxim[oa]\b/.test(simples(frase));
+
+/** "Que horas chego?" */
+export const falaEmChegar = (frase: string) => /\bcheg/.test(simples(frase));

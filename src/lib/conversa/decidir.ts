@@ -38,6 +38,7 @@ import {
   falaDeCompanhia,
   falaDeIntervalo,
   falaDeOutraMoeda,
+  falaEmChegar,
   falaEmVoltar,
   oQueDisse,
   pedidoClaro,
@@ -203,6 +204,7 @@ function semana(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
   const pernas = todas.filter(([q]) => !qual || qual === q);
   const certeza =
     conferida === "bate" &&
+    dito.datas.length <= 1 &&
     (dito.sentido ?? ditoPorVerbo) === daIA &&
     pedidoClaro(tudo, e.acao === "vou_viajar" ? "vou_viajar" : "nao_viajo");
 
@@ -310,13 +312,13 @@ function viagens(frase: string, dito: Dito, e: Entendido, c: Contexto): Decisao 
     (livre || combina(frase, dito, f, c)) &&
     (!proximo || Date.parse(f.departs_at) > Date.parse(c.now));
   let achadas = apontadas(e, c).filter(serve);
+  const incerta = !achadas.length;
   const servem = c.viagens.filter(serve);
-  // A IA não achou, ou achou outra: responde com as que combinam com o que foi dito.
+  // A IA não achou (o destino dito pode não existir) ou achou outra: mostra as que combinam
+  // com o que o app leu, ou a da IA, sem afirmar que é a resposta.
   if (!achadas.length && !livre && (proximo || e.viagens.length || disseAlgo(dito)))
     achadas = proximo ? servem.slice(0, 1) : servem;
-  // Nenhuma combina com o que o app leu da frase: mostra a da IA sem afirmar que é ela.
-  const incerta = !achadas.length;
-  if (incerta && !proximo) achadas = apontadas(e, c);
+  if (!achadas.length && !proximo) achadas = apontadas(e, c);
   const lista = achadas.slice(0, MAX_LINHAS);
   if (!lista.length) return resposta("Não achei viagem marcada assim.", { link: TELAS.passagens });
   const linhas = lista.map((f) => {
@@ -324,6 +326,11 @@ function viagens(frase: string, dito: Dito, e: Entendido, c: Contexto): Decisao 
     const estado = checkinState(f, c.now).state;
     return [
       linhaDaViagem(f, c.now),
+      !falaEmChegar(frase)
+        ? ""
+        : f.arrives_at
+          ? `chega ${formatInZone(f.arrives_at, airportTimeZone(f.destination) ?? DEFAULT_TZ, c.now)}`
+          : "essa é a hora de saída; a de chegada não está cadastrada",
       codigo ? `código ${codigo}` : "",
       estado === "open" ? "check-in aberto" : estado === "done" ? "check-in feito" : "",
     ]

@@ -515,7 +515,6 @@ describe("a IA aponta errado", () => {
       "não viajo na semana do dia quatorze",
       "não viajo na semana do 14",
       "não viajo na semana de 14 de jan",
-      "não viajo na semana do dia 14 de manhã",
       "não viajo na semana de quatorze de janeiro",
     ]) {
       expect(naoViajo(frase, "2027-01-14")).toBe("marcar");
@@ -887,6 +886,61 @@ describe("na hora, só o pedido claro", () => {
     expect(linhas("Quais voos tenho na segunda quinzena de janeiro?", "v4")).toBe(1);
     expect(linhas("Quais voos tenho esta semana e na próxima?", "v1", "v2")).toBe(2);
     expect(linhas("Que voo chega às 20h dia 14?", "v4")).toBe(1);
+  });
+  // Achados da quarta conferência.
+  it("recusar um voo, um horário ou uma companhia não é recusar a semana", () => {
+    const semana = semanaDe(c, "2027-01-14");
+    for (const frase of [
+      "não viajo de Azul na semana do dia 14",
+      "não vou no voo da Gol do dia 14",
+      "não vou no voo das 7h do dia 14",
+      "não viajo dia 14 de manhã",
+      "não viajo segunda dia 14",
+      "não vou dia 14, dia 15",
+    ])
+      expect([frase, decidir(frase, e({ acao: "nao_viajo", semana }), c).tipo]).toEqual([
+        frase,
+        "confirmar-semana",
+      ]);
+  });
+  it("check-in: exige a palavra, e o turno tem de bater", () => {
+    for (const frase of ["já fiz o voo de sábado", "já fiz", "já fiz o check-in do voo da noite"])
+      expect(decidir(frase, e({ acao: "checkin_feito" }), c).tipo).toBe("confirmar-checkin");
+    expect(decidir("já fiz o check-in do voo da manhã", e({ acao: "checkin_feito" }), c).tipo).toBe(
+      "checkin",
+    );
+  });
+  it("próxima viagem não é a semana que vem", () => {
+    const v = contexto([
+      trecho("f1", "b1", "2026-12-26T07:00", "SDU>CGH"),
+      trecho("f2", "b2", "2026-12-28T07:00", "SDU>CGH"),
+    ]);
+    for (const frase of ["Quando é minha próxima viagem?", "Que horas é a próxima ida?"])
+      expect(decidir(frase, e({ acao: "ver_viagens", viagens: ["v1"] }), v)).toMatchObject({
+        texto: "Esta é a viagem:",
+        linhas: [expect.stringContaining("26/12")],
+      });
+  });
+  it("a IA não achou: o app não afirma que é outra", () => {
+    for (const frase of [
+      "Quando é meu próximo voo para Salvador?",
+      "Tenho voo para Salvador dia 26?",
+    ])
+      expect(decidir(frase, e({ acao: "ver_viagens" }), c)).toMatchObject({
+        texto: expect.stringMatching(/^Não achei/),
+      });
+  });
+  it("que horas chego: diz a chegada, ou que ela não está cadastrada", () => {
+    const d = (f: Partial<FlightRow>) =>
+      JSON.stringify(
+        decidir(
+          "Que horas chego dia 26?",
+          e({ acao: "ver_viagens", viagens: ["v1"] }),
+          contexto([trecho("f1", "b1", "2026-12-26T07:00", "SDU>CGH", f)]),
+        ),
+      );
+    expect(d({})).toContain("hora de saída");
+    expect(d({ arrives_at: "2026-12-26T11:05:00Z" })).toMatch(/chega .*08:05/);
   });
   it("gasto de um semestre avisa que o total é do ano inteiro", () => {
     const d = decidir(
