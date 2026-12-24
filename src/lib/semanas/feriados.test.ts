@@ -203,6 +203,9 @@ describe("rotina em que não dá para saber onde a pessoa trabalha: tudo como an
   it.each([
     ["terça e quinta", [2], [4]],
     ["segunda e quarta", [1], [3]],
+    ["segunda e terça", [1], [2]],
+    ["terça e quarta", [2], [3]],
+    ["quarta e quinta", [3], [4]],
     ["duas viagens por semana", [1, 4], [3, 5]],
     ["duas viagens coladas", [1, 3], [2, 4]],
   ])("%s", (_, ida, volta) => {

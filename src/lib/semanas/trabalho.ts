@@ -12,7 +12,7 @@ import type { Rotina, Sentido } from "./semanas";
 
 /**
  * Onde a pessoa trabalha, pela rotina: a cidade em que passa os dias úteis entre os dois
- * sentidos. Quem vai a São Paulo na segunda e sai na quinta trabalha em São Paulo, more
+ * sentidos. Quem vai a São Paulo no domingo ou na segunda e sai na quinta ou na sexta trabalha lá, more
  * onde morar. `chegada` leva até lá; `saida` traz de lá.
  */
 export interface Trabalho {
@@ -25,9 +25,9 @@ export interface Trabalho {
 }
 
 const primeiroDia = (s: Sentido) => primeiroDiaDaPerna(s.dias) ?? 0;
-/** Dias entre o primeiro e o último dia do sentido na semana. */
 /** Dias seguidos de um sentido (domingo a terça) ainda são uma viagem só. */
 const UMA_VIAGEM = 2;
+/** Dias entre o primeiro e o último dia do sentido na semana. */
 function extensao(s: Sentido): number {
   const datas = datasDaPerna(s.dias, "2027-01-03");
   return diffDays(datas[0], datas[datas.length - 1]);
@@ -38,21 +38,24 @@ export function trabalhoDaRotina({ ida, volta }: Rotina): Trabalho | null {
   if (!ida || !volta) return null;
   const duracao = (a: Sentido, b: Sentido) =>
     (primeiroDia(b) - primeiroDia(a) - extensao(a) + 14) % 7;
-  /** Dias úteis inteiros entre chegar por `a` e sair por `b`. */
-  const uteis = (a: Sentido, b: Sentido) => {
+  /** Os dias da semana inteiros entre chegar por `a` e sair por `b`. */
+  const entre = (a: Sentido, b: Sentido) => {
     const chegou = primeiroDia(a) + extensao(a);
-    return Array.from(
-      { length: Math.max(0, duracao(a, b) - 1) },
-      (_, i) => (chegou + i + 1) % 7,
-    ).filter((d) => d >= 1 && d <= 5).length;
+    return Array.from({ length: Math.max(0, duracao(a, b) - 1) }, (_, i) => (chegou + i + 1) % 7);
   };
+  const uteis = (dias: number[]) => dias.filter((d) => d >= 1 && d <= 5).length;
+  /** Do outro lado, só o fim de semana (com o sábado inteiro). */
+  const soFimDeSemana = (dias: number[]) => dias.includes(6) && uteis(dias) === 0;
   // Só com certeza: uma viagem por semana, e do outro lado só o fim de semana. Quem vai na
   // terça e volta na quinta pode trabalhar nas duas cidades: nada muda para essa rotina.
   if (extensao(ida) > UMA_VIAGEM || extensao(volta) > UMA_VIAGEM) return null;
-  const [naIda, naVolta] = [uteis(ida, volta), uteis(volta, ida)];
-  if (Math.min(naIda, naVolta) > 0 || naIda === naVolta) return null;
-  const [chegada, daChegada, daSaida] =
-    naIda > naVolta ? (["ida", ida, volta] as const) : (["volta", volta, ida] as const);
+  const [naIda, naVolta] = [entre(ida, volta), entre(volta, ida)];
+  const trabalhaNaIda = uteis(naIda) > 0 && soFimDeSemana(naVolta);
+  const trabalhaNaVolta = uteis(naVolta) > 0 && soFimDeSemana(naIda);
+  if (!trabalhaNaIda && !trabalhaNaVolta) return null;
+  const [chegada, daChegada, daSaida] = trabalhaNaIda
+    ? (["ida", ida, volta] as const)
+    : (["volta", volta, ida] as const);
   const lugar = lugarDe(daChegada.destination);
   return lugar && { lugar, chegada, daChegada, daSaida, duracao: duracao(daChegada, daSaida) };
 }
