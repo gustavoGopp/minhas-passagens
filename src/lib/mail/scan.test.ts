@@ -703,6 +703,16 @@ describe("um e-mail com problema não prende a fila (visto em produção em 24/1
     expect(db.rows("mail_messages")[0]).toMatchObject({ status: "listed", attempts: 0 });
   });
 
+  it("limite do Gmail (403): a falha guarda o motivo do Google, sem o texto da resposta", async () => {
+    fila("m1");
+    const corpo = {
+      error: { message: "Cota de pessoa@example.com", errors: [{ reason: "rateLimitExceeded" }] },
+    };
+    const f = menos("m1", () => Response.json(corpo, { status: 403 }));
+    await expect(filtrar(f)).rejects.toThrow(/^Gmail respondeu 403 \(rateLimitExceeded\)$/);
+    expect(db.rows("mail_messages")[0]).toMatchObject({ status: "listed", attempts: 0 });
+  });
+
   it("login do Google fora do ar: a fila espera; acesso revogado: a leitura para com o motivo", async () => {
     fila("m1");
     const login = (status: number, error: string) =>
