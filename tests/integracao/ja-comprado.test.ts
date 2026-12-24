@@ -169,11 +169,16 @@ describe("tabela 2: avisos de preço do que já foi comprado", () => {
 });
 
 describe("sétima entrega, linhas 9 e 10: 'Não viajo' cala o preço do trecho", () => {
-  async function naoViajo(userId: string) {
-    const db = admin();
-    const casa = await db.from("profiles").update({ home_city: "Rio de Janeiro" }).eq("id", userId);
+  async function moraNoRio(userId: string) {
+    const casa = await admin()
+      .from("profiles")
+      .update({ home_city: "Rio de Janeiro" })
+      .eq("id", userId);
     expect(casa.error).toBeNull();
-    const marca = await db
+  }
+  async function naoViajo(userId: string) {
+    await moraNoRio(userId);
+    const marca = await admin()
       .from("trechos_sem_viagem")
       .insert({ user_id: userId, de: "Rio de Janeiro", para: "São Paulo", dia: "2027-03-07" });
     expect(marca.error).toBeNull();
@@ -184,6 +189,8 @@ describe("sétima entrega, linhas 9 e 10: 'Não viajo' cala o preço do trecho",
     const ida = await monitor(ana, "SDU", "CGH", [0, 1]);
     const volta = await monitor(ana, "CGH", "SDU", [4, 5]);
     const doBruno = await monitor(bruno, "SDU", "CGH", [0, 1]);
+    await monitor(bruno, "CGH", "SDU", [4, 5]);
+    await moraNoRio(bruno);
     await naoViajo(ana);
     await ciclo();
     expect(await datasAvisadas(ida)).toEqual([]);

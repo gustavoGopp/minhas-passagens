@@ -1,7 +1,7 @@
 /** Os trechos marcados com "Não viajo" também não geram aviso de preço. Lógica pura. */
 import { datasDaPerna, mesmasCidades, type Trajeto } from "@/lib/prices/resolvidas";
 import { leitorDasMarcas, marcasPorSemana, type SemViagem } from "./sem-viagem";
-import { voosDoSentido, type Rotina } from "./semanas";
+import type { Rotina } from "./semanas";
 
 /** Os dias em que a pessoa disse que não viaja nesta rota: sem aviso de preço. */
 export function datasSemViagem(input: {
@@ -14,11 +14,7 @@ export function datasSemViagem(input: {
   const { rotina, marcas, rota } = input;
   const datas = new Set<string>();
   if (!rotina || !marcas.length) return datas;
-  const voos = {
-    ida: voosDoSentido(rotina.ida, input.voos),
-    volta: voosDoSentido(rotina.volta, input.voos),
-  };
-  const marcado = leitorDasMarcas(rotina, marcas, voos);
+  const marcado = leitorDasMarcas(rotina, marcas, input.voos);
   for (const qual of ["ida", "volta"] as const) {
     const s = rotina[qual];
     if (!s || !mesmasCidades(s, rota)) continue;

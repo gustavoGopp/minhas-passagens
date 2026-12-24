@@ -11,18 +11,15 @@ import {
   cidadeDoTrecho,
   datasDaPerna,
   diaDaPartida,
-  emConexao,
-  logoAposAIda,
   mesmasCidades,
-  pernaDaSemana,
   primeiroDiaDaPerna,
-  type Trajeto,
 } from "@/lib/prices/resolvidas";
 import type { MonitorRule, WeeklySlot } from "@/lib/prices/types";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { activeFlights, semRepetirPassageiro } from "@/lib/trips/rules";
 import { utcToLocal } from "@/lib/trips/time";
 import { leitorDasMarcas, trechoDe, type SemViagem, type TrechoDaSemana } from "./sem-viagem";
+import { voosDoSentido } from "./voos-do-sentido";
 import { diasDoTrecho, trabalhoDaRotina, type Dias } from "./trabalho";
 
 export interface MonitorDaRotina {
@@ -152,18 +149,6 @@ interface Agora {
   hora: string;
 }
 
-/** Os voos de cada sentido, pela semana a que pertencem (a data da perna mais próxima). */
-export function voosDoSentido<V extends Trajeto>(s: Sentido | null, voos: V[]): Map<string, V[]> {
-  const porSemana = new Map<string, V[]>();
-  if (!s) return porSemana;
-  for (const f of voos) {
-    if (!mesmasCidades(f, s) || emConexao(f, voos)) continue;
-    const [primeira] = pernaDaSemana(s.dias, diaDaPartida(f), logoAposAIda(f, voos));
-    porSemana.set(primeira, [...(porSemana.get(primeira) ?? []), f]);
-  }
-  return porSemana;
-}
-
 function pernaFaltando(
   s: Sentido,
   { datas, ate }: Dias,
@@ -228,7 +213,7 @@ export function proximasSemanas(input: {
   ]);
 
   const trabalho = trabalhoDaRotina(rotina);
-  const marcado = leitorDasMarcas(rotina, input.marcas ?? [], { ida: idas, volta: voltas });
+  const marcado = leitorDasMarcas(rotina, input.marcas ?? [], voos);
 
   const semana = (inicio: string) => {
     const fim = addDays(inicio, 6);

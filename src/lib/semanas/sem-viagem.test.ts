@@ -164,6 +164,30 @@ describe("passagem comprada", () => {
   });
 });
 
+describe("achados da auditoria", () => {
+  it("marcar de novo a ida seguinte não ressuscita a marca vencida da ida anterior", () => {
+    const marcas = [...SEMANA, paraRio("2027-01-21")];
+    const flights = [voo("2027-01-18T07:00", "SDU>CGH")];
+    const seguinte = semana("2027-01-21", { marcas, flights }).ida;
+    expect(semana("2027-01-14", { marcas, flights }).ida?.tipo).toBe("falta");
+    // O que a ação apaga antes de gravar a marca nova.
+    const soltar = seguinte?.tipo === "falta" ? seguinte.soltar : [];
+    const depois = [...marcas.filter((m) => !soltar.includes(m.id)), paraRio("2027-01-21")];
+    expect(semana("2027-01-21", { marcas: depois, flights }).ida?.tipo).toBe("sem-viagem");
+    expect(semana("2027-01-14", { marcas: depois, flights }).ida?.tipo).toBe("falta");
+  });
+
+  it("desligar o monitor da ida comprada não ressuscita a marca da volta", () => {
+    const flights = [voo("2027-01-14T20:00", "CGH>SDU")];
+    const c = { marcas: SEMANA, flights, monitores: [MONITORES[0]] };
+    const daVolta = semanas(c).find((s) => s.inicio === "2027-01-17");
+    expect(daVolta).toMatchObject({ ida: null, volta: { tipo: "falta" } });
+    // Sem a compra, a marca vale também com um monitor só.
+    const semCompra = semanas({ ...c, flights: [] }).find((s) => s.inicio === "2027-01-17");
+    expect(semCompra?.volta?.tipo).toBe("sem-viagem");
+  });
+});
+
 it("linha 8: semana marcada com feriado mostra 'Não viajo' e o nome do feriado", () => {
   const marcas = [paraRio("2027-02-04"), paraSp("2027-02-07")];
   const now = "2027-02-03T15:00:00Z";
