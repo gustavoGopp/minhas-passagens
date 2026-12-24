@@ -27,7 +27,7 @@ import { regraGravadaSchema } from "./linha";
 import { consultarSaldo } from "./providers/serpapi";
 import { buscarCalendario, type LeituraDoCalendario } from "./providers/serpapi-calendario";
 import type { FetchLike } from "./providers/types";
-import { datasResolvidas } from "./resolvidas";
+import { datasResolvidas, voosNoTrecho, type VooNoTrecho } from "./resolvidas";
 import { expandRule } from "./rule";
 import type { MonitorConfig, Target } from "./types";
 
@@ -92,6 +92,7 @@ const trechoSchema = z.object({
   origin: z.string(),
   destination: z.string(),
   departs_at: z.string(),
+  arrives_at: z.string().nullable(),
   bookings: z.object({ status: z.string() }),
 });
 const COLUNAS = "id, monitor_id, round_date, range_start, range_end, requests, error, fields";
@@ -213,23 +214,24 @@ async function monitoresDaPessoa(ctx: Contexto): Promise<MonitorDaRota[]> {
     .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
 }
 
-/** Dias em que a pessoa já tem voo ativo nesta rota, dentro da faixa. */
-async function voosNaRota(ctx: Contexto): Promise<Set<string>> {
+/** Voos ativos da pessoa nesta rota (aeroporto exato, tabela de 04/12), dentro da faixa. */
+async function voosNaRota(ctx: Contexto): Promise<VooNoTrecho[]> {
   const faixa = faixaDasDatas(ctx.today);
   const { data, error } = await ctx.client
     .from("flights")
-    .select("airline, origin, destination, departs_at, bookings!inner(status)")
+    .select("airline, origin, destination, departs_at, arrives_at, bookings!inner(status)")
     .eq("user_id", ctx.monitor.user_id)
     // Um dia de folga em cada ponta: o dia do voo é o local do aeroporto, não o de UTC.
     .gte("departs_at", `${addDays(faixa.inicio, -1)}T00:00:00Z`)
     .lte("departs_at", `${addDays(faixa.fim, 1)}T23:59:59Z`)
     .limit(1000);
   if (error) throw new Error(`flights: ${error.message}`);
-  const trechos = z.array(trechoSchema).parse(data ?? []);
-  return datasComVoo(
-    trechos.map((t) => ({ ...t, status: t.bookings.status })),
-    ctx.monitor,
-  );
+  const trechos = z
+    .array(trechoSchema)
+    .parse(data ?? [])
+    .map((t) => ({ ...t, status: t.bookings.status }));
+  const naRota = datasComVoo(trechos, ctx.monitor);
+  return voosNoTrecho(trechos, ctx.monitor).filter((v) => naRota.has(v.dia));
 }
 
 /** Buscas por data já feitas (com resposta) pelos monitores da rota, nas datas da faixa. */
@@ -435,7 +437,7 @@ async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[])
   // Quem já comprou a ida de segunda também não precisa do preço do domingo.
   const semCompra = alvos.map((a) => ({
     ...a,
-    comVoo: datasResolvidas(a.rule, a.datas, [...voos]),
+    comVoo: datasResolvidas(a.rule, a.datas, voos, ctx.holidays),
   }));
   const faixa = faixaDasDatas(ctx.today);
   const escolhidas: Candidata[] = precos.size

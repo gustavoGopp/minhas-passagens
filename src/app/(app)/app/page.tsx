@@ -99,6 +99,7 @@ async function Painel() {
       credits,
       monitores,
       homeCity,
+      holidays: feriados.holidays,
       proximoId: proximo?.id ?? null,
       now,
     }),

@@ -11,7 +11,7 @@ import {
 } from "./alerts";
 import type { Contexto } from "./check";
 import type { MonitorRow } from "./repo";
-import { diasDeVooNoTrecho } from "./resolvidas";
+import { voosNoTrecho } from "./resolvidas";
 
 /** Linha de price_alerts no formato de `ultimosAvisos`. */
 function avisoGravado(a: Record<string, unknown>): AvisoGravado {
@@ -62,18 +62,19 @@ const trechosSchema = z.array(
     origin: z.string(),
     destination: z.string(),
     departs_at: z.string(),
+    arrives_at: z.string().nullable(),
     bookings: z.object({ status: z.string() }),
   }),
 );
 
 /**
- * Dias em que a pessoa já tem voo no trecho do monitor. Volta uma semana: a ida de ontem
+ * Voos que a pessoa já tem no trecho do monitor. Volta uma semana: a ida de ontem
  * ainda resolve a de hoje.
  */
 async function voosDoTrecho(client: SupabaseClient, m: MonitorRow, today: string) {
   const { data, error } = await client
     .from("flights")
-    .select("airline, origin, destination, departs_at, bookings!inner(status)")
+    .select("airline, origin, destination, departs_at, arrives_at, bookings!inner(status)")
     .eq("user_id", m.user_id)
     .eq("bookings.status", "active")
     .gte("departs_at", `${addDays(today, -7)}T00:00:00Z`)
@@ -81,7 +82,7 @@ async function voosDoTrecho(client: SupabaseClient, m: MonitorRow, today: string
     .limit(1000);
   if (error) throw new Error(`Falha ao ler os voos do trecho: ${error.message}`);
   const trechos = trechosSchema.parse(data ?? []);
-  return diasDeVooNoTrecho(
+  return voosNoTrecho(
     trechos.map((t) => ({ ...t, status: t.bookings.status })),
     m,
   );
@@ -93,9 +94,9 @@ export async function contextoDoMonitor(
   m: MonitorRow,
   now: string,
   today: string,
-): Promise<Pick<Contexto, "history" | "lastAlerted" | "outros" | "diasDeVoo">> {
+): Promise<Pick<Contexto, "history" | "lastAlerted" | "outros" | "voosNoTrecho">> {
   const since = new Date(Date.parse(now) - 90 * 86_400_000).toISOString();
-  const [hist, alerted, outros, diasDeVoo] = await Promise.all([
+  const [hist, alerted, outros, voos] = await Promise.all([
     client
       .from("price_observations")
       .select("flight_date, price_cents, observed_at, near_holiday")
@@ -125,6 +126,6 @@ export async function contextoDoMonitor(
     history,
     lastAlerted: ultimosAvisos((alerted.data ?? []).map(avisoGravado)),
     outros,
-    diasDeVoo,
+    voosNoTrecho: voos,
   };
 }

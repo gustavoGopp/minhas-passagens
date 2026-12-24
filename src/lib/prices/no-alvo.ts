@@ -1,6 +1,7 @@
 /** "Preço no alvo" do Início: só o que ainda interessa comprar. Lógica pura. */
+import type { HolidayEvent } from "@/lib/holidays/types";
 import type { TrechoDaPessoa } from "./calendario";
-import { datasResolvidas, diasDeVooNoTrecho } from "./resolvidas";
+import { datasResolvidas, voosNoTrecho } from "./resolvidas";
 import type { MonitorRule } from "./types";
 
 export interface ChecagemComPreco {
@@ -39,6 +40,7 @@ export function alvosPelaFrente(input: {
   checagens: ChecagemComPreco[];
   precos: { check_id: string | null; flight_date: string; price_cents: number }[];
   trechos: TrechoDaPessoa[];
+  holidays: HolidayEvent[];
 }): { id: string; nome: string; cents: number }[] {
   return checagensNoAlvo(input.monitores, input.checagens).flatMap((c) => {
     const m = input.monitores.find((x) => x.id === c.monitor_id)!;
@@ -46,7 +48,8 @@ export function alvosPelaFrente(input: {
     const compradas = datasResolvidas(
       m.rule,
       daChecagem.map((p) => p.flight_date),
-      diasDeVooNoTrecho(input.trechos, m),
+      voosNoTrecho(input.trechos, m),
+      input.holidays,
     );
     const cents = daChecagem.length
       ? Math.min(

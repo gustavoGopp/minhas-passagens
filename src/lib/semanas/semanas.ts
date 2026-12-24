@@ -11,6 +11,8 @@ import {
   cidadeDoTrecho,
   datasDaPerna,
   diaDaPartida,
+  emConexao,
+  logoAposAIda,
   mesmasCidades,
   pernaDaSemana,
   primeiroDiaDaPerna,
@@ -140,8 +142,8 @@ function voosDoSentido(s: Sentido | null, voos: FlightRow[]): Map<string, Flight
   const porSemana = new Map<string, FlightRow[]>();
   if (!s) return porSemana;
   for (const f of voos) {
-    if (!mesmasCidades(f, s)) continue;
-    const [primeira] = pernaDaSemana(s.dias, diaDaPartida(f));
+    if (!mesmasCidades(f, s) || emConexao(f, voos)) continue;
+    const [primeira] = pernaDaSemana(s.dias, diaDaPartida(f), logoAposAIda(f, voos));
     porSemana.set(primeira, [...(porSemana.get(primeira) ?? []), f]);
   }
   return porSemana;

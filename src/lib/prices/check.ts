@@ -16,7 +16,7 @@ import {
   type PriceProvider,
   type SearchResult,
 } from "./providers";
-import { datasResolvidas } from "./resolvidas";
+import { datasResolvidas, type VooNoTrecho } from "./resolvidas";
 import { expandRule, inWindows } from "./rule";
 import type { MonitorConfig, Offer, Target } from "./types";
 
@@ -84,8 +84,8 @@ export interface Contexto {
   lastAlerted: Map<string, UltimoAviso>;
   /** Avisos dos outros monitores da pessoa na mesma rota (o mesmo voo avisa uma vez só). */
   outros?: AvisoDeOutroMonitor[];
-  /** Dias em que a pessoa já tem voo neste trecho: o preço deles não vira aviso. */
-  diasDeVoo?: string[];
+  /** Voos que a pessoa já tem neste trecho: o preço dessas datas não vira aviso. */
+  voosNoTrecho?: VooNoTrecho[];
 }
 
 /**
@@ -127,7 +127,8 @@ export function avaliarOfertas(
   const compradas = datasResolvidas(
     m.rule,
     targets.map((t) => t.date),
-    ctx.diasDeVoo ?? [],
+    ctx.voosNoTrecho ?? [],
+    ctx.holidays,
   );
   const alerts = evaluateAlerts({
     monitor: m,

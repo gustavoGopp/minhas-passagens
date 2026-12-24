@@ -91,6 +91,10 @@ export function upcomingLongWeekends(
   );
 }
 
+/** Os dois dias de um trecho do feriadão: véspera e 1º dia, ou último dia e o seguinte. */
+export const diasDoFeriadao = (leg: "outbound" | "return", lw: LongWeekend): string[] =>
+  leg === "outbound" ? [addDays(lw.start, -1), lw.start] : [lw.end, addDays(lw.end, 1)];
+
 /** Dias corridos de folga do feriadão. */
 export function longWeekendDays(lw: LongWeekend): number {
   return diffDays(lw.start, lw.end) + 1;
@@ -202,9 +206,7 @@ export function expandRule(
   } else {
     const janelas = [rule.window, rule.secondWindow ?? rule.window];
     for (const lw of longWeekends(opts.holidays ?? [], first, last)) {
-      const days =
-        rule.leg === "outbound" ? [addDays(lw.start, -1), lw.start] : [lw.end, addDays(lw.end, 1)];
-      days.forEach((d, i) => {
+      diasDoFeriadao(rule.leg, lw).forEach((d, i) => {
         if (d >= first && d <= last && isValidWindow(janelas[i])) pushTarget(map, d, janelas[i]);
       });
     }

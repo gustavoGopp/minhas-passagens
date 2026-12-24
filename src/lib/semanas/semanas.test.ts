@@ -228,6 +228,20 @@ describe("tabela 1: painel Próximas semanas", () => {
     expect(s.outras).toEqual([b]);
   });
 
+  it("conexão em Guarulhos a caminho de Salvador não é a ida: aparece como outra viagem", () => {
+    const a = voo("2027-01-10T08:00", "GIG>GRU");
+    const b = voo("2027-01-10T11:00", "GRU>SSA");
+    const s = de10([a, b]);
+    expect(s.ida).toMatchObject({ tipo: "falta" });
+    expect(s.outras).toEqual([a, b]);
+  });
+
+  it("bate-volta na segunda: ida e volta ficam na mesma semana", () => {
+    const a = voo("2027-01-11T07:00", "SDU>CGH");
+    const b = voo("2027-01-11T20:00", "CGH>SDU");
+    expect(de10([a, b])).toMatchObject({ ida: { voo: a }, volta: { voo: b } });
+  });
+
   it("duas pessoas no mesmo voo, na mesma passagem, são uma viagem só", () => {
     const a = voo("2027-01-11T07:00", "SDU>CGH", { passenger: "A" });
     const s = de10([a, { ...a, id: "outro", passenger: "B" }]);

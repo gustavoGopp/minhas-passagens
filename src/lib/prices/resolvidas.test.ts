@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { datasResolvidas, diasDeVooNoTrecho, pernaDaSemana } from "./resolvidas";
+import type { HolidayEvent } from "@/lib/holidays/types";
+import { datasResolvidas, pernaDaSemana, voosNoTrecho } from "./resolvidas";
 import type { MonitorRule } from "./types";
 
 // Tabela 2 da segunda entrega (avisos de preço do que já foi comprado):
@@ -21,6 +22,9 @@ const voo = {
   status: "active",
 };
 const RJ_SP = { origin: "SDU", destination: "CGH" };
+const SP_RJ = { origin: "CGH", destination: "SDU" };
+const diasDeVooNoTrecho = (...a: Parameters<typeof voosNoTrecho>) =>
+  voosNoTrecho(...a).map((v) => v.dia);
 
 describe("dias de voo da pessoa no trecho", () => {
   it("conta o voo ativo, no dia local do aeroporto", () => {
@@ -51,6 +55,28 @@ describe("dias de voo da pessoa no trecho", () => {
     expect(diasDeVooNoTrecho([{ ...voo, ...x }], x)).toHaveLength(1);
     expect(diasDeVooNoTrecho([{ ...voo, ...x, destination: "XXC" }], x)).toEqual([]);
   });
+
+  it("conexão em São Paulo a caminho de outra cidade não é ida a São Paulo", () => {
+    const [rio, sp] = ["GIG", "GRU"];
+    const chega = { ...voo, origin: rio, destination: sp, arrives_at: "2027-01-11T11:05:00Z" };
+    const segue = { ...voo, origin: sp, destination: "SSA", departs_at: "2027-01-11T14:00:00Z" };
+    expect(diasDeVooNoTrecho([chega, segue], RJ_SP)).toEqual([]);
+    // Também na volta: quem vem de Lisboa por Guarulhos não estava em São Paulo.
+    const deLisboa = {
+      ...voo,
+      origin: "LIS",
+      destination: sp,
+      departs_at: "2027-01-14T01:00:00Z",
+      arrives_at: "2027-01-14T11:00:00Z",
+    };
+    const praCasa = { ...voo, origin: sp, destination: rio, departs_at: "2027-01-14T14:00:00Z" };
+    expect(diasDeVooNoTrecho([deLisboa, praCasa], SP_RJ)).toEqual([]);
+    // Seguir só no dia seguinte, ou voltar no mesmo dia, não é conexão.
+    const outroDia = { ...segue, departs_at: "2027-01-12T14:00:00Z" };
+    const mesmoDia = { ...voo, ...SP_RJ, departs_at: "2027-01-11T15:00:00Z" };
+    expect(diasDeVooNoTrecho([chega, outroDia], RJ_SP)).toEqual(["2027-01-11"]);
+    expect(diasDeVooNoTrecho([chega, mesmoDia], RJ_SP)).toEqual(["2027-01-11"]);
+  });
 });
 
 describe("a que semana pertence um voo", () => {
@@ -79,8 +105,15 @@ describe("a que semana pertence um voo", () => {
 });
 
 describe("datas do monitor já resolvidas", () => {
-  const resolvidas = (rule: MonitorRule, alvos: string[], dias: string[]) =>
-    [...datasResolvidas(rule, alvos, dias)].sort();
+  const resolvidas = (rule: MonitorRule, alvos: string[], dias: string[], f?: HolidayEvent[]) =>
+    [
+      ...datasResolvidas(
+        rule,
+        alvos,
+        dias.map((dia) => ({ dia, logoAposAIda: false })),
+        f,
+      ),
+    ].sort();
 
   it("linhas 1 e 2: a ida de segunda resolve a segunda e o domingo da mesma semana", () => {
     expect(resolvidas(IDA, ALVOS, ["2027-01-11"])).toEqual(["2027-01-10", "2027-01-11"]);
@@ -100,9 +133,41 @@ describe("datas do monitor já resolvidas", () => {
       leg: "outbound",
       window: { from: "18:00", to: "23:59" },
     };
-    const alvos = ["2027-02-05", "2027-02-06", "2027-03-25", "2027-03-26"];
-    expect(resolvidas(rule, alvos, ["2027-02-05"])).toEqual(["2027-02-05", "2027-02-06"]);
-    expect(resolvidas(rule, alvos, ["2027-02-07"])).toEqual([]);
+    const paixao = {
+      date: "2027-03-26",
+      endDate: "2027-03-26",
+      name: "Sexta-feira Santa",
+      kind: "public",
+      source: "br_national",
+    } as unknown as HolidayEvent;
+    const alvos = ["2027-03-25", "2027-03-26"];
+    expect(resolvidas(rule, alvos, ["2027-03-25"], [paixao])).toEqual(alvos);
+    expect(resolvidas(rule, alvos, ["2027-03-24"], [paixao])).toEqual([]);
+    // Também quando só um dos dois dias está em conta.
+    expect(resolvidas(rule, ["2027-03-26"], ["2027-03-25"], [paixao])).toEqual(["2027-03-26"]);
+  });
+
+  it("dias distantes do mesmo monitor são viagens diferentes: segunda não resolve a quinta", () => {
+    const rule: MonitorRule = {
+      kind: "weekly",
+      slots: [1, 4].map((weekday) => ({ weekday, from: "00:00", to: "23:59" })),
+    };
+    const alvos = ["2027-01-11", "2027-01-14", "2027-01-18"];
+    expect(resolvidas(rule, alvos, ["2027-01-11"])).toEqual(["2027-01-11"]);
+  });
+
+  it("bate-volta na segunda: a volta resolve a quinta e a sexta seguintes, não as anteriores", () => {
+    const volta: MonitorRule = {
+      kind: "weekly",
+      slots: [4, 5].map((weekday) => ({ weekday, from: "00:00", to: "23:59" })),
+    };
+    const alvos = ["2027-01-07", "2027-01-08", "2027-01-14", "2027-01-15"];
+    const aVolta = { ...voo, ...SP_RJ, departs_at: "2027-01-11T23:00:00Z" };
+    const com = (t: (typeof voo)[]) =>
+      [...datasResolvidas(volta, alvos, voosNoTrecho(t, SP_RJ))].sort();
+    expect(com([voo, aVolta])).toEqual(["2027-01-14", "2027-01-15"]);
+    // Sem a ida da segunda, é a volta atrasada da semana anterior.
+    expect(com([aVolta])).toEqual(["2027-01-07", "2027-01-08"]);
   });
 
   it("datas fixas: só o próprio dia", () => {

@@ -1,3 +1,4 @@
+import type { HolidayEvent } from "@/lib/holidays/types";
 import { alvosPelaFrente, checagensNoAlvo } from "@/lib/prices/no-alvo";
 import { listChecks, precosDasChecagens, type MonitorRow } from "@/lib/prices/repo";
 import { pendencias } from "@/lib/trips/pendencias";
@@ -9,7 +10,7 @@ import { computeAlerts, type CreditRow } from "@/lib/trips/rules";
 export async function precosNoAlvo(
   userId: string,
   monitores: MonitorRow[],
-  viagens: { bookings: BookingRow[]; flights: FlightRow[] },
+  viagens: { bookings: BookingRow[]; flights: FlightRow[]; holidays: HolidayEvent[] },
 ) {
   const ativos = monitores.filter((m) => m.active);
   const checagens = await listChecks(
@@ -26,6 +27,7 @@ export async function precosNoAlvo(
       checagensNoAlvo(ativos, checagens).map((c) => c.id),
     ),
     trechos: viagens.flights.map((f) => ({ ...f, status: situacao.get(f.booking_id) ?? "" })),
+    holidays: viagens.holidays,
   });
 }
 
@@ -40,6 +42,7 @@ export async function avisos(input: {
   credits: CreditRow[];
   monitores: MonitorRow[];
   homeCity: string | null;
+  holidays: HolidayEvent[];
   /** O próximo voo, cujo check-in o Início já mostra no alto (null: mostra todos). */
   proximoId: string | null;
   now: string;
@@ -50,7 +53,11 @@ export async function avisos(input: {
     flights,
     credits,
     proximoId: input.proximoId,
-    alvos: await precosNoAlvo(input.userId, input.monitores, { bookings, flights }),
+    alvos: await precosNoAlvo(input.userId, input.monitores, {
+      bookings,
+      flights,
+      holidays: input.holidays,
+    }),
     semValor: bookings.filter(semValor).length,
   });
 }

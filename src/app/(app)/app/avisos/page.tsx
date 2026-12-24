@@ -43,6 +43,7 @@ async function Lista() {
     credits,
     monitores,
     homeCity: feriados.profile?.home_city ?? null,
+    holidays: feriados.holidays,
     proximoId: null,
     now: new Date().toISOString(),
   });
