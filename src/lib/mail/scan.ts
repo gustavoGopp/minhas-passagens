@@ -25,6 +25,7 @@ import {
   scanQueries,
 } from "./gmail";
 import { gmailProfile, OAuthError, refreshAccessToken } from "./google-oauth";
+import { conferenciaDevida, idsDaConferencia } from "./conferencia";
 import { lerVouchers } from "./voucher";
 import { bodyDecision, corpoFalaDoVoo, classify, headerDecision, senderDomain } from "./prefilter";
 
@@ -654,7 +655,7 @@ export async function syncAccounts(
   const cutoff = new Date(Date.parse(now) - SYNC_EVERY_MINUTES * 60_000).toISOString();
   const { data, error } = await admin
     .from("mail_accounts")
-    .select("user_id, history_id, last_sync_at")
+    .select("user_id, history_id, last_sync_at, conferida_em")
     .eq("status", "active")
     .eq("auto_sync", true)
     .order("last_sync_at", { ascending: true })
@@ -673,6 +674,13 @@ export async function syncAccounts(
     try {
       const token = await accessToken(admin, userId, f);
       const ids = new Set<string>();
+      // Antes do histórico: o que chegar durante a conferência vem nele, e não conta como esquecido.
+      const conferidos = conferenciaDevida(acc.conferida_em as string | null, now)
+        ? await idsDaConferencia(token, f).catch(async (e) => {
+            await registrarFalha("agendador:conferencia-da-noite", e);
+            return null;
+          })
+        : null;
       let historyId = (acc.history_id as string | null) ?? null;
       try {
         if (!historyId) throw new GmailError(404, "sem history_id");
@@ -691,6 +699,18 @@ export async function syncAccounts(
         for (const q of recentQueries()) {
           (await listMessageIds(token, q, null, f)).ids.forEach((id) => ids.add(id));
         }
+      }
+      const esquecidos = await unseen(
+        admin,
+        userId,
+        (conferidos ?? []).filter((id) => !ids.has(id)),
+      );
+      if (esquecidos.length) {
+        esquecidos.forEach((id) => ids.add(id));
+        await registrarFalha(
+          "agendador:conferencia-da-noite",
+          `${esquecidos.length} e-mail(s) tinham ficado sem leitura e entraram na fila`,
+        );
       }
       // Só o que ainda não foi visto (varreduras anteriores) entra na fila.
       const fresh = await unseen(admin, userId, [...ids]);
@@ -715,6 +735,8 @@ export async function syncAccounts(
           .from("mail_accounts")
           .update({
             last_sync_at: now,
+            last_sync_ok_at: now,
+            ...(conferidos ? { conferida_em: now } : {}),
             ...(historyId ? { history_id: historyId } : {}),
             last_error: null,
           })

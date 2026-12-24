@@ -574,6 +574,7 @@ describe("sincronização contínua", () => {
       auto_sync: true,
       history_id: "100",
       last_sync_at: null,
+      conferida_em: "2026-11-10T09:00:00.000Z",
       ...o,
     });
   const now = "2026-11-10T12:00:00.000Z";
@@ -610,6 +611,41 @@ describe("sincronização contínua", () => {
     const r = await syncAccounts(db.client(), now, Date.now() + 5_000, fakeFetch as never);
     expect(r.found).toBe(1);
     expect(db.rows("mail_messages").some((m) => m.provider_message_id === "m6")).toBe(true);
+  });
+
+  it("leitura que deu certo grava a hora; a que falhou só anda o relógio das tentativas", async () => {
+    account();
+    await syncAccounts(db.client(), now, Date.now() + 5_000, fakeFetch as never);
+    const conta = db.rows("mail_accounts")[0];
+    expect(conta.last_sync_ok_at).toBe(now);
+    const depois = "2026-11-10T13:00:00.000Z";
+    const fora = vi.fn(async (u: RequestInfo | URL) =>
+      String(u).includes("/token") ? fakeFetch(u) : new Response("", { status: 403 }),
+    );
+    await syncAccounts(db.client(), depois, Date.now() + 5_000, fora as never);
+    expect(conta).toMatchObject({ last_sync_at: depois, last_sync_ok_at: now });
+  });
+
+  it("conferência da noite: o e-mail que o histórico não trouxe entra na fila", async () => {
+    account({ conferida_em: "2026-11-09T09:00:00.000Z" });
+    await syncAccounts(db.client(), now, Date.now() + 5_000, fakeFetch as never);
+    const ids = db.rows("mail_messages").map((m) => m.provider_message_id);
+    expect(ids.sort()).toEqual(["m1", "m2", "m3", "m4", "m5"]);
+    expect(db.rows("mail_accounts")[0].conferida_em).toBe(now);
+  });
+
+  it("conferência que falha não para a leitura de sempre, e tenta de novo depois", async () => {
+    account({ conferida_em: "2026-11-09T09:00:00.000Z" });
+    const semLista = vi.fn(async (u: RequestInfo | URL) =>
+      new URL(String(u)).pathname.endsWith("/messages")
+        ? new Response("", { status: 500 })
+        : fakeFetch(u),
+    );
+    await syncAccounts(db.client(), now, Date.now() + 5_000, semLista as never);
+    expect(db.rows("mail_accounts")[0]).toMatchObject({
+      last_sync_ok_at: now,
+      conferida_em: "2026-11-09T09:00:00.000Z",
+    });
   });
 
   it("leitura automática desligada ou sincronizada há pouco: não faz nada", async () => {

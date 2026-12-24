@@ -30,6 +30,7 @@ import {
 } from "@/lib/prices/jobs";
 import { avisosDoGoogleParado } from "@/lib/prices/google-situacao";
 import { lerRegraGravada } from "@/lib/prices/linha";
+import { guardarPrecosDoDia } from "@/lib/prices/precos-do-dia";
 import { vencidos } from "@/lib/prices/vencidos";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { rotinaDe } from "@/lib/semanas/semanas";
@@ -422,6 +423,9 @@ async function dailyRetention(
     if (!dailyDue(retention_last_run, now)) return null;
     await setConfig({ retention_last_run: now.slice(0, 10) });
     const cut = retentionCutoffs(now);
+    // Antes de apagar as observações velhas. Falha aqui não segura a limpeza: o resumo do
+    // que tem 180 dias já foi feito há muito tempo.
+    await guardarPrecosDoDia(admin, now).catch(falhou("agendador:precos-do-dia"));
     const obs = await admin
       .from("price_observations")
       .delete({ count: "exact" })
