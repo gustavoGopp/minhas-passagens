@@ -1,23 +1,31 @@
-import { listChecks, type MonitorRow } from "@/lib/prices/repo";
-import { trendOf } from "@/lib/prices/trend";
+import { alvosPelaFrente, checagensNoAlvo } from "@/lib/prices/no-alvo";
+import { listChecks, precosDasChecagens, type MonitorRow } from "@/lib/prices/repo";
 import { pendencias } from "@/lib/trips/pendencias";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { semValor } from "@/lib/trips/reports";
 import { computeAlerts, type CreditRow } from "@/lib/trips/rules";
 
-/** Monitores ativos cujo último preço está no alvo ou abaixo. */
-export async function precosNoAlvo(userId: string, monitores: MonitorRow[]) {
+/** Monitores ativos com preço no alvo em alguma data que a pessoa ainda não comprou. */
+export async function precosNoAlvo(
+  userId: string,
+  monitores: MonitorRow[],
+  viagens: { bookings: BookingRow[]; flights: FlightRow[] },
+) {
   const ativos = monitores.filter((m) => m.active);
   const checagens = await listChecks(
     userId,
     ativos.map((m) => m.id),
     14,
   );
-  return ativos.flatMap((m) => {
-    const { last } = trendOf(checagens.filter((c) => c.monitor_id === m.id));
-    return last != null && last <= m.target_cents
-      ? [{ id: m.id, nome: m.name ?? `${m.origin} → ${m.destination}`, cents: last }]
-      : [];
+  const situacao = new Map(viagens.bookings.map((b) => [b.id, b.status]));
+  return alvosPelaFrente({
+    monitores: ativos,
+    checagens,
+    precos: await precosDasChecagens(
+      userId,
+      checagensNoAlvo(ativos, checagens).map((c) => c.id),
+    ),
+    trechos: viagens.flights.map((f) => ({ ...f, status: situacao.get(f.booking_id) ?? "" })),
   });
 }
 
@@ -42,7 +50,7 @@ export async function avisos(input: {
     flights,
     credits,
     proximoId: input.proximoId,
-    alvos: await precosNoAlvo(input.userId, input.monitores),
+    alvos: await precosNoAlvo(input.userId, input.monitores, { bookings, flights }),
     semValor: bookings.filter(semValor).length,
   });
 }

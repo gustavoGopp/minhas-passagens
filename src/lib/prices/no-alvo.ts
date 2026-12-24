@@ -1,0 +1,59 @@
+/** "Preço no alvo" do Início: só o que ainda interessa comprar. Lógica pura. */
+import type { TrechoDaPessoa } from "./calendario";
+import { datasResolvidas, diasDeVooNoTrecho } from "./resolvidas";
+import type { MonitorRule } from "./types";
+
+export interface ChecagemComPreco {
+  id: string;
+  monitor_id: string;
+  checked_at: string;
+  min_price_cents: number | null;
+}
+
+/** A última checagem com preço de cada monitor, quando o menor preço está no alvo. */
+export function checagensNoAlvo<C extends ChecagemComPreco>(
+  monitores: { id: string; target_cents: number }[],
+  checagens: C[],
+): C[] {
+  return monitores.flatMap((m) => {
+    const [ultima] = checagens
+      .filter((c) => c.monitor_id === m.id && c.min_price_cents != null)
+      .sort((a, b) => b.checked_at.localeCompare(a.checked_at));
+    return ultima && ultima.min_price_cents! <= m.target_cents ? [ultima] : [];
+  });
+}
+
+/**
+ * Monitores com preço no alvo em alguma data que a pessoa ainda não comprou, com o menor
+ * desses preços. Checagem sem o preço de cada data guardado vale pelo menor preço dela.
+ */
+export function alvosPelaFrente(input: {
+  monitores: {
+    id: string;
+    name: string | null;
+    origin: string;
+    destination: string;
+    rule: MonitorRule;
+    target_cents: number;
+  }[];
+  checagens: ChecagemComPreco[];
+  precos: { check_id: string | null; flight_date: string; price_cents: number }[];
+  trechos: TrechoDaPessoa[];
+}): { id: string; nome: string; cents: number }[] {
+  return checagensNoAlvo(input.monitores, input.checagens).flatMap((c) => {
+    const m = input.monitores.find((x) => x.id === c.monitor_id)!;
+    const daChecagem = input.precos.filter((p) => p.check_id === c.id);
+    const compradas = datasResolvidas(
+      m.rule,
+      daChecagem.map((p) => p.flight_date),
+      diasDeVooNoTrecho(input.trechos, m),
+    );
+    const cents = daChecagem.length
+      ? Math.min(
+          ...daChecagem.filter((p) => !compradas.has(p.flight_date)).map((p) => p.price_cents),
+        )
+      : c.min_price_cents!;
+    if (cents > m.target_cents) return [];
+    return [{ id: m.id, nome: m.name ?? `${m.origin} → ${m.destination}`, cents }];
+  });
+}

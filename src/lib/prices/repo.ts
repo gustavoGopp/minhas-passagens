@@ -153,6 +153,24 @@ export async function maisBaratosDasChecagens(
   return porChecagem;
 }
 
+/** Os preços de cada checagem, por data (para saber quais ainda interessam à pessoa). */
+export async function precosDasChecagens(
+  userId: string,
+  checkIds: string[],
+): Promise<{ check_id: string | null; flight_date: string; price_cents: number }[]> {
+  if (!checkIds.length) return [];
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("price_observations")
+    .select("check_id, flight_date, price_cents")
+    .eq("user_id", userId)
+    .in("check_id", checkIds)
+    .order("price_cents")
+    .limit(1000);
+  if (error) throw new Error(`Falha ao ler os preços da checagem: ${error.message}`);
+  return (data ?? []).map((o) => ({ ...o, price_cents: Number(o.price_cents) }));
+}
+
 export async function listObservations(
   userId: string,
   monitorId: string,
