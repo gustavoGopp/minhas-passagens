@@ -1,0 +1,491 @@
+import { describe, expect, it } from "vitest";
+import { PONTE_AEREA } from "@/lib/prices/rule";
+import type { SemViagem } from "@/lib/semanas/sem-viagem";
+import { proximasSemanas, rotinaDe } from "@/lib/semanas/semanas";
+import type { BookingRow, FlightRow } from "@/lib/trips/draft";
+import { spendByMonth } from "@/lib/trips/reports";
+import { montarContexto, paraOModelo, type MonitorDaConversa } from "./contexto";
+import { decidir } from "./decidir";
+import { entendidoSchema, type Entendido } from "./schema";
+
+// Os exemplos do cartão aprovado pelo dono em 24/12/2026. Cada "exemplo N" é uma linha dele:
+//  1. "Não viajo na semana do dia 14": marca ida e volta, com Desfazer.
+//  2. "Quando é meu próximo voo?", "Quanto gastei em novembro?": responde.
+//  3. "Já fiz o check-in": anota.
+//  4. "Comprei ônibus para domingo às 18h, R$ 120": mostra pronto, a pessoa salva.
+//  5. "Cancelei o voo do dia 21": mostra qual, a pessoa confirma.
+//  6. "Avisa se a volta baixar de R$ 250": mostra o alvo novo, a pessoa confirma.
+//  7. Ficou em dúvida: pergunta antes de gravar.
+//  8. Nunca compra, apaga ou cancela na companhia.
+// Mora no Rio: ida SDU → CGH (dom ou seg), volta CGH → SDU (qui ou sex).
+// Hoje é quinta, 24/12/2026, ao meio-dia.
+const AGORA = "2026-12-24T15:00:00Z";
+const monitor = (
+  id: string,
+  rota: { origin: string; destination: string; rule: MonitorDaConversa["rule"] },
+): MonitorDaConversa => ({
+  id,
+  name: null,
+  active: true,
+  origin: rota.origin,
+  destination: rota.destination,
+  rule: rota.rule,
+  target_cents: 30000,
+  margin_cents: null,
+  margin_pct: null,
+});
+const MONITORES = [monitor("para-sp", PONTE_AEREA.rioSp), monitor("para-rio", PONTE_AEREA.spRio)];
+
+function passagem(id: string, extra: Partial<BookingRow> = {}): BookingRow {
+  return {
+    id,
+    locator: "TESTE1",
+    airline: "AD",
+    seller: "Loja Secreta",
+    channel: "airline",
+    amount_cents: 20000,
+    currency: "BRL",
+    miles: null,
+    taxes_cents: null,
+    purchased_on: "2026-11-10",
+    tag: "personal",
+    status: "active",
+    source: "manual",
+    notes: null,
+    ...extra,
+  };
+}
+function trecho(
+  id: string,
+  booking_id: string,
+  local: string,
+  rota: string,
+  extra: Partial<FlightRow> = {},
+): FlightRow {
+  const [origin, destination] = rota.split(">");
+  return {
+    id,
+    booking_id,
+    airline: "AD",
+    flight_number: "6406",
+    origin,
+    destination,
+    departs_at: new Date(`${local}:00-03:00`).toISOString(),
+    arrives_at: null,
+    passenger: "Pessoa Fictícia",
+    checkin_done: false,
+    ...extra,
+  };
+}
+
+function contexto(
+  voos: FlightRow[] = [],
+  marcas: SemViagem[] = [],
+  bookings: BookingRow[] = [...new Set(voos.map((v) => v.booking_id))].map((id) => passagem(id)),
+  now = AGORA,
+) {
+  const timeZone = "America/Sao_Paulo";
+  const rotina = rotinaDe(MONITORES, "Rio de Janeiro")!;
+  const semanas = proximasSemanas({
+    rotina,
+    bookings,
+    flights: voos,
+    precos: [],
+    holidays: [],
+    marcas,
+    now,
+    timeZone,
+    quantas: 16,
+  });
+  return montarContexto({
+    now,
+    timeZone,
+    bookings,
+    flights: voos,
+    semanas,
+    rotina,
+    monitores: MONITORES,
+    meses: spendByMonth(bookings),
+  });
+}
+const NADA: Entendido = {
+  acao: "nao_entendi",
+  viagens: [],
+  semana: "",
+  trechos: "nao_dito",
+  monitores: [],
+  periodo: "",
+  valor: null,
+  milhas: null,
+  companhia: "nao_dita",
+  localizador: "",
+  vendedor: "",
+  comprados: [],
+  tela: "nenhuma",
+  pergunta: "",
+};
+const e = (x: Partial<Entendido>): Entendido => entendidoSchema.parse({ ...NADA, ...x });
+/** O código curto da semana que contém o dia, como o modelo o veria. */
+function semanaDe(c: ReturnType<typeof contexto>, dia: string) {
+  const i = c.semanas!.findIndex((s) => s.inicio <= dia && dia <= s.fim);
+  expect(i).toBeGreaterThanOrEqual(0);
+  return `s${i + 1}`;
+}
+
+describe("exemplo 1: não viajo", () => {
+  const frase = "Não viajo na semana do dia 14";
+  it("marca a ida e a volta da semana certa", () => {
+    const c = contexto();
+    const d = decidir(frase, e({ acao: "nao_viajo", semana: semanaDe(c, "2027-01-14") }), c);
+    expect(d).toMatchObject({
+      tipo: "marcar",
+      trechos: [
+        { de: "Rio de Janeiro", para: "São Paulo", dia: "2027-01-10" },
+        { de: "São Paulo", para: "Rio de Janeiro", dia: "2027-01-14" },
+      ],
+    });
+    expect(d).toHaveProperty(
+      "texto",
+      expect.stringMatching(/ida.*10 ou 11\/01.*volta.*14 ou 15\/01/),
+    );
+  });
+  it("só a volta, se foi o que a pessoa disse", () => {
+    const c = contexto();
+    const d = decidir(
+      "não volto na semana do dia 14",
+      e({ acao: "nao_viajo", semana: semanaDe(c, "2027-01-14"), trechos: "volta" }),
+      c,
+    );
+    expect(d).toMatchObject({ tipo: "marcar", trechos: [{ dia: "2027-01-14" }] });
+  });
+  it("não marca o trecho já comprado, e diz isso", () => {
+    const c = contexto([trecho("f1", "b1", "2027-01-11T07:00", "SDU>CGH")]);
+    const d = decidir(frase, e({ acao: "nao_viajo", semana: semanaDe(c, "2027-01-14") }), c);
+    expect(d).toMatchObject({ tipo: "marcar", trechos: [{ dia: "2027-01-14" }] });
+    expect(d).toHaveProperty("texto", expect.stringMatching(/ida já está comprada/));
+  });
+  it("com os dois comprados não grava nada", () => {
+    const c = contexto([
+      trecho("f1", "b1", "2027-01-11T07:00", "SDU>CGH"),
+      trecho("f2", "b2", "2027-01-14T19:00", "CGH>SDU"),
+    ]);
+    const d = decidir(frase, e({ acao: "nao_viajo", semana: semanaDe(c, "2027-01-14") }), c);
+    expect(d.tipo).toBe("resposta");
+  });
+  it("semana que não contém o dia citado vira pergunta", () => {
+    const c = contexto();
+    const d = decidir(frase, e({ acao: "nao_viajo", semana: semanaDe(c, "2027-01-21") }), c);
+    expect(d.tipo).toBe("pergunta");
+  });
+  it("mês errado e dia de outro mês também viram pergunta", () => {
+    const c = contexto();
+    const fevereiro = e({ acao: "nao_viajo", semana: semanaDe(c, "2027-02-14") });
+    expect(decidir(frase, fevereiro, c).tipo).toBe("pergunta");
+    expect(decidir("não viajo na semana de 14/01", fevereiro, c).tipo).toBe("pergunta");
+    expect(decidir("não viajo na semana do dia 14 de fevereiro", fevereiro, c).tipo).toBe("marcar");
+    expect(decidir("não viajo na semana de 14/02", fevereiro, c).tipo).toBe("marcar");
+  });
+  it("sem dizer a semana, ou com semana inventada, pergunta", () => {
+    const c = contexto();
+    for (const semana of ["", "s99", "14/01"])
+      expect(decidir("não vou viajar", e({ acao: "nao_viajo", semana }), c).tipo).toBe("pergunta");
+  });
+  it("a resposta curta à pergunta vale para conferir o dia", () => {
+    const c = contexto();
+    const d = decidir(
+      "a do dia 21",
+      e({ acao: "nao_viajo", semana: semanaDe(c, "2027-01-21") }),
+      c,
+      "não viajo na semana do dia 14",
+    );
+    expect(d.tipo).toBe("marcar");
+  });
+  it("sem monitores semanais, explica em vez de falhar", () => {
+    const c = { ...contexto(), semanas: null };
+    expect(decidir(frase, e({ acao: "nao_viajo", semana: "s1" }), c).tipo).toBe("resposta");
+  });
+  it("mudou de ideia: tira a marca", () => {
+    const c = contexto(
+      [],
+      [{ id: "m1", de: "Rio de Janeiro", para: "São Paulo", dia: "2027-01-10" }],
+    );
+    const d = decidir(
+      "vou viajar sim na semana do dia 14",
+      e({ acao: "vou_viajar", semana: semanaDe(c, "2027-01-14") }),
+      c,
+    );
+    expect(d).toMatchObject({ tipo: "desmarcar", ids: ["m1"] });
+  });
+});
+
+describe("exemplo 2: perguntas", () => {
+  it("o próximo voo sai dos dados do app", () => {
+    const c = contexto([trecho("f1", "b1", "2027-01-11T07:00", "SDU>CGH")]);
+    const d = decidir("Quando é meu próximo voo?", e({ acao: "ver_viagens", viagens: ["v1"] }), c);
+    expect(d).toMatchObject({ tipo: "resposta" });
+    const texto = JSON.stringify(d);
+    expect(texto).toContain("11/01/2027 às 07:00");
+    expect(texto).toContain("SDU → CGH");
+    expect(texto).toContain("TESTE1");
+  });
+  it("sem viagem marcada, diz isso", () => {
+    const d = decidir("Quando é meu próximo voo?", e({ acao: "ver_viagens" }), contexto());
+    expect(d).toMatchObject({ tipo: "resposta" });
+    expect(JSON.stringify(d)).toMatch(/Não achei/);
+  });
+  it("gasto do mês e do ano, com a conta da tela Gastos", () => {
+    const bs = [
+      passagem("a", { amount_cents: 20000 }),
+      passagem("b", { amount_cents: 15050, purchased_on: "2026-11-20" }),
+      passagem("c", { amount_cents: 9900, purchased_on: "2026-12-01" }),
+    ];
+    const c = contexto([], [], bs);
+    const texto = (periodo: string) =>
+      JSON.stringify(decidir("Quanto gastei?", e({ acao: "ver_gastos", periodo }), c)).replace(
+        /\u00a0/g,
+        " ",
+      );
+    expect(texto("2026-11")).toContain("Novembro de 2026: R$ 350,50");
+    expect(texto("2026")).toContain("2026: R$ 449,50");
+    expect(texto("2026-10")).toMatch(/Nenhuma compra/);
+    expect(decidir("Quanto gastei?", e({ acao: "ver_gastos", periodo: "novembro" }), c).tipo).toBe(
+      "pergunta",
+    );
+  });
+  it("mês dito na frase diferente do entendido vira pergunta", () => {
+    const d = decidir(
+      "Quanto gastei em novembro?",
+      e({ acao: "ver_gastos", periodo: "2026-10" }),
+      contexto(),
+    );
+    expect(d.tipo).toBe("pergunta");
+  });
+});
+
+describe("exemplo 3: check-in", () => {
+  const frase = "Já fiz o check-in";
+  const amanha = trecho("f1", "b1", "2026-12-26T07:00", "SDU>CGH");
+  const depois = trecho("f2", "b2", "2027-01-14T19:00", "CGH>SDU");
+  it("anota no único voo com check-in aberto", () => {
+    expect(decidir(frase, e({ acao: "checkin_feito" }), contexto([amanha, depois]))).toMatchObject({
+      tipo: "checkin",
+      flightId: "f1",
+    });
+  });
+  it("dois abertos: pergunta qual", () => {
+    const outro = trecho("f3", "b3", "2026-12-26T19:00", "CGH>SDU");
+    const c = contexto([amanha, outro]);
+    expect(decidir(frase, e({ acao: "checkin_feito" }), c).tipo).toBe("pergunta");
+    expect(decidir(frase, e({ acao: "checkin_feito", viagens: ["v2"] }), c)).toMatchObject({
+      flightId: "f3",
+    });
+  });
+  it("check-in que ainda não abriu, ônibus e já feito não gravam", () => {
+    const onibus = trecho("f4", "b4", "2026-12-26T07:00", "SDU>CGH", { airline: "BUS" });
+    const feito = trecho("f5", "b5", "2026-12-26T07:00", "SDU>CGH", { checkin_done: true });
+    for (const f of [depois, onibus, feito])
+      expect(
+        decidir(frase, e({ acao: "checkin_feito", viagens: ["v1"] }), contexto([f])).tipo,
+      ).toBe("resposta");
+    expect(decidir(frase, e({ acao: "checkin_feito" }), contexto()).tipo).toBe("resposta");
+  });
+});
+
+describe("exemplo 4: comprei", () => {
+  const frase = "Comprei ônibus para domingo às 18h, R$ 120";
+  const compra = (x: Partial<Entendido> = {}) =>
+    e({
+      acao: "comprei",
+      companhia: "BUS",
+      valor: 120,
+      comprados: [
+        { origem: "SDU", destino: "CGH", partida: "2026-12-27T18:00", chegada: "", numero: "" },
+      ],
+      ...x,
+    });
+  it("mostra pronto, sem gravar", () => {
+    const d = decidir(frase, compra(), contexto());
+    expect(d).toMatchObject({
+      tipo: "confirmar-compra",
+      rascunho: {
+        airline: "BUS",
+        amount: "120,00",
+        purchased_on: "2026-12-24",
+        source: "text",
+        status: "active",
+      },
+    });
+    const texto = JSON.stringify(d).replace(/\u00a0/g, " ");
+    for (const parte of ["Ônibus", "SDU → CGH", "27/12 às 18:00", "R$ 120,00"])
+      expect(texto).toContain(parte);
+  });
+  it("dia da semana que não bate vira pergunta", () => {
+    const d = decidir(
+      frase,
+      compra({
+        comprados: [
+          { origem: "SDU", destino: "CGH", partida: "2026-12-28T18:00", chegada: "", numero: "" },
+        ],
+      }),
+      contexto(),
+    );
+    expect(d.tipo).toBe("pergunta");
+  });
+  it("sem valor, avisa que fica sem valor", () => {
+    const d = decidir("Comprei ônibus para domingo às 18h", compra({ valor: null }), contexto());
+    expect(d).toMatchObject({ tipo: "confirmar-compra", rascunho: { amount: "" } });
+    expect(JSON.stringify(d)).toMatch(/sem valor/i);
+  });
+  it("sem hora, sem companhia ou no passado: pergunta", () => {
+    const c = contexto();
+    const t = (partida: string) => [
+      { origem: "SDU", destino: "CGH", partida, chegada: "", numero: "" },
+    ];
+    expect(decidir("comprei ônibus", compra({ comprados: t("2026-12-27") }), c).tipo).toBe(
+      "pergunta",
+    );
+    expect(decidir("comprei ônibus", compra({ comprados: [] }), c).tipo).toBe("pergunta");
+    expect(decidir("comprei ônibus", compra({ comprados: t("2026-12-20T18:00") }), c).tipo).toBe(
+      "pergunta",
+    );
+    expect(decidir("comprei uma passagem", compra({ companhia: "nao_dita" }), c).tipo).toBe(
+      "pergunta",
+    );
+  });
+  it("com milhas, o dinheiro são as taxas", () => {
+    const d = decidir(
+      "Comprei com 10 mil milhas e R$ 40",
+      compra({ companhia: "AD", valor: 40, milhas: 10000 }),
+      contexto(),
+    );
+    expect(d).toMatchObject({
+      rascunho: { channel: "miles", miles: "10000", taxes: "40,00", amount: "" },
+    });
+  });
+  it("a mesma viagem já cadastrada não entra de novo", () => {
+    const c = contexto([trecho("f1", "b1", "2026-12-27T18:00", "SDU>CGH", { airline: "BUS" })]);
+    const d = decidir(frase, compra(), c);
+    expect(d.tipo).toBe("resposta");
+    expect(JSON.stringify(d)).toMatch(/já está/);
+  });
+  it("valor impossível é recusado, não gravado como outra coisa", () => {
+    for (const valor of [-5, 0])
+      expect(decidir(frase, compra({ valor }), contexto()).tipo).toBe("pergunta");
+  });
+});
+
+describe("exemplo 5: cancelei", () => {
+  const c = () =>
+    contexto([
+      trecho("f1", "b1", "2027-01-14T19:00", "CGH>SDU"),
+      trecho("f2", "b2", "2027-01-21T21:15", "CGH>SDU"),
+    ]);
+  it("mostra qual é e espera a confirmação", () => {
+    const d = decidir("Cancelei o voo do dia 21", e({ acao: "cancelei", viagens: ["v2"] }), c());
+    expect(d).toMatchObject({ tipo: "confirmar-cancelamento", bookingId: "b2" });
+    expect(JSON.stringify(d)).toContain("21/01/2027 às 21:15");
+  });
+  it("outra data, mais de uma passagem ou nenhuma: pergunta", () => {
+    for (const viagens of [["v1"], ["v1", "v2"], [], ["v9"]])
+      expect(decidir("Cancelei o voo do dia 21", e({ acao: "cancelei", viagens }), c()).tipo).toBe(
+        "pergunta",
+      );
+  });
+  it("ida e volta na mesma passagem: diz que vale para a passagem inteira", () => {
+    const junto = contexto([
+      trecho("f1", "b1", "2027-01-11T07:00", "SDU>CGH"),
+      trecho("f2", "b1", "2027-01-14T19:00", "CGH>SDU"),
+    ]);
+    const d = decidir("Cancelei o voo do dia 14", e({ acao: "cancelei", viagens: ["v2"] }), junto);
+    expect(d).toMatchObject({ tipo: "confirmar-cancelamento", bookingId: "b1" });
+    const texto = JSON.stringify(d);
+    expect(texto).toContain("11/01/2027");
+    expect(texto).toMatch(/passagem inteira/);
+  });
+});
+
+describe("exemplo 5, ida já feita", () => {
+  it("não cancela a passagem inteira quando um trecho já aconteceu", () => {
+    const c = contexto([
+      trecho("f1", "b1", "2026-12-20T18:00", "SDU>CGH"),
+      trecho("f2", "b1", "2027-01-14T19:00", "CGH>SDU"),
+    ]);
+    const d = decidir("Cancelei a volta", e({ acao: "cancelei", viagens: ["v1"] }), c);
+    expect(d).toMatchObject({ tipo: "resposta", link: { href: "/app/passagens/b1/editar" } });
+  });
+});
+
+describe("exemplo 6: preço-alvo", () => {
+  it("mostra o alvo de antes e o novo", () => {
+    const d = decidir(
+      "Avisa se a volta baixar de R$ 250",
+      e({ acao: "preco_alvo", monitores: ["m2"], valor: 250 }),
+      contexto(),
+    );
+    expect(d).toMatchObject({ tipo: "confirmar-alvo", ids: ["para-rio"], cents: 25000 });
+    const texto = JSON.stringify(d).replace(/\u00a0/g, " ");
+    expect(texto).toContain("CGH → SDU");
+    expect(texto).toMatch(/R\$ 300.*R\$ 250/);
+  });
+  it("sem valor, valor impossível ou monitor desconhecido: pergunta", () => {
+    const c = contexto();
+    for (const x of [
+      { monitores: ["m2"], valor: null },
+      { monitores: ["m2"], valor: 0 },
+      { monitores: [], valor: 250 },
+      { monitores: ["m7"], valor: 250 },
+    ])
+      expect(decidir("Avisa se baixar", e({ acao: "preco_alvo", ...x }), c).tipo).toBe("pergunta");
+  });
+  it("sem nenhum monitor, leva à tela que cria", () => {
+    const c = { ...contexto(), monitores: [] };
+    expect(
+      decidir("Avisa se baixar de 250", e({ acao: "preco_alvo", valor: 250 }), c),
+    ).toMatchObject({
+      tipo: "resposta",
+      link: { href: "/app/monitor/novo" },
+    });
+  });
+});
+
+describe("exemplos 7 e 8: dúvida e limites", () => {
+  it("a pergunta do modelo só passa se for mesmo uma pergunta", () => {
+    const c = contexto();
+    expect(
+      decidir("cancelei", e({ acao: "perguntar", pergunta: "Qual das duas viagens?" }), c),
+    ).toEqual({
+      tipo: "pergunta",
+      texto: "Qual das duas viagens?",
+    });
+    const falsa = decidir(
+      "cancelei",
+      e({ acao: "perguntar", pergunta: "Pronto, cancelei seu voo." }),
+      c,
+    );
+    expect(falsa).toMatchObject({ tipo: "pergunta" });
+    expect(JSON.stringify(falsa)).not.toMatch(/Pronto/);
+  });
+  it("comprar, apagar e cancelar na companhia: recusa, sem gravar", () => {
+    const d = decidir(
+      "Compra um voo para mim",
+      e({ acao: "fora_do_alcance", tela: "passagens" }),
+      contexto(),
+    );
+    expect(d).toMatchObject({ tipo: "resposta", link: { href: "/app/passagens" } });
+  });
+  it("não entendi vira pergunta", () => {
+    expect(decidir("asdf", e({}), contexto()).tipo).toBe("pergunta");
+  });
+});
+
+describe("o que vai para a IA", () => {
+  it("datas, rotas e alvos; nunca localizador, passageiro, vendedor nem valor pago", () => {
+    const texto = JSON.stringify(
+      paraOModelo(contexto([trecho("f1", "b1", "2027-01-11T07:00", "SDU>CGH")])),
+    );
+    expect(texto).toContain("SDU");
+    expect(texto).toContain("seg 11/01/2027");
+    for (const segredo of ["TESTE1", "Pessoa Fictícia", "Loja Secreta", "20000", "200,00", "b1"])
+      expect(texto).not.toContain(segredo);
+  });
+});

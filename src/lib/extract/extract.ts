@@ -223,7 +223,8 @@ async function run(
   return { data: response.parsed_output, chamada };
 }
 
-function mensagemDeErro(error: unknown): string {
+/** O erro da API em palavras; também usado pela conversa (src/lib/conversa). */
+export function mensagemDeErro(error: unknown): string {
   if (error instanceof Anthropic.AuthenticationError)
     return "Sua chave da Anthropic foi recusada. Atualize em Integrações.";
   if (error instanceof Anthropic.RateLimitError)
