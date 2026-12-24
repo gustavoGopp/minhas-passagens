@@ -15,7 +15,7 @@ export interface Viagem {
   dia: string;
   hora: string;
   rota: string;
-  /** "Hoje", "Amanhã" ou "Daqui a 10 dias". */
+  /** "Já saiu", "Hoje", "Amanhã" ou "Daqui a 10 dias". */
   falta: string;
   /** "Azul AD 6406" ou "Ônibus". */
   quem: string;
@@ -59,7 +59,10 @@ export function viagem(
     dia,
     hora,
     rota: rota(f),
-    falta: sai.falta ?? sai.quando.split(",")[0],
+    falta:
+      Date.parse(f.departs_at) <= Date.parse(now)
+        ? "Já saiu"
+        : (sai.falta ?? sai.quando.split(",")[0]),
     quem: isBus(f.airline)
       ? "Ônibus"
       : [airlineName(f.airline), numeroDoVoo(f.flight_number, f.airline)].filter(Boolean).join(" "),

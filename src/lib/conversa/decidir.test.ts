@@ -1024,6 +1024,8 @@ describe("a viagem na resposta", () => {
     ["2026-12-24T12:00:00Z", "dom., 03/01/2027", "Daqui a 10 dias"],
     ["2027-01-02T12:00:00Z", "dom., 03/01", "Amanhã"],
     ["2027-01-03T12:00:00Z", "dom., 03/01", "Hoje"],
+    ["2027-01-03T21:30:00Z", "dom., 03/01", "Já saiu"],
+    ["2027-01-04T04:00:00Z", "dom., 03/01", "Já saiu"],
   ])("em %s: %s, %s", (now, dia, falta) => {
     expect(viagem(f, now)).toMatchObject({ dia, hora: "18:00", rota: "SDU → CGH", falta });
   });

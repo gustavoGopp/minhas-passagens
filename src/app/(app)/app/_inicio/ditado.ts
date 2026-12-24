@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { juntarOuvido } from "@/lib/conversa/ouvido";
 
 /**
  * O microfone do navegador (Web Speech API). Quem ouve e transcreve é o navegador da
@@ -87,9 +88,7 @@ export function useDitado(
     r.continuous = false;
     r.onresult = (e) => {
       if (atual.current !== r) return;
-      dito = Array.from(e.results, (x) => x[0]?.transcript ?? "")
-        .join("")
-        .trim();
+      dito = juntarOuvido(Array.from(e.results, (x) => x[0]?.transcript ?? ""));
       certo = Array.from(e.results).every((x) => x.isFinal);
       aoOuvir(dito);
     };
