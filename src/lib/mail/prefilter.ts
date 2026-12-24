@@ -16,7 +16,7 @@ const PROMO_WORDS =
 
 /** A companhia mudou, atrasou, reacomodou ou cancelou o voo (issue 123). */
 const CHANGE_WORDS =
-  /\b(alterad[ao]s?|altera[çc][õo]es|altera[çc][ãa]o|alteramos|mudan[çc]as?|mudou|mudaram|mudamos|reprogramad[ao]s?|reprograma[çc][ãa]o|reprogramamos|reacomodad[ao]s?|reacomoda[çc][ãa]o|remarcad[ao]s?|remarca[çc][ãa]o|antecipad[ao]s?|antecipamos|adiad[ao]s?|adiamos|atrasad[ao]s?|atrasos?|novo hor[áa]rio|changed?|rescheduled|delayed)(?![\wÀ-ÿ])/i;
+  /\b(alterad[ao]s?|altera[çc][õo]es|altera[çc][ãa]o|alteramos|mudan[çc]as?|mudou|mudaram|mudamos|reprogramad[ao]s?|reprograma[çc][ãa]o|reprogramamos|reacomodad[ao]s?|reacomoda[çc][ãa]o|remarcad[ao]s?|remarca[çc][ãa]o|antecipad[ao]s?|antecipamos|adiad[ao]s?|adiamos|atrasad[ao]s?|atrasos?|novo hor[áa]rio|informa[çc][ãa]o importante sobre (o )?seu voo|changed?|rescheduled|delayed)(?![\wÀ-ÿ])/i;
 const CANCEL_WORDS = /cancelad[ao]|cancelamento|cancelamos|\bcancell?ed\b/i;
 const CONFIRMED_WORDS = /\bconfirmad[ao]s?\b/i;
 const TRIP_WORDS = /\b(voos?|v[ôo]os?|viage(m|ns)|passage(m|ns)|embarque|flights?)\b/i;

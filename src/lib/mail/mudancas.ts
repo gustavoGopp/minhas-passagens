@@ -23,6 +23,8 @@ export interface MudancaDeVoo {
   urgente: boolean;
   /** Os e-mails (candidatos) que dizem isto. */
   emails: string[];
+  /** Fim do aviso que sai por e-mail e no celular; sem ele, o da mudança de horário. */
+  fecho?: string;
 }
 
 const fuso = (f: FlightRow) => airportTimeZone(f.origin) ?? DEFAULT_TZ;
@@ -208,7 +210,7 @@ export function eventoDaMudanca(m: MudancaDeVoo): NotifyEvent {
   return {
     key: m.key,
     title: m.titulo,
-    body: `${m.texto} Confira o e-mail e confirme no app: até lá, o app segue com o horário antigo.`,
+    body: `${m.texto} ${m.fecho ?? "Confira o e-mail e confirme no app: até lá, o app segue com o horário antigo."}`,
     path: TELA_DE_IMPORTAR,
     urgent: m.urgente,
   };

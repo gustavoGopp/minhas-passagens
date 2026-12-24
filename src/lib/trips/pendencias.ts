@@ -89,6 +89,11 @@ export function pendencias(input: {
   semValor?: number;
   /** Voos que um e-mail ainda não conferido diz que mudaram ou foram cancelados. */
   mudancas?: { key: string; titulo: string; texto: string }[];
+  /** Vouchers lidos do Gmail à espera de confirmação em Créditos. */
+  vouchers?: {
+    id: string;
+    voucher: { companhia: string; valorCents: number; validade: string | null };
+  }[];
 }): LinhaPendencia[] {
   const voo = new Map(input.flights.map((f) => [f.id, f]));
   const out: LinhaPendencia[] = [];
@@ -183,6 +188,15 @@ export function pendencias(input: {
       href: "/app/passagens/importar",
     })),
   );
+
+  for (const { id, voucher: v } of input.vouchers ?? [])
+    out.push({
+      key: `voucher:${id}`,
+      tipo: "completar",
+      texto: `Voucher ${v.companhia} de ${formatBRL(v.valorCents)}${v.validade ? `, vale até ${ddmm(v.validade)}` : ""}: guarde em Créditos`,
+      acao: "Conferir",
+      href: "/app/creditos",
+    });
 
   const n = input.semValor ?? 0;
   if (n)

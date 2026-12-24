@@ -58,6 +58,8 @@ export const avisoCancelamentoAnterior = (codigo: string) =>
   codigo
     ? `Há um cancelamento anterior do código ${codigo}: confira antes de importar.`
     : "Há um cancelamento anterior desta passagem: confira antes de importar.";
+export const ehAvisoDeCancelamento = (aviso: string | undefined) =>
+  /^Há um cancelamento /.test(aviso ?? "") || aviso === AVISO_COMPANHIA_MUDOU;
 export const avisoHaCancelamento = (codigo: string) =>
   codigo
     ? `Há um cancelamento (código ${codigo}) que parece desta passagem: confira antes de importar.`
@@ -92,7 +94,7 @@ type Elo = "codigo" | "sem-codigo" | "voo" | "rota-e-dia" | "substitui";
  * Código de companhia (localizador): 6 letras ou números, num e-mail que não é de
  * agência. Qualquer outro código é tratado como número de pedido (agência).
  */
-const ehCodigoDeCompanhia = (d: BookingDraft) =>
+export const ehCodigoDeCompanhia = (d: BookingDraft) =>
   d.channel !== "agency" && /^[A-Z0-9]{6}$/.test(maiusculas(d.locator));
 
 const ddmmaaaa = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
@@ -223,6 +225,13 @@ function juntar(membros: Email[], elos: Set<Elo>, porRota: Set<string> = new Set
     reativada,
   };
 }
+
+/**
+ * A passagem cadastrada SEM código com os e-mails de uma mudança que a companhia mandou com
+ * código (regra 1 da quinta entrega). Quem chama já conferiu que é a mesma passagem.
+ */
+export const juntarMudanca = (cadastrada: Email, emails: Email[]): Junta =>
+  juntar([cadastrada, ...emails], new Set<Elo>(["rota-e-dia"]));
 
 interface Monte {
   /** Do mais velho ao mais novo. */

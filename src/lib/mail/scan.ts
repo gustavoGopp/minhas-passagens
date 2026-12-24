@@ -25,6 +25,7 @@ import {
   scanQueries,
 } from "./gmail";
 import { gmailProfile, OAuthError, refreshAccessToken } from "./google-oauth";
+import { lerVouchers } from "./voucher";
 import { bodyDecision, classify, headerDecision, senderDomain } from "./prefilter";
 
 /**
@@ -507,6 +508,22 @@ async function processMessage(
   }
   const { meta, text } = lido;
   try {
+    // Voucher da companhia: lido sem IA, espera a pessoa confirmar em Créditos.
+    const recebidoEm = meta.receivedAt || m.received_at || "";
+    const vouchers = lerVouchers({ de: meta.from, texto: text, recebidoEm });
+    if (vouchers.length) {
+      const { error } = await admin.from("import_candidates").insert(
+        vouchers.map((voucher) => ({
+          user_id: scan.user_id,
+          message_id: m.id,
+          received_at: recebidoEm,
+          draft: { voucher },
+        })),
+      );
+      if (error) throw new Error(`import_candidates: ${error.message}`);
+      await done({ status: "extracted", class: "credit" });
+      return "ok";
+    }
     if (bodyDecision(text, classify(meta.subject, "")) === "skip") {
       await done({ status: "not_booking" });
       return "ok";
