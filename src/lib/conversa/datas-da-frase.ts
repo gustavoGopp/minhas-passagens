@@ -138,7 +138,11 @@ function lerHoras(t: string): Hora[] {
 
 /** Lê uma frase só. */
 function ler(frase: string, hoje: string): Dito {
-  const t = simples(frase);
+  // "A segunda semana", "minha segunda viagem": aí não é o dia da semana.
+  const t = simples(frase).replace(
+    /\b(segunda|quarta|quinta|sexta) (?=semana|quinzena|viagem|vez|metade|parte|passagem)/g,
+    "",
+  );
   const tem = (r: RegExp) => r.test(t);
   const palavra = (p: string) => new RegExp(`\\b${p}\\b`).test(t);
   const { datas, anos } = lerDatas(t, hoje);
@@ -156,18 +160,20 @@ function ler(frase: string, hoje: string): Dito {
   if (tem(/\b(este|esse|neste|nesse|deste|desse) ano\b/)) anos.push(ano);
   if (tem(/\bano que vem\b/)) anos.push(ano + 1);
   for (const m of t.matchAll(/\b(?:de|em|ano) (20\d{2})\b(?! reais)/g)) anos.push(Number(m[1]));
+  const [estaSemana, queVem] = [
+    tem(/\b(esta|essa|nesta|nessa|desta|dessa) semana\b/),
+    tem(/\b(semana que vem|proxima)\b/),
+  ];
   const [ida, volta] = [palavra("ida"), palavra("volta")];
   return {
     datas,
     meses,
     anos,
-    semana: tem(/\b(semana que vem|proxima semana)\b/)
-      ? 1
-      : tem(/\b(esta|essa|nesta|nessa|desta|dessa) semana\b/)
-        ? 0
-        : null,
+    // As duas semanas juntas não são uma só: fica sem semana dita.
+    semana: estaSemana === queVem ? null : queVem ? 1 : 0,
     diasDaSemana: DIAS.flatMap((d, i) => (palavra(d) ? [i] : [])),
-    horas: lerHoras(t),
+    // "Chega às 20h" não é a hora da partida, a única que o app confere.
+    horas: tem(/\bcheg/) ? [] : lerHoras(t),
     sentido: ida === volta ? null : ida ? "ida" : "volta",
   };
 }
@@ -248,19 +254,57 @@ export function combinaComAHora(d: Dito, local: string): boolean {
 export const falaDeIntervalo = (frase: string) =>
   /\b(entre|ate|depois|antes|a partir|desde)\b|\d (a|ao) (dia )?\d/.test(simples(frase));
 
-/** "Não", "sem", "ainda não"… */
-export const temNegacao = (frase: string) => /\b(nao|nunca|nem|sem|deixei)\b/.test(simples(frase));
+/** "Ainda não fiz". */
+export const temNegacao = (frase: string) => /\b(nao|nunca|nem|sem)\b/.test(simples(frase));
 
-/** Quem pergunta não está contando que fez; "nem na outra" é mais de um pedido. */
-export const falaComDuvida = (frase: string) =>
-  /\?|\b(nem|outra|seguinte|sera|acho|talvez)\b/.test(simples(frase));
+/** Palavras que só dizem quando, qual trecho ou qual companhia. */
+const NEUTRAS = new Set(
+  [
+    "eu a o as os na no nas da do das de dia semana mes que vem proxima proximo esta essa nesta",
+    "nessa este esse neste nesse ida volta voo hoje amanha manha tarde noite h horas",
+    "azul gol latam tam feira",
+    ...MESES,
+    ...DIAS,
+  ]
+    .join(" ")
+    .split(" "),
+);
+const DO_PEDIDO = {
+  nao_viajo: {
+    precisa: /\bnao (vou viajar|viajo|vou|volto)\b/,
+    valem: "nao vou viajar viajo volto",
+  },
+  vou_viajar: { precisa: /\b(vou viajar|viajo)\b/, valem: "vou viajar viajo sim" },
+  checkin_feito: { precisa: /\b(fiz|feito)\b/, valem: "ja fiz feito check in checkin" },
+};
+/**
+ * A frase diz só o pedido, e com todas as letras? É o que deixa gravar na hora: qualquer
+ * palavra fora da lista ("quero fazer", "sem mala", "depois do dia") pede o toque antes.
+ */
+export function pedidoClaro(frase: string, acao: keyof typeof DO_PEDIDO): boolean {
+  const t = simples(frase);
+  const { precisa, valem } = DO_PEDIDO[acao];
+  const palavras = t.match(/[a-z]+/g) ?? [];
+  const permitidas = new Set(valem.split(" "));
+  return (
+    precisa.test(t) &&
+    // Uma vez só: "não viajo dia 14, viajo dia 15" são duas coisas.
+    !/\b(nao|vou|viaj\w+|volto)\b/.test(acao === "vou_viajar" ? "" : t.replace(precisa, "")) &&
+    !t.includes("?") &&
+    !falaDeIntervalo(frase) &&
+    palavras.every((p) => permitidas.has(p) || NEUTRAS.has(p))
+  );
+}
 
 /** Fala da volta com verbo ("não volto"), que `sentido` não lê. */
 export const falaEmVoltar = (frase: string) => /\bvolt(o|ar|arei|ei)\b/.test(simples(frase));
 
 /** Pede um pedaço do período, que o total do mês não separa. */
 export const pedeUmPedaco = (frase: string) =>
-  falaDeIntervalo(frase) || /\b(semanas?|dias?|ultimos)\b/.test(simples(frase));
+  falaDeIntervalo(frase) ||
+  /\b(semanas?|dias?|ultimos|semestre|trimestre|quinzena|metade|media|para|pra|pro|economizei)\b/.test(
+    simples(frase),
+  );
 
 const COMPANHIAS: [string, RegExp][] = [
   ["AD", /\bazul\b/],

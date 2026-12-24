@@ -35,12 +35,12 @@ import {
   combinaComODiaDaSemana,
   diasDesdeACompra,
   companhiasDitas,
-  falaComDuvida,
   falaDeCompanhia,
   falaDeIntervalo,
   falaDeOutraMoeda,
   falaEmVoltar,
   oQueDisse,
+  pedidoClaro,
   pedeOProximo,
   pedeUmPedaco,
   temNegacao,
@@ -65,6 +65,7 @@ export type Decisao =
       soltar: string[];
     }
   | { tipo: "desmarcar"; texto: string; ids: string[] }
+  | { tipo: "confirmar-desmarcar"; texto: string; linhas: string[]; ids: string[] }
   | { tipo: "checkin"; texto: string; flightId: string }
   | { tipo: "confirmar-checkin"; texto: string; linhas: string[]; flightId: string }
   | { tipo: "confirmar-compra"; texto: string; linhas: string[]; rascunho: BookingDraft }
@@ -131,7 +132,7 @@ export function decidir(
   switch (e.acao) {
     case "nao_viajo":
     case "vou_viajar":
-      return semana(frase, tudo, dito, e, c);
+      return semana(tudo, dito, e, c);
     case "ver_viagens":
       return viagens(frase, dito, e, c);
     case "ver_gastos":
@@ -180,7 +181,7 @@ function conferirSemana(
   return d.datas.length || d.semana !== null ? "bate" : "sem-data";
 }
 
-function semana(frase: string, tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
+function semana(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
   if (!c.semanas)
     return resposta("Para isso eu preciso dos monitores de preço de toda semana, ida e volta.", {
       link: { href: "/app/monitor/novo", nome: "Novo monitor" },
@@ -201,22 +202,27 @@ function semana(frase: string, tudo: string, dito: Dito, e: Entendido, c: Contex
   const qual = dito.sentido ?? daIA;
   const pernas = todas.filter(([q]) => !qual || qual === q);
   const certeza =
-    conferida === "bate" && (dito.sentido ?? ditoPorVerbo) === daIA && !falaComDuvida(frase);
+    conferida === "bate" &&
+    (dito.sentido ?? ditoPorVerbo) === daIA &&
+    pedidoClaro(tudo, e.acao === "vou_viajar" ? "vou_viajar" : "nao_viajo");
 
   if (e.acao === "vou_viajar") {
     const marcadas = pernas.flatMap(([q, p]) => (p?.tipo === "sem-viagem" ? [{ q, p }] : []));
     if (!marcadas.length) return resposta(`Nada a desfazer na ${nome}: não estava marcada.`);
-    if (temNegacao(frase) || falaComDuvida(frase))
-      return pergunta("Você vai ou não vai viajar nessa semana?");
-    // Tirar a marca vale na hora: sem data certa, só quando não há outra semana marcada.
-    const outras = c.semanas.filter((x) => [x.ida, x.volta].some((p) => p?.tipo === "sem-viagem"));
-    if (conferida !== "bate" && outras.length > 1)
-      return pergunta("Qual semana? Diga um dia dela, como “semana do dia 14/01”.");
-    return {
-      tipo: "desmarcar",
-      ids: [...new Set(marcadas.flatMap(({ p }) => p.marcas))],
-      texto: `Desmarquei a ${marcadas.map(({ q }) => q).join(" e a ")} da ${nome}. Volto a cobrar e a avisar preço.`,
-    };
+    const ids = [...new Set(marcadas.flatMap(({ p }) => p.marcas))];
+    const quais = marcadas.map(({ q }) => q).join(" e a ");
+    return certeza
+      ? {
+          tipo: "desmarcar",
+          ids,
+          texto: `Desmarquei a ${quais} da ${nome}. Volto a cobrar e a avisar preço.`,
+        }
+      : {
+          tipo: "confirmar-desmarcar",
+          ids,
+          texto: `Tirar o “Não viajo” da ${nome}?`,
+          linhas: [`Volto a cobrar e a avisar preço da ${quais}`],
+        };
   }
 
   const faltam = pernas.flatMap(([q, p]) => (p?.tipo === "falta" ? [{ q, p }] : []));
@@ -234,9 +240,8 @@ function semana(frase: string, tudo: string, dito: Dito, e: Entendido, c: Contex
     trechos: faltam.map(({ p }) => p.trecho),
     soltar: [...new Set(faltam.flatMap(({ p }) => p.soltar))],
   };
-  // "A semana do carnaval": quem achou a data foi a IA, então a pessoa confere antes. O
-  // mesmo quando a frase não nega ("vou viajar") ou fala de outra coisa além desta semana.
-  if (!certeza || !temNegacao(tudo))
+  // "A semana do carnaval", "não viajo depois do dia 14": a pessoa confere antes.
+  if (!certeza)
     return {
       tipo: "confirmar-semana",
       ...marca,
@@ -244,7 +249,9 @@ function semana(frase: string, tudo: string, dito: Dito, e: Entendido, c: Contex
       linhas: [
         ...faltam.map(({ q, p }) => `${maiuscula(q)}: ${datasOu(p.datas)}`),
         ...notas,
-        ...(conferida === "em-parte" ? ["Só esta semana; se for outra também, diga depois"] : []),
+        ...(conferida === "em-parte" || falaDeIntervalo(tudo)
+          ? ["Só esta semana; se for outra também, diga depois"]
+          : []),
       ],
     };
   return {
@@ -307,6 +314,9 @@ function viagens(frase: string, dito: Dito, e: Entendido, c: Contexto): Decisao 
   // A IA não achou, ou achou outra: responde com as que combinam com o que foi dito.
   if (!achadas.length && !livre && (proximo || e.viagens.length || disseAlgo(dito)))
     achadas = proximo ? servem.slice(0, 1) : servem;
+  // Nenhuma combina com o que o app leu da frase: mostra a da IA sem afirmar que é ela.
+  const incerta = !achadas.length;
+  if (incerta && !proximo) achadas = apontadas(e, c);
   const lista = achadas.slice(0, MAX_LINHAS);
   if (!lista.length) return resposta("Não achei viagem marcada assim.", { link: TELAS.passagens });
   const linhas = lista.map((f) => {
@@ -325,7 +335,8 @@ function viagens(frase: string, dito: Dito, e: Entendido, c: Contexto): Decisao 
   // "Próximo voo para tal lugar" pode não ser o primeiro da lista: diz o que vem antes.
   if (proximo && servem[0] && !achadas.includes(servem[0]))
     linhas.push(`Antes dela: ${linhaDaViagem(servem[0], c.now)}.`);
-  return resposta(lista.length === 1 ? "Esta é a viagem:" : "Estas são as viagens:", {
+  const texto = lista.length === 1 ? "Esta é a viagem:" : "Estas são as viagens:";
+  return resposta(incerta ? "Não achei bem assim. Veja se é isto:" : texto, {
     linhas,
     link:
       lista.length === 1
@@ -404,7 +415,7 @@ function checkin(frase: string, tudo: string, dito: Dito, e: Entendido, c: Conte
     case "open":
     case "closed":
       // Vale na hora só se a frase aponta este e mais nenhum; senão, a pessoa confere.
-      return possiveis.length === 1 && possiveis[0] === f && !falaComDuvida(frase)
+      return possiveis.length === 1 && possiveis[0] === f && pedidoClaro(tudo, "checkin_feito")
         ? { tipo: "checkin", flightId: f.id, texto: `Anotei o check-in feito: ${voo}.` }
         : {
             tipo: "confirmar-checkin",

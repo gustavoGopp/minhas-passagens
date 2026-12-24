@@ -28,6 +28,7 @@ const confirmarSchema = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("compra"), rascunho: draftSchema }),
   z.object({ tipo: z.literal("cancelamento"), bookingId: uuid }),
   z.object({ tipo: z.literal("checkin"), flightId: uuid }),
+  z.object({ tipo: z.literal("desmarcar"), ids: z.array(uuid).min(1).max(10) }),
   z.object({
     tipo: z.literal("semana"),
     trechos: trechosSchema,
@@ -155,18 +156,10 @@ async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>):
       return { texto: d.texto, linhas: d.linhas, link: d.link };
     case "marcar":
       return marcar(userId, d.trechos, d.soltar, d.texto);
-    case "desmarcar": {
-      const client = await createSupabaseServerClient();
-      const trechos = (await lerMarcas(client, userId))
-        .filter((m) => d.ids.includes(m.id))
-        .map(({ de, para, dia }) => ({ de, para, dia }));
-      await apagarMarcas(client, userId, d.ids);
-      atualizar();
-      return {
-        texto: d.texto,
-        desfazer: trechos.length ? JSON.stringify({ tipo: "desmarcadas", trechos }) : undefined,
-      };
-    }
+    case "desmarcar":
+      return desmarcar(userId, d.ids, d.texto);
+    case "confirmar-desmarcar":
+      return pronto(d, "Confirmar", { tipo: "desmarcar", ids: d.ids });
     case "checkin":
       return anotarCheckin(userId, d.flightId, d.texto);
     case "confirmar-checkin":
@@ -191,6 +184,19 @@ const pronto = (
   linhas: d.linhas,
   confirmar: { rotulo, dados: JSON.stringify(dados) },
 });
+
+async function desmarcar(userId: string, ids: string[], texto: string): Promise<Saida> {
+  const client = await createSupabaseServerClient();
+  const trechos = (await lerMarcas(client, userId))
+    .filter((m) => ids.includes(m.id))
+    .map(({ de, para, dia }) => ({ de, para, dia }));
+  await apagarMarcas(client, userId, ids);
+  atualizar();
+  return {
+    texto,
+    desfazer: trechos.length ? JSON.stringify({ tipo: "desmarcadas", trechos }) : undefined,
+  };
+}
 
 async function anotarCheckin(userId: string, flightId: string, texto: string): Promise<Saida> {
   await setCheckin(userId, flightId, true);
@@ -241,6 +247,8 @@ async function confirmar(userId: string, dados: unknown): Promise<Saida> {
     }
     case "checkin":
       return anotarCheckin(userId, c.flightId, "Anotei o check-in feito.");
+    case "desmarcar":
+      return desmarcar(userId, c.ids, "Desmarquei. Volto a cobrar e a avisar preço.");
     case "semana":
       return marcar(
         userId,

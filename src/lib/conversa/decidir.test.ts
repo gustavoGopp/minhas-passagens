@@ -540,14 +540,14 @@ describe("a IA aponta errado", () => {
   it("duas semanas na frase: mostra a que vai marcar e espera o toque", () => {
     for (const frase of ["não viajo nas semanas do dia 14 e do dia 21", "não viajo dias 14 e 21"])
       expect(naoViajo(frase, "2027-01-14")).toBe("confirmar-semana");
-    expect(naoViajo("não viajo dias 14 e 15", "2027-01-14")).toBe("marcar");
+    expect(naoViajo("não viajo dias 14 e 15", "2027-01-14")).toBe("confirmar-semana");
   });
   it("responder à pergunta com o dia ou o mês resolve", () => {
     const antes = "não viajo na semana do dia 14";
     expect(naoViajo("14/02", "2027-02-14", contexto(), antes)).toBe("marcar");
     expect(naoViajo("a de fevereiro", "2027-02-14", contexto(), antes)).toBe("marcar");
   });
-  it("voltar a viajar sem dizer a semana só vale com uma marcada", () => {
+  it("voltar a viajar sem dizer a semana espera o toque", () => {
     const marca = (id: string, d: string) => ({
       id,
       de: "Rio de Janeiro",
@@ -557,8 +557,8 @@ describe("a IA aponta errado", () => {
     const vou = (c: ReturnType<typeof contexto>) =>
       decidir("vou viajar sim", e({ acao: "vou_viajar", semana: semanaDe(c, "2027-01-14") }), c);
     const [a, b] = [marca("m1", "2027-01-10"), marca("m2", "2027-01-17")];
-    expect(vou(contexto([], [a])).tipo).toBe("desmarcar");
-    expect(vou(contexto([], [a, b])).tipo).toBe("pergunta");
+    expect(vou(contexto([], [a])).tipo).toBe("confirmar-desmarcar");
+    expect(vou(contexto([], [a, b])).tipo).toBe("confirmar-desmarcar");
   });
   it("check-in da volta não é anotado na ida, mesmo com um só aberto", () => {
     const c = contexto([trecho("f1", "b1", "2026-12-26T07:00", "SDU>CGH")]);
@@ -707,7 +707,7 @@ describe("frases do dia a dia", () => {
       [{ id: "m1", de: "Rio de Janeiro", para: "São Paulo", dia: "2027-01-10" }],
     );
     const vou = e({ acao: "vou_viajar", semana: semanaDe(marcada, "2027-01-14") });
-    expect(decidir("não viajo na semana do dia 14", vou, marcada).tipo).toBe("pergunta");
+    expect(decidir("não viajo na semana do dia 14", vou, marcada).tipo).toBe("confirmar-desmarcar");
 
     const c = contexto([trecho("f1", "b1", "2026-12-26T07:00", "SDU>CGH")]);
     const feito = e({ acao: "checkin_feito", viagens: ["v1"] });
@@ -739,7 +739,7 @@ describe("frases do dia a dia", () => {
     for (const [frase, certo, errado] of [
       ["Já fiz o check-in da Latam", "v1", "v2"],
       ["Já fiz o check-in do voo de hoje", "v1", "v2"],
-      ["Já fiz o check-in do voo das 7 para São Paulo", "v2", "v1"],
+      ["Já fiz o check-in do voo das 7", "v2", "v1"],
       ["Já fiz o check-in do voo das 07:15h", "v2", "v1"],
     ]) {
       expect(diz(frase, certo)).toBe("checkin");
@@ -752,7 +752,7 @@ describe("frases do dia a dia", () => {
       trecho("f2", "b1", "2026-12-25T20:00", "CGH>SDU"),
     ]);
     expect(
-      decidir("o de 25/12 às 20h", e({ acao: "checkin_feito", viagens: ["v2"] }), c),
+      decidir("fiz o de 25/12 às 20h", e({ acao: "checkin_feito", viagens: ["v2"] }), c),
     ).toMatchObject({ tipo: "confirmar-checkin", flightId: "f2" });
   });
 
@@ -826,5 +826,74 @@ describe("frases do dia a dia", () => {
       contexto([], [], [passagem("a", { purchased_on: "2026-12-02" })]),
     );
     expect(JSON.stringify(d)).toMatch(/total de dezembro de 2026 inteiro/);
+  });
+});
+
+// Achados da terceira conferência independente (24/12): só o pedido claro grava na hora.
+describe("na hora, só o pedido claro", () => {
+  const c = contexto([trecho("f1", "b1", "2026-12-26T07:00", "SDU>CGH")]);
+  it("falar do check-in não é dizer que fez", () => {
+    for (const frase of [
+      "quero fazer o check-in",
+      "preciso fazer o check-in do voo de sábado",
+      "faz o check-in pra mim",
+      "esqueci de fazer o check-in",
+      "tentei fazer o check-in e deu erro",
+      "desfaz o check-in",
+      "quando abre o check-in do voo de sábado",
+      "já fiz o check-in do voo pro Rio",
+      "fiz o check-in errado",
+    ])
+      expect(decidir(frase, e({ acao: "checkin_feito" }), c).tipo).toBe("confirmar-checkin");
+    for (const frase of ["Já fiz o check-in", "fiz check in do voo de sábado", "check-in feito"])
+      expect(decidir(frase, e({ acao: "checkin_feito" }), c).tipo).toBe("checkin");
+  });
+  it("um não solto na frase, um intervalo ou outra oração esperam o toque", () => {
+    const semana = semanaDe(c, "2027-01-14");
+    const tipo = (frase: string) => decidir(frase, e({ acao: "nao_viajo", semana }), c).tipo;
+    for (const frase of [
+      "não comprei a passagem da semana do dia 14",
+      "não esquece que eu viajo na semana do dia 14",
+      "na semana do dia 14 viajo sem mala",
+      "não viajo dia 14, viajo dia 15",
+      "não viajo dia 14 mas viajo dia 15",
+      "não viajo de avião na semana do dia 14, vou de ônibus",
+      "não viajo depois do dia 14",
+      "não viajo a partir do dia 14",
+      "não viajo até o dia 14",
+      "não viajo de 10 a 15 de janeiro",
+    ])
+      expect([frase, tipo(frase)]).toEqual([frase, "confirmar-semana"]);
+    for (const frase of [
+      "Não viajo na semana do dia 14",
+      "não vou viajar na semana do dia 14 de janeiro",
+      "na semana do dia 14 eu não vou",
+      "Não viajo na semana de 14/01.",
+    ])
+      expect([frase, tipo(frase)]).toEqual([frase, "marcar"]);
+  });
+  it("segunda semana, duas semanas e hora de chegada não escondem viagem", () => {
+    const v = contexto([
+      trecho("f1", "b1", "2026-12-24T20:00", "CGH>SDU"),
+      trecho("f2", "b2", "2026-12-27T19:00", "SDU>CGH"),
+      trecho("f3", "b3", "2027-01-11T07:00", "SDU>CGH"),
+      trecho("f4", "b4", "2027-01-14T19:00", "CGH>SDU"),
+    ]);
+    const linhas = (frase: string, ...viagens: string[]) => {
+      const d = decidir(frase, e({ acao: "ver_viagens", viagens }), v);
+      return d.tipo === "resposta" ? d.linhas?.length : d.tipo;
+    };
+    expect(linhas("Quais voos tenho na segunda semana de janeiro?", "v3", "v4")).toBe(2);
+    expect(linhas("Quais voos tenho na segunda quinzena de janeiro?", "v4")).toBe(1);
+    expect(linhas("Quais voos tenho esta semana e na próxima?", "v1", "v2")).toBe(2);
+    expect(linhas("Que voo chega às 20h dia 14?", "v4")).toBe(1);
+  });
+  it("gasto de um semestre avisa que o total é do ano inteiro", () => {
+    const d = decidir(
+      "Quanto gastei no primeiro semestre?",
+      e({ acao: "ver_gastos", periodo: "2026" }),
+      contexto([], [], [passagem("a")]),
+    );
+    expect(JSON.stringify(d)).toMatch(/total de 2026 inteiro/);
   });
 });
