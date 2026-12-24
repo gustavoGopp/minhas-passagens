@@ -9,6 +9,7 @@ import {
   eventoDaMudanca,
   mudancasDeVoo,
   novasParaAvisar,
+  type EmailImportado,
   type EmailPendente,
   type MudancaDeVoo,
 } from "./mudancas";
@@ -40,11 +41,11 @@ async function pendentes(client: SupabaseClient, userId: string): Promise<Achado
   }));
 }
 
-/** Quando chegou o e-mail mais novo que a pessoa já importou para cada passagem. */
-async function ultimosImportados(client: SupabaseClient, userId: string) {
+/** Os e-mails que a pessoa já importou, para um aviso mais velho não voltar atrás. */
+async function jaImportados(client: SupabaseClient, userId: string): Promise<EmailImportado[]> {
   const { data, error } = await client
     .from("import_candidates")
-    .select("booking_id, received_at")
+    .select("booking_id, received_at, draft")
     .eq("user_id", userId)
     .eq("status", "imported")
     .not("booking_id", "is", null)
@@ -52,10 +53,11 @@ async function ultimosImportados(client: SupabaseClient, userId: string) {
     .order("received_at", { ascending: false })
     .limit(1000);
   if (error) throw new Error(`import_candidates: ${error.message}`);
-  const out = new Map<string, string>();
-  for (const c of data ?? [])
-    if (!out.has(String(c.booking_id))) out.set(String(c.booking_id), String(c.received_at));
-  return out;
+  return (data ?? []).map((c) => ({
+    bookingId: String(c.booking_id),
+    receivedAt: String(c.received_at),
+    rotas: rascunhoGuardado(c.draft).legs.map((l) => `${l.origin} → ${l.destination}`),
+  }));
 }
 
 /** A mesma decisão da tela de importar, com todos os e-mails pendentes de uma vez. */
@@ -66,14 +68,14 @@ async function decidir(
   viagens: Viagens,
   now: string,
 ) {
-  const [alteradaEm, importadoEm] = await Promise.all([
+  const [alteradaEm, importados] = await Promise.all([
     ultimasMudancas(userId, client),
-    ultimosImportados(client, userId),
+    jaImportados(client, userId),
   ]);
   const decisions = decideCandidates({ candidates, ...viagens, alteradaEm });
   return {
     decisions,
-    mudancas: mudancasDeVoo({ decisions, candidates, ...viagens, alteradaEm, importadoEm, now }),
+    mudancas: mudancasDeVoo({ decisions, candidates, ...viagens, alteradaEm, importados, now }),
   };
 }
 

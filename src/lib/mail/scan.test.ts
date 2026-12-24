@@ -517,6 +517,41 @@ describe("um e-mail com problema não prende a fila (visto em produção em 24/1
     expect(statusOf("m5")).toBe("extracted");
   });
 
+  it("Cancelar durante a listagem não é desfeito", async () => {
+    const f = (async (input: RequestInfo | URL) => {
+      if (/\/messages\?/.test(String(input))) db.rows("mail_scans")[0].status = "cancelled";
+      return fakeFetch(input);
+    }) as typeof fetch;
+    const st = await advanceScan(db.client(), scan("listing") as never, Date.now() + 5_000, f);
+    expect(st).toBe("cancelled");
+    expect(db.rows("mail_scans")[0].status).toBe("cancelled");
+  });
+
+  it("e-mail que entra bem na hora de fechar a leitura reabre a fila", async () => {
+    fila("m4");
+    // O sync grava o e-mail novo logo antes de a etapa virar "review".
+    const linhas = db.rows("mail_scans");
+    let entrou = false;
+    linhas[0] = new Proxy(linhas[0], {
+      set(alvo, campo, valor) {
+        if (campo === "status" && valor === "review" && !entrou) {
+          entrou = true;
+          db.rows("mail_messages").push({
+            id: "linha-m5",
+            user_id: "u1",
+            scan_id: "s1",
+            provider_message_id: "m5",
+            status: "listed",
+            attempts: 0,
+          });
+        }
+        return Reflect.set(alvo, campo, valor);
+      },
+    });
+    expect(await filtrar(fakeFetch as never)).toBe("review");
+    expect(statusOf("m5")).toBe("extracted");
+  });
+
   it("tela e agendador no mesmo lote: e-mail que o outro já leu não volta para a fila", async () => {
     fila("m1");
     const f = menos("m1", () => {

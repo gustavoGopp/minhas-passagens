@@ -132,6 +132,22 @@ async function mudarEtapa(
   return Boolean(data?.length);
 }
 
+/**
+ * Fecha a leitura. Se um e-mail novo entrou bem nessa hora, reabre para ele não ficar para
+ * trás. Devolve a etapa que ficou, ou null se outra rodada (ou a pessoa) mexeu antes.
+ */
+async function fecharLeitura(
+  admin: SupabaseClient,
+  id: string,
+  de: ScanStatus,
+): Promise<ScanStatus | null> {
+  const fim = { status: "review" as const, finished_at: new Date().toISOString() };
+  if (!(await mudarEtapa(admin, id, de, fim))) return null;
+  if (!(await scanCounts(admin, id)).listed) return "review";
+  const volta = { status: "filtering" as const, finished_at: null };
+  return (await mudarEtapa(admin, id, "review", volta)) ? "filtering" : null;
+}
+
 const ESTADOS_DA_MENSAGEM = [
   "listed",
   "skipped",
@@ -233,8 +249,9 @@ export async function advanceScan(
       }
       pageToken = page.nextPageToken;
       if (!pageToken) queryIndex++;
-      if (queryIndex >= queries.length) status = "filtering";
-      await setScan(admin, scan.id, { status, query_index: queryIndex, page_token: pageToken });
+      const seguinte = queryIndex >= queries.length ? "filtering" : "listing";
+      const patch = { status: seguinte, query_index: queryIndex, page_token: pageToken } as const;
+      if (await mudarEtapa(admin, scan.id, "listing", patch)) status = seguinte;
       continue;
     }
 
@@ -242,19 +259,14 @@ export async function advanceScan(
       if (await filtrarLote(admin, scan.id, token, f, falharam, () => clock() >= deadline)) {
         const counts = await scanCounts(admin, scan.id);
         // Sincronização: o dono já autorizou a leitura automática; varredura cheia pede confirmação.
-        const seguinte: ScanStatus =
-          (counts.candidate ?? 0) === 0
-            ? "review"
-            : scan.kind === "sync"
-              ? "processing"
-              : "awaiting_confirmation";
-        const mudou = await mudarEtapa(admin, scan.id, "filtering", {
-          status: seguinte,
-          ...(seguinte === "review" ? { finished_at: new Date().toISOString() } : {}),
-        });
-        if (!mudou) continue;
-        status = seguinte;
-        if (status !== "processing") return status;
+        const temCandidato = (counts.candidate ?? 0) > 0;
+        const seguinte = scan.kind === "sync" ? "processing" : "awaiting_confirmation";
+        const nova = temCandidato
+          ? (await mudarEtapa(admin, scan.id, "filtering", { status: seguinte })) && seguinte
+          : await fecharLeitura(admin, scan.id, "filtering");
+        if (!nova) continue;
+        status = nova;
+        if (!RUNNING_STATUSES.includes(status)) return status;
       }
       continue;
     }
@@ -311,15 +323,10 @@ export async function advanceScan(
       if (!m) {
         const counts = await scanCounts(admin, scan.id);
         if ((counts.processing ?? 0) > 0) return status; // outra chamada está terminando
-        // Chegou e-mail novo durante a leitura: volta a filtrar em vez de fechar.
-        const seguinte: ScanStatus = counts.listed ? "filtering" : "review";
-        const mudou = await mudarEtapa(admin, scan.id, "processing", {
-          status: seguinte,
-          ...(seguinte === "review" ? { finished_at: new Date().toISOString() } : {}),
-        });
-        if (!mudou) continue;
-        if (seguinte === "review") return "review";
-        status = seguinte;
+        const nova = await fecharLeitura(admin, scan.id, "processing");
+        if (!nova) continue;
+        status = nova;
+        if (status === "review") return status;
         continue;
       }
       // Reserva: só quem mudar candidate → processing extrai (não paga duas vezes).

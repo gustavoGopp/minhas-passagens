@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyDraft, type BookingDraft, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { decideCandidates, type Candidate } from "./dedupe";
-import { mudancasDeVoo, novasParaAvisar } from "./mudancas";
+import { mudancasDeVoo, novasParaAvisar, type EmailImportado } from "./mudancas";
 
 const AGORA = "2027-01-10T15:00:00Z";
 const passagem = (campos: Partial<BookingRow> = {}): BookingRow => ({
@@ -79,7 +79,7 @@ function ler(
     bookings?: BookingRow[];
     flights?: FlightRow[];
     alteradaEm?: Map<string, string>;
-    importadoEm?: Map<string, string>;
+    importados?: EmailImportado[];
   } = {},
 ) {
   const flights = over.flights ?? VOOS;
@@ -96,7 +96,7 @@ function ler(
     bookings,
     flights,
     alteradaEm: over.alteradaEm ?? new Map(),
-    importadoEm: over.importadoEm ?? new Map(),
+    importados: over.importados ?? [],
     now: over.now ?? AGORA,
   });
   return { mudancas, novas: novasParaAvisar(decisions, mudancas) };
@@ -196,11 +196,24 @@ describe("a companhia muda o voo por e-mail", () => {
 
   it("aviso de mudança mais velho que o e-mail já importado não volta atrás", () => {
     const alteradaEm = new Map([["b1", "2027-01-10T14:00:00Z"]]);
-    const importadoEm = new Map([["b1", "2027-01-10T12:00:00Z"]]);
+    const importados = [
+      { bookingId: "b1", receivedAt: "2027-01-10T12:00:00Z", rotas: ["CGH → SDU"] },
+    ];
     const velho = email(COM_CODIGO, [TARDE], "e1", "change"); // recebido às 11h
-    expect(ler([velho], { alteradaEm, importadoEm }).mudancas).toEqual([]);
+    expect(ler([velho], { alteradaEm, importados }).mudancas).toEqual([]);
     const novo = email(COM_CODIGO, [TARDE], "e3", "change"); // recebido às 13h
-    expect(ler([novo], { alteradaEm, importadoEm }).mudancas).toHaveLength(1);
+    expect(ler([novo], { alteradaEm, importados }).mudancas).toHaveLength(1);
+  });
+
+  it("importar a mudança da ida não cala a mudança da volta, que chegou antes", () => {
+    const alteradaEm = new Map([["b1", "2027-01-10T14:00:00Z"]]);
+    const importados = [
+      { bookingId: "b1", receivedAt: "2027-01-10T12:00:00Z", rotas: ["SDU → CGH"] },
+    ];
+    const volta = email(COM_CODIGO, [TARDE], "e1", "change");
+    expect(ler([volta], { alteradaEm, importados }).mudancas).toHaveLength(1);
+    const cancela = email({ ...COM_CODIGO, status: "cancelled" }, [VOLTA], "e1", "cancellation");
+    expect(ler([cancela], { alteradaEm, importados }).mudancas).toHaveLength(1);
   });
 
   it("duas pessoas no mesmo voo: uma mudança, e nenhum cancelamento falso", () => {

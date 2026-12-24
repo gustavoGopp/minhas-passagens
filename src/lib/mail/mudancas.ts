@@ -34,6 +34,13 @@ const saiEm24h = (partidas: number[], agora: number) =>
 /** Um e-mail pendente, com o que o assunto diz que ele é (mail_messages.class). */
 export type EmailPendente = Candidate & { classe: string | null };
 
+/** Um e-mail já importado: a passagem, quando chegou e as rotas que cita. */
+export interface EmailImportado {
+  bookingId: string;
+  receivedAt: string;
+  rotas: string[];
+}
+
 type Trechos = { rota: string; antes: string; depois: string };
 
 /** Horário trocado, ou aeroporto trocado no mesmo dia (CGH → SDU vira CGH → GIG). */
@@ -133,7 +140,7 @@ function aindaVale(
   d: CandidateDecision,
   emails: EmailPendente[],
   mudadaEm: number,
-  importadoEm: number,
+  importados: EmailImportado[],
 ): boolean {
   const depois = new Set([
     ...(d.mudanca?.muda ?? []).map((m) => m.depois),
@@ -141,13 +148,18 @@ function aindaVale(
   ]);
   const cancela = d.kind === "cancel" || Boolean(d.mudanca?.sai.length);
   return emails.some((e) => {
-    const traz =
-      (cancela && e.draft.status === "cancelled") ||
-      e.draft.legs.some((l) => depois.has(l.departure_local.slice(0, 16)));
-    const avisaMudanca = e.classe === "change" || e.classe === "cancellation";
     const recebido = Date.parse(e.receivedAt);
-    if (!traz || recebido < importadoEm) return false;
-    return avisaMudanca || !(recebido < mudadaEm);
+    // Um e-mail mais novo já importado só responde pelos trechos que ele cita.
+    const respondida = (rota: string) =>
+      importados.some((i) => Date.parse(i.receivedAt) > recebido && i.rotas.includes(rota));
+    const traz = e.draft.legs.some(
+      (l) =>
+        ((cancela && e.draft.status === "cancelled") ||
+          depois.has(l.departure_local.slice(0, 16))) &&
+        !respondida(`${l.origin} → ${l.destination}`),
+    );
+    const avisaMudanca = e.classe === "change" || e.classe === "cancellation";
+    return traz && (avisaMudanca || !(recebido < mudadaEm));
   });
 }
 
@@ -158,8 +170,8 @@ export function mudancasDeVoo(input: {
   flights: FlightRow[];
   /** Última mexida em cada passagem (dela ou de um trecho), por id. */
   alteradaEm: Map<string, string>;
-  /** Quando chegou o e-mail mais novo já importado para cada passagem, por id. */
-  importadoEm: Map<string, string>;
+  /** Os e-mails que a pessoa já importou. */
+  importados: EmailImportado[];
   now: string;
 }): MudancaDeVoo[] {
   const ativas = new Set(input.bookings.filter((b) => b.status === "active").map((b) => b.id));
@@ -168,8 +180,9 @@ export function mudancasDeVoo(input: {
     if (d.kind !== "update" && d.kind !== "cancel") return [];
     if (!d.bookingId || !ativas.has(d.bookingId)) return [];
     const emails = (d.junta?.de ?? [d.id]).flatMap((id) => doId.get(id) ?? []);
-    const quando = (m: Map<string, string>) => Date.parse(m.get(d.bookingId ?? "") ?? "");
-    if (!aindaVale(d, emails, quando(input.alteradaEm), quando(input.importadoEm))) return [];
+    const mudadaEm = Date.parse(input.alteradaEm.get(d.bookingId) ?? "");
+    const importados = input.importados.filter((i) => i.bookingId === d.bookingId);
+    if (!aindaVale(d, emails, mudadaEm, importados)) return [];
     const voos = input.flights
       .filter((f) => f.booking_id === d.bookingId)
       .sort((a, b) => a.departs_at.localeCompare(b.departs_at));
