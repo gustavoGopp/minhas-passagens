@@ -1,5 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+import { addDays } from "@/lib/holidays/dates";
 import { exigir } from "@/lib/supabase/exigir";
 import {
   ultimosAvisos,
@@ -9,6 +11,7 @@ import {
 } from "./alerts";
 import type { Contexto } from "./check";
 import type { MonitorRow } from "./repo";
+import { diasDeVooNoTrecho } from "./resolvidas";
 
 /** Linha de price_alerts no formato de `ultimosAvisos`. */
 function avisoGravado(a: Record<string, unknown>): AvisoGravado {
@@ -53,15 +56,46 @@ async function avisosDosOutros(
   }));
 }
 
+const trechosSchema = z.array(
+  z.object({
+    airline: z.string(),
+    origin: z.string(),
+    destination: z.string(),
+    departs_at: z.string(),
+    bookings: z.object({ status: z.string() }),
+  }),
+);
+
+/**
+ * Dias em que a pessoa já tem voo no trecho do monitor. Volta uma semana: a ida de ontem
+ * ainda resolve a de hoje.
+ */
+async function voosDoTrecho(client: SupabaseClient, m: MonitorRow, today: string) {
+  const { data, error } = await client
+    .from("flights")
+    .select("airline, origin, destination, departs_at, bookings!inner(status)")
+    .eq("user_id", m.user_id)
+    .eq("bookings.status", "active")
+    .gte("departs_at", `${addDays(today, -7)}T00:00:00Z`)
+    .order("departs_at")
+    .limit(1000);
+  if (error) throw new Error(`Falha ao ler os voos do trecho: ${error.message}`);
+  const trechos = trechosSchema.parse(data ?? []);
+  return diasDeVooNoTrecho(
+    trechos.map((t) => ({ ...t, status: t.bookings.status })),
+    m,
+  );
+}
+
 /** O que o monitor já viu (90 dias) e já avisou, para avaliar ofertas novas. */
 export async function contextoDoMonitor(
   client: SupabaseClient,
   m: MonitorRow,
   now: string,
   today: string,
-): Promise<Pick<Contexto, "history" | "lastAlerted" | "outros">> {
+): Promise<Pick<Contexto, "history" | "lastAlerted" | "outros" | "diasDeVoo">> {
   const since = new Date(Date.parse(now) - 90 * 86_400_000).toISOString();
-  const [hist, alerted, outros] = await Promise.all([
+  const [hist, alerted, outros, diasDeVoo] = await Promise.all([
     client
       .from("price_observations")
       .select("flight_date, price_cents, observed_at, near_holiday")
@@ -76,6 +110,7 @@ export async function contextoDoMonitor(
       .gte("flight_date", today)
       .order("created_at", { ascending: false }),
     avisosDosOutros(client, m, today),
+    voosDoTrecho(client, m, today),
   ]);
   const history: HistoryPoint[] = (hist.data ?? []).map((h) => ({
     flight_date: h.flight_date as string,
@@ -86,5 +121,10 @@ export async function contextoDoMonitor(
   // Sem saber o que já foi visto e avisado, não avalia: repetiria avisos.
   exigir(hist, "Falha ao ler os preços vistos");
   exigir(alerted, "Falha ao ler os avisos de preço");
-  return { history, lastAlerted: ultimosAvisos((alerted.data ?? []).map(avisoGravado)), outros };
+  return {
+    history,
+    lastAlerted: ultimosAvisos((alerted.data ?? []).map(avisoGravado)),
+    outros,
+    diasDeVoo,
+  };
 }

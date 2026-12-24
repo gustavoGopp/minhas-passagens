@@ -27,6 +27,7 @@ import { regraGravadaSchema } from "./linha";
 import { consultarSaldo } from "./providers/serpapi";
 import { buscarCalendario, type LeituraDoCalendario } from "./providers/serpapi-calendario";
 import type { FetchLike } from "./providers/types";
+import { datasResolvidas } from "./resolvidas";
 import { expandRule } from "./rule";
 import type { MonitorConfig, Target } from "./types";
 
@@ -410,6 +411,7 @@ async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[])
     .sort((a, b) => vez(a) - vez(b))
     .map((m) => ({
       id: m.id,
+      rule: m.rule,
       grupo: grupoDaBusca(m),
       datas: alvosDe(m, ctx).map((t) => t.date),
     }));
@@ -429,21 +431,26 @@ async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[])
   const { precos, motivo } = await calendarioDaRota(ctx, rota, interesse);
   if (!precos || vagas < 1) return motivo;
 
-  const [comVoo, anteriores] = await Promise.all([voosNaRota(ctx), buscasAnteriores(ctx, rota)]);
+  const [voos, anteriores] = await Promise.all([voosNaRota(ctx), buscasAnteriores(ctx, rota)]);
+  // Quem já comprou a ida de segunda também não precisa do preço do domingo.
+  const semCompra = alvos.map((a) => ({
+    ...a,
+    comVoo: datasResolvidas(a.rule, a.datas, [...voos]),
+  }));
   const faixa = faixaDasDatas(ctx.today);
   const escolhidas: Candidata[] = precos.size
     ? escolherDatas(
-        alvos.flatMap((a) =>
-          candidatas({ monitorId: a.id, grupo: a.grupo, alvos: a.datas, faixa, precos, comVoo }),
+        semCompra.flatMap(({ id, grupo, datas, comVoo }) =>
+          candidatas({ monitorId: id, grupo, alvos: datas, faixa, precos, comVoo }),
         ),
         anteriores,
         ctx.today,
         vagas,
       )
     : rodizio(
-        alvos.flatMap((a) =>
+        semCompra.flatMap((a) =>
           a.datas
-            .filter((d) => !comVoo.has(d))
+            .filter((d) => !a.comVoo.has(d))
             .map((date) => ({ monitorId: a.id, grupo: a.grupo, date })),
         ),
         anteriores,
