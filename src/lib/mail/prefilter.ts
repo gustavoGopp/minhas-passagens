@@ -100,11 +100,13 @@ const CITA_MUDANCA =
 /** O fato, e não a regra da tarifa ("alteração de voo: taxa de…"). */
 const VOO_MUDOU =
   /\bvoos?\b[^.!?\n]{0,40}(\b(foi|foram) (alterad|remarcad|reprogramad|reacomodad|adiad|antecipad)|\bmud(ou|aram)\b)/i;
-const HOUVE_MUDANCA = /\bhouve (uma )?(altera[çc][ãa]o|mudan[çc]a)\b/i;
+const HOUVE_MUDANCA =
+  /\bhouve (uma )?(altera[çc][ãa]o|mudan[çc]a)\b[^.!?\n]{0,40}(\bv[oô]o|\bhor[áa]rio|\bitiner[áa]rio)/i;
 
 const FATO = "cancel|alter[aou]|mudan|mudou|remarc|reprogram|reacomod|adiad|antecipad|atras";
+const VIAGEM = "(v[oô]o|viage|reserva|passage|trecho|hor[áa]rio|itiner[áa]rio)";
 const VOO_PERTO_DO_FATO = new RegExp(
-  `\\bv[oô]os?\\b[\\s\\S]{0,120}\\b(${FATO})|\\b(${FATO})[\\s\\S]{0,60}\\bv[oô]os?\\b`,
+  `\\b${VIAGEM}[\\s\\S]{0,120}\\b(${FATO})|\\b(${FATO})[\\s\\S]{0,60}\\b${VIAGEM}`,
   "i",
 );
 /**
