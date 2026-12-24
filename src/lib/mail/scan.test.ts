@@ -186,6 +186,69 @@ describe("varredura do Gmail", () => {
     expect((c.draft as { source: string }).source).toBe("email");
   });
 
+  it("voucher da companhia: guarda para confirmar em Créditos, sem chamar a IA", async () => {
+    META.m9 = { from: "Azul <noreply@voeazul-news.com.br>", subject: "Seu voucher chegou!" };
+    BODY.m9 =
+      "<p>Valor: R$ 200,00</p><p>N&ordm; do voucher: 100000000000000001</p><p>C&oacute;digo da Reserva: TESTE1</p><p>Data máxima para utilizar: 16/03/2027.</p>";
+    db.rows("mail_messages").push({
+      id: "msg9",
+      user_id: "u1",
+      scan_id: "s1",
+      provider_message_id: "m9",
+      status: "candidate",
+      attempts: 0,
+    });
+    confirm();
+    await advanceScan(
+      db.client(),
+      scan("processing") as never,
+      Date.now() + 5_000,
+      fakeFetch as never,
+    );
+    expect(extract).not.toHaveBeenCalled();
+    expect(db.rows("import_candidates")).toMatchObject([
+      {
+        user_id: "u1",
+        message_id: "msg9",
+        draft: { voucher: { companhia: "Azul", valorCents: 20000, validade: "2027-03-16" } },
+      },
+    ]);
+    expect(db.rows("mail_messages")[0]).toMatchObject({ status: "extracted", class: "credit" });
+  });
+
+  it.each([
+    ["Seu voo foi alterado", ""],
+    ["Comunicado Azul", "Seu voo foi alterado. "],
+  ])(
+    "mudança de voo com o voucher no mesmo e-mail (%s): guarda os dois",
+    async (subject, frase) => {
+      META.m9 = { from: "Azul <noreply@voeazul-news.com.br>", subject };
+      BODY.m9 =
+        `<p>${frase}</p>` +
+        "<p>C&oacute;digo da Reserva: TESTE1 SDU CGH</p><p>Valor: R$ 200,00</p><p>N&ordm; do voucher: 100000000000000001</p>";
+      db.rows("mail_messages").push({
+        id: "msg9",
+        user_id: "u1",
+        scan_id: "s1",
+        provider_message_id: "m9",
+        status: "candidate",
+        attempts: 0,
+      });
+      confirm();
+      await advanceScan(
+        db.client(),
+        scan("processing") as never,
+        Date.now() + 5_000,
+        fakeFetch as never,
+      );
+      expect(extract).toHaveBeenCalledTimes(1);
+      const [passagem, voucher] = db.rows("import_candidates").map((c) => c.draft);
+      expect(passagem).toHaveProperty("legs");
+      expect(voucher).toMatchObject({ voucher: { valorCents: 20000 } });
+      expect(db.rows("mail_messages")[0]).toMatchObject({ status: "extracted", class: "change" });
+    },
+  );
+
   it("aviso do app para conferir vai para as observações do rascunho (P25)", async () => {
     extract.mockResolvedValue({
       ok: true,

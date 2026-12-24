@@ -16,7 +16,7 @@ const PROMO_WORDS =
 
 /** A companhia mudou, atrasou, reacomodou ou cancelou o voo (issue 123). */
 const CHANGE_WORDS =
-  /\b(alterad[ao]s?|altera[çc][õo]es|altera[çc][ãa]o|alteramos|mudan[çc]as?|mudou|mudaram|mudamos|reprogramad[ao]s?|reprograma[çc][ãa]o|reprogramamos|reacomodad[ao]s?|reacomoda[çc][ãa]o|remarcad[ao]s?|remarca[çc][ãa]o|antecipad[ao]s?|antecipamos|adiad[ao]s?|adiamos|atrasad[ao]s?|atrasos?|novo hor[áa]rio|changed?|rescheduled|delayed)(?![\wÀ-ÿ])/i;
+  /\b(alterad[ao]s?|altera[çc][õo]es|altera[çc][ãa]o|alteramos|mudan[çc]as?|mudou|mudaram|mudamos|reprogramad[ao]s?|reprograma[çc][ãa]o|reprogramamos|reacomodad[ao]s?|reacomoda[çc][ãa]o|remarcad[ao]s?|remarca[çc][ãa]o|antecipad[ao]s?|antecipamos|adiad[ao]s?|adiamos|atrasad[ao]s?|atrasos?|novo hor[áa]rio|informa[çc][ãa]o importante sobre (o )?seu voo|changed?|rescheduled|delayed)(?![\wÀ-ÿ])/i;
 const CANCEL_WORDS = /cancelad[ao]|cancelamento|cancelamos|\bcancell?ed\b/i;
 const CONFIRMED_WORDS = /\bconfirmad[ao]s?\b/i;
 const TRIP_WORDS = /\b(voos?|v[ôo]os?|viage(m|ns)|passage(m|ns)|embarque|flights?)\b/i;
@@ -95,18 +95,40 @@ export function bodyDecision(text: string, tipo: MailClass = "other"): "candidat
   return n >= minimo ? "candidate" : "skip";
 }
 
+const CITA_MUDANCA =
+  /altera[çc][ãa]o (de|do|no) (voo|hor[áa]rio)|mudan[çc]a de hor[áa]rio|voo alterado/i;
+/** O fato, e não a regra da tarifa ("alteração de voo: taxa de…"). */
+const VOO_MUDOU =
+  /\bvoos?\b[^.!?\n]{0,40}(\b(foi|foram) (alterad|remarcad|reprogramad|reacomodad|adiad|antecipad)|\bmud(ou|aram)\b)/i;
+const HOUVE_MUDANCA =
+  /\bhouve (uma )?(altera[çc][ãa]o|mudan[çc]a)\b[^.!?\n]{0,40}(\bv[oô]o|\bhor[áa]rio|\bitiner[áa]rio)/i;
+
+const FATO = "cancel|alter[aou]|mudan|mudou|remarc|reprogram|reacomod|adiad|antecipad|atras";
+const VIAGEM = "(v[oô]o|viage|reserva|passage|trecho|hor[áa]rio|itiner[áa]rio)";
+const VOO_PERTO_DO_FATO = new RegExp(
+  `\\b${VIAGEM}[\\s\\S]{0,120}\\b(${FATO})|\\b(${FATO})[\\s\\S]{0,60}\\b${VIAGEM}`,
+  "i",
+);
+/**
+ * O corpo pode falar de mudança ou cancelamento do voo: precisa ser lido, mesmo com um
+ * voucher junto. Na dúvida, sim: o custo é uma leitura; o erro contrário perde a notícia.
+ */
+export const corpoFalaDoVoo = (text: string) => VOO_PERTO_DO_FATO.test(text);
+
 /** Tipo do e-mail, para a tela de revisão (remarcação e cancelamento viram propostas). */
 export function classify(subject: string, text: string): MailClass {
   const t = `${subject}\n${text.slice(0, 3000)}`;
   // Só pelo assunto: confirmações costumam citar a "política de cancelamento" no corpo.
   if (CANCEL_WORDS.test(subject)) return "cancellation";
   if (CHANGE_WORDS.test(subject)) return "change";
-  if (
-    /remarca[çc][ãa]o|altera[çc][ãa]o (de|do|no) (voo|hor[áa]rio)|mudan[çc]a de hor[áa]rio|voo alterado/i.test(
-      t,
-    )
-  )
-    return "change";
+  // A confirmação da compra cita no corpo as regras de alteração e remarcação da tarifa: ali
+  // só conta o fato. "Novo itinerário" e "e-ticket atualizado" já são outra coisa.
+  const compra =
+    (CONFIRMED_WORDS.test(subject) ||
+      /\b(confirma[çc][ãa]o|e-?ticket)(?![\wÀ-ÿ])/i.test(subject)) &&
+    !/\bnov[oa]\b|\batualizad[oa]/i.test(subject);
+  if (VOO_MUDOU.test(t) || HOUVE_MUDANCA.test(t)) return "change";
+  if (!compra && (CITA_MUDANCA.test(t) || /remarca[çc][ãa]o/i.test(t))) return "change";
   if (/reembolso|cr[ée]dito|voucher/i.test(subject)) return "credit";
   if (/check-?in|cart[ãa]o de embarque/i.test(subject)) return "checkin";
   if (BOOKING_WORDS.test(t)) return "confirmation";

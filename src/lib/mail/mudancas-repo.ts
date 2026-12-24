@@ -4,41 +4,29 @@ import { registrarFalha } from "@/lib/falhas";
 import type { NotifyEvent } from "@/lib/notify/events";
 import { rascunhoGuardado, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { listTrips, ultimasMudancas } from "@/lib/trips/repo";
+import { COLUNAS_DO_CANDIDATO, passagensDe, type Achado } from "./candidatos";
 import { decideCandidates } from "./dedupe";
+import { doisBilhetes } from "./dois-bilhetes";
 import {
   eventoDaMudanca,
   mudancasDeVoo,
   novasParaAvisar,
   type EmailImportado,
-  type EmailPendente,
   type MudancaDeVoo,
 } from "./mudancas";
 import { syncFoundEvent } from "./scan";
 
 type Viagens = { bookings: BookingRow[]; flights: FlightRow[] };
-type Achado = EmailPendente & { criadoEm: string };
-
-/** Sem os tipos do banco, o vínculo pode vir como lista ou como uma linha só. */
-function classeDe(mensagem: unknown): string | null {
-  const linha = Array.isArray(mensagem) ? mensagem[0] : mensagem;
-  return (linha as { class?: string | null } | null)?.class ?? null;
-}
 
 /** O que a pessoa ainda não conferiu na importação do Gmail. */
 async function pendentes(client: SupabaseClient, userId: string): Promise<Achado[]> {
   const { data, error } = await client
     .from("import_candidates")
-    .select("id, received_at, created_at, draft, mail_messages(class)")
+    .select(COLUNAS_DO_CANDIDATO)
     .eq("user_id", userId)
     .eq("status", "pending");
   if (error) throw new Error(`import_candidates: ${error.message}`);
-  return (data ?? []).map((c) => ({
-    id: String(c.id),
-    receivedAt: String(c.received_at ?? ""),
-    criadoEm: String(c.created_at),
-    draft: rascunhoGuardado(c.draft),
-    classe: classeDe(c.mail_messages),
-  }));
+  return passagensDe(data ?? []);
 }
 
 /** Os e-mails que a pessoa já importou, para um aviso mais velho não voltar atrás. */
@@ -75,11 +63,14 @@ async function decidir(
   const decisions = decideCandidates({ candidates, ...viagens, alteradaEm });
   return {
     decisions,
-    mudancas: mudancasDeVoo({ decisions, candidates, ...viagens, alteradaEm, importados, now }),
+    mudancas: [
+      ...mudancasDeVoo({ decisions, candidates, ...viagens, alteradaEm, importados, now }),
+      ...doisBilhetes({ decisions, candidates, ...viagens, now }),
+    ],
   };
 }
 
-/** Voos cadastrados que um e-mail pendente diz que mudaram, para "Precisa de você". */
+/** Voos que um e-mail pendente diz que mudaram, e bilhetes em dobro, para "Precisa de você". */
 export async function mudancasPendentes(
   client: SupabaseClient,
   userId: string,
@@ -96,8 +87,9 @@ const desde = (dias: number, now: string) =>
 
 /**
  * Avisos do que a leitura automática achou nos últimos 2 dias, por pessoa: um por voo que
- * mudou ou foi cancelado e um "Passagens novas no Gmail" por leitura terminada. A mudança
- * não espera a leitura terminar: com a fila no teto do dia, isso levaria dias.
+ * mudou, foi cancelado ou tem dois bilhetes, e um "Passagens novas no Gmail" por leitura
+ * terminada. A mudança não espera a leitura terminar: com a fila no teto do dia, isso
+ * levaria dias.
  */
 export async function avisosDoGmail(
   admin: SupabaseClient,

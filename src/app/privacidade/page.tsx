@@ -42,8 +42,9 @@ export default function PrivacidadePage() {
         Ele não envia, apaga nem altera nada no seu e-mail. Ele procura apenas e-mails de companhias
         aéreas, agências e programas de milhas. Só lê o conteúdo dos que parecem passagens, extrai
         voo, horário, localizador e valor, e mostra tudo para você revisar antes de importar. O
-        conteúdo do e-mail não é guardado. Ficam só os dados da passagem e, de cada e-mail lido, o
-        identificador, a data, o domínio do remetente e o resultado da leitura.
+        conteúdo do e-mail não é guardado. Ficam só os dados da passagem ou do voucher (valor,
+        número e validade) e, de cada e-mail lido, o identificador, a data, o domínio do remetente e
+        o resultado da leitura.
       </p>
       <p className={p}>
         O uso e a transferência, para qualquer outro app, de informações recebidas das APIs do

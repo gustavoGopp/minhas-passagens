@@ -1,9 +1,9 @@
 import "server-only";
-import type { Candidate } from "@/lib/mail/dedupe";
+import { COLUNAS_DO_CANDIDATO, passagensDe, type Achado } from "@/lib/mail/candidatos";
 import { advanceScan, latestScan, RUNNING_STATUSES, scanCounts, startScan } from "@/lib/mail/scan";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { exigir } from "@/lib/supabase/exigir";
-import { rascunhoGuardado } from "@/lib/trips/draft";
+import { voucherGuardado, type Voucher } from "@/lib/mail/voucher";
 
 // Importação do Gmail, do lado do servidor. As tabelas da busca e dos candidatos
 // só são gravadas pelo servidor (docs/regras-de-acesso.md), por isso usam a chave
@@ -71,20 +71,21 @@ export async function cancelarBusca(userId: string) {
   );
 }
 
-export async function candidatosPendentes(userId: string): Promise<Candidate[]> {
-  const data = exigir(
-    await createSupabaseAdminClient()
-      .from("import_candidates")
-      .select("id, received_at, draft")
-      .eq("user_id", userId)
-      .eq("status", "pending"),
-    "Falha ao ler as passagens encontradas",
+async function pendentes(userId: string) {
+  return (
+    exigir(
+      await createSupabaseAdminClient()
+        .from("import_candidates")
+        .select(COLUNAS_DO_CANDIDATO)
+        .eq("user_id", userId)
+        .eq("status", "pending"),
+      "Falha ao ler as passagens encontradas",
+    ) ?? []
   );
-  return (data ?? []).map((c) => ({
-    id: c.id as string,
-    receivedAt: (c.received_at as string) ?? "",
-    draft: rascunhoGuardado(c.draft),
-  }));
+}
+
+export async function candidatosPendentes(userId: string): Promise<Achado[]> {
+  return passagensDe(await pendentes(userId));
 }
 
 /** Registra a decisão sobre um candidato (importado ou descartado). */
@@ -105,14 +106,64 @@ export async function marcarCandidato(
   );
 }
 
+/** Descarta as passagens que sobraram. Os vouchers continuam esperando em Créditos. */
 export async function descartarPendentes(userId: string) {
   exigir(
     await createSupabaseAdminClient()
       .from("import_candidates")
       .update({ status: "dismissed", decided_at: new Date().toISOString() })
       .eq("user_id", userId)
-      .eq("status", "pending"),
+      .eq("status", "pending")
+      .is("draft->voucher", null),
     "Falha ao descartar as passagens encontradas",
+  );
+}
+
+/** Descarta só estes candidatos, se ainda estiverem pendentes. */
+export async function descartarCandidatos(userId: string, ids: string[]) {
+  // Em partes: a lista vai no endereço da chamada, que tem tamanho máximo.
+  for (let i = 0; i < ids.length; i += 100)
+    exigir(
+      await createSupabaseAdminClient()
+        .from("import_candidates")
+        .update({ status: "dismissed", decided_at: new Date().toISOString() })
+        .eq("user_id", userId)
+        .eq("status", "pending")
+        .in("id", ids.slice(i, i + 100)),
+      "Falha ao limpar as passagens encontradas",
+    );
+}
+
+/**
+ * Tira o voucher da espera e o devolve, só para o primeiro clique: dois ao mesmo tempo não
+ * criam dois créditos. Fica "dismissed" porque "imported" sem passagem é passagem apagada.
+ */
+export async function tomarVoucher(userId: string, candidateId: string): Promise<Voucher | null> {
+  const data = exigir(
+    await createSupabaseAdminClient()
+      .from("import_candidates")
+      .update({ status: "dismissed", decided_at: new Date().toISOString() })
+      .eq("id", candidateId)
+      .eq("user_id", userId)
+      .eq("status", "pending")
+      .not("draft->voucher", "is", null)
+      .select("draft"),
+    "Falha ao confirmar o voucher",
+  );
+  return voucherGuardado(data?.[0]?.draft);
+}
+
+/** O crédito não foi gravado: o voucher volta a esperar. */
+export async function devolverVoucher(userId: string, candidateId: string) {
+  exigir(
+    await createSupabaseAdminClient()
+      .from("import_candidates")
+      .update({ status: "pending", decided_at: null })
+      .eq("id", candidateId)
+      .eq("user_id", userId)
+      .eq("status", "dismissed")
+      .not("draft->voucher", "is", null),
+    "Falha ao devolver o voucher à lista",
   );
 }
 

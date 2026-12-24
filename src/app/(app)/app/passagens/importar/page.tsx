@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { Esperando, acaoDeLinha, Estado, SectionTitle, Voltar } from "@/components/ui";
+import { button, Esperando, acaoDeLinha, Estado, SectionTitle, Voltar } from "@/components/ui";
+import { PendingButton } from "@/components/pending-button";
 import { GastoDaIA } from "@/components/gasto-da-ia";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { MENSAGEM_DO_TETO } from "@/lib/extract/consumo";
@@ -11,7 +12,9 @@ import {
   type Candidate,
   type CandidateDecision,
 } from "@/lib/mail/dedupe";
+import { COLUNAS_DO_CANDIDATO, passagensDe, type Achado } from "@/lib/mail/candidatos";
 import { gmailLink } from "@/lib/mail/gmail";
+import { idsQueJaPassaram } from "@/lib/mail/passadas";
 import { latestScan, RUNNING_STATUSES, scanCounts } from "@/lib/mail/scan";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -20,11 +23,10 @@ import {
   vistaDoCandidato,
   resumoDaRevisao,
 } from "@/lib/mail/revisao";
-import { rascunhoGuardado } from "@/lib/trips/draft";
 import { listTrips, ultimasMudancas } from "@/lib/trips/repo";
 import { Confirmar, FaltaAnthropic, Ocioso, SemGmail, Varrendo } from "./_partes/blocos";
 import { motivoDaBuscaParada } from "./_partes/busca-parada";
-import { dismissPendingAction } from "./actions";
+import { dismissPendingAction, limparPassadasAction } from "./actions";
 import { ImportForm, type CandidateView } from "./import-form";
 
 export const metadata = { title: "Importar do Gmail" };
@@ -62,7 +64,7 @@ const ddmmyyyy = (iso: string | null) =>
   iso ? iso.slice(0, 10).split("-").reverse().join("/") : "—";
 
 function view(
-  c: Candidate & { messageId: string | null },
+  c: Achado,
   d: CandidateDecision | undefined,
   /** O e-mail entrou na linha de outra passagem deste lote (não está "já cadastrada"). */
   juntoComOutraLinha: boolean,
@@ -114,17 +116,12 @@ async function carregar(userId: string) {
     latestScan(supabase, userId),
     supabase
       .from("import_candidates")
-      .select("id, received_at, draft, mail_messages(provider_message_id)")
+      .select(COLUNAS_DO_CANDIDATO)
       .eq("user_id", userId)
       .eq("status", "pending")
       .order("received_at", { ascending: false }),
   ]);
-  const candidates = (pending.data ?? []).map((c) => ({
-    id: c.id as string,
-    receivedAt: (c.received_at as string) ?? "",
-    draft: rascunhoGuardado(c.draft),
-    messageId: c.mail_messages?.provider_message_id ?? null,
-  }));
+  const candidates = passagensDe(pending.data ?? []);
   const counts = scan ? await scanCounts(supabase, scan.id) : null;
   return {
     account,
@@ -177,18 +174,13 @@ async function ImportState() {
   );
 }
 
-async function Review({
-  userId,
-  candidates,
-}: {
-  userId: string;
-  candidates: (Candidate & { messageId: string | null })[];
-}) {
+async function Review({ userId, candidates }: { userId: string; candidates: Achado[] }) {
   const [trips, alteradaEm] = await Promise.all([listTrips(userId), ultimasMudancas(userId)]);
   const decisions = decideCandidates({ candidates, ...trips, alteradaEm });
   const decisaoDe = new Map(decisions.map((d) => [d.id, d]));
   const ids = new Set(candidates.map((c) => c.id));
-  const items = candidates.map((c) => {
+  const passadas = idsQueJaPassaram(decisions, candidates, new Date().toISOString());
+  const todas = candidates.map((c) => {
     const d = decisaoDe.get(c.id);
     const outra = d?.coveredBy ? decisaoDe.get(d.coveredBy) : undefined;
     const cadastrada = trips.bookings.find((b) => b.id === d?.bookingId);
@@ -200,27 +192,53 @@ async function Review({
       cadastrada,
     );
   });
+  const items = todas.filter((i) => !passadas.has(i.id));
+  const jaPassaram = todas
+    .filter((i) => passadas.has(i.id))
+    .map((i) => ({ ...i, desmarcada: true }));
   const count = (k: CandidateView["kind"]) => items.filter((i) => i.kind === k).length;
   return (
     <section aria-labelledby="revisar" className="flex flex-col gap-3">
       <SectionTitle id="revisar">
-        {resumoDaRevisao({
-          new: count("new"),
-          update: count("update"),
-          cancel: count("cancel"),
-          duplicate: count("duplicate"),
-          junto: count("junto"),
-        })}
+        {items.length
+          ? resumoDaRevisao({
+              new: count("new"),
+              update: count("update"),
+              cancel: count("cancel"),
+              duplicate: count("duplicate"),
+              junto: count("junto"),
+            })
+          : "Nenhuma viagem pela frente para conferir"}
       </SectionTitle>
-      <p className="text-texto-medio">
-        Confira e desmarque o que não quiser. As já cadastradas, as canceladas e as que tiram trecho
-        de uma passagem sua vêm desmarcadas.
-      </p>
-      <ImportForm items={items} />
+      {items.length ? (
+        <p className="text-texto-medio">
+          Confira e desmarque o que não quiser. As já cadastradas, as canceladas e as que tiram
+          trecho de uma passagem sua vêm desmarcadas.
+        </p>
+      ) : null}
+      <ImportForm items={items} jaPassaram={jaPassaram} />
+      {jaPassaram.length ? (
+        <form action={limparPassadasAction}>
+          {jaPassaram.map((i) => (
+            <input key={i.id} type="hidden" name="passada" value={i.id} />
+          ))}
+          <PendingButton
+            className={button.secondary}
+            pendingLabel="Limpando…"
+            confirm={`Tirar da lista ${jaPassaram.length === 1 ? "o e-mail de viagem que já passou" : `os ${jaPassaram.length} e-mails de viagens que já passaram`}? Não dá para desfazer. Nada muda nas suas passagens nem no Gmail.`}
+          >
+            Limpar as que já passaram
+          </PendingButton>
+        </form>
+      ) : null}
       <form action={dismissPendingAction}>
-        <button type="submit" className={acaoDeLinha}>
+        <PendingButton
+          className={acaoDeLinha}
+          pendingLabel="Descartando…"
+          confirm="Descartar tudo o que está nesta lista, inclusive viagens pela frente? Não dá para desfazer."
+        >
           Descartar todas as que sobraram
-        </button>
+        </PendingButton>
       </form>
     </section>
   );

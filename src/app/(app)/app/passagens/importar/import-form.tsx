@@ -1,6 +1,6 @@
 "use client";
 import { useActionState } from "react";
-import { acaoDeLinha, button, Estado } from "@/components/ui";
+import { Abridor, acaoDeLinha, button, Estado } from "@/components/ui";
 import { resultadoDaImportacao } from "@/lib/mail/revisao";
 import { importCandidatesAction, type ImportState } from "./actions";
 
@@ -44,69 +44,31 @@ const KIND: Record<CandidateView["kind"], string> = {
  * cancelamentos vêm marcados; as já cadastradas, os e-mails juntados a outra linha e as
  * novas que já chegam canceladas, não.
  */
-export function ImportForm({ items }: { items: CandidateView[] }) {
+export function ImportForm({
+  items,
+  jaPassaram,
+}: {
+  items: CandidateView[];
+  /** Viagens que já passaram: recolhidas e desmarcadas. */
+  jaPassaram: CandidateView[];
+}) {
   const [state, action, pending] = useActionState<ImportState, FormData>(
     importCandidatesAction,
     {},
   );
   return (
     <form action={action} className="flex flex-col gap-3">
-      <ul className="divide-linha border-linha flex flex-col divide-y border-y">
-        {items.map((c) => (
-          <li key={c.id} className="flex flex-col py-2">
-            <label
-              htmlFor={`c-${c.id}`}
-              className="grid min-h-11 cursor-pointer grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 py-1"
-            >
-              <input
-                id={`c-${c.id}`}
-                type="checkbox"
-                name="candidate"
-                value={c.id}
-                defaultChecked={c.kind !== "duplicate" && c.kind !== "junto" && !c.desmarcada}
-                className="accent-marca mt-1 h-5 w-5"
-              />
-              <span className="flex flex-col gap-0.5">
-                <span className="font-placa text-texto-forte text-lg font-semibold">{c.rota}</span>
-                <span className="text-texto-forte">{c.quando}</span>
-                <span className="text-apagado text-sm">{c.apoio}</span>
-                <span className="text-apagado text-sm">
-                  <span className="text-texto-medio font-medium">{c.junto ?? KIND[c.kind]}</span>,
-                  e-mail de {c.receivedOn}
-                  {c.emails > 1 ? ` (junta ${c.emails} e-mails desta passagem)` : null}
-                </span>
-              </span>
-            </label>
-            {c.mudancas.length ? (
-              <ul className="text-texto-medio flex flex-col gap-0.5 pl-8 text-sm">
-                {c.mudancas.map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-            ) : null}
-            {c.pergunta ? (
-              <span className="pl-8">
-                <Estado tom="confira">{c.pergunta} Se sim, marque esta linha.</Estado>
-              </span>
-            ) : null}
-            {c.warning ? (
-              <span className="pl-8">
-                <Estado tom="confira">{c.warning}</Estado>
-              </span>
-            ) : null}
-            {c.gmailUrl ? (
-              <a
-                className={`${acaoDeLinha} self-start pl-8`}
-                href={c.gmailUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Abrir no Gmail <span aria-hidden>›</span>
-              </a>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+      {items.length ? <Linhas items={items} /> : null}
+      {jaPassaram.length ? (
+        <details className="group">
+          <Abridor>Já passaram ({jaPassaram.length})</Abridor>
+          <p className="text-texto-medio pb-2">
+            Viagens que já aconteceram. Marque só se quiser guardar alguma, por exemplo para somar
+            em Gastos.
+          </p>
+          <Linhas items={jaPassaram} />
+        </details>
+      ) : null}
       {state.errors?.length ? (
         <p role="alert" className="text-erro">
           Não deu para importar: {state.errors.join("; ")}. Cadastre essas à mão em Nova passagem.
@@ -129,5 +91,66 @@ export function ImportForm({ items }: { items: CandidateView[] }) {
         {pending ? "Importando…" : "Importar marcadas"}
       </button>
     </form>
+  );
+}
+
+function Linhas({ items }: { items: CandidateView[] }) {
+  return (
+    <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+      {items.map((c) => (
+        <li key={c.id} className="flex flex-col py-2">
+          <label
+            htmlFor={`c-${c.id}`}
+            className="grid min-h-11 cursor-pointer grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 py-1"
+          >
+            <input
+              id={`c-${c.id}`}
+              type="checkbox"
+              name="candidate"
+              value={c.id}
+              defaultChecked={c.kind !== "duplicate" && c.kind !== "junto" && !c.desmarcada}
+              className="accent-marca mt-1 h-5 w-5"
+            />
+            <span className="flex flex-col gap-0.5">
+              <span className="font-placa text-texto-forte text-lg font-semibold">{c.rota}</span>
+              <span className="text-texto-forte">{c.quando}</span>
+              <span className="text-apagado text-sm">{c.apoio}</span>
+              <span className="text-apagado text-sm">
+                <span className="text-texto-medio font-medium">{c.junto ?? KIND[c.kind]}</span>,
+                e-mail de {c.receivedOn}
+                {c.emails > 1 ? ` (junta ${c.emails} e-mails desta passagem)` : null}
+              </span>
+            </span>
+          </label>
+          {c.mudancas.length ? (
+            <ul className="text-texto-medio flex flex-col gap-0.5 pl-8 text-sm">
+              {c.mudancas.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          ) : null}
+          {c.pergunta ? (
+            <span className="pl-8">
+              <Estado tom="confira">{c.pergunta} Se sim, marque esta linha.</Estado>
+            </span>
+          ) : null}
+          {c.warning ? (
+            <span className="pl-8">
+              <Estado tom="confira">{c.warning}</Estado>
+            </span>
+          ) : null}
+          {c.gmailUrl ? (
+            <a
+              className={`${acaoDeLinha} self-start pl-8`}
+              href={c.gmailUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Abrir no Gmail <span aria-hidden>›</span>
+            </a>
+          ) : null}
+        </li>
+      ))}
+    </ul>
   );
 }

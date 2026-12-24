@@ -2235,6 +2235,150 @@ test("Precisa de você: duas idas na semana e voo mudado por e-mail", async ({
   await expect(page.getByText("Falta trecho")).toHaveCount(0);
 });
 
+// Apoio (não é cenário de aceitação): quinta entrega, "passagens sempre certas".
+test("Passagens sempre certas: mudança sem código, dois bilhetes, já passaram e voucher", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  const celular = info.project.name.startsWith("celular");
+  const conta = await db
+    .from("mail_accounts")
+    .insert({ user_id: ana.id, provider: "gmail", status: "active" });
+  if (conta.error) throw conta.error;
+  // No app, sem código, como fica a compra feita em agência.
+  for (const [origem, destino, partidaUtc] of [
+    ["SDU", "CGH", emDias(20, 6)],
+    ["CGH", "SDU", emDias(24, 20)],
+  ]) {
+    const id = await semearVoo(ana, { localizador: "", origem, destino, partidaUtc });
+    const r = await db
+      .from("bookings")
+      .update({ locator: null, airline: "AD", seller: "Decolar", channel: "agency" })
+      .eq("id", id);
+    if (r.error) throw r.error;
+  }
+  let n = 0;
+  const chega = async (classe: string, draft: object, recebido = emDias(0, 9)) => {
+    const m = await db
+      .from("mail_messages")
+      .insert({
+        user_id: ana.id,
+        provider_message_id: `certas-${ana.id.slice(0, 8)}-${++n}`,
+        status: "extracted",
+        class: classe,
+      })
+      .select("id")
+      .single();
+    if (m.error) throw m.error;
+    const c = await db
+      .from("import_candidates")
+      .insert({ user_id: ana.id, message_id: m.data.id, received_at: recebido, draft });
+    if (c.error) throw c.error;
+  };
+  const passagem = (
+    [origin, destination, dias, hora]: [string, string, number, string],
+    campos: object = {},
+  ) => ({
+    locator: "",
+    airline: "AD",
+    seller: "",
+    channel: "airline",
+    amount: "",
+    currency: "BRL",
+    miles: "",
+    taxes: "",
+    purchased_on: "",
+    tag: "personal",
+    status: "active",
+    source: "email",
+    notes: "",
+    ...campos,
+    legs: [
+      {
+        airline: "AD",
+        flight_number: "",
+        origin,
+        destination,
+        departure_local: `${emDias(dias, 9).slice(0, 10)}T${hora}`,
+        arrival_local: "",
+        passenger: "",
+      },
+    ],
+  });
+  await chega("change", passagem(["SDU", "CGH", 20, "12:55"], { locator: "TESTE1" }));
+  await chega(
+    "confirmation",
+    passagem(["CGH", "SDU", 24, "20:00"], {
+      locator: "TESTE2",
+      seller: "Trip.com",
+      channel: "agency",
+      amount: "256,17",
+    }),
+  );
+  for (const dias of [-30, -60])
+    await chega("confirmation", passagem(["SDU", "CGH", dias, "07:00"]), emDias(dias - 5, 9));
+  await chega("credit", {
+    voucher: {
+      companhia: "Azul",
+      numero: "100000000000000001",
+      valorCents: 20000,
+      emitidoEm: diaDaqui(-10),
+      validade: diaDaqui(80),
+      reserva: "TESTE1",
+    },
+  });
+  await entrar(context, ana, baseURL!);
+
+  // Todos os avisos, na tela que mostra a lista inteira.
+  await page.goto("/app/avisos");
+  const main = page.getByRole("main");
+  await expect(main).toContainText(/Seu voo mudou\? SDU → CGH.*às 06:00\. Depois: .* às 12:55\./);
+  await expect(main).toContainText(
+    /Dois bilhetes pagos para o mesmo voo\? CGH → SDU.*Decolar \(R\$\s450,00\) e Trip\.com \(R\$\s256,17\)/,
+  );
+  await expect(main).toContainText(/Voucher Azul de R\$\s200,00, vale até .*: guarde em Créditos/);
+  await conferirTela(page, info, "avisos-sempre-certas");
+
+  // Importar: as que já passaram ficam recolhidas, desmarcadas, e saem sem levar as outras.
+  await page.goto("/app/passagens/importar");
+  const passaram = page.locator("details", { hasText: "Já passaram (2)" });
+  await expect(passaram.getByRole("checkbox")).toHaveCount(0); // recolhido
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+  await expect(page.getByText(/antes .* às 06:00; depois .* às 12:55/)).toBeVisible();
+  await passaram.locator("summary").click();
+  await expect(passaram.getByRole("checkbox")).toHaveCount(2);
+  for (const caixa of await passaram.getByRole("checkbox").all())
+    await expect(caixa).not.toBeChecked();
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "importar-ja-passaram");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "Limpar as que já passaram" }).click();
+  await expect(page.getByText(/Já passaram/)).toHaveCount(0);
+  await expect(page.getByRole("checkbox")).toHaveCount(2);
+
+  // Confirmar a mudança: o voo passa para 12:55 e o aviso some.
+  await page.getByRole("checkbox", { name: /SDU → CGH/ }).check();
+  await page.getByRole("button", { name: "Importar marcadas" }).click();
+  await expect(page.getByRole("status")).toContainText("1 remarcação");
+  await page.goto("/app/avisos");
+  await expect(main).toContainText("Dois bilhetes pagos");
+  await expect(main).not.toContainText("Seu voo mudou");
+
+  // Créditos: o voucher só entra no saldo depois de confirmado.
+  await page.goto("/app/creditos");
+  const vouchers = page.getByRole("region", { name: "Vouchers no seu e-mail" });
+  await expect(vouchers).toContainText("Vale até");
+  await expect(page.getByRole("region", { name: "Para usar" })).toContainText("Nenhum crédito");
+  if (celular) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "creditos-com-voucher");
+  await vouchers.getByRole("button", { name: "Guardar em Créditos" }).click();
+  await expect(vouchers).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Para usar" })).toContainText("R$ 200,00");
+});
+
 // Apoio (não é cenário de aceitação): o aviso de "salvo" depois de salvar.
 test("Aviso de salvo: passagem e monitor", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
