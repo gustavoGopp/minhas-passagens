@@ -1,6 +1,7 @@
 "use client";
 import { useActionState, useState, type ReactNode } from "react";
 import { AvisoSalvo } from "@/components/aviso-salvo";
+import { semApagar } from "@/components/sem-apagar";
 import { button, campo, Marcar, rotulo, Abridor } from "@/components/ui";
 import type { Profile } from "@/lib/profiles/repo";
 import { saveProfileAction, type ProfileFormState } from "./actions";
@@ -45,7 +46,7 @@ export function ProfileForm({
     {},
   );
   return (
-    <form action={action} className="flex flex-col gap-8">
+    <form {...semApagar(action)} className="flex flex-col gap-8">
       <Grupo id="voce" titulo="Você">
         <label className={rotulo}>
           Nome

@@ -1,5 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
+import { semApagar } from "@/components/sem-apagar";
 import { button } from "@/components/ui";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import type { MonitorInput } from "@/lib/prices/schema";
@@ -36,7 +37,7 @@ export function MonitorForm({
   const mudar: Mudar = (k, v) => setR((p) => ({ ...p, [k]: v }));
 
   return (
-    <form action={action} className="flex flex-col gap-5">
+    <form {...semApagar(action)} className="flex flex-col gap-5">
       <input type="hidden" name="id" value={id ?? ""} />
       <input type="hidden" name="payload" value={JSON.stringify(monitorDo(r))} />
       {/* O servidor relê os valores como digitados e recusa o que não for valor em reais. */}

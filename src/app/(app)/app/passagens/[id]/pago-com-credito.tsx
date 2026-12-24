@@ -1,5 +1,6 @@
 "use client";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { semApagar } from "@/components/sem-apagar";
 import { AvisoSalvo } from "@/components/aviso-salvo";
 import { PendingButton } from "@/components/pending-button";
 import { acaoDeLinha, button, SectionTitle, Abridor } from "@/components/ui";
@@ -74,13 +75,22 @@ export function PagoComCredito({
 }
 
 function Formulario({ bookingId, opcoes }: { bookingId: string; opcoes: OpcaoDeCredito[] }) {
-  const [state, action, pending] = useActionState<CreditFormState, FormData>(usarCreditoAction, {});
-  const [escolhido, setEscolhido] = useState(opcoes[0].id);
-  const sugerido = opcoes.find((o) => o.id === escolhido)?.sugerido ?? "";
+  const form = useRef<HTMLFormElement>(null);
+  const [id, setEscolhido] = useState(opcoes[0].id);
+  // O crédito gasto até o fim sai da lista: vale o primeiro que sobrou.
+  const { id: escolhido, sugerido } = opcoes.find((o) => o.id === id) ?? opcoes[0];
+  const [state, action, pending] = useActionState<CreditFormState, FormData>(async (antes, fd) => {
+    const r = await usarCreditoAction(antes, fd);
+    if (r.ok) {
+      form.current?.reset();
+      setEscolhido(opcoes[0].id);
+    }
+    return r;
+  }, {});
   return (
     <details className="group">
       <Abridor>Paguei com crédito</Abridor>
-      <form action={action} className="flex flex-col gap-4 pt-2">
+      <form ref={form} {...semApagar(action)} className="flex flex-col gap-4 pt-2">
         <input type="hidden" name="booking_id" value={bookingId} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className={label}>
@@ -102,7 +112,7 @@ function Formulario({ bookingId, opcoes }: { bookingId: string; opcoes: OpcaoDeC
           <label className={label}>
             Valor usado (R$)
             <input
-              key={escolhido}
+              key={`${escolhido}:${sugerido}`}
               id="valor-usado"
               className={input}
               name="amount"
