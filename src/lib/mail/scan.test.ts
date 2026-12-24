@@ -15,7 +15,7 @@ vi.mock("@/lib/integrations/repo", () => ({
 const registrarFalha = vi.fn();
 vi.mock("@/lib/falhas", () => ({ registrarFalha: (...a: unknown[]) => registrarFalha(...a) }));
 
-const { advanceRunningScans, advanceScan, syncAccounts } = await import("./scan");
+const { advanceRunningScans, advanceScan, startScan, syncAccounts } = await import("./scan");
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64url");
 const META: Record<string, { from: string; subject: string; unsub?: boolean }> = {
@@ -411,6 +411,60 @@ describe("sincronização contínua", () => {
       await advanceRunningScans(db.client(), Date.now() + 5_000, semNovos);
       expect(db.rows("mail_scans").at(-1)?.status).toBe("error");
       expect(db.rows("mail_messages").at(-1)).toMatchObject({ status: "candidate", attempts: 0 });
+
+      // Antes de 3 horas, espera. Depois, é retomado e lido.
+      const parou = db.rows("mail_scans").at(-1)!;
+      parou.updated_at = "2026-11-10T11:00:00.000Z";
+      db.rows("mail_accounts")[0].last_sync_at = null;
+      expect(await sincronizar()).toEqual({ synced: 1, found: 0 });
+      parou.updated_at = "2026-11-10T08:00:00.000Z";
+      db.rows("mail_accounts")[0].last_sync_at = null;
+      expect(await sincronizar()).toEqual({ synced: 1, found: 1 });
+      extract.mockResolvedValue({
+        ok: true,
+        data: { bookings: [], warnings: [] },
+        avisos: [],
+        chamadas: [],
+      });
+      await advanceRunningScans(db.client(), Date.now() + 5_000, semNovos);
+      expect(statusOf("m5")).toBe("not_booking");
+    });
+
+    it("cancelar enquanto a IA responde 'chave recusada' continua cancelado", async () => {
+      account();
+      const id = parada({ status: "processing" }, "m5");
+      db.rows("mail_messages").at(-1)!.status = "candidate";
+      const linha = db.rows("mail_scans").find((s) => s.id === id)!;
+      extract.mockImplementation(async () => {
+        linha.status = "cancelled";
+        return { ok: false, error: "Sua chave da Anthropic foi recusada.", chamadas: [] };
+      });
+      await advanceRunningScans(db.client(), Date.now() + 5_000, semNovos);
+      expect(linha.status).toBe("cancelled");
+    });
+
+    it("e-mail cuja leitura caiu no meio não fica preso quando a leitura fecha", async () => {
+      account();
+      const id = parada({ status: "filtering" }, "m5");
+      const m = db.rows("mail_messages").at(-1)!;
+      Object.assign(m, { status: "processing", attempts: 1, updated_at: new Date().toISOString() });
+      await advanceRunningScans(db.client(), Date.now() + 5_000, semNovos);
+      expect(db.rows("mail_scans").find((s) => s.id === id)?.status).toBe("processing");
+      // Numa leitura que já fechou, a retomada leva junto.
+      db.rows("mail_scans").find((s) => s.id === id)!.status = "review";
+      db.rows("mail_scans").find((s) => s.id === id)!.updated_at = "2026-11-01T00:00:00Z";
+      expect(await sincronizar()).toEqual({ synced: 1, found: 1 });
+      expect(scanDe("m5")).not.toBe(id);
+    });
+
+    it("a busca completa nova leva o que ficou na fila de qualquer leitura parada", async () => {
+      account();
+      parada({ status: "error", kind: "full" }, "m5");
+      parada({ status: "cancelled" }, "m6");
+      await startScan(db.client(), "u1");
+      const nova = db.rows("mail_scans").at(-1)!;
+      expect(nova.status).toBe("listing");
+      expect(["m5", "m6"].map(scanDe)).toEqual([nova.id, nova.id]);
     });
   });
 

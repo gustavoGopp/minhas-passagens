@@ -66,6 +66,9 @@ export interface ScanRow {
   finished_at: string | null;
 }
 
+/** E-mail ainda sem resposta. "processing" numa leitura parada é uma queda no meio. */
+const NA_FILA = ["listed", "candidate", "processing"];
+
 const SCAN_COLS =
   "id, user_id, kind, status, query_index, page_token, last_error, created_at, confirmed_at, finished_at";
 /** Mensagens "processing" paradas há mais que isto voltam para a fila (queda no meio). */
@@ -102,9 +105,24 @@ export async function startScan(admin: SupabaseClient, userId: string): Promise<
       });
     return;
   }
-  const { error } = await admin.from("mail_scans").insert({ user_id: userId, status: "listing" });
-  if (error && !/duplicate key/i.test(error.message))
-    throw new Error(`mail_scans: ${error.message}`);
+  const { data, error } = await admin
+    .from("mail_scans")
+    .insert({ user_id: userId, status: "listing" })
+    .select("id")
+    .single();
+  if (error && /duplicate key/i.test(error.message)) return;
+  if (error || !data) throw new Error(`mail_scans: ${error?.message}`);
+  // O que ficou na fila de leituras paradas entra nesta: a busca não lista de novo o que já
+  // foi visto, e aqui o custo passa pela confirmação da pessoa.
+  exigir(
+    await admin
+      .from("mail_messages")
+      .update({ scan_id: data.id })
+      .eq("user_id", userId)
+      .in("status", NA_FILA)
+      .neq("scan_id", data.id),
+    "mail_messages",
+  );
 }
 
 async function setScan(admin: SupabaseClient, id: string, patch: Partial<ScanRow>) {
@@ -216,7 +234,7 @@ export async function advanceScan(
   } catch (e) {
     // Só o acesso encerrado para a leitura. Google fora do ar: a fila espera a próxima rodada.
     if (!(e instanceof OAuthError && e.revoked)) throw e;
-    await setScan(admin, scan.id, {
+    await mudarEtapa(admin, scan.id, scan.status, {
       status: "error",
       last_error: (e as Error).message.slice(0, 300),
     });
@@ -259,7 +277,8 @@ export async function advanceScan(
       if (await filtrarLote(admin, scan.id, token, f, falharam, () => clock() >= deadline)) {
         const counts = await scanCounts(admin, scan.id);
         // Sincronização: o dono já autorizou a leitura automática; varredura cheia pede confirmação.
-        const temCandidato = (counts.candidate ?? 0) > 0;
+        // "processing" é leitura que caiu no meio: a etapa da IA a devolve à fila.
+        const temCandidato = (counts.candidate ?? 0) + (counts.processing ?? 0) > 0;
         const seguinte = scan.kind === "sync" ? "processing" : "awaiting_confirmation";
         const nova = temCandidato
           ? (await mudarEtapa(admin, scan.id, "filtering", { status: seguinte })) && seguinte
@@ -274,7 +293,7 @@ export async function advanceScan(
     if (status === "processing") {
       const apiKey = await getDecryptedKeyWith(admin, scan.user_id, "anthropic").catch(() => null);
       if (!apiKey) {
-        await setScan(admin, scan.id, {
+        await mudarEtapa(admin, scan.id, "processing", {
           status: "error",
           last_error: "Falta a chave da Anthropic em Integrações.",
         });
@@ -507,10 +526,12 @@ async function processMessage(
     await registrarChamadas(scan.user_id, origem, r.chamadas, admin, reserva);
     if (!r.ok) {
       // Chave recusada ou sem crédito: para a varredura em vez de errar cada e-mail. Este
-      // volta para a fila, sem gastar tentativa, e é retomado depois (retomarParadas).
+      // volta para a fila, sem gastar tentativa, para a próxima leitura (retomarParadas ou
+      // uma busca completa nova).
       if (/chave|créditos/i.test(r.error)) {
         await done(naFila);
-        await setScan(admin, scan.id, { status: "error", last_error: r.error.slice(0, 300) });
+        const erro = { status: "error" as const, last_error: r.error.slice(0, 300) };
+        await mudarEtapa(admin, scan.id, "processing", erro);
         return "stop";
       }
       await done({ status: "error", error: r.error.slice(0, 300) });
@@ -696,13 +717,12 @@ async function retomarParadas(admin: SupabaseClient, userId: string, now: string
     if (error) throw new Error(`mail_scans: ${error.message}`);
     for (const s of data ?? []) fora.add(s.id as string);
   }
-  const naFila = ["listed", "candidate"];
   const deFora = `(${[...fora].join(",")})`;
   const conta = admin
     .from("mail_messages")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
-    .in("status", naFila);
+    .in("status", NA_FILA);
   const { count, error } = await (fora.size ? conta.not("scan_id", "in", deFora) : conta);
   if (error) throw new Error(`mail_messages: ${error.message}`);
   if (!count) return 0;
@@ -715,7 +735,7 @@ async function retomarParadas(admin: SupabaseClient, userId: string, now: string
     .from("mail_messages")
     .update({ scan_id: destino })
     .eq("user_id", userId)
-    .in("status", naFila);
+    .in("status", NA_FILA);
   exigir(await (fora.size ? muda.not("scan_id", "in", deFora) : muda), "mail_messages");
   await mudarEtapa(admin, destino, "processing", { status: "filtering" });
   return count;
