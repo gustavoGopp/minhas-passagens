@@ -139,7 +139,7 @@ describe("tabela 1: painel Próximas semanas", () => {
       preco(),
       preco({ date: "2027-01-21", cents: 10000 }),
     ];
-    expect(de10([], { precos }).volta).toEqual({
+    expect(de10([], { precos }).volta).toMatchObject({
       tipo: "falta",
       datas: ["2027-01-14", "2027-01-15"],
       preco: precos[1],

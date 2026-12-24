@@ -186,6 +186,25 @@ describe("resumo de domingo", () => {
     expect(bruno.resumos()[0]).toContain("Ida de 07 ou 08/02");
   });
 
+  it("'Não viajo' sai do resumo de quem marcou, e só dele", async () => {
+    const [ana, bruno] = [await pessoa(), await pessoa()];
+    for (const p of [ana, bruno]) {
+      await monitor(p.id, "SDU", "CGH", [0, 1]);
+      await monitor(p.id, "CGH", "SDU", [4, 5]);
+    }
+    const r = await admin()
+      .from("trechos_sem_viagem")
+      .insert([
+        { user_id: ana.id, de: "Rio de Janeiro", para: "São Paulo", dia: "2027-03-14" },
+        { user_id: ana.id, de: "São Paulo", para: "Rio de Janeiro", dia: "2027-03-18" },
+      ]);
+    expect(r.error).toBeNull();
+    await ciclo(AS_9H);
+    expect(ana.resumos()[0]).toContain("faltam 6 trechos");
+    expect(ana.resumos()[0]).not.toContain("14 ou 15/03");
+    expect(bruno.resumos()[0]).toContain("faltam 8 trechos");
+  });
+
   it("os voos e os preços de uma pessoa não aparecem no resumo de outra", async () => {
     const ana = await pessoa();
     const bruno = await pessoa();

@@ -8,6 +8,7 @@ import type { Perna, Semana } from "@/lib/semanas/semanas";
 import { datasOu, ddmm, quandoFoiVisto } from "@/lib/semanas/textos";
 import { isBus } from "@/lib/trips/airlines";
 import type { FlightRow } from "@/lib/trips/draft";
+import { Desfazer, NaoViajo } from "../semanas/nao-viajo";
 
 /** "Próximas semanas" no Início: 4 semanas, e o caminho para as 8 e para todas as viagens. */
 export function ProximasSemanas(props: { semanas: Semana[]; now: string; timeZone: string }) {
@@ -32,10 +33,13 @@ export function ListaDeSemanas({
   semanas,
   now,
   timeZone,
+  marcar = false,
 }: {
   semanas: Semana[];
   now: string;
   timeZone: string;
+  /** Mostra "Não viajo" e "Desfazer" (só na tela das 8 semanas). */
+  marcar?: boolean;
 }) {
   return (
     <ol className="divide-linha border-linha flex flex-col divide-y border-y">
@@ -45,11 +49,30 @@ export function ListaDeSemanas({
             {ddmm(s.inicio)} a {ddmm(s.fim)}
             {s.feriados.length ? ` · ${s.feriados.join(", ")}` : null}
           </h3>
-          <LinhaDaPerna nome="Ida" perna={s.ida} now={now} timeZone={timeZone} />
-          <LinhaDaPerna nome="Volta" perna={s.volta} now={now} timeZone={timeZone} />
+          {(["Ida", "Volta"] as const).map((nome) => {
+            const perna = nome === "Ida" ? s.ida : s.volta;
+            return perna?.tipo === "sem-viagem" ? (
+              <Linha
+                key={nome}
+                nome={nome}
+                texto="Não viajo"
+                lado={
+                  marcar ? (
+                    <Desfazer
+                      marcas={perna.marcas}
+                      rotulo={`a ${nome.toLowerCase()} da semana de ${ddmm(s.inicio)}`}
+                    />
+                  ) : null
+                }
+              />
+            ) : (
+              <LinhaDaPerna key={nome} nome={nome} perna={perna} now={now} timeZone={timeZone} />
+            );
+          })}
           {s.outras.map((f) => (
             <LinhaDaViagem key={f.id} nome="Outra" f={f} nota={`${f.origin} → ${f.destination}`} />
           ))}
+          {marcar ? <NaoViajo semana={s} /> : null}
         </li>
       ))}
     </ol>
@@ -69,7 +92,7 @@ function LinhaDaPerna({
   timeZone,
 }: {
   nome: "Ida" | "Volta";
-  perna: Perna | null;
+  perna: Exclude<Perna, { tipo: "sem-viagem" }> | null;
   now: string;
   timeZone: string;
 }) {

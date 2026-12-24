@@ -12,6 +12,9 @@ import {
   holidayPreferences,
   type PerfilDosFeriados,
 } from "@/lib/profiles/repo";
+import type { Trajeto } from "@/lib/prices/resolvidas";
+import { datasSemViagem } from "./sem-aviso";
+import { lerMarcas } from "./sem-viagem-repo";
 import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import {
@@ -110,8 +113,32 @@ export async function semanasDaPessoa(
   const rotina = rotinaDe(p.monitores, p.homeCity);
   if (!rotina) return null;
   const ate = addDays(p.now.slice(0, 10), (p.quantas + 1) * 7);
-  const precos = await precosVistos(client, p.userId, rotina, p.now, ate);
-  return proximasSemanas({ ...p, rotina, precos });
+  const [precos, marcas] = await Promise.all([
+    precosVistos(client, p.userId, rotina, p.now, ate),
+    lerMarcas(client, p.userId),
+  ]);
+  return proximasSemanas({ ...p, rotina, precos, marcas });
+}
+
+/**
+ * Os dias em que a pessoa disse "Não viajo" nesta rota, para a checagem de preço.
+ * `voos`: os trechos dela em passagens ativas.
+ */
+export async function diasSemAviso(
+  client: SupabaseClient,
+  userId: string,
+  rota: { origin: string; destination: string },
+  voos: Trajeto[],
+): Promise<Set<string>> {
+  const marcas = await lerMarcas(client, userId);
+  if (!marcas.length) return new Set();
+  const [monitores, perfil] = await Promise.all([
+    monitoresDaRotina(client, userId),
+    client.from("profiles").select("home_city").eq("id", userId).maybeSingle(),
+  ]);
+  if (perfil.error) throw new Error(`Falha ao ler a cidade de casa: ${perfil.error.message}`);
+  const casa = (perfil.data?.home_city as string | null | undefined) ?? null;
+  return datasSemViagem({ rotina: rotinaDe(monitores, casa), voos, marcas, rota });
 }
 
 /** Monitores ligados, com a regra conferida; o que está fora do formato fica de fora. */
@@ -156,7 +183,7 @@ async function resumoDe(
   if (saiu.error) throw new Error(`notification_log: ${saiu.error.message}`);
   if (saiu.data?.length) return null;
 
-  const [voos, monitores, ajustes] = await Promise.all([
+  const [voos, monitores, ajustes, marcas] = await Promise.all([
     admin
       .from("flights")
       .select(
@@ -173,6 +200,7 @@ async function resumoDe(
       .from("holiday_overrides")
       .select("action, date, event_key, name, kind")
       .eq("user_id", p.id),
+    lerMarcas(admin, p.id),
   ]);
   if (ajustes.error)
     throw new Error(`Falha ao ler os feriados do resumo: ${ajustes.error.message}`);
@@ -189,6 +217,7 @@ async function resumoDe(
       holidayPreferences(p, lugaresDaRotina(monitores)),
       overridesFromRows(ajustes.data ?? []),
     ),
+    marcas,
     now,
     timeZone,
   });

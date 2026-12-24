@@ -49,7 +49,7 @@ async function Semanas() {
     now,
     quantas: QUANTAS,
   });
-  if (semanas) return <ListaDeSemanas semanas={semanas} now={now} timeZone={timeZone} />;
+  if (semanas) return <ListaDeSemanas semanas={semanas} now={now} timeZone={timeZone} marcar />;
   return (
     <section className="flex flex-col items-start gap-3">
       <p className="text-texto-medio">
