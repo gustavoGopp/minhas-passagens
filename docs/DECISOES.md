@@ -110,3 +110,4 @@ Uma linha por decisão, com data e motivo. Só se acrescenta; decisão trocada g
 - **Dores:** monitorar preço à mão, esquecer check-in, comprar duplicado ou trecho errado, não saber gastos e créditos.
 - **Orçamento:** até R$ 50 por mês, gastando o mínimo.
 - **Fora da primeira versão:** monitor internacional, WhatsApp, compra dentro do app, raspagem de sites, resumo diário.
+  | 24/12 | "Não viajo" é marcado por trecho (cidades e primeiro dia), não por semana; quem marca a semana e depois compra um dos trechos volta a ser cobrado pelo outro; os avisos de preço do trecho marcado param (escolha do dono), menos nos monitores de datas e de feriadão | Com São Paulo no Perfil, uma semana de trabalho pega a volta de uma linha e a ida da outra; a cobrança a mais se resolve num toque, a de menos deixa a pessoa sem passagem |
