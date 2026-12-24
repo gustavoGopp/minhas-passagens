@@ -144,6 +144,35 @@ describe("falar com o app", () => {
     expect(await feito()).toBe(false);
   });
 
+  it("semana confirmada grava; desfazer tira, e refazer grava de novo", async () => {
+    const p = await pessoa();
+    const trechos = [{ de: "Rio de Janeiro", para: "São Paulo", dia: "2027-01-10" }];
+    const dias = async () =>
+      (await admin().from("trechos_sem_viagem").select("dia").eq("user_id", p.id)).data;
+    const r = await enviar({
+      passo: "confirmar",
+      dados: JSON.stringify({ tipo: "semana", trechos, soltar: [] }),
+    });
+    expect(await dias()).toEqual([{ dia: "2027-01-10" }]);
+    await enviar({ passo: "desfazer", dados: r.desfazer! }, r);
+    expect(await dias()).toEqual([]);
+    await enviar({
+      passo: "desfazer",
+      dados: JSON.stringify({ tipo: "desmarcadas", trechos }),
+    });
+    expect(await dias()).toEqual([{ dia: "2027-01-10" }]);
+  });
+
+  it("mudar de assunto não carrega a frase antiga", async () => {
+    const p = await pessoa();
+    entende({ acao: "comprei" });
+    const r = await dizer("Comprei uma passagem");
+    entende({ acao: "cancelei" });
+    await passagem(p);
+    const q = await dizer("Cancelei um voo", r);
+    expect(q.antes).toMatchObject({ frase: "Cancelei um voo", acao: "cancelei" });
+  });
+
   it("a pergunta em aberto acompanha a frase seguinte", async () => {
     await pessoa();
     entende({ acao: "comprei" });
@@ -185,6 +214,14 @@ describe("falar com o app", () => {
       (await tentar("confirmar", { tipo: "alvo", ids: [m.data!.id], cents: 100 })).erro,
     ).toBeTruthy();
     await tentar("desfazer", { tipo: "checkin", flightId: voo });
+    const naoFeito = await passagem(ana, 1);
+    await tentar("confirmar", { tipo: "checkin", flightId: naoFeito.voo });
+    const intacto = await admin()
+      .from("flights")
+      .select("checkin_done")
+      .eq("id", naoFeito.voo)
+      .single();
+    expect(intacto.data?.checkin_done).toBe(false);
     await tentar("desfazer", { tipo: "cancelamento", bookingId: id });
     expect(await situacao(id)).toBe("active");
     const f = await admin().from("flights").select("checkin_done").eq("id", voo).single();

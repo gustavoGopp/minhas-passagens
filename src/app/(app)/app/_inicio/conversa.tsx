@@ -77,7 +77,7 @@ export function Conversa() {
 }
 
 function Resposta({ estado, agir }: { estado: EstadoDaConversa; agir: (fd: FormData) => void }) {
-  const { frase, texto, linhas, link, erro, confirmar, desfazer } = estado;
+  const { frase, texto, linhas, link, erro, confirmar, desfazer, antes } = estado;
   if (!texto && !erro) return null;
   return (
     <div className="border-linha bg-superficie flex flex-col gap-2 rounded-lg border p-4">
@@ -92,7 +92,7 @@ function Resposta({ estado, agir }: { estado: EstadoDaConversa; agir: (fd: FormD
           ))}
         </ul>
       ) : null}
-      {confirmar || desfazer || link ? (
+      {confirmar || desfazer || link || antes ? (
         <div className="flex flex-wrap items-center gap-x-5">
           {confirmar ? (
             <>
@@ -108,6 +108,11 @@ function Resposta({ estado, agir }: { estado: EstadoDaConversa; agir: (fd: FormD
                 Não era isso
               </Passo>
             </>
+          ) : null}
+          {antes ? (
+            <Passo agir={agir} passo="largar" classe={acaoDeResposta}>
+              Deixa pra lá
+            </Passo>
           ) : null}
           {desfazer ? (
             <Passo agir={agir} passo="desfazer" dados={desfazer} classe={acaoDeResposta}>

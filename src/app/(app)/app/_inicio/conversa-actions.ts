@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { carregarContexto } from "@/lib/conversa/carregar";
-import { decidir, type Decisao, type Link } from "@/lib/conversa/decidir";
+import { antesQueVale, decidir, type Decisao, type Link } from "@/lib/conversa/decidir";
 import { entender, type Falado } from "@/lib/conversa/entender";
 import { MAX_FRASE } from "@/lib/conversa/schema";
 import { MENSAGEM_DO_TETO, registrarChamadas, reservarLeitura } from "@/lib/extract/consumo";
@@ -19,16 +19,18 @@ import { createTrip, getTrip, setCheckin, setTripStatus } from "@/lib/trips/repo
 
 const uuid = z.uuid();
 const cidade = z.string().trim().min(1).max(80);
+const trechosSchema = z
+  .array(z.object({ de: cidade, para: cidade, dia: z.iso.date() }))
+  .min(1)
+  .max(2);
 /** O que o botão Confirmar manda de volta; tudo é conferido de novo aqui. */
 const confirmarSchema = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("compra"), rascunho: draftSchema }),
   z.object({ tipo: z.literal("cancelamento"), bookingId: uuid }),
+  z.object({ tipo: z.literal("checkin"), flightId: uuid }),
   z.object({
     tipo: z.literal("semana"),
-    trechos: z
-      .array(z.object({ de: cidade, para: cidade, dia: z.iso.date() }))
-      .min(1)
-      .max(2),
+    trechos: trechosSchema,
     soltar: z.array(uuid).max(50),
   }),
   z.object({
@@ -39,10 +41,16 @@ const confirmarSchema = z.discriminatedUnion("tipo", [
 ]);
 const desfazerSchema = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("marcas"), ids: z.array(uuid).min(1).max(10) }),
+  z.object({ tipo: z.literal("desmarcadas"), trechos: trechosSchema }),
   z.object({ tipo: z.literal("checkin"), flightId: uuid }),
   z.object({ tipo: z.literal("cancelamento"), bookingId: uuid }),
 ]);
-const antesSchema = z.object({ frase: z.string().max(1000), pergunta: z.string().max(400) });
+const antesSchema = z.object({
+  frase: z.string().max(1000),
+  pergunta: z.string().max(400),
+  /** O que a IA tinha entendido: a frase antiga só serve de prova para o mesmo pedido. */
+  acao: z.string().max(40),
+});
 
 export interface EstadoDaConversa {
   /** Muda a cada resposta: a tela sabe que chegou uma nova, mesmo com o texto igual. */
@@ -110,22 +118,35 @@ async function falar(userId: string, anterior: EstadoDaConversa, fd: FormData): 
   // Divide com a leitura de e-mails o teto diário aprovado pelo dono (origem "envio").
   const reserva = await reservarLeitura(userId, "envio");
   if (reserva === null) return { frase, erro: MENSAGEM_DO_TETO };
-  const falado: Falado = { frase, antes };
+  const falado: Falado = {
+    frase,
+    antes: antes && { frase: antes.frase, pergunta: antes.pergunta },
+  };
   const r = await entender(apiKey, falado, contexto);
   await registrarChamadas(userId, "envio", [r.chamada], undefined, reserva);
   if (!r.ok) return { frase, erro: r.error, antes };
-  const d = decidir(frase, r.data, contexto, antes?.frase);
+  const { acao } = r.data;
+  const d = decidir(frase, r.data, contexto, antesQueVale(antes, acao));
   if (d.tipo === "pergunta")
     return {
       frase,
       texto: d.texto,
       antes: {
-        frase: [antes?.frase, frase].filter(Boolean).join(". ").slice(-1000),
+        frase: [mudouDeAssunto(antes?.acao, acao) ? "" : antes?.frase, frase]
+          .filter(Boolean)
+          .join(". ")
+          .slice(-1000),
         pergunta: d.texto,
+        acao,
       },
     };
   return { frase, ...(await fazer(userId, d)) };
 }
+
+/** Dois pedidos claros e diferentes: o primeiro ficou para trás. */
+const mudouDeAssunto = (antes: string | undefined, agora: string) =>
+  antes !== agora &&
+  ![antes, agora].some((a) => a === undefined || a === "perguntar" || a === "nao_entendi");
 
 /** Faz o que vale na hora ("Não viajo", check-in) e prepara o que espera o toque. */
 async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>): Promise<Saida> {
@@ -134,17 +155,22 @@ async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>):
       return { texto: d.texto, linhas: d.linhas, link: d.link };
     case "marcar":
       return marcar(userId, d.trechos, d.soltar, d.texto);
-    case "desmarcar":
-      await apagarMarcas(await createSupabaseServerClient(), userId, d.ids);
-      atualizar();
-      return { texto: d.texto };
-    case "checkin":
-      await setCheckin(userId, d.flightId, true);
+    case "desmarcar": {
+      const client = await createSupabaseServerClient();
+      const trechos = (await lerMarcas(client, userId))
+        .filter((m) => d.ids.includes(m.id))
+        .map(({ de, para, dia }) => ({ de, para, dia }));
+      await apagarMarcas(client, userId, d.ids);
       atualizar();
       return {
         texto: d.texto,
-        desfazer: JSON.stringify({ tipo: "checkin", flightId: d.flightId }),
+        desfazer: trechos.length ? JSON.stringify({ tipo: "desmarcadas", trechos }) : undefined,
       };
+    }
+    case "checkin":
+      return anotarCheckin(userId, d.flightId, d.texto);
+    case "confirmar-checkin":
+      return pronto(d, "Confirmar", { tipo: "checkin", flightId: d.flightId });
     case "confirmar-semana":
       return pronto(d, "Confirmar", { tipo: "semana", trechos: d.trechos, soltar: d.soltar });
     case "confirmar-compra":
@@ -165,6 +191,12 @@ const pronto = (
   linhas: d.linhas,
   confirmar: { rotulo, dados: JSON.stringify(dados) },
 });
+
+async function anotarCheckin(userId: string, flightId: string, texto: string): Promise<Saida> {
+  await setCheckin(userId, flightId, true);
+  atualizar();
+  return { texto, desfazer: JSON.stringify({ tipo: "checkin", flightId }) };
+}
 
 async function marcar(
   userId: string,
@@ -207,6 +239,8 @@ async function confirmar(userId: string, dados: unknown): Promise<Saida> {
         desfazer: JSON.stringify({ tipo: "cancelamento", bookingId: c.bookingId }),
       };
     }
+    case "checkin":
+      return anotarCheckin(userId, c.flightId, "Anotei o check-in feito.");
     case "semana":
       return marcar(
         userId,
@@ -228,6 +262,8 @@ async function confirmar(userId: string, dados: unknown): Promise<Saida> {
 async function desfazer(userId: string, dados: unknown): Promise<Saida> {
   const d = desfazerSchema.parse(dados);
   if (d.tipo === "marcas") await apagarMarcas(await createSupabaseServerClient(), userId, d.ids);
+  else if (d.tipo === "desmarcadas")
+    await gravarMarcas(await createSupabaseServerClient(), userId, d.trechos);
   else if (d.tipo === "checkin") await setCheckin(userId, d.flightId, false);
   else await setTripStatus(userId, d.bookingId, "active");
   atualizar();

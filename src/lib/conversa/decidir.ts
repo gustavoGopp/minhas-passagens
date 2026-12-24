@@ -34,11 +34,17 @@ import {
   combinaComODia,
   combinaComODiaDaSemana,
   diasDesdeACompra,
+  companhiasDitas,
+  falaComDuvida,
   falaDeCompanhia,
   falaDeIntervalo,
   falaDeOutraMoeda,
+  falaEmVoltar,
   oQueDisse,
   pedeOProximo,
+  pedeUmPedaco,
+  temNegacao,
+  disseAlgo,
   type Dito,
 } from "./datas-da-frase";
 import type { Entendido } from "./schema";
@@ -60,6 +66,7 @@ export type Decisao =
     }
   | { tipo: "desmarcar"; texto: string; ids: string[] }
   | { tipo: "checkin"; texto: string; flightId: string }
+  | { tipo: "confirmar-checkin"; texto: string; linhas: string[]; flightId: string }
   | { tipo: "confirmar-compra"; texto: string; linhas: string[]; rascunho: BookingDraft }
   | { tipo: "confirmar-cancelamento"; texto: string; linhas: string[]; bookingId: string }
   | { tipo: "confirmar-alvo"; texto: string; linhas: string[]; ids: string[]; cents: number };
@@ -96,6 +103,21 @@ const nomeDoTrecho = (f: FlightRow) =>
 const linhaDaViagem = (f: FlightRow, now: string) =>
   [quando(f, now), rota(f), nomeDoTrecho(f)].join(", ");
 
+/**
+ * O que foi dito antes ainda vale? Só quando a frase nova segue o mesmo pedido: a data de
+ * um cancelamento não serve de prova para um "não viajo". Depois de uma dúvida da própria
+ * IA não se sabe qual era o pedido; aí só vale para o que espera o toque.
+ */
+export function antesQueVale(
+  antes: { frase: string; acao: string } | undefined,
+  acao: Entendido["acao"],
+): string {
+  if (!antes) return "";
+  const naHora = ["nao_viajo", "vou_viajar", "checkin_feito"].includes(acao);
+  const semPedido = ["perguntar", "nao_entendi"].includes(antes.acao);
+  return antes.acao === acao || (semPedido && !naHora) ? antes.frase : "";
+}
+
 export function decidir(
   frase: string,
   e: Entendido,
@@ -109,17 +131,17 @@ export function decidir(
   switch (e.acao) {
     case "nao_viajo":
     case "vou_viajar":
-      return semana(dito, e, c);
+      return semana(frase, tudo, dito, e, c);
     case "ver_viagens":
       return viagens(frase, dito, e, c);
     case "ver_gastos":
       return gastos(tudo, dito, oQueDisse(frase, "", c.hoje), e, c);
     case "checkin_feito":
-      return checkin(dito, e, c);
+      return checkin(frase, tudo, dito, e, c);
     case "comprei":
       return compra(tudo, dito, e, c);
     case "cancelei":
-      return cancelamento(dito, e, c);
+      return cancelamento(tudo, dito, e, c);
     case "preco_alvo":
       return alvo(frase, e, c);
     case "fora_do_alcance":
@@ -139,16 +161,26 @@ export function decidir(
 
 const diasDaSemana = (s: Semana) => Array.from({ length: 7 }, (_, i) => addDays(s.inicio, i));
 
-/** A semana é a que a pessoa disse? "sem-data": ela não disse uma data que o app reconheça. */
-function conferirSemana(d: Dito, s: Semana, c: Contexto): "bate" | "nao-bate" | "sem-data" {
+/**
+ * A semana é a que a pessoa disse? "em-parte": só uma das datas ditas cai nela ("de 11 a
+ * 17", "dias 14 e 21"). "sem-data": ela não disse uma data que o app reconheça.
+ */
+function conferirSemana(
+  d: Dito,
+  s: Semana,
+  c: Contexto,
+): "bate" | "em-parte" | "nao-bate" | "sem-data" {
   const dias = diasDaSemana(s);
   const opcoes = (c.semanas ?? []).map((x) => diasDaSemana(x).filter((dia) => dia >= c.hoje));
-  if (!combinaComODia(d, dias, opcoes)) return "nao-bate";
-  if (d.semana !== null && !dias.includes(addDays(c.hoje, 7 * d.semana))) return "nao-bate";
+  if (!combinaComODia(d, dias, opcoes, "algum")) return "nao-bate";
+  if (d.semana !== null && !dias.includes(addDays(c.hoje, 7 * d.semana)))
+    // No domingo, "semana que vem" pode ser a que começa amanhã.
+    return d.semana === 1 && dias.includes(addDays(c.hoje, 1)) ? "em-parte" : "nao-bate";
+  if (!combinaComODia(d, dias, opcoes)) return "em-parte";
   return d.datas.length || d.semana !== null ? "bate" : "sem-data";
 }
 
-function semana(dito: Dito, e: Entendido, c: Contexto): Decisao {
+function semana(frase: string, tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
   if (!c.semanas)
     return resposta("Para isso eu preciso dos monitores de preço de toda semana, ida e volta.", {
       link: { href: "/app/monitor/novo", nome: "Novo monitor" },
@@ -163,14 +195,22 @@ function semana(dito: Dito, e: Entendido, c: Contexto): Decisao {
     ["ida", s.ida],
     ["volta", s.volta],
   ];
-  const pernas = todas.filter(([q]) => e.trechos === q || !["ida", "volta"].includes(e.trechos));
+  // Ida ou volta: vale a palavra da pessoa; sem ela, a da IA.
+  const daIA = e.trechos === "ida" || e.trechos === "volta" ? e.trechos : null;
+  const ditoPorVerbo = falaEmVoltar(tudo) ? "volta" : null;
+  const qual = dito.sentido ?? daIA;
+  const pernas = todas.filter(([q]) => !qual || qual === q);
+  const certeza =
+    conferida === "bate" && (dito.sentido ?? ditoPorVerbo) === daIA && !falaComDuvida(frase);
 
   if (e.acao === "vou_viajar") {
     const marcadas = pernas.flatMap(([q, p]) => (p?.tipo === "sem-viagem" ? [{ q, p }] : []));
     if (!marcadas.length) return resposta(`Nada a desfazer na ${nome}: não estava marcada.`);
-    // Tirar a marca vale na hora: sem data dita, só quando não há outra semana marcada.
+    if (temNegacao(frase) || falaComDuvida(frase))
+      return pergunta("Você vai ou não vai viajar nessa semana?");
+    // Tirar a marca vale na hora: sem data certa, só quando não há outra semana marcada.
     const outras = c.semanas.filter((x) => [x.ida, x.volta].some((p) => p?.tipo === "sem-viagem"));
-    if (conferida === "sem-data" && outras.length > 1)
+    if (conferida !== "bate" && outras.length > 1)
       return pergunta("Qual semana? Diga um dia dela, como “semana do dia 14/01”.");
     return {
       tipo: "desmarcar",
@@ -194,13 +234,18 @@ function semana(dito: Dito, e: Entendido, c: Contexto): Decisao {
     trechos: faltam.map(({ p }) => p.trecho),
     soltar: [...new Set(faltam.flatMap(({ p }) => p.soltar))],
   };
-  // "A semana do carnaval": quem achou a data foi a IA, então a pessoa confere antes.
-  if (conferida === "sem-data")
+  // "A semana do carnaval": quem achou a data foi a IA, então a pessoa confere antes. O
+  // mesmo quando a frase não nega ("vou viajar") ou fala de outra coisa além desta semana.
+  if (!certeza || !temNegacao(tudo))
     return {
       tipo: "confirmar-semana",
       ...marca,
       texto: `Marcar que você não viaja na ${nome}?`,
-      linhas: [...faltam.map(({ q, p }) => `${maiuscula(q)}: ${datasOu(p.datas)}`), ...notas],
+      linhas: [
+        ...faltam.map(({ q, p }) => `${maiuscula(q)}: ${datasOu(p.datas)}`),
+        ...notas,
+        ...(conferida === "em-parte" ? ["Só esta semana; se for outra também, diga depois"] : []),
+      ],
     };
   return {
     tipo: "marcar",
@@ -225,22 +270,25 @@ const sentidoDe = (f: FlightRow, c: Contexto) =>
     : c.rotina?.volta && mesmasCidades(c.rotina.volta, f)
       ? "volta"
       : null;
-/** O trecho combina com o dia, a hora e o sentido que a pessoa disse? */
-function combina(d: Dito, f: FlightRow, c: Contexto) {
+/** O trecho combina com o dia, a hora, o sentido e a companhia que a pessoa disse? */
+function combina(frase: string, d: Dito, f: FlightRow, c: Contexto) {
   const dia = diaDa(f);
   const sentido = sentidoDe(f, c);
+  const companhias = companhiasDitas(frase);
+  // "O voo da semana do dia 14" é qualquer um daquela semana.
+  const daSemana = /semana/i.test(frase) && d.datas.length > 0;
+  const diasDe = (v: FlightRow) => (daSemana ? semanaDoDia(diaDa(v)) : [diaDa(v)]);
   return (
-    combinaComODia(
-      d,
-      [dia],
-      c.viagens.map((v) => [diaDa(v)]),
-    ) &&
+    combinaComODia(d, diasDe(f), c.viagens.map(diasDe), "algum") &&
+    (!companhias.length || companhias.includes(f.airline)) &&
     combinaComODiaDaSemana(d, [dia]) &&
     combinaComAHora(d, partidaLocal(f)) &&
     (!d.sentido || !sentido || d.sentido === sentido) &&
     (d.semana === null || naSemana(f, addDays(c.hoje, 7 * d.semana)))
   );
 }
+const semanaDoDia = (dia: string) =>
+  Array.from({ length: 7 }, (_, i) => addDays(domingoDe(dia), i));
 const domingoDe = (dia: string) => addDays(dia, -weekday(dia));
 const naSemana = (f: FlightRow, dia: string) => domingoDe(diaDa(f)) === domingoDe(dia);
 
@@ -248,14 +296,17 @@ const naSemana = (f: FlightRow, dia: string) => domingoDe(diaDa(f)) === domingoD
 const MAX_LINHAS = 12;
 
 function viagens(frase: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
-  // Dia de uma semana ou de um intervalo não é o dia da viagem: aí vale a escolha da IA.
-  const livre = falaDeIntervalo(frase) || (/semana/i.test(frase) && dito.datas.length > 0);
+  // Num intervalo ("de 10 a 15") a data dita não é a da viagem: aí vale a escolha da IA.
+  const livre = falaDeIntervalo(frase);
+  const proximo = pedeOProximo(frase);
   const serve = (f: FlightRow) =>
-    (livre || combina(dito, f, c)) &&
-    (!pedeOProximo(frase) || Date.parse(f.departs_at) > Date.parse(c.now));
-  const achadas = apontadas(e, c).filter(serve);
-  if (e.viagens.length && !achadas.length && c.viagens.some(serve))
-    return pergunta("Fiquei em dúvida sobre a viagem. Qual é o dia dela?");
+    (livre || combina(frase, dito, f, c)) &&
+    (!proximo || Date.parse(f.departs_at) > Date.parse(c.now));
+  let achadas = apontadas(e, c).filter(serve);
+  const servem = c.viagens.filter(serve);
+  // A IA não achou, ou achou outra: responde com as que combinam com o que foi dito.
+  if (!achadas.length && !livre && (proximo || e.viagens.length || disseAlgo(dito)))
+    achadas = proximo ? servem.slice(0, 1) : servem;
   const lista = achadas.slice(0, MAX_LINHAS);
   if (!lista.length) return resposta("Não achei viagem marcada assim.", { link: TELAS.passagens });
   const linhas = lista.map((f) => {
@@ -271,6 +322,9 @@ function viagens(frase: string, dito: Dito, e: Entendido, c: Contexto): Decisao 
   });
   if (achadas.length > lista.length)
     linhas.push(`E mais ${achadas.length - lista.length}, em Passagens.`);
+  // "Próximo voo para tal lugar" pode não ser o primeiro da lista: diz o que vem antes.
+  if (proximo && servem[0] && !achadas.includes(servem[0]))
+    linhas.push(`Antes dela: ${linhaDaViagem(servem[0], c.now)}.`);
   return resposta(lista.length === 1 ? "Esta é a viagem:" : "Estas são as viagens:", {
     linhas,
     link:
@@ -282,7 +336,8 @@ function viagens(frase: string, dito: Dito, e: Entendido, c: Contexto): Decisao 
 
 function gastos(tudo: string, dito: Dito, agora: Dito, e: Entendido, c: Contexto): Decisao {
   const doMes = /^\d{4}-(0[1-9]|1[0-2])$/.test(e.periodo);
-  if (!doMes && !/^\d{4}$/.test(e.periodo)) return pergunta("De qual mês ou ano?");
+  if (!doMes && !/^\d{4}$/.test(e.periodo))
+    return pergunta("Eu somo um mês ou um ano inteiro. Qual?");
   // "O ano de 2026", dito agora, vale mais que o mês dito antes.
   const meses = !doMes && agora.anos.length && !agora.meses.length ? [] : dito.meses;
   if (new Set(meses).size > 1 || new Set(dito.anos).size > 1)
@@ -304,6 +359,7 @@ function gastos(tudo: string, dito: Dito, agora: Dito, e: Entendido, c: Contexto
     fora.length
       ? `Fora da soma, em outra moeda: ${fora.map((x) => formatMoney(x.cents, x.currency)).join("; ")}.`
       : "",
+    pedeUmPedaco(tudo) ? `É o total de ${nome.toLowerCase()} inteiro.` : "",
     falaDeCompanhia(tudo) ? "É o total do período: aqui eu não separo por tipo ou companhia." : "",
   ];
   const responder = (texto: string, apoios: string[] = []) =>
@@ -324,17 +380,16 @@ function gastos(tudo: string, dito: Dito, agora: Dito, e: Entendido, c: Contexto
     : responder(nenhuma);
 }
 
-function checkin(dito: Dito, e: Entendido, c: Contexto): Decisao {
+function checkin(frase: string, tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
   const abertos = c.viagens.filter((f) =>
     ["open", "closed"].includes(checkinState(f, c.now).state),
   );
+  if (temNegacao(frase)) return resposta("Certo: não anotei nenhum check-in.");
   const ditas = apontadas(e, c);
-  // Vale na hora: com mais de um aberto, a frase tem de apontar um só, não a IA sozinha.
-  const possiveis = abertos.filter((x) => combina(dito, x, c));
+  const possiveis = abertos.filter((x) => combina(tudo, dito, x, c));
   const [f, outro] = ditas.length ? ditas : possiveis.length ? possiveis : abertos;
   if (!f) return resposta("Nenhum voo seu está com o check-in aberto agora.");
-  if (outro || possiveis.length > 1 || !combina(dito, f, c))
-    return pergunta("De qual voo? Diga o dia e a hora, como “o de 14/01 às 7h”.");
+  if (outro) return pergunta("De qual voo? Um de cada vez, com o dia e a hora.");
   const voo = `${rota(f)}, ${quando(f, c.now)}`;
   const estado = checkinState(f, c.now);
   switch (estado.state) {
@@ -348,7 +403,15 @@ function checkin(dito: Dito, e: Entendido, c: Contexto): Decisao {
       );
     case "open":
     case "closed":
-      return { tipo: "checkin", flightId: f.id, texto: `Anotei o check-in feito: ${voo}.` };
+      // Vale na hora só se a frase aponta este e mais nenhum; senão, a pessoa confere.
+      return possiveis.length === 1 && possiveis[0] === f && !falaComDuvida(frase)
+        ? { tipo: "checkin", flightId: f.id, texto: `Anotei o check-in feito: ${voo}.` }
+        : {
+            tipo: "confirmar-checkin",
+            flightId: f.id,
+            texto: "Anotar o check-in feito neste?",
+            linhas: [linhaDaViagem(f, c.now)],
+          };
   }
 }
 
@@ -367,15 +430,14 @@ function compra(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
     return pergunta("Em que dia e a que horas sai?");
   const dias = e.comprados.map((t) => t.partida.slice(0, 10));
   // O próximo dia 14 é o primeiro a partir de hoje: as opções são os próximos meses.
-  if (
-    !combinaComODia(
-      dito,
-      dias,
-      proximosDias(c.hoje).map((d) => [d]),
-    ) ||
-    !combinaComODiaDaSemana(dito, dias)
-  )
+  const opcoes = proximosDias(c.hoje).map((d) => [d]);
+  const temDia = combinaComODia(dito, dias, opcoes, "algum");
+  const temDiaDaSemana = combinaComODiaDaSemana(dito, dias);
+  const ditoDosDois = dito.datas.length > 0 && dito.diasDaSemana.length > 0;
+  if (ditoDosDois ? !temDia && !temDiaDaSemana : !temDia || !temDiaDaSemana)
     return pergunta("Fiquei em dúvida sobre a data. Qual é o dia e o mês?");
+  // "Comprei dia 20 para domingo": uma das datas é a da compra; a pessoa confere.
+  const dataEmDuvida = !temDia || !temDiaDaSemana || !combinaComODia(dito, dias, opcoes);
 
   const atras = diasDesdeACompra(tudo);
   const compradaEm = addDays(c.hoje, -atras);
@@ -433,6 +495,7 @@ function compra(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
       ...flights.map((f) =>
         linhaDaViagem({ ...f, id: "", booking_id: "", checkin_done: false }, c.now),
       ),
+      ...(dataEmDuvida ? ["Você disse mais de uma data: confira o dia da viagem"] : []),
       e.milhas === null
         ? e.valor === null
           ? "Sem valor: fica fora da soma de gastos"
@@ -447,11 +510,11 @@ function compra(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
 
 const proximosDias = (hoje: string) => Array.from({ length: 366 }, (_, i) => addDays(hoje, i));
 
-function cancelamento(dito: Dito, e: Entendido, c: Contexto): Decisao {
+function cancelamento(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
   if (!c.viagens.length) return resposta("Você não tem viagem marcada para cancelar.");
   const ditas = apontadas(e, c);
   const ids = [...new Set(ditas.map((f) => f.booking_id))];
-  if (ids.length !== 1 || !ditas.some((f) => combina(dito, f, c)))
+  if (ids.length !== 1 || !ditas.some((f) => combina(tudo, dito, f, c)))
     return pergunta("Qual viagem você cancelou? Diga o dia, como “a do dia 14/01”.");
   // A situação vale para a passagem inteira: com a ida já feita, cancelar apagaria a ida.
   if (c.comTrechoUsado.has(ids[0]))

@@ -115,6 +115,8 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
     await dizer("blá");
     await expect(fale.getByText("Não entendi. Pode dizer de outro jeito?")).toBeVisible();
     await expect(fale.getByLabel("Fale com o app")).toBeFocused();
+    await fale.getByRole("button", { name: "Deixa pra lá" }).click();
+    await expect(fale.getByText("Certo, não gravei nada.")).toBeVisible();
   } finally {
     await apagarPessoa(ana);
   }
