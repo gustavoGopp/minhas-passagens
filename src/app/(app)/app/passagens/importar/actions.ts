@@ -11,6 +11,7 @@ import {
   confirmarBusca,
   descartarCandidatos,
   descartarPendentes,
+  emailConferido,
   iniciarBusca,
   marcarCandidato,
   type Progresso,
@@ -195,5 +196,12 @@ export async function limparPassadasAction(formData: FormData) {
 export async function dismissPendingAction() {
   const user = await getCurrentUser();
   await descartarPendentes(user.id);
+  revalidatePath(PATH);
+}
+
+/** "Já conferi": a pessoa viu no Gmail o e-mail que o app não conseguiu ler. */
+export async function jaConferiEmailAction(formData: FormData) {
+  const user = await getCurrentUser();
+  await emailConferido(user.id, z.uuid().parse(formData.get("id")));
   revalidatePath(PATH);
 }

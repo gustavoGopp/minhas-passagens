@@ -134,6 +134,19 @@ export async function descartarCandidatos(userId: string, ids: string[]) {
     );
 }
 
+/** O e-mail que o app não conseguiu ler sai da lista: a pessoa já o conferiu no Gmail. */
+export async function emailConferido(userId: string, messageId: string) {
+  exigir(
+    await createSupabaseAdminClient()
+      .from("mail_messages")
+      .update({ status: "skipped" })
+      .eq("id", messageId)
+      .eq("user_id", userId)
+      .eq("status", "error"),
+    "Falha ao tirar o e-mail da lista",
+  );
+}
+
 /**
  * Tira o voucher da espera e o devolve, só para o primeiro clique: dois ao mesmo tempo não
  * criam dois créditos. Fica "dismissed" porque "imported" sem passagem é passagem apagada.
