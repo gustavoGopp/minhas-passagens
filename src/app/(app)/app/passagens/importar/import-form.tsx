@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { semApagar } from "@/components/sem-apagar";
 import { Abridor, acaoDeLinha, button, Estado } from "@/components/ui";
 import { resultadoDaImportacao } from "@/lib/mail/revisao";
 import { importCandidatesAction, type ImportState } from "./actions";
@@ -57,7 +58,7 @@ export function ImportForm({
     {},
   );
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...semApagar(action)} className="flex flex-col gap-3">
       {items.length ? <Linhas items={items} /> : null}
       {jaPassaram.length ? (
         <details className="group">

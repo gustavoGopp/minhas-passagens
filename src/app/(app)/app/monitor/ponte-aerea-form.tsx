@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { semApagar } from "@/components/sem-apagar";
 import { button } from "@/components/ui";
 import { input, rotulo } from "./_formulario/campos";
 import { createPonteAereaAction, type MonitorFormState } from "./actions";
@@ -10,7 +11,7 @@ export function PonteAereaForm() {
     {},
   );
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...semApagar(action)} className="flex flex-col gap-3">
       <div className="grid grid-cols-2 gap-3">
         <label className={rotulo}>
           Alvo por trecho (R$)

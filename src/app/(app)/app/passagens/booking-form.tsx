@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { semApagar } from "@/components/sem-apagar";
 import { button, Estado, acaoDeLinha } from "@/components/ui";
 import { listAirports } from "@/lib/airports";
 import { AIRLINES, BUS, CHANNELS, isBus } from "@/lib/trips/airlines";
@@ -113,7 +114,7 @@ export function BookingForm({
     <ErroDoCampo.Provider
       value={{ campo: state.campo, mensagem: state.erroNoCampo ?? state.error, id: erroId }}
     >
-      <form ref={formRef} action={action} className="flex flex-col gap-5">
+      <form ref={formRef} {...semApagar(action)} className="flex flex-col gap-5">
         <input type="hidden" name="payload" value={JSON.stringify(d)} />
         <datalist id="aeroportos">
           {listAirports().map((a) => (
