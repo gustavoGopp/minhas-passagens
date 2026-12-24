@@ -16,6 +16,10 @@ export interface NotifyEvent {
   urgent: boolean;
   /** Link externo da oferta ("Ver onde comprar"), nos avisos de preço. */
   buyUrl?: string;
+  /** Quando o aviso deixa de servir: não espera a manhã se acabar antes dela. */
+  expira?: string;
+  /** Chaves de `alert:` que este aviso já diz. */
+  cobre?: string[];
 }
 
 /** Rótulo do link da oferta nos avisos (texto e ação do push). */
@@ -115,4 +119,34 @@ export function isQuietHours(
   const e = end.slice(0, 5);
   if (s === e) return false;
   return s < e ? t >= s && t < e : t >= s || t < e;
+}
+
+/** O aviso perde a utilidade antes de o silêncio da noite acabar? Então não espera. */
+export function saiAntesDoSilencioAcabar(
+  e: Pick<NotifyEvent, "expira">,
+  nowIso: string,
+  timeZone: string,
+  quietEnd: string,
+): boolean {
+  if (!e.expira) return false;
+  const minutos = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+  const falta = (minutos(quietEnd) - minutos(localHm(nowIso, timeZone)) + 1440) % 1440;
+  return Date.parse(e.expira) <= Date.parse(nowIso) + falta * 60_000;
+}
+
+/** Os avisos a mandar: sem repetição, e com pressa os que vencem no silêncio da noite. */
+export const prontosParaEnviar = (
+  events: NotifyEvent[],
+  nowIso: string,
+  timeZone: string,
+  quietEnd: string,
+): NotifyEvent[] =>
+  semOsCobertos(events).map((e) =>
+    saiAntesDoSilencioAcabar(e, nowIso, timeZone, quietEnd) ? { ...e, urgent: true } : e,
+  );
+
+/** Tira o aviso de sempre que outro, mais completo, já está dizendo. */
+export function semOsCobertos(events: NotifyEvent[]): NotifyEvent[] {
+  const cobertos = new Set(events.flatMap((e) => e.cobre?.map((k) => `alert:${k}`) ?? []));
+  return events.filter((e) => !cobertos.has(e.key));
 }

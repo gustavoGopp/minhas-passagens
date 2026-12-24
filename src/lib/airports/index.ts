@@ -66,3 +66,9 @@ export function isKnownAirport(iata: string): boolean {
 export function isSameAirport(a: string, b: string): boolean {
   return a.trim().toUpperCase() === b.trim().toUpperCase();
 }
+
+/** "Galeão – Tom Jobim" vira "Galeão", como está nas placas. */
+export function nomeCurto(iata: string): string {
+  const nome = findAirport(iata)?.name ?? findForeignAirport(iata)?.city ?? iata;
+  return nome.split(" – ")[0];
+}

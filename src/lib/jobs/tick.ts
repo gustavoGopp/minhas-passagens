@@ -8,7 +8,7 @@ import { listDecryptedKeys } from "@/lib/integrations/repo";
 import { gmailHealth } from "@/lib/mail/accounts";
 import { advanceRunningScans, syncAccounts } from "@/lib/mail/scan";
 import { avisosDoGmail } from "@/lib/mail/mudancas-repo";
-import { gmailExpiredEvent } from "@/lib/mail/status";
+import { gmailExpirado } from "@/lib/mail/status";
 import { getConfig, setConfig } from "@/lib/notify/config";
 import {
   alertasCobertos,
@@ -17,7 +17,7 @@ import {
   type Outcome,
 } from "@/lib/notify/delivery";
 import { loadChannelConfig, type Recipient } from "@/lib/notify/dispatch";
-import { dueEvents, isQuietHours, type NotifyEvent } from "@/lib/notify/events";
+import { dueEvents, isQuietHours, prontosParaEnviar, type NotifyEvent } from "@/lib/notify/events";
 import { holidayEvents, type HolidayMonitor } from "@/lib/notify/holiday-events";
 import { enviarUmaVez } from "@/lib/notify/registro";
 import {
@@ -223,11 +223,10 @@ export async function runTick(
         // Feriados nunca derrubam os demais avisos.
         await registrarFalha("agendador:feriados", e);
       }
-      const expiredMail = expiredMailBy.get(userId);
-      if (expiredMail) events.push(gmailExpiredEvent(expiredMail, now));
-      events.push(...extrasDe(userId));
+      events.push(...gmailExpirado(expiredMailBy.get(userId), now), ...extrasDe(userId));
       if (!events.length) continue;
-      const r = await deliverNew(admin, userId, events, quietFor(p), recipientFor(p), cfg, now);
+      const prontos = prontosParaEnviar(events, now, tz, p.quiet_hours_end);
+      const r = await deliverNew(admin, userId, prontos, quietFor(p), recipientFor(p), cfg, now);
       sent += r.sent;
       deferred += r.deferred;
       failed += r.failed;

@@ -2,8 +2,18 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarFalha } from "@/lib/falhas";
 import type { NotifyEvent } from "@/lib/notify/events";
-import { rascunhoGuardado, type BookingRow, type FlightRow } from "@/lib/trips/draft";
+import { avisosDeCompra } from "@/lib/protecao/avisos";
+import {
+  comprasDoGmail,
+  prazoParaDesistir,
+  textoDoPrazo,
+  type Compra,
+  type EmailDaPassagem,
+} from "@/lib/protecao/desistencia";
+import { rotinaDaPessoa } from "@/lib/protecao/repo";
+import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { listTrips, ultimasMudancas } from "@/lib/trips/repo";
+import { airlineName } from "@/lib/trips/airlines";
 import { COLUNAS_DO_CANDIDATO, passagensDe, type Achado } from "./candidatos";
 import { decideCandidates } from "./dedupe";
 import { doisBilhetes } from "./dois-bilhetes";
@@ -30,10 +40,13 @@ async function pendentes(client: SupabaseClient, userId: string): Promise<Achado
 }
 
 /** Os e-mails que a pessoa já importou, para um aviso mais velho não voltar atrás. */
-async function jaImportados(client: SupabaseClient, userId: string): Promise<EmailImportado[]> {
+async function jaImportados(
+  client: SupabaseClient,
+  userId: string,
+): Promise<(EmailImportado & EmailDaPassagem)[]> {
   const { data, error } = await client
     .from("import_candidates")
-    .select("booking_id, received_at, draft")
+    .select("id, booking_id, received_at, draft, mail_messages(class)")
     .eq("user_id", userId)
     .eq("status", "imported")
     .not("booking_id", "is", null)
@@ -41,10 +54,14 @@ async function jaImportados(client: SupabaseClient, userId: string): Promise<Ema
     .order("received_at", { ascending: false })
     .limit(1000);
   if (error) throw new Error(`import_candidates: ${error.message}`);
-  return (data ?? []).map((c) => ({
-    bookingId: String(c.booking_id),
-    receivedAt: String(c.received_at),
-    rotas: rascunhoGuardado(c.draft).legs.map((l) => `${l.origin} → ${l.destination}`),
+  const passagem = new Map((data ?? []).map((c) => [String(c.id), String(c.booking_id)]));
+  return passagensDe(data ?? []).map((c) => ({
+    id: c.id,
+    bookingId: passagem.get(c.id) ?? "",
+    receivedAt: c.receivedAt,
+    classe: c.classe,
+    compradaEm: c.draft.purchased_on,
+    rotas: c.draft.legs.map((l) => `${l.origin} → ${l.destination}`),
   }));
 }
 
@@ -61,13 +78,84 @@ async function decidir(
     jaImportados(client, userId),
   ]);
   const decisions = decideCandidates({ candidates, ...viagens, alteradaEm });
+  const compras = comprasDoGmail({ decisions, candidates, importados, ...viagens }).filter((c) =>
+    prazoParaDesistir(c, now),
+  );
+  const dois = doisBilhetes({ decisions, candidates, ...viagens, now });
   return {
     decisions,
+    compras,
     mudancas: [
       ...mudancasDeVoo({ decisions, candidates, ...viagens, alteradaEm, importados, now }),
-      ...doisBilhetes({ decisions, candidates, ...viagens, now }),
+      ...dois.map((m) => comPrazo(m, compras, now)),
+      ...(await comprasAConferir(client, userId, compras, viagens, now)),
     ],
   };
+}
+
+/** Dois bilhetes para o mesmo voo: se um deles ainda dá para desistir, diz até quando. */
+function comPrazo(m: MudancaDeVoo, compras: Compra[], now: string): MudancaDeVoo {
+  const ultima = compras
+    .filter((c) => c.emails.some((id) => m.emails.includes(id)))
+    .sort((a, b) => Date.parse(b.recebidoEm) - Date.parse(a.recebidoEm))[0];
+  const prazo = ultima && prazoParaDesistir(ultima, now);
+  if (!prazo) return m;
+  const qual = ultima.draft.seller.trim() || airlineName(ultima.draft.airline);
+  return {
+    ...m,
+    fecho:
+      `${m.fecho ?? ""} Sobre a última compra (${qual}): ${textoDoPrazo(prazo, ultima.draft)}`.trim(),
+    expira: prazo.ate,
+  };
+}
+
+/** Só lê a rotina, as marcas e os feriados quando há compra no prazo de desistir. */
+async function comprasAConferir(
+  client: SupabaseClient,
+  userId: string,
+  compras: Compra[],
+  viagens: Viagens,
+  now: string,
+): Promise<MudancaDeVoo[]> {
+  if (!compras.length) return [];
+  // Um defeito aqui não pode calar o aviso de voo cancelado.
+  try {
+    return avisosDeCompra({
+      compras,
+      ...viagens,
+      ...(await rotinaDaPessoa(client, userId, now)),
+      now,
+    });
+  } catch (e) {
+    await registrarFalha("gmail:compra-a-conferir", e);
+    return [];
+  }
+}
+
+/** Há e-mail de compra importado nas últimas 24 horas? */
+async function importouAgora(client: SupabaseClient, userId: string, now: string) {
+  const { data, error } = await client
+    .from("import_candidates")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("status", "imported")
+    .gte("received_at", desde(1, now))
+    .limit(1);
+  if (error) throw new Error(`import_candidates: ${error.message}`);
+  return Boolean(data?.length);
+}
+
+/** As compras em que ainda dá para desistir sem custo, para a tela da passagem. */
+export async function comprasNoPrazo(
+  client: SupabaseClient,
+  userId: string,
+  viagens: Viagens,
+  now: string,
+): Promise<Compra[]> {
+  if (!(await importouAgora(client, userId, now))) return [];
+  const candidates = await pendentes(client, userId);
+  const { compras } = await decidir(client, userId, candidates, viagens, now);
+  return compras;
 }
 
 /** Voos que um e-mail pendente diz que mudaram, e bilhetes em dobro, para "Precisa de você". */
@@ -78,7 +166,7 @@ export async function mudancasPendentes(
   now: string,
 ): Promise<MudancaDeVoo[]> {
   const candidates = await pendentes(client, userId);
-  if (!candidates.length) return [];
+  if (!candidates.length && !(await importouAgora(client, userId, now))) return [];
   return (await decidir(client, userId, candidates, viagens, now)).mudancas;
 }
 
@@ -114,7 +202,8 @@ export async function avisosDoGmail(
     // Falha de uma pessoa não tira o aviso das outras.
     try {
       const candidates = await pendentes(admin, userId);
-      if (!candidates.some((c) => Date.parse(c.criadoEm) >= Date.parse(inicio))) continue;
+      const recentes = candidates.some((c) => Date.parse(c.criadoEm) >= Date.parse(inicio));
+      if (!recentes && !(await importouAgora(admin, userId, now))) continue;
       const viagens = await listTrips(userId, admin);
       const { decisions, mudancas } = await decidir(admin, userId, candidates, viagens, now);
       const criadoEm = new Map(candidates.map((c) => [c.id, Date.parse(c.criadoEm)]));
@@ -123,7 +212,10 @@ export async function avisosDoGmail(
       const novas = novasParaAvisar(decisions, mudancas);
       const daPessoa = (leituras.data ?? []).filter((l) => String(l.user_id) === userId);
       avisos.set(userId, [
-        ...mudancas.filter((m) => m.emails.some((id) => depoisDe(id, inicio))).map(eventoDaMudanca),
+        ...mudancas
+          // A compra já importada não tem e-mail por conferir; o prazo dela é de 24 horas.
+          .filter((m) => m.expira || m.emails.some((id) => depoisDe(id, inicio)))
+          .map(eventoDaMudanca),
         ...daPessoa.flatMap((l) => {
           const n = novas.filter((id) => depoisDe(id, String(l.created_at))).length;
           return n ? [syncFoundEvent(String(l.id), n)] : [];

@@ -49,7 +49,7 @@ const vendedor = (d: BookingDraft) =>
  * Dois códigos em compras no site da companhia, ou dois vendedores diferentes que não são ela.
  * O pedido de um site de empresa ou de milhas também pode ter 6 letras: não vale como código.
  */
-function saoDuasCompras(a: BookingDraft, b: BookingDraft): boolean {
+export function saoDuasCompras(a: BookingDraft, b: BookingDraft): boolean {
   if (a.channel === "airline" && b.channel === "airline")
     return (
       ehCodigoDeCompanhia(a) &&

@@ -25,3 +25,7 @@ export function gmailExpiredEvent(a: { connected_at: string }, nowIso: string): 
     urgent: false,
   };
 }
+
+/** O mesmo aviso, em lista: vazia quando a conexão está em dia. */
+export const gmailExpirado = (a: { connected_at: string } | undefined, nowIso: string) =>
+  a ? [gmailExpiredEvent(a, nowIso)] : [];
