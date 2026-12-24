@@ -95,11 +95,16 @@ export function bodyDecision(text: string, tipo: MailClass = "other"): "candidat
   return n >= minimo ? "candidate" : "skip";
 }
 
-/** O texto fala de mudança de horário do voo (a palavra "remarcação" sozinha não conta). */
-export const citaMudancaDeVoo = (text: string) =>
-  /altera[çc][ãa]o (de|do|no) (voo|hor[áa]rio)|mudan[çc]a de hor[áa]rio|voo (foi )?alterado/i.test(
-    text,
-  );
+const CITA_MUDANCA =
+  /altera[çc][ãa]o (de|do|no) (voo|hor[áa]rio)|mudan[çc]a de hor[áa]rio|voo alterado/i;
+/** O fato, e não a regra da tarifa ("alteração de voo: taxa de…"). */
+const VOO_MUDOU =
+  /\bvoos?\b[^.!?\n]{0,40}(\b(foi|foram) (alterad|remarcad|reprogramad|reacomodad|adiad|antecipad)|\bmud(ou|aram)\b)/i;
+const VOO_CANCELADO = /\bvoos?\b[^.!?\n]{0,40}\b(foi|foram) cancelad/i;
+
+/** O corpo fala de mudança ou cancelamento do voo: precisa ser lido, mesmo com um voucher. */
+export const corpoFalaDoVoo = (text: string) =>
+  [CITA_MUDANCA, VOO_MUDOU, VOO_CANCELADO].some((r) => r.test(text));
 
 /** Tipo do e-mail, para a tela de revisão (remarcação e cancelamento viram propostas). */
 export function classify(subject: string, text: string): MailClass {
@@ -107,10 +112,14 @@ export function classify(subject: string, text: string): MailClass {
   // Só pelo assunto: confirmações costumam citar a "política de cancelamento" no corpo.
   if (CANCEL_WORDS.test(subject)) return "cancellation";
   if (CHANGE_WORDS.test(subject)) return "change";
-  // A confirmação da compra cita a taxa de "remarcação" no corpo, e não é uma mudança.
+  // A confirmação da compra cita no corpo as regras de alteração e remarcação da tarifa: ali
+  // só conta o fato. "Novo itinerário" e "e-ticket atualizado" já são outra coisa.
   const compra =
-    CONFIRMED_WORDS.test(subject) || /\b(confirma[çc][ãa]o|e-?ticket)(?![\wÀ-ÿ])/i.test(subject);
-  if (citaMudancaDeVoo(t) || (!compra && /remarca[çc][ãa]o/i.test(t))) return "change";
+    (CONFIRMED_WORDS.test(subject) ||
+      /\b(confirma[çc][ãa]o|e-?ticket)(?![\wÀ-ÿ])/i.test(subject)) &&
+    !/\bnov[oa]\b|\batualizad[oa]/i.test(subject);
+  if (VOO_MUDOU.test(t)) return "change";
+  if (!compra && (CITA_MUDANCA.test(t) || /remarca[çc][ãa]o/i.test(t))) return "change";
   if (/reembolso|cr[ée]dito|voucher/i.test(subject)) return "credit";
   if (/check-?in|cart[ãa]o de embarque/i.test(subject)) return "checkin";
   if (BOOKING_WORDS.test(t)) return "confirmation";

@@ -75,6 +75,7 @@ export function yearWarning(d: BookingDraft, receivedAt: string): string | null 
 const rotaDe = (l: LegDraft) =>
   `${l.origin.trim().toUpperCase()} → ${l.destination.trim().toUpperCase()}`;
 const hora = (l: LegDraft) => l.departure_local.slice(0, 16);
+const rotaEDia = (l: LegDraft) => `${rotaDe(l)} ${l.departure_local.slice(0, 10)}`;
 
 /** O que a passagem juntada muda na cadastrada. Os trechos cadastrados guardam o id. */
 function mudancaDe(cadastrada: BookingDraft, juntada: BookingDraft): Mudanca {
@@ -194,18 +195,17 @@ function podeSerDeOutraCompra(
   reais: Email[],
   ehMudanca: (id: string) => boolean,
 ): boolean {
-  const doDia = (l: LegDraft) => `${rotaDe(l)} ${l.departure_local.slice(0, 10)}`;
-  const conhecidos = new Map(app.legs.map((l) => [doDia(l), new Set([hora(l)])]));
+  const conhecidos = new Map(app.legs.map((l) => [rotaEDia(l), new Set([hora(l)])]));
   const valor = (d: BookingDraft) => `${d.amount.trim()}|${d.miles.trim()}`;
   const outroValor = (d: BookingDraft) =>
     valor(d) !== "|" && valor(app) !== "|" && valor(d) !== valor(app);
   return [...proprios, ...reais].sort(maisVelhoAntes).some((e) => {
-    const horas = e.draft.legs.map((l) => ({ dia: conhecidos.get(doDia(l)), l }));
+    const horas = e.draft.legs.map((l) => ({ dia: conhecidos.get(rotaEDia(l)), l }));
     const estranha =
       reais.includes(e) &&
       horas.some(({ dia, l }) => {
         if (!dia) return false;
-        const citados = e.draft.legs.filter((x) => doDia(x) === doDia(l)).map(hora);
+        const citados = e.draft.legs.filter((x) => rotaEDia(x) === rotaEDia(l)).map(hora);
         // Mudança que só traz o horário novo não diz qual era o velho.
         if (ehMudanca(e.id) && citados.length < 2) return false;
         return !citados.some((h) => dia.has(h));
@@ -219,16 +219,38 @@ function podeSerDeOutraCompra(
 const maisVelhoAntes = (a: Email, b: Email) =>
   a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id);
 
+/** Passagem ativa e sem código no app, da mesma companhia e pessoa, comprada antes dos e-mails. */
+function podeSerDela({ draft }: Email, reais: Email[]): boolean {
+  const novo = reais[reais.length - 1];
+  const igual = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
+  if (draft.status !== "active" || draft.locator.trim()) return false;
+  if (!igual(draft.airline, novo.draft.airline)) return false;
+  if (reais.some((e) => saoOutrasPessoas(e.draft, draft))) return false;
+  // Mudança de antes da compra é de outra passagem.
+  return !reais.some((e) => e.receivedAt.slice(0, 10) < draft.purchased_on);
+}
+
+/** Tem um trecho da mesma rota, até 3 dias perto, em outro horário: pode ser a mesma viagem. */
+function temVooPerto(app: BookingDraft, reais: Email[]): boolean {
+  const novo = reais[reais.length - 1].draft;
+  const dia = (l: LegDraft) => Date.parse(l.departure_local.slice(0, 10));
+  return (
+    novo.status !== "cancelled" &&
+    novo.legs.some((n) =>
+      app.legs.some(
+        (l) =>
+          rotaDe(l) === rotaDe(n) &&
+          hora(l) !== hora(n) &&
+          Math.abs(dia(l) - dia(n)) <= 3 * 86_400_000,
+      ),
+    )
+  );
+}
+
 /** A passagem do app, sem código, que estes e-mails de mudança dizem que mudou de horário. */
 function mudancaDaSemCodigo(cadastrada: Email, proprios: Email[], reais: Email[]): Junta | null {
   const { draft } = cadastrada;
-  const novo = reais[reais.length - 1];
-  const igual = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
-  if (draft.status !== "active" || draft.locator.trim()) return null;
-  if (!igual(draft.airline, novo.draft.airline)) return null;
-  if (reais.some((e) => saoOutrasPessoas(e.draft, draft))) return null;
-  // Mudança de antes da compra é de outra passagem.
-  if (reais.some((e) => e.receivedAt.slice(0, 10) < draft.purchased_on)) return null;
+  if (!podeSerDela(cadastrada, reais)) return null;
   const junta = juntarMudanca(cadastrada, [...proprios, ...reais].sort(maisVelhoAntes));
   if (junta.draft.status !== "active" || junta.parcial || junta.reativada) return null;
   // Mesma rota e mesmo dia, em outro horário. Trecho a mais ou a menos já é outra viagem.
@@ -281,18 +303,32 @@ function mudancasSemCodigo(
       if (!mudancaDaSemCodigo(cadastrada, [], g.membros)) return [];
       const dela = comMudanca.get(cadastrada);
       const mexidaEm = Date.parse(alteradaEm?.get(cadastrada.cadastrada ?? "") ?? "");
-      // Confirmação de antes de a pessoa corrigir o horário no app não muda mais nada.
-      const valem = (dela?.reais ?? []).filter(
-        (e) => ehMudanca(e.id) || !(Date.parse(e.receivedAt) < mexidaEm),
+      // Confirmação de antes de a pessoa corrigir o horário no app não muda mais nada. Mas o
+      // cancelamento e o trecho que o app não tem não podem sumir dentro desta linha.
+      const velha = (e: Email) => !ehMudanca(e.id) && Date.parse(e.receivedAt) < mexidaEm;
+      const valem = (dela?.reais ?? []).filter((e) => !velha(e));
+      const sumiria = (dela?.reais ?? []).some(
+        (e) =>
+          velha(e) &&
+          (e.draft.status === "cancelled" ||
+            classe.get(e.id) === "cancellation" ||
+            e.draft.legs.some(
+              (l) => !cadastrada.draft.legs.some((c) => rotaEDia(c) === rotaEDia(l)),
+            )),
       );
       const junta = mudancaDaSemCodigo(cadastrada, valem, g.membros);
       const certa =
-        junta && !podeSerDeOutraCompra(cadastrada.draft, valem, g.membros, ehMudanca)
+        junta && !sumiria && !podeSerDeOutraCompra(cadastrada.draft, valem, g.membros, ehMudanca)
           ? junta
           : null;
       return [{ cadastrada, dela, certa }];
     });
-    if (!opcoes.length) continue;
+    if (!opcoes.length) {
+      // Outro dia, ou trechos a mais: não liga, mas também não entra marcada como nova.
+      if (cadastradas.some((c) => podeSerDela(c, g.membros) && temVooPerto(c.draft, g.membros)))
+        semSaber.add(g);
+      continue;
+    }
     const [{ cadastrada, dela, certa }] = opcoes;
     // Dois códigos para uma passagem só: vale o e-mail mais novo.
     if (opcoes.length > 1 || !certa || donas.has(cadastrada)) {

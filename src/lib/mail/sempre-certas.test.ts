@@ -10,7 +10,7 @@ import { AVISO_MUDANCA_DE_QUAL, decideCandidates, type Candidate } from "./dedup
 import { doisBilhetes } from "./dois-bilhetes";
 import { eventoDaMudanca, mudancasDeVoo } from "./mudancas";
 import { idsQueJaPassaram } from "./passadas";
-import { classify } from "./prefilter";
+import { classify, corpoFalaDoVoo } from "./prefilter";
 
 const AGORA = "2027-01-10T15:00:00Z";
 type Trecho = [origem: string, destino: string, partida: string, passageiro?: string];
@@ -284,6 +284,61 @@ describe("regra 1: a mudança é da passagem do app", () => {
     const avisos = mudancasDeVoo({ decisions, candidates, ...base, importados: [], now: AGORA });
     expect(avisos.map((m) => m.key)).toEqual(["voo-mudou:f1:2027-01-18T12:55"]);
   });
+});
+
+describe("regra 1: nada some por causa da mudança", () => {
+  const antigo = { id: "e0", em: "2027-01-02T10:00:00Z" };
+  const comEdicao = (velho: ReturnType<typeof email>, flights: FlightRow[]) =>
+    decideCandidates({
+      candidates: [velho, mudou([TARDE])],
+      bookings: [passagem()],
+      flights,
+      alteradaEm: new Map([["b1", "2027-01-05T10:00:00Z"]]),
+    });
+  const idaEVolta = [voo("f1", CEDO), voo("f2", VOLTA)];
+
+  it.each([
+    ["da volta", [VOLTA], "update"],
+    ["de tudo", [CEDO, VOLTA], "cancel"],
+  ])(
+    "cancelamento %s, de antes de a pessoa mexer na passagem → continua na lista",
+    (_, t, kind) => {
+      const cancela = email({ status: "cancelled" }, t as Trecho[], {
+        ...antigo,
+        classe: "cancellation",
+      });
+      const [velho, novo] = comEdicao(cancela, idaEVolta);
+      expect(velho).toMatchObject({ kind, desmarcada: true });
+      expect(novo).toMatchObject({ kind: "new", desmarcada: true, aviso: AVISO_MUDANCA_DE_QUAL });
+    },
+  );
+
+  it("confirmação velha com um trecho a mais → o trecho continua na lista", () => {
+    const [velho] = comEdicao(email({}, [CEDO, VOLTA], antigo), [voo("f1", CEDO)]);
+    expect(velho).toMatchObject({ kind: "update" });
+    expect(velho.mudanca?.entra).toHaveLength(1);
+  });
+
+  it.each([
+    ["para o dia seguinte", [["SDU", "CGH", "2027-01-19T06:35"]]],
+    ["com um trecho que o app não tem", [TARDE, VOLTA]],
+  ])("mudança %s → desmarcada, com aviso", (_, trechos) => {
+    const { decisions } = ler([mudou(trechos as Trecho[])]);
+    expect(decisions[0]).toMatchObject({ desmarcada: true, aviso: AVISO_MUDANCA_DE_QUAL });
+  });
+
+  it("regra de tarifa na confirmação não é mudança; o aviso de fato é", () => {
+    const assunto = "Confirmação da sua compra";
+    expect(classify(assunto, "Alteração de voo: taxa de R$ 450,00")).toBe("confirmation");
+    expect(classify(assunto, "Seu voo AD4040 foi alterado.")).toBe("change");
+  });
+
+  it.each([
+    "Seu voo foi cancelado.",
+    "Seu voo AD4040 foi alterado.",
+    "O horário do seu voo mudou.",
+    "Mudança de horário",
+  ])("'%s' no corpo fala do voo", (corpo) => expect(corpoFalaDoVoo(corpo)).toBe(true));
 });
 
 describe("regra 2: dois bilhetes pagos para o mesmo voo", () => {
