@@ -1,4 +1,4 @@
-// Regra 4 da quinta entrega (PROPOSTA em 24/12/2026, à espera do sim do dono): o voucher da
+// Regra 4 da quinta entrega (aprovada pelo dono em 24/12/2026): o voucher da
 // companhia aparece em Créditos, para ele confirmar. O texto imita um e-mail real da Azul,
 // com números inventados.
 import { describe, expect, it } from "vitest";

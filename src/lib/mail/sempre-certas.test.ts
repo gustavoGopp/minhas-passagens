@@ -1,5 +1,5 @@
-// Quinta entrega, "passagens sempre certas": tabela de 4 regras PROPOSTA ao dono em
-// 24/12/2026. Ele ainda não respondeu: nada daqui vai para produção antes do sim dele.
+// Quinta entrega, "passagens sempre certas": as 4 regras aprovadas pelo dono em
+// 24/12/2026. Os casos de dúvida vieram das auditorias do mesmo dia.
 //   1. A companhia muda um voo que está sem código no app → "Seu voo mudou?", com antes e depois.
 //   2. Dois bilhetes pagos para o mesmo voo → aviso para cancelar um.
 //   3. E-mail de viagem que já passou → "Já passaram", desmarcada.
