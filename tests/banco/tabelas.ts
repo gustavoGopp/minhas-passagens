@@ -108,6 +108,19 @@ export const TABELAS: Tabela[] = [
     dono: { ler: true, criar: true, alterar: false, apagar: true },
   },
   {
+    // Sétima entrega: trecho que a pessoa disse que não vai fazer ("Não viajo").
+    nome: "trechos_sem_viagem",
+    pk: "id",
+    linha: (c, n) => ({
+      user_id: c.user,
+      de: "São Paulo",
+      para: n === "semente" ? "Rio de Janeiro" : `Cidade ${n}`,
+      dia: "2027-01-14",
+    }),
+    alterar: { coluna: "dia", valor: "2027-01-21" },
+    dono: { ler: true, criar: true, alterar: false, apagar: true },
+  },
+  {
     nome: "app_config",
     pk: "key",
     linha: (_c, n) => ({ key: `teste_${n}`, value: "valor fictício" }),
