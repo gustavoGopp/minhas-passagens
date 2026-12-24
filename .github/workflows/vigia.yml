@@ -1,0 +1,35 @@
+name: Vigia
+
+# Confere todo dia, de fora do app, se o site, o banco e o agendador respondem. O vigia que
+# roda dentro do app depende do mesmo site: se tudo cair junto, só este avisa. Quando falha,
+# o GitHub manda o e-mail de execução com falha. Aprovado pelo dono em 24/12.
+# Só lê um endereço público, sem credencial; não altera nada em produção.
+on:
+  schedule:
+    - cron: "23 10 * * *" # 7h23 em Brasília
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  saude:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: O app, o banco e o agendador respondem?
+        env:
+          ENDERECO: https://minhas-passagens.vercel.app/api/jobs/saude
+        run: |
+          # Três tentativas, com 3 minutos entre elas: uma oscilação não vira alarme.
+          for tentativa in 1 2 3; do
+            codigo=$(curl -sS --max-time 30 -o resposta.json -w '%{http_code}' "$ENDERECO" || true)
+            if [ "$codigo" = "200" ]; then
+              echo "Tudo de pé."
+              exit 0
+            fi
+            echo "Tentativa $tentativa: resposta $codigo"
+            head -c 300 resposta.json 2>/dev/null || true
+            if [ "$tentativa" -lt 3 ]; then sleep 180; fi
+          done
+          echo "::error::O app não está respondendo. Veja \"O GitHub avisou que o Vigia falhou\" em docs/EMERGENCIA.md."
+          exit 1
