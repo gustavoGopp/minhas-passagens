@@ -1,0 +1,216 @@
+import { describe, expect, it } from "vitest";
+import type { BookingRow, FlightRow } from "@/lib/trips/draft";
+import { atrasoDito } from "./companhia";
+import { montarContexto } from "./contexto";
+import { antesQueVale, decidir } from "./decidir";
+import { entendidoSchema, type Entendido } from "./schema";
+
+// Linhas 12, 14, 17 e 18 da tabela aprovada pelo dono em 24/12/2026 ("Compra protegida").
+// Hoje é quinta, 14/01/2027; o voo é às 19h, de Congonhas para o Santos Dumont.
+const passagem = (id: string): BookingRow => ({
+  id,
+  locator: "TESTE1",
+  airline: "AD",
+  seller: "",
+  channel: "airline",
+  amount_cents: 20000,
+  currency: "BRL",
+  miles: null,
+  taxes_cents: null,
+  purchased_on: "2026-11-10",
+  tag: "personal",
+  status: "active",
+  source: "manual",
+  notes: null,
+});
+const voo = (id: string, local: string, extra: Partial<FlightRow> = {}): FlightRow => ({
+  id,
+  booking_id: `b-${id}`,
+  airline: "AD",
+  flight_number: "6406",
+  origin: "CGH",
+  destination: "SDU",
+  departs_at: new Date(`${local}:00-03:00`).toISOString(),
+  arrives_at: null,
+  passenger: "Pessoa Fictícia",
+  checkin_done: false,
+  ...extra,
+});
+const HOJE = voo("hoje", "2027-01-14T19:00");
+const DEPOIS = voo("depois", "2027-01-21T21:15");
+const contexto = (voos = [HOJE, DEPOIS], hora = "18:00") =>
+  montarContexto({
+    now: new Date(`2027-01-14T${hora}:00-03:00`).toISOString(),
+    timeZone: "America/Sao_Paulo",
+    bookings: voos.map((v) => passagem(v.booking_id)),
+    flights: voos,
+    semanas: null,
+    rotina: null,
+    monitores: [],
+    meses: [],
+  });
+const e = (acao: Entendido["acao"], ...viagens: string[]): Entendido =>
+  entendidoSchema.parse({
+    acao,
+    viagens,
+    semana: "",
+    trechos: "nao_dito",
+    monitores: [],
+    periodo: "",
+    valor: null,
+    milhas: null,
+    companhia: "nao_dita",
+    localizador: "",
+    vendedor: "",
+    comprados: [],
+    tela: "nenhuma",
+    pergunta: "",
+  });
+const ajudaDe = (id: string, resto: string) => ({
+  tipo: "resposta",
+  link: { href: `/app/passagens/b-${id}/ajuda?voo=${id}&caso=${resto}` },
+});
+
+describe("linha 12: a companhia cancelou", () => {
+  it("no dia, mostra as três saídas e leva ao pedido pronto", () => {
+    const d = decidir("Cancelaram meu voo", e("cancelaram_voo", "v1"), contexto());
+    expect(d).toMatchObject(ajudaDe("hoje", "cancelado"));
+    const texto = JSON.stringify(d);
+    expect(texto).toContain("Outro voo, sem pagar nada");
+    expect(texto).toContain("Todo o dinheiro de volta");
+    expect(texto).toContain("Outro transporte");
+  });
+  it("a hora da saída já passou: ainda é o voo de hoje, mesmo que a IA aponte o próximo", () => {
+    const c = contexto([HOJE, DEPOIS], "20:30");
+    expect(c.viagens.map((f) => f.id)).toEqual(["depois"]);
+    expect(decidir("Cancelaram meu voo", e("cancelaram_voo", "v1"), c)).toMatchObject(
+      ajudaDe("hoje", "cancelado"),
+    );
+  });
+  it("a data dita manda; sem data e sem voo hoje, pergunta", () => {
+    expect(
+      decidir("A Azul cancelou o voo do dia 21", e("cancelaram_voo", "v2"), contexto()),
+    ).toMatchObject(ajudaDe("depois", "cancelado"));
+    const outros = contexto([DEPOIS, voo("fim", "2027-01-28T19:00")]);
+    expect(decidir("Cancelaram meu voo", e("cancelaram_voo", "v1"), outros).tipo).toBe("pergunta");
+    expect(decidir("Cancelaram meu voo", e("cancelaram_voo"), contexto([DEPOIS]))).toMatchObject(
+      ajudaDe("depois", "cancelado"),
+    );
+  });
+  it("dois voos hoje: pergunta qual; com a hora, sabe", () => {
+    const c = contexto([voo("cedo", "2027-01-14T18:40"), HOJE], "18:00");
+    expect(decidir("Cancelaram meu voo", e("cancelaram_voo", "v1"), c).tipo).toBe("pergunta");
+    expect(decidir("Cancelaram o voo das 19h", e("cancelaram_voo", "v2"), c)).toMatchObject(
+      ajudaDe("hoje", "cancelado"),
+    );
+  });
+  it("passagem que a pessoa já cancelou no app não conta", () => {
+    const c = montarContexto({
+      ...contexto(),
+      timeZone: "America/Sao_Paulo",
+      bookings: [{ ...passagem("b-hoje"), status: "cancelled" }],
+      flights: [HOJE],
+    });
+    expect(decidir("Cancelaram meu voo", e("cancelaram_voo"), c)).toMatchObject({
+      tipo: "resposta",
+      texto: expect.stringContaining("Não achei"),
+    });
+  });
+});
+
+describe("linha 14: atraso contado ao app", () => {
+  it("mais de 4 horas: as mesmas saídas do cancelamento", () => {
+    expect(decidir("Meu voo atrasou 5 horas", e("voo_atrasou", "v1"), contexto())).toMatchObject(
+      ajudaDe("hoje", "atrasado&minutos=300"),
+    );
+    expect(decidir("Meu voo atrasou para 23h30", e("voo_atrasou", "v1"), contexto())).toMatchObject(
+      ajudaDe("hoje", "atrasado&minutos=270"),
+    );
+  });
+  it("até 4 horas: só a comida, sem oferecer outro voo", () => {
+    const texto = JSON.stringify(
+      decidir("Meu voo atrasou 3 horas", e("voo_atrasou", "v1"), contexto()),
+    );
+    expect(texto).toContain("Mais de 2 horas de espera: comida.");
+    expect(texto).not.toContain("Todo o dinheiro de volta");
+  });
+  it("sem dizer quanto, pergunta; a resposta curta basta", () => {
+    const d = decidir("Meu voo atrasou", e("voo_atrasou", "v1"), contexto());
+    expect(d).toMatchObject({ tipo: "pergunta", texto: expect.stringMatching(/quanto/i) });
+    expect(decidir("5 horas", e("voo_atrasou", "v1"), contexto(), "Meu voo atrasou")).toMatchObject(
+      ajudaDe("hoje", "atrasado&minutos=300"),
+    );
+  });
+  it("avisado dias antes é mudança de horário (linhas 15 e 16)", () => {
+    const para = encodeURIComponent(new Date("2027-01-21T23:15:00-03:00").toISOString());
+    expect(
+      decidir("O voo do dia 21 atrasou 2 horas", e("voo_atrasou", "v2"), contexto()),
+    ).toMatchObject(ajudaDe("depois", `mudou&para=${para}`));
+    const pouco = decidir("O voo do dia 21 atrasou 20 minutos", e("voo_atrasou", "v2"), contexto());
+    expect(JSON.stringify(pouco)).not.toContain("dinheiro de volta");
+  });
+});
+
+describe("quanto atrasou, lido sem IA", () => {
+  it.each<[string, number | null]>([
+    ["atrasou 5 horas", 300],
+    ["atrasou cinco horas", 300],
+    ["atrasou uma hora", 60],
+    ["atrasou meia hora", 30],
+    ["atrasou 4 horas e meia", 270],
+    ["atrasou 1h30", 90],
+    ["atrasou 2 horas e 15 minutos", 135],
+    ["atrasou 40 min", 40],
+    ["atrasou mais de 4 horas", 241],
+    ["passou das 19h para as 23h30", 270],
+    ["agora só sai às 22:00", 180],
+    ["atrasou para 1h", 360],
+    ["só sai amanhã às 7h", 720],
+    ["o voo das 19h atrasou", null],
+    ["atrasou muito", null],
+    // 9h pode ser 21h de hoje ou 9h de amanhã.
+    ["atrasou para as 9h", null],
+    ["atrasou para as 9h da noite", 120],
+  ])("%s", (frase, minutos) => {
+    expect(atrasoDito(frase, "2027-01-14T19:00")).toBe(minutos);
+  });
+});
+
+describe("linha 17: ônibus", () => {
+  it("fala com quem vendeu, sem as regras de avião", () => {
+    const c = contexto([{ ...HOJE, airline: "BUS" }]);
+    const texto = JSON.stringify(decidir("Cancelaram meu ônibus", e("cancelaram_voo", "v1"), c));
+    expect(texto).toContain("Fale com quem vendeu");
+    expect(texto).not.toContain("/ajuda");
+  });
+});
+
+describe("linha 18: foi a pessoa ou a companhia?", () => {
+  it("“cancelei” continua como hoje", () => {
+    expect(decidir("Cancelei o voo do dia 21", e("cancelei", "v2"), contexto())).toMatchObject({
+      tipo: "confirmar-cancelamento",
+      bookingId: "b-depois",
+    });
+  });
+  it("a IA e a frase discordam: pergunta", () => {
+    for (const [frase, acao] of [
+      ["Meu voo do dia 21 foi cancelado", "cancelei"],
+      ["Cancelaram o voo do dia 21", "cancelei"],
+      ["A Azul cancelou meu voo do dia 21", "cancelei"],
+      ["Cancelei o voo do dia 21", "cancelaram_voo"],
+    ] as const)
+      expect(decidir(frase, e(acao, "v2"), contexto())).toEqual({
+        tipo: "pergunta",
+        texto: "Foi você que cancelou ou foi a companhia?",
+      });
+  });
+  it("a resposta “foi a companhia” guarda o dia dito antes", () => {
+    const antes = antesQueVale(
+      { frase: "Meu voo do dia 21 foi cancelado", acao: "cancelei" },
+      "cancelaram_voo",
+    );
+    expect(decidir("Foi a companhia", e("cancelaram_voo", "v2"), contexto(), antes)).toMatchObject(
+      ajudaDe("depois", "cancelado"),
+    );
+  });
+});
