@@ -2381,7 +2381,7 @@ test("Adicionar passagem nesta data", async ({ page, context, baseURL }, info) =
   expect(voos.data).toEqual([{ origin: "SDU", destination: "CGH" }]);
 });
 
-// Leves L1, L8 e L9 da auditoria de telas: Gastos, dia aberto do Calendário e Créditos.
+// Entrega visual de 24/12: só apresentação, com as mesmas regras.
 test("Visual: barras em Gastos, caixas na tinta e ações sem sublinhado", async ({
   page,
   context,
@@ -2434,8 +2434,20 @@ test("Visual: barras em Gastos, caixas na tinta e ações sem sublinhado", async
   await page.goto(`/app/passagens/${barata}`);
   const cancelar = page.getByRole("button", { name: "Marcar como cancelada" });
   await expect(cancelar).toHaveCSS("text-decoration-line", "none");
+  // O caminho de volta fica colado ao título, como nas outras telas.
+  const [volta, titulo] = await Promise.all([
+    page.getByRole("main").getByRole("link", { name: "Passagens" }).boundingBox(),
+    page.getByRole("heading", { level: 1 }).boundingBox(),
+  ]);
+  expect(titulo!.y - (volta!.y + volta!.height)).toBeLessThan(16);
+
+  await page.goto("/app");
+  await expect(page.getByLabel("Próximo voo: SDU para CGH")).toContainText(
+    "chega 08:05 · Gol G3 1234 · Santos Dumont",
+  );
 });
 
+// Leves L1, L8 e L9 da auditoria de telas: Gastos, dia aberto do Calendário e Créditos.
 test("Gastos, dia aberto e Créditos: leves", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
   await semearVoo(ana, {

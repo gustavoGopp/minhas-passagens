@@ -30,8 +30,26 @@ const acaoBase =
   "font-placa inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1 text-base font-medium";
 export const acaoDeLinha = `${acaoBase} text-apagado hover:text-texto-forte`;
 
+/**
+ * Resposta da pessoa que o app grava ("Já fiz o check-in", "Cheguei por outro meio"):
+ * lida sozinha, a frase parece uma nota, e o sublinhado diz que dá para tocar.
+ */
+export const acaoDeResposta = `${acaoDeLinha} underline underline-offset-4`;
+
 /** A mesma ação quando apaga ou desliga de vez. */
 export const acaoDePerigo = `${acaoBase} text-erro hover:text-erro-forte`;
+
+/** Ação que abre um bloco na própria tela; o `details` leva a classe `group`. */
+export function Abridor({ children }: { children: ReactNode }) {
+  return (
+    <summary className={`${acaoDeLinha} list-none`}>
+      {children}
+      <span aria-hidden className="group-open:rotate-90">
+        ›
+      </span>
+    </summary>
+  );
+}
 
 /** Rótulo em cima do campo. */
 export const rotulo = "flex flex-col gap-1 text-sm font-medium text-texto-medio";

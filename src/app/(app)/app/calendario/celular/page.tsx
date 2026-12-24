@@ -16,7 +16,9 @@ export const metadata = { title: "Calendário no celular" };
 export default function CalendarioNoCelularPage() {
   return (
     <main className="flex flex-col gap-6">
-      <Voltar href="/app/calendario">Calendário</Voltar>
+      <Voltar solto href="/app/calendario">
+        Calendário
+      </Voltar>
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight">Calendário no celular</h1>
         <p className="text-texto-medio">

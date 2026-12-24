@@ -11,6 +11,7 @@ import {
   Voltar,
   acaoDeLinha,
   acaoDePerigo,
+  Abridor,
 } from "@/components/ui";
 import { airportTimeZone } from "@/lib/airports";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -190,10 +191,8 @@ async function Passagem({ params }: { params: Params }) {
           usos={usosTodos}
           showBookingLink={false}
         />
-        <details>
-          <summary className={`${acaoDeLinha} list-none`}>
-            <span aria-hidden>+</span> Registrar reembolso ou crédito
-          </summary>
+        <details className="group">
+          <Abridor>Registrar reembolso ou crédito</Abridor>
           <div className="pt-2">
             <CreditForm
               bookingId={b.id}

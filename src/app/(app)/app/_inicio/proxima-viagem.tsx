@@ -35,7 +35,7 @@ export function ProximaViagem({
   const { quando, falta } = quandoSai(f, now);
   const chega = chegada(f);
   const quem = onibus
-    ? [airlineName(f.airline), empresa]
+    ? [empresa]
     : [
         chega ? `chega ${chega}` : null,
         [airlineName(f.airline), numeroDoVoo(f.flight_number, f.airline)].filter(Boolean).join(" "),
@@ -85,7 +85,9 @@ export function ProximaViagem({
               ) : null}
             </dl>
           ) : null}
-          <p className="text-texto-medio">{quem.filter(Boolean).join(" · ")}</p>
+          {quem.some(Boolean) ? (
+            <p className="text-texto-medio">{quem.filter(Boolean).join(" · ")}</p>
+          ) : null}
           {feriado ? <p className="text-apagado text-sm">{feriado}</p> : null}
         </div>
         <div className="flex flex-col gap-2 sm:w-60 sm:items-stretch">

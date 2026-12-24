@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { acaoDeLinha, SectionTitle } from "@/components/ui";
+import { acaoDeLinha, SectionTitle, acaoDeResposta } from "@/components/ui";
 import type { LinhaPendencia } from "@/lib/trips/pendencias";
 import { ignoreMissingLegAction, ignoreMissingReturnAction } from "../passagens/actions";
 
@@ -99,7 +99,7 @@ function OutroMeio({ qual, flightId, rotulo }: NonNullable<LinhaPendencia["outro
       className="-mt-2 pl-8"
     >
       <input type="hidden" name="flight_id" value={flightId} />
-      <button type="submit" className={acaoDeLinha}>
+      <button type="submit" className={acaoDeResposta}>
         {rotulo}
       </button>
     </form>

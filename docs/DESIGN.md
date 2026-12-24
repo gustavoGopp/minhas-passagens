@@ -8,7 +8,7 @@ Leia antes de criar ou mudar uma tela. Visual **"Painel de embarque"** (direçã
 2. **Linha, não caixa.** Listas com um fio fino entre itens. Fundo próprio (`superficie`) só para o bloco principal da tela e para o que flutua. Sem sombra, sem cartões iguais, sem faixas cinzas.
 3. **Uma coisa por linha.** Cada linha tem uma coisa principal em `texto-forte`; o resto, se existir, em `apagado`. Nota extra só quando muda o que a pessoa faz (ônibus, compra repetida, véspera de feriado).
 4. **Um botão cheio por tela.** Em tinta (`button.primary`), ou em amarelo (`button.sinal`) quando há prazo: "Fazer check-in". O amarelo não aparece em mais nada, além do dia escolhido no calendário.
-5. **Ação discreta.** A linha inteira é o toque; a palavra da ação fica à direita, na letra de placa, em `apagado`, sem sublinhado, com uma setinha quando leva a outra tela (`acaoDeLinha`; `acaoDePerigo`, em vermelho, para apagar ou desligar). Vale também para a ação solta embaixo de uma lista. Sublinhado é só para link no meio de uma frase.
+5. **Ação discreta.** A linha inteira é o toque; a palavra da ação fica à direita, na letra de placa, em `apagado`, sem sublinhado, com uma setinha quando leva a outra tela (`acaoDeLinha`; `acaoDePerigo`, em vermelho, para apagar ou desligar). Vale também para a ação solta embaixo de uma lista. Sublinhado é só para link no meio de uma frase e para a resposta que a pessoa dá ao app ("Já fiz o check-in", "Cheguei por outro meio": `acaoDeResposta`), que sem ele parece uma nota. O que abre um bloco na própria tela usa `Abridor`, com a setinha que gira.
 6. **Estado nunca só por cor:** ícone e palavra. Verde (`sucesso`) só para aberto, feito, no alvo. Vermelho (`erro`) só para problema de verdade.
 7. **Caminho de volta** (`Voltar` de `src/components/ui.tsx`) em toda tela de segundo nível, antes do título.
 8. **Texto curto e direto, em português, sem jargão;** datas e horas no horário local do aeroporto. Erro diz o que houve e como resolver; tela vazia convida a agir.
@@ -62,7 +62,7 @@ Cor nova: primeiro tente um nome da tabela. Se nenhum servir, acrescente o nome 
 - Todo controle com 44 × 44 px ou mais no celular (os botões de `ui.tsx` já têm `min-h-11`).
 - **Topo igual em toda tela de segundo nível:** `Voltar` colado ao título (com `solto`, quando é item direto de uma tela com `gap-6`).
 - Caixa de marcar na tinta (`accent-color` em `globals.css`), nunca no azul do navegador.
-- Conteúdo que ainda carrega mostra `Esperando` (linhas com fio), não a palavra "Carregando…".
+- Conteúdo que ainda carrega mostra `Esperando` (linhas com fio), não a palavra "Carregando…" (exceção: a moldura, em `layout.tsx`).
 - Foco sempre visível: contorno de 2 px na cor `foco`.
 
 ## Peças

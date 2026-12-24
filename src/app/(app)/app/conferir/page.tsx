@@ -1,7 +1,15 @@
 import { Suspense } from "react";
 import { LinhaDeViagem } from "@/components/linha-de-viagem";
 import { PendingButton } from "@/components/pending-button";
-import { Esperando, acaoDeLinha, button, Estado, SectionTitle, Voltar } from "@/components/ui";
+import {
+  Esperando,
+  acaoDeLinha,
+  button,
+  Estado,
+  SectionTitle,
+  Voltar,
+  acaoDePerigo,
+} from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { vistaDoCandidato } from "@/lib/mail/revisao";
 import { resumoDaReserva } from "@/lib/trips/conferir";
@@ -20,7 +28,7 @@ import {
 export const metadata = { title: "Conferir passagens" };
 
 const linhaDoItem = "flex flex-col items-start gap-3 py-4";
-const apagar = `${acaoDeLinha} text-erro hover:text-erro-forte`;
+const apagar = acaoDePerigo;
 const br = (iso: string) => iso.split("-").reverse().join("/");
 
 /**
