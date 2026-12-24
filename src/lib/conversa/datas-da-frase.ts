@@ -126,7 +126,8 @@ function lerHoras(t: string): Hora[] {
       /\b(?:as|das) (\d{1,2})()()(?![\d:h]| horas)(?! (?!(?:para|pra|pro|de|da|do|e|ja|na|no)\b)[a-z])(?: da (manha|tarde|noite)\b)?/g,
     ),
   ];
-  const turno = /\b(?:da|de|a) (manha|tarde|noite)\b/.exec(t);
+  // Só "o voo da manhã": "fiz o check-in de manhã" é a hora em que ela fez.
+  const turno = /\b(?:voos?|onibus|viagem|viagens|o) (?:da|de) (manha|tarde|noite)\b/.exec(t);
   if (!achadas.length && turno) {
     const [de, ate] = { manha: [0, 11], tarde: [12, 17], noite: [18, 23] }[turno[1]] ?? [0, 23];
     return [{ horas: Array.from({ length: ate - de + 1 }, (_, i) => de + i), minuto: null }];
@@ -193,7 +194,7 @@ export const disseAlgo = (d: Dito) =>
 function juntar(antes: Dito, d: Dito): Dito {
   if (!disseAlgo(d)) return antes;
   const { horas, sentido } = d;
-  if (d.datas.length || d.semana !== null) return d;
+  if (d.datas.length || d.semana !== null) return { ...d, sentido: sentido ?? antes.sentido };
   return {
     semana: antes.semana,
     datas: d.meses.length ? antes.datas.map((x) => ({ ...x, mes: null })) : antes.datas,
@@ -270,7 +271,7 @@ const NEUTRAS = [
 ].join(" ");
 /** Só no check-in: num "não viajo", falam de um voo, e não da semana. */
 const DO_VOO = [
-  "as os nos das voo hoje manha tarde noite h horas azul gol latam tam feira",
+  "os nos das voo hoje manha tarde noite h horas azul gol latam tam feira",
   ...DIAS,
 ].join(" ");
 const DO_PEDIDO = {
@@ -307,7 +308,7 @@ export const falaEmVoltar = (frase: string) => /\bvolt(o|ar|arei|ei)\b/.test(sim
 /** Pede um pedaço do período, que o total do mês não separa. */
 export const pedeUmPedaco = (frase: string) =>
   falaDeIntervalo(frase) ||
-  /\b(semanas?|dias?|ultimos|semestre|trimestre|quinzena|metade|media|hotel|hoteis|mais|menos|para|pra|pro|economizei)\b/.test(
+  /\b(semanas?|dias?|ultimos|semestre|trimestre|quinzena|metade|media|hotel|hoteis|mais|menos|hoje|ontem|natal|milhas|taxas?|idas?|voltas?|quantas|custou|para|pra|pro|economizei)\b/.test(
     simples(frase),
   );
 

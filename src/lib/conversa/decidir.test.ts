@@ -910,6 +910,37 @@ describe("na hora, só o pedido claro", () => {
       "checkin",
     );
   });
+  // Achados da quinta conferência.
+  it("a hora em que fez o check-in não escolhe o voo", () => {
+    const dois = contexto([
+      trecho("f1", "b1", "2026-12-25T07:00", "SDU>CGH"),
+      trecho("f2", "b2", "2026-12-25T19:00", "CGH>SDU"),
+    ]);
+    for (const frase of [
+      "Fiz o check-in hoje de manhã",
+      "Fiz o check-in de manhã",
+      "já fiz o check-in hoje à noite",
+      "fiz o check-in hoje às 10h",
+    ])
+      for (const viagens of [[], ["v1"]])
+        expect(decidir(frase, e({ acao: "checkin_feito", viagens }), dois).tipo).not.toBe(
+          "checkin",
+        );
+    expect(
+      decidir("já fiz o check-in do voo da manhã", e({ acao: "checkin_feito" }), dois),
+    ).toMatchObject({ tipo: "checkin", flightId: "f1" });
+  });
+  it("a ida ou a volta dita antes continua valendo na resposta", () => {
+    const semana = semanaDe(c, "2027-01-14");
+    const x = { acao: "nao_viajo" as const, semana };
+    const so = [{ dia: "2027-01-14" }];
+    expect(
+      decidir("semana do dia 14", e({ ...x, trechos: "os_dois" }), c, "Não viajo na volta"),
+    ).toMatchObject({ tipo: "confirmar-semana", trechos: so });
+    expect(
+      decidir("semana do dia 14", e({ ...x, trechos: "volta" }), c, "Não viajo na volta"),
+    ).toMatchObject({ tipo: "marcar", trechos: so });
+  });
   it("próxima viagem não é a semana que vem", () => {
     const v = contexto([
       trecho("f1", "b1", "2026-12-26T07:00", "SDU>CGH"),
