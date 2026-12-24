@@ -304,7 +304,17 @@ export async function holidaysFor(
       .eq("kind", "weekly"),
   ]);
   exigir(semanais, "Falha ao ler os monitores da rotina");
-  const prefs = holidayPreferences(profile, lugaresDaRotina((semanais.data ?? []).map(toRow)));
+  exigir(ajustes, "Falha ao ler os ajustes do calendário");
+  // Monitor com regra fora do formato não para a checagem dos outros.
+  const rotina: MonitorRow[] = [];
+  for (const m of semanais.data ?? []) {
+    try {
+      rotina.push(toRow(m));
+    } catch (e) {
+      await registrarFalha("precos:regra-do-monitor", e);
+    }
+  }
+  const prefs = holidayPreferences(profile, lugaresDaRotina(rotina));
   return holidaysAround(today, prefs, overridesFromRows(ajustes.data ?? []));
 }
 

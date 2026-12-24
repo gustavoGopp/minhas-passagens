@@ -41,6 +41,14 @@ describe("feriados das duas pontas (issue 125)", () => {
     ]);
   });
 
+  it("folgas de cidades diferentes não se somam num feriadão só (janeiro de 2028)", () => {
+    const blocos = upcomingLongWeekends(getHolidays(2028, SP), "2028-01-10", 4);
+    expect(blocos.map((b) => [b.start, b.end])).toEqual([
+      ["2028-01-20", "2028-01-23"],
+      ["2028-01-22", "2028-01-25"],
+    ]);
+  });
+
   it("perfil no Rio: 25/01 e 09/07 aparecem, com a cidade", () => {
     expect(em(RJ, "2027-01-25")).toMatchObject([{ onde: "São Paulo" }]);
     expect(em(RJ, "2027-07-09")).toMatchObject([{ onde: "São Paulo" }]);

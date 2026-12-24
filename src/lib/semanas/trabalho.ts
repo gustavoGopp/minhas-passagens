@@ -6,7 +6,7 @@
 import { folgaEm, type HolidayEvent, type Lugar } from "@/lib/holidays";
 import { addDays, diffDays, weekday } from "@/lib/holidays/dates";
 import { lugarDe } from "@/lib/holidays/lugares";
-import { datasDaPerna, primeiroDiaDaPerna } from "@/lib/prices/resolvidas";
+import { datasDaPerna, diaDaPartida, primeiroDiaDaPerna } from "@/lib/prices/resolvidas";
 import type { FlightRow } from "@/lib/trips/draft";
 import type { Rotina, Sentido } from "./semanas";
 
@@ -26,6 +26,8 @@ export interface Trabalho {
 
 const primeiroDia = (s: Sentido) => primeiroDiaDaPerna(s.dias) ?? 0;
 /** Dias entre o primeiro e o último dia do sentido na semana. */
+/** Dias seguidos de um sentido (domingo a terça) ainda são uma viagem só. */
+const UMA_VIAGEM = 2;
 function extensao(s: Sentido): number {
   const datas = datasDaPerna(s.dias, "2027-01-03");
   return diffDays(datas[0], datas[datas.length - 1]);
@@ -44,10 +46,13 @@ export function trabalhoDaRotina({ ida, volta }: Rotina): Trabalho | null {
       (_, i) => (chegou + i + 1) % 7,
     ).filter((d) => d >= 1 && d <= 5).length;
   };
-  const naIda = uteis(ida, volta) - uteis(volta, ida);
-  if (naIda === 0) return null;
+  // Só com certeza: uma viagem por semana, e do outro lado só o fim de semana. Quem vai na
+  // terça e volta na quinta pode trabalhar nas duas cidades: nada muda para essa rotina.
+  if (extensao(ida) > UMA_VIAGEM || extensao(volta) > UMA_VIAGEM) return null;
+  const [naIda, naVolta] = [uteis(ida, volta), uteis(volta, ida)];
+  if (Math.min(naIda, naVolta) > 0 || naIda === naVolta) return null;
   const [chegada, daChegada, daSaida] =
-    naIda > 0 ? (["ida", ida, volta] as const) : (["volta", volta, ida] as const);
+    naIda > naVolta ? (["ida", ida, volta] as const) : (["volta", volta, ida] as const);
   const lugar = lugarDe(daChegada.destination);
   return lugar && { lugar, chegada, daChegada, daSaida, duracao: duracao(daChegada, daSaida) };
 }
@@ -66,14 +71,17 @@ function estadaDe(t: Trabalho, qual: "ida" | "volta", datas: string[]): Estada {
   return { chega: addDays(datas[0], -t.duracao), sai: datas[0] };
 }
 
-/** Algum dos dois trechos da estada já está comprado? */
-function algumComprado(
+/** Os voos já comprados para chegar e para sair nesta estada. */
+function comprados(
   t: Trabalho,
   e: Estada,
   voos: Record<"ida" | "volta", Map<string, FlightRow[]>>,
-): boolean {
+): { chegada?: FlightRow; saida?: FlightRow } {
   const saida = t.chegada === "ida" ? "volta" : "ida";
-  return voos[t.chegada].has(addDays(e.chega, -extensao(t.daChegada))) || voos[saida].has(e.sai);
+  return {
+    chegada: voos[t.chegada].get(addDays(e.chega, -extensao(t.daChegada)))?.[0],
+    saida: voos[saida].get(e.sai)?.at(-1),
+  };
 }
 
 /** O primeiro dia útil do calendário a partir da chegada (domingo → segunda). */
@@ -152,6 +160,12 @@ export function diasDoTrecho(input: {
   const folga = (d: string) =>
     holidays.some((h) => h.date <= d && h.endDate >= d && folgaEm(h, trabalho.lugar));
   const estada = estadaDe(trabalho, qual, datas);
-  if (semDiasDeTrabalho(estada, folga) && !algumComprado(trabalho, estada, voos)) return null;
-  return diasComFeriado(trabalho, estada, qual, datas, folga);
+  const { chegada, saida } = comprados(trabalho, estada, voos);
+  if (semDiasDeTrabalho(estada, folga) && !chegada && !saida) return null;
+  const dias = diasComFeriado(trabalho, estada, qual, datas, folga);
+  // Dia a mais só entre os voos comprados: não dá para chegar depois de sair.
+  const cabe = (d: string) =>
+    datas.includes(d) ||
+    ((!chegada || d >= diaDaPartida(chegada)) && (!saida || d <= diaDaPartida(saida)));
+  return { ...dias, datas: dias.datas.filter(cabe) };
 }

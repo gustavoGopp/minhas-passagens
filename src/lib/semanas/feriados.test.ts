@@ -166,7 +166,9 @@ describe("perfil com São Paulo como cidade de casa: a mesma regra, com os nomes
 
 describe("o dono decide o que é feriado", () => {
   it("feriado escondido no Calendário não conta", () => {
-    const ajustes: HolidayOverride[] = [{ action: "hide", date: "2027-01-25" }];
+    const ajustes: HolidayOverride[] = [
+      { action: "hide", date: "2027-01-25", key: "city:BR-SP-SP:aniversario-da-cidade" },
+    ];
     const s = semana("2027-01-24", "2027-01-20T12:00", { ajustes });
     expect(s.feriados).toEqual([]);
     expect(s.ida).toMatchObject({ datas: ["2027-01-24", "2027-01-25"] });
@@ -184,6 +186,45 @@ describe("o dono decide o que é feriado", () => {
       expect(s.feriados).toEqual(["Carnaval (Rio de Janeiro)"]);
       expect(s.ida).toMatchObject({ tipo: "falta", datas: ["2027-02-07", "2027-02-08"] });
     }
+  });
+});
+
+describe("rotina em que não dá para saber onde a pessoa trabalha: tudo como antes", () => {
+  const monitor = (id: string, rota: "rioSp" | "spRio", dias: number[]): MonitorDaRotina => ({
+    id,
+    active: true,
+    origin: PONTE_AEREA[rota].origin,
+    destination: PONTE_AEREA[rota].destination,
+    rule: {
+      kind: "weekly",
+      slots: dias.map((weekday) => ({ weekday, from: "00:00", to: "23:59" })),
+    },
+  });
+  it.each([
+    ["terça e quinta", [2], [4]],
+    ["segunda e quarta", [1], [3]],
+    ["duas viagens por semana", [1, 4], [3, 5]],
+    ["duas viagens coladas", [1, 3], [2, 4]],
+  ])("%s", (_, ida, volta) => {
+    const base = {
+      ...entrada("2027-02-01T12:00", {}),
+      rotina: rotinaDe(
+        [monitor("i", "rioSp", ida), monitor("v", "spRio", volta)],
+        "Rio de Janeiro",
+      )!,
+      quantas: 4,
+    };
+    const trechos = (holidays: typeof base.holidays) =>
+      proximasSemanas({ ...base, holidays }).map((s) => [s.ida, s.volta]);
+    expect(trechos(base.holidays)).toEqual(trechos([]));
+  });
+});
+
+it("com a volta comprada para quarta de Cinzas, a ida não é oferecida para depois dela", () => {
+  const flights = [voo("2027-02-10T19:00", "CGH>SDU")];
+  const s = semana("2027-02-07", "2027-02-03T12:00", { flights });
+  expect(s.ida).toMatchObject({
+    datas: ["2027-02-07", "2027-02-08", "2027-02-09", "2027-02-10"],
   });
 });
 

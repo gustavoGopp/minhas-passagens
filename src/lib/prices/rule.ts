@@ -37,10 +37,31 @@ function isDayOffHoliday(e: HolidayEvent): boolean {
 }
 
 /**
- * Folgas prolongadas (≥ 3 dias seguidos com pelo menos um feriado) entre `from` e `to`.
- * Feriado na terça puxa a segunda (emenda); na quinta, puxa a sexta.
+ * Folgas prolongadas entre `from` e `to`. Com feriados de mais de uma cidade, cada uma tem as
+ * suas: a quinta do Rio não se emenda com a terça de São Paulo. A folga que cabe inteira
+ * dentro de outra não aparece.
  */
 export function longWeekends(holidays: HolidayEvent[], from: string, to: string): LongWeekend[] {
+  const lugares = [...new Set(holidays.flatMap((h) => (h.onde ? [h.onde] : [])))];
+  if (lugares.length < 2) return folgasDe(holidays, from, to);
+  const blocos = lugares.flatMap((l) =>
+    folgasDe(
+      holidays.filter((h) => !h.onde || h.onde === l),
+      from,
+      to,
+    ),
+  );
+  const dentro = (a: LongWeekend, b: LongWeekend) => a.start >= b.start && a.end <= b.end;
+  return blocos
+    .filter((b, i) => blocos.every((o, j) => i === j || !dentro(b, o) || (dentro(o, b) && i < j)))
+    .sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/**
+ * Folgas de um lugar: 3 dias seguidos ou mais, com pelo menos um feriado. Feriado na terça
+ * puxa a segunda (emenda); na quinta, puxa a sexta.
+ */
+function folgasDe(holidays: HolidayEvent[], from: string, to: string): LongWeekend[] {
   const names = new Map<string, string[]>();
   for (const e of holidays.filter(isDayOffHoliday)) {
     for (let d = e.date; d <= e.endDate; d = addDays(d, 1)) {
