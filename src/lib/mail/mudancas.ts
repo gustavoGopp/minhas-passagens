@@ -206,6 +206,34 @@ export function novasParaAvisar(
     .map((d) => d.id);
 }
 
+/**
+ * O que um e-mail por conferir diz deste voo, em uma frase, para a tela do dia do voo; null
+ * quando nada. O voo é achado pela chave montada em `daDecisao`; duas pessoas no mesmo voo
+ * são dois trechos, e a mudança de um vale para o outro.
+ */
+export function mudancaDoVoo(
+  mudancas: MudancaDeVoo[],
+  voo: FlightRow,
+  todos: FlightRow[],
+): string | null {
+  const ids = new Set(
+    todos
+      .filter(
+        (f) => rota(f) === rota(voo) && Date.parse(f.departs_at) === Date.parse(voo.departs_at),
+      )
+      .map((f) => f.id)
+      .concat(voo.id),
+  );
+  const partes = mudancas.map((m) => m.key.split(":"));
+  if (partes.some(([tipo, ...voos]) => tipo === "voo-cancelado" && voos.some((v) => ids.has(v))))
+    return "Este voo pode ter sido cancelado.";
+  if (partes.some(([tipo, id]) => tipo === "voo-mudou" && ids.has(id)))
+    return "Este horário pode ter mudado.";
+  if (partes.some(([tipo, id]) => tipo === "cancelamento-a-conferir" && id === voo.booking_id))
+    return "Um e-mail fala em cancelamento desta passagem.";
+  return null;
+}
+
 export function eventoDaMudanca(m: MudancaDeVoo): NotifyEvent {
   return {
     key: m.key,
