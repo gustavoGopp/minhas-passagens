@@ -2140,6 +2140,101 @@ test("Início com até 3 avisos e a tela com todos", async ({ page, context, bas
   await conferirTela(page, info, "todos-os-avisos");
 });
 
+// Apoio (não é cenário de aceitação): quarta entrega, tabela aprovada em 23/12/2026.
+test("Precisa de você: duas idas na semana e voo mudado por e-mail", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const ana = await pessoa("Ana");
+  const db = admin();
+  // O domingo de daqui a duas ou três semanas, a segunda e a quinta seguintes.
+  const hoje = new Date(Date.now() - 3 * 3_600_000).getUTCDay();
+  const domingo = 21 - hoje;
+  await semearVoo(ana, {
+    localizador: "TESTRP",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(domingo, 20),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTRQ",
+    origem: "SDU",
+    destino: "CGH",
+    partidaUtc: emDias(domingo + 1, 7),
+  });
+  await semearVoo(ana, {
+    localizador: "TESTRV",
+    origem: "CGH",
+    destino: "SDU",
+    partidaUtc: emDias(domingo + 4, 19),
+  });
+  const quinta = emDias(domingo + 4, 19).slice(0, 10);
+  const mensagem = await db
+    .from("mail_messages")
+    .insert({ user_id: ana.id, provider_message_id: `e2e-${ana.id}`, status: "extracted" })
+    .select("id")
+    .single();
+  if (mensagem.error) throw mensagem.error;
+  const trecho = { airline: "G3", flight_number: "", arrival_local: "", passenger: "" };
+  for (const r of [
+    await db.from("profiles").update({ home_city: "Rio de Janeiro" }).eq("id", ana.id),
+    await db.from("price_monitors").insert({
+      user_id: ana.id,
+      kind: "weekly",
+      origin: "SDU",
+      destination: "CGH",
+      rule: {
+        kind: "weekly",
+        slots: [0, 1].map((weekday) => ({ weekday, from: "00:00", to: "23:59" })),
+      },
+      target_cents: 25000,
+      active: true,
+    }),
+    await db.from("import_candidates").insert({
+      user_id: ana.id,
+      message_id: mensagem.data.id,
+      received_at: new Date(Date.now() + 60_000).toISOString(),
+      draft: {
+        locator: "TESTRV",
+        airline: "G3",
+        seller: "",
+        channel: "airline",
+        amount: "",
+        miles: "",
+        taxes: "",
+        purchased_on: "",
+        tag: "personal",
+        status: "active",
+        source: "email",
+        notes: "",
+        legs: [
+          { ...trecho, origin: "CGH", destination: "SDU", departure_local: `${quinta}T20:30` },
+        ],
+      },
+    }),
+  ])
+    if (r.error) throw r.error;
+  await entrar(context, ana, baseURL!);
+
+  await page.goto("/app");
+  const precisa = page.getByRole("region", { name: "Precisa de você" });
+  await expect(precisa.getByRole("listitem")).toHaveCount(2);
+  const mudou = precisa.getByRole("link", { name: /Seu voo mudou: CGH → SDU/ });
+  await expect(mudou).toContainText(/Antes: qui .* às 19:00\. Depois: qui .* às 20:30\./);
+  await expect(mudou).toHaveAttribute("href", "/app/passagens/importar");
+  await expect(precisa).toContainText(/Duas idas na mesma semana: dom .* e seg .*Cancele a que/);
+  await expect(precisa).not.toContainText("Falta trecho");
+  await conferirTela(page, info, "inicio-voo-mudou-e-duas-idas");
+
+  // Quem voltou por outro meio entre as duas responde em "todos os avisos".
+  await page.goto("/app/avisos");
+  await conferirTela(page, info, "avisos-voo-mudou-e-duas-idas");
+  await page.getByRole("button", { name: "Voltei por outro meio" }).click();
+  await expect(page.getByText("Duas idas na mesma semana")).toHaveCount(0);
+  await expect(page.getByText("Falta trecho")).toHaveCount(0);
+});
+
 // Apoio (não é cenário de aceitação): o aviso de "salvo" depois de salvar.
 test("Aviso de salvo: passagem e monitor", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
