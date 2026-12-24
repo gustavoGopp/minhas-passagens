@@ -54,6 +54,21 @@ export class GmailFormatoError extends Error {
   }
 }
 
+const erroSchema = z.object({
+  error: z.object({
+    errors: z.array(z.object({ reason: z.string().regex(/^[A-Za-z]{1,40}$/) })).min(1),
+  }),
+});
+
+/**
+ * O motivo que o Google dá para a recusa ("rateLimitExceeded"), para o registro de falhas dizer
+ * se foi o limite de pedidos ou o acesso. Só essa palavra: o resto da resposta não é guardado.
+ */
+async function motivoDaRecusa(res: Response): Promise<string> {
+  const lido = erroSchema.safeParse(await res.json().catch(() => null));
+  return lido.success ? ` (${lido.data.error.errors[0].reason})` : "";
+}
+
 const objetoSchema = z.record(z.string(), z.unknown());
 
 async function get(path: string, token: string, f: FetchLike) {
@@ -61,7 +76,8 @@ async function get(path: string, token: string, f: FetchLike) {
     headers: { authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(20_000),
   });
-  if (!res.ok) throw new GmailError(res.status, `Gmail respondeu ${res.status}`);
+  if (!res.ok)
+    throw new GmailError(res.status, `Gmail respondeu ${res.status}${await motivoDaRecusa(res)}`);
   // Cada leitor abaixo confere os campos que usa; aqui só se exige um objeto.
   const lido = objetoSchema.safeParse(await res.json());
   if (!lido.success) throw new GmailFormatoError();
