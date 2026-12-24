@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { acaoDeLinha, LinkButton } from "@/components/ui";
+import { Esperando, acaoDeLinha, LinkButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listCreditUses, listCredits } from "@/lib/trips/credits-repo";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
@@ -26,6 +26,7 @@ import {
 } from "@/lib/trips/reports";
 import { listTrips } from "@/lib/trips/repo";
 import { formatBRL } from "@/lib/trips/summary";
+import { barras } from "@/lib/trips/visual";
 import { utcToLocal } from "@/lib/trips/time";
 import { Grupo, Linha } from "./_partes/linhas";
 
@@ -39,7 +40,7 @@ export default function GastosPage() {
   return (
     <main className="flex flex-col gap-6">
       <h1 className="text-2xl font-semibold tracking-tight">Gastos</h1>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Reports />
       </Suspense>
     </main>
@@ -58,11 +59,13 @@ function Grupos({
   nota?: string;
 }) {
   if (!lines.length) return null;
+  const larguras = barras(lines.map((l) => l.cents));
   return (
     <Grupo id={id} titulo={titulo} nota={nota}>
-      {lines.map((l) => (
+      {lines.map((l, i) => (
         <Linha
           key={l.label}
+          barra={larguras[i]}
           nome={l.label}
           apoio={vezes(l.count, "passagem", "passagens")}
           valor={formatBRL(l.cents)}
@@ -152,6 +155,7 @@ async function Reports() {
       </div>
     );
   const months = spendByMonth(bookings, credits, usos).slice(0, 12);
+  const dosMeses = barras(months.map((m) => m.netCents));
   const routes = averageByRoute(bookings, flights);
   const fora = foraDaSoma(otherCurrencyTotals(bookings));
   const ano = utcToLocal(new Date().toISOString(), DEFAULT_TZ).slice(0, 4);
@@ -164,9 +168,10 @@ async function Reports() {
         titulo="Por mês da compra"
         nota="Inclui passagens canceladas (o dinheiro saiu); reembolsos entram no mês em que foram recebidos; crédito usado sai do mês da compra que ele pagou."
       >
-        {months.map((m) => (
+        {months.map((m, i) => (
           <Linha
             key={m.month}
+            barra={dosMeses[i]}
             nome={nomeDoMes(m.month)}
             apoio={apoioDoMes(m)}
             valor={formatBRL(m.netCents)}
@@ -174,31 +179,33 @@ async function Reports() {
         ))}
       </Grupo>
       <SemValor lista={passagensSemValor(bookings, flights)} />
-      <Grupos
-        id="por-companhia"
-        titulo="Por companhia"
-        lines={spendByAirline(bookings)}
-        nota="Não conta passagens canceladas."
-      />
-      <Grupos id="por-canal" titulo="Por canal de compra" lines={spendByChannel(bookings)} />
-      <Grupos id="pessoal-trabalho" titulo="Pessoal e trabalho" lines={spendByTag(bookings)} />
-      {routes.length ? (
-        <Grupo
-          id="por-trecho"
-          titulo="Preço médio por trecho"
-          nota="Valor da reserva dividido igualmente entre os trechos; emissões com milhas ficam de fora."
-        >
-          {routes.map((r) => (
-            <Linha
-              key={`${r.route}|${r.onibus ? "onibus" : "voo"}`}
-              placa
-              nome={r.onibus ? `${rotaLegivel(r.route)}, ônibus` : rotaLegivel(r.route)}
-              apoio={vezes(r.legs, "trecho", "trechos")}
-              valor={formatBRL(r.avgCents)}
-            />
-          ))}
-        </Grupo>
-      ) : null}
+      <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2 lg:items-start">
+        <Grupos
+          id="por-companhia"
+          titulo="Por companhia"
+          lines={spendByAirline(bookings)}
+          nota="Não conta passagens canceladas."
+        />
+        <Grupos id="por-canal" titulo="Por canal de compra" lines={spendByChannel(bookings)} />
+        <Grupos id="pessoal-trabalho" titulo="Pessoal e trabalho" lines={spendByTag(bookings)} />
+        {routes.length ? (
+          <Grupo
+            id="por-trecho"
+            titulo="Preço médio por trecho"
+            nota="Valor da reserva dividido igualmente entre os trechos; emissões com milhas ficam de fora."
+          >
+            {routes.map((r) => (
+              <Linha
+                key={`${r.route}|${r.onibus ? "onibus" : "voo"}`}
+                placa
+                nome={r.onibus ? `${rotaLegivel(r.route)}, ônibus` : rotaLegivel(r.route)}
+                apoio={vezes(r.legs, "trecho", "trechos")}
+                valor={formatBRL(r.avgCents)}
+              />
+            ))}
+          </Grupo>
+        ) : null}
+      </div>
     </>
   );
 }
