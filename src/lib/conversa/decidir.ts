@@ -14,7 +14,6 @@ import type { TrechoDaSemana } from "@/lib/semanas/sem-viagem";
 import type { Perna, Semana } from "@/lib/semanas/semanas";
 import { datasOu, ddmm } from "@/lib/semanas/textos";
 import { airportTimeZone } from "@/lib/airports";
-import { airlineName, isBus } from "@/lib/trips/airlines";
 import { checkinState } from "@/lib/trips/checkin";
 import {
   DEFAULT_TZ,
@@ -27,7 +26,7 @@ import { apoioDoMes, nomeDoMes, resumoDoAno, semValorDoAno } from "@/lib/trips/g
 import { formatBRL, formatMoney } from "@/lib/trips/summary";
 import { otherCurrencyTotals } from "@/lib/trips/reports";
 import { formatInZone, localDateTimeProblem } from "@/lib/trips/time";
-import { numeroDoVoo } from "@/lib/trips/visual";
+import { campo, nota, quando, rota, viagem, type Bloco } from "./blocos";
 import { doCodigo, partidaLocal, type Contexto } from "./contexto";
 import {
   combinaComAHora,
@@ -56,25 +55,25 @@ export interface Link {
 }
 export type Decisao =
   | { tipo: "pergunta"; texto: string }
-  | { tipo: "resposta"; texto: string; linhas?: string[]; link?: Link }
-  | { tipo: "marcar"; texto: string; trechos: TrechoDaSemana[]; soltar: string[] }
+  | { tipo: "resposta"; texto: string; blocos?: Bloco[]; link?: Link }
+  | { tipo: "marcar"; texto: string; blocos: Bloco[]; trechos: TrechoDaSemana[]; soltar: string[] }
   | {
       tipo: "confirmar-semana";
       texto: string;
-      linhas: string[];
+      blocos: Bloco[];
       trechos: TrechoDaSemana[];
       soltar: string[];
     }
   | { tipo: "desmarcar"; texto: string; ids: string[] }
-  | { tipo: "confirmar-desmarcar"; texto: string; linhas: string[]; ids: string[] }
-  | { tipo: "checkin"; texto: string; flightId: string }
-  | { tipo: "confirmar-checkin"; texto: string; linhas: string[]; flightId: string }
-  | { tipo: "confirmar-compra"; texto: string; linhas: string[]; rascunho: BookingDraft }
-  | { tipo: "confirmar-cancelamento"; texto: string; linhas: string[]; bookingId: string }
-  | { tipo: "confirmar-alvo"; texto: string; linhas: string[]; ids: string[]; cents: number };
+  | { tipo: "confirmar-desmarcar"; texto: string; blocos: Bloco[]; ids: string[] }
+  | { tipo: "checkin"; texto: string; blocos: Bloco[]; flightId: string }
+  | { tipo: "confirmar-checkin"; texto: string; blocos: Bloco[]; flightId: string }
+  | { tipo: "confirmar-compra"; texto: string; blocos: Bloco[]; rascunho: BookingDraft }
+  | { tipo: "confirmar-cancelamento"; texto: string; blocos: Bloco[]; bookingId: string }
+  | { tipo: "confirmar-alvo"; texto: string; blocos: Bloco[]; ids: string[]; cents: number };
 
 const pergunta = (texto: string): Decisao => ({ tipo: "pergunta", texto });
-const resposta = (texto: string, extra: { linhas?: string[]; link?: Link } = {}): Decisao => ({
+const resposta = (texto: string, extra: { blocos?: Bloco[]; link?: Link } = {}): Decisao => ({
   tipo: "resposta",
   texto,
   ...extra,
@@ -95,16 +94,6 @@ const MAX_REAIS = 100_000;
 const valorOk = (v: number) => Number.isFinite(v) && v > 0 && v <= MAX_REAIS;
 const maiuscula = (t: string) => t[0].toUpperCase() + t.slice(1);
 const dinheiro = (v: number) => v.toFixed(2).replace(".", ",");
-const rota = (f: { origin: string; destination: string }) => `${f.origin} → ${f.destination}`;
-const quando = (f: Pick<FlightRow, "origin" | "departs_at">, now: string) =>
-  formatInZone(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ, now);
-const nomeDoTrecho = (f: FlightRow) =>
-  isBus(f.airline)
-    ? "Ônibus"
-    : [airlineName(f.airline), numeroDoVoo(f.flight_number, f.airline)].filter(Boolean).join(" ");
-const linhaDaViagem = (f: FlightRow, now: string) =>
-  [quando(f, now), rota(f), nomeDoTrecho(f)].join(", ");
-
 /**
  * O que foi dito antes ainda vale? Só quando a frase nova segue o mesmo pedido: a data de
  * um cancelamento não serve de prova para um "não viajo". Depois de uma dúvida da própria
@@ -223,7 +212,7 @@ function semana(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
           tipo: "confirmar-desmarcar",
           ids,
           texto: `Tirar o “Não viajo” da ${nome}?`,
-          linhas: [`Volto a cobrar e a avisar preço da ${quais}`],
+          blocos: [nota(`Volto a cobrar e a avisar preço da ${quais}.`)],
         };
   }
 
@@ -242,29 +231,28 @@ function semana(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
     trechos: faltam.map(({ p }) => p.trecho),
     soltar: [...new Set(faltam.flatMap(({ p }) => p.soltar))],
   };
+  const blocos = [
+    ...faltam.map(({ q, p }) => campo(maiuscula(q), datasOu(p.datas))),
+    ...notas.map(nota),
+  ];
   // "A semana do carnaval", "não viajo depois do dia 14": a pessoa confere antes.
   if (!certeza)
     return {
       tipo: "confirmar-semana",
       ...marca,
       texto: `Marcar que você não viaja na ${nome}?`,
-      linhas: [
-        ...faltam.map(({ q, p }) => `${maiuscula(q)}: ${datasOu(p.datas)}`),
-        ...notas,
+      blocos: [
+        ...blocos,
         ...(conferida === "em-parte" || falaDeIntervalo(tudo)
-          ? ["Só esta semana; se for outra também, diga depois"]
+          ? [nota("Só esta semana. Se for outra também, diga depois.")]
           : []),
       ],
     };
   return {
     tipo: "marcar",
     ...marca,
-    texto: [
-      `Marquei que você não viaja na ${nome}: ${faltam
-        .map(({ q, p }) => `${q} (${datasOu(p.datas)})`)
-        .join(" e ")}. Não cobro nem aviso preço.`,
-      ...notas,
-    ].join(" "),
+    texto: `Marquei que você não viaja na ${nome}.`,
+    blocos: [...blocos, nota("Não cobro nem aviso preço.")],
   };
 }
 
@@ -321,30 +309,30 @@ function viagens(frase: string, dito: Dito, e: Entendido, c: Contexto): Decisao 
   if (!achadas.length && !proximo) achadas = apontadas(e, c);
   const lista = achadas.slice(0, MAX_LINHAS);
   if (!lista.length) return resposta("Não achei viagem marcada assim.", { link: TELAS.passagens });
-  const linhas = lista.map((f) => {
-    const codigo = c.passagens.get(f.booking_id)?.locator;
+  const blocos: Bloco[] = lista.map((f) => {
     const estado = checkinState(f, c.now).state;
-    return [
-      linhaDaViagem(f, c.now),
-      !falaEmChegar(frase)
-        ? ""
+    return viagem(f, c.now, {
+      codigo: c.passagens.get(f.booking_id)?.locator || undefined,
+      checkin: estado === "open" ? "aberto" : estado === "done" ? "feito" : undefined,
+      nota: !falaEmChegar(frase)
+        ? undefined
         : f.arrives_at
-          ? `chega ${formatInZone(f.arrives_at, airportTimeZone(f.destination) ?? DEFAULT_TZ, c.now)}`
-          : "essa é a hora de saída; a de chegada não está cadastrada",
-      codigo ? `código ${codigo}` : "",
-      estado === "open" ? "check-in aberto" : estado === "done" ? "check-in feito" : "",
-    ]
-      .filter(Boolean)
-      .join(", ");
+          ? `Chega ${formatInZone(f.arrives_at, airportTimeZone(f.destination) ?? DEFAULT_TZ, c.now)}`
+          : "Essa é a hora de saída; a de chegada não está cadastrada.",
+    });
   });
   if (achadas.length > lista.length)
-    linhas.push(`E mais ${achadas.length - lista.length}, em Passagens.`);
+    blocos.push(nota(`E mais ${achadas.length - lista.length}, em Passagens.`));
   // "Próximo voo para tal lugar" pode não ser o primeiro da lista: diz o que vem antes.
   if (proximo && servem[0] && !achadas.includes(servem[0]))
-    linhas.push(`Antes dela: ${linhaDaViagem(servem[0], c.now)}.`);
+    blocos.push(
+      nota(
+        `Antes dela: ${rota(servem[0])}, ${quando(servem[0], c.now)}, ${viagem(servem[0], c.now).quem}.`,
+      ),
+    );
   const texto = lista.length === 1 ? "Esta é a viagem:" : "Estas são as viagens:";
   return resposta(incerta ? "Não achei bem assim. Veja se é isto:" : texto, {
-    linhas,
+    blocos,
     link:
       lista.length === 1
         ? { href: `/app/passagens/${lista[0].booking_id}`, nome: "Abrir passagem" }
@@ -380,22 +368,22 @@ function gastos(tudo: string, dito: Dito, agora: Dito, e: Entendido, c: Contexto
     pedeUmPedaco(tudo) ? `É o total de ${nome.toLowerCase()} inteiro.` : "",
     falaDeCompanhia(tudo) ? "É o total do período: aqui eu não separo por tipo ou companhia." : "",
   ];
-  const responder = (texto: string, apoios: string[] = []) =>
-    resposta(texto, { linhas: [...apoios, ...extras].filter(Boolean), link: TELAS.gastos });
-  const nenhuma = `Nenhuma compra${fora.length ? " em reais" : ""} em ${nome.toLowerCase()}.`;
+  const mais = (apoios: string[] = []) => [...apoios, ...extras].filter(Boolean).map(nota);
+  const total = (cents: number, apoios: string[]) =>
+    resposta("Você gastou:", {
+      blocos: [{ tipo: "valor", nome, valor: formatBRL(cents) }, ...mais(apoios)],
+      link: TELAS.gastos,
+    });
+  const nenhuma = resposta(
+    `Nenhuma compra${fora.length ? " em reais" : ""} em ${nome.toLowerCase()}.`,
+    { blocos: mais(), link: TELAS.gastos },
+  );
   if (doMes) {
     const m = c.meses.find((x) => x.month === e.periodo);
-    return m
-      ? responder(`${nome}: ${formatBRL(m.netCents)}.`, [apoioDoMes(m)])
-      : responder(nenhuma);
+    return m ? total(m.netCents, [apoioDoMes(m)]) : nenhuma;
   }
   const resumo = resumoDoAno(c.meses, e.periodo);
-  return resumo
-    ? responder(`${nome}: ${formatBRL(resumo.liquidoCents)}.`, [
-        resumo.apoio,
-        semValorDoAno(resumo),
-      ])
-    : responder(nenhuma);
+  return resumo ? total(resumo.liquidoCents, [resumo.apoio, semValorDoAno(resumo)]) : nenhuma;
 }
 
 function checkin(frase: string, tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
@@ -423,12 +411,17 @@ function checkin(frase: string, tudo: string, dito: Dito, e: Entendido, c: Conte
     case "closed":
       // Vale na hora só se a frase aponta este e mais nenhum; senão, a pessoa confere.
       return possiveis.length === 1 && possiveis[0] === f && pedidoClaro(tudo, "checkin_feito")
-        ? { tipo: "checkin", flightId: f.id, texto: `Anotei o check-in feito: ${voo}.` }
+        ? {
+            tipo: "checkin",
+            flightId: f.id,
+            texto: "Anotei o check-in feito.",
+            blocos: [viagem(f, c.now)],
+          }
         : {
             tipo: "confirmar-checkin",
             flightId: f.id,
             texto: "Anotar o check-in feito neste?",
-            linhas: [linhaDaViagem(f, c.now)],
+            blocos: [viagem(f, c.now)],
           };
   }
 }
@@ -502,26 +495,28 @@ function compra(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
     ),
   );
   if (repetido)
-    return resposta(`Essa viagem já está cadastrada: ${linhaDaViagem(repetido, c.now)}.`, {
+    return resposta("Essa viagem já está cadastrada:", {
+      blocos: [viagem(repetido, c.now)],
       link: { href: `/app/passagens/${repetido.booking_id}`, nome: "Abrir passagem" },
     });
   return {
     tipo: "confirmar-compra",
     texto: "Confira antes de salvar:",
     rascunho,
-    linhas: [
-      ...flights.map((f) =>
-        linhaDaViagem({ ...f, id: "", booking_id: "", checkin_done: false }, c.now),
-      ),
-      ...(dataEmDuvida ? ["Você disse mais de uma data: confira o dia da viagem"] : []),
+    blocos: [
+      ...flights.map((f) => viagem(f, c.now)),
+      ...(dataEmDuvida ? [nota("Você disse mais de uma data: confira o dia da viagem.")] : []),
       e.milhas === null
         ? e.valor === null
-          ? "Sem valor: fica fora da soma de gastos"
-          : `Pago ${formatBRL(Math.round(e.valor * 100))}`
-        : `${e.milhas.toLocaleString("pt-BR")} milhas${valor ? ` e R$ ${valor} de taxas` : ""}`,
-      ...(rascunho.locator ? [`Código ${rascunho.locator}`] : []),
-      ...(rascunho.seller ? [`Comprada em ${rascunho.seller}`] : []),
-      `Data da compra: ${["hoje", "ontem", "anteontem"][atras]}, ${ddmm(compradaEm)}`,
+          ? nota("Sem valor: fica fora da soma de gastos.")
+          : campo("Pago", formatBRL(Math.round(e.valor * 100)))
+        : campo(
+            "Pago",
+            `${e.milhas.toLocaleString("pt-BR")} milhas${valor ? ` e R$ ${valor} de taxas` : ""}`,
+          ),
+      ...(rascunho.locator ? [campo("Código", rascunho.locator)] : []),
+      ...(rascunho.seller ? [campo("Comprada em", rascunho.seller)] : []),
+      campo("Data da compra", `${["hoje", "ontem", "anteontem"][atras]}, ${ddmm(compradaEm)}`),
     ],
   };
 }
@@ -548,9 +543,9 @@ function cancelamento(tudo: string, dito: Dito, e: Entendido, c: Contexto): Deci
       trechos.length > 1
         ? "Marcar a passagem inteira como cancelada? Ela tem mais de um trecho:"
         : "Marcar como cancelada?",
-    linhas: [
-      ...trechos.map((f) => linhaDaViagem(f, c.now)),
-      "Só muda aqui no app; na companhia é com você",
+    blocos: [
+      ...trechos.map((f) => viagem(f, c.now)),
+      nota("Só muda aqui no app; na companhia é com você."),
     ],
   };
 }
@@ -570,14 +565,16 @@ function alvo(frase: string, e: Entendido, c: Contexto): Decisao {
     ids: lista.map((m) => m.id),
     cents,
     texto: "Mudar o preço-alvo?",
-    linhas: lista.map((m) => {
+    blocos: lista.flatMap((m) => {
       const perto = nearThreshold({ ...m, target_cents: cents });
       return [
-        `${rota(m)} (${describeRule(m.rule)}): de ${reaisCurtos(m.target_cents)} para ${reaisCurtos(cents)}`,
-        perto > cents ? `avisa “perto do alvo” até ${reaisCurtos(perto)}` : "",
-      ]
-        .filter(Boolean)
-        .join("; ");
+        campo(
+          `${rota(m)}, ${describeRule(m.rule)}`,
+          reaisCurtos(cents),
+          reaisCurtos(m.target_cents),
+        ),
+        ...(perto > cents ? [nota(`Avisa “perto do alvo” até ${reaisCurtos(perto)}.`)] : []),
+      ];
     }),
   };
 }

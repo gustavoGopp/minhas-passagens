@@ -1,14 +1,16 @@
 "use client";
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { PendingButton } from "@/components/pending-button";
 import { acaoDeLinha, acaoDeResposta, button, campo, Estado } from "@/components/ui";
 import { MAX_FRASE } from "@/lib/conversa/schema";
 import { conversarAction, type EstadoDaConversa } from "./conversa-actions";
+import { Blocos } from "./conversa-blocos";
+import { useDitado } from "./ditado";
 
 /**
- * "Fale com o app": uma frase, escrita ou ditada pelo microfone do teclado, e a resposta
- * logo embaixo. O que já vale traz Desfazer; o que grava algo novo espera o toque.
+ * "Fale com o app": uma frase, escrita ou falada no microfone, e a resposta logo embaixo.
+ * O que foi falado vai sozinho quando a pessoa para de falar. O que já vale traz Desfazer; o que grava algo novo espera o toque.
  */
 export function Conversa() {
   const [estado, agir, esperando] = useActionState<EstadoDaConversa, FormData>(conversarAction, {
@@ -16,6 +18,8 @@ export function Conversa() {
   });
   const [frase, setFrase] = useState("");
   const [vista, setVista] = useState(0);
+  /** A última frase enviada, para aparecer enquanto a resposta não vem. */
+  const [enviada, setEnviada] = useState("");
   const campoRef = useRef<HTMLInputElement>(null);
   // Resposta nova: limpa o campo. Se deu erro, a frase fica para tentar de novo.
   if (vista !== estado.vez) {
@@ -27,9 +31,23 @@ export function Conversa() {
     if (estado.antes && !estado.erro) campoRef.current?.focus();
   }, [estado]);
 
+  const ditado = useDitado(MAX_FRASE, setFrase, (texto) => {
+    const fd = new FormData();
+    fd.set("passo", "frase");
+    fd.set("frase", texto);
+    // Fora da transição: dentro dela, o React só mostraria a frase depois da resposta.
+    setEnviada(texto);
+    startTransition(() => agir(fd));
+  });
+
   return (
-    <section aria-labelledby="fale" className="flex flex-col gap-2">
-      <form action={agir} className="flex flex-col gap-1">
+    // Qualquer envio daqui (a frase, Salvar, Desfazer) fecha o microfone: nada vai depois, sozinho.
+    <section
+      aria-labelledby="fale"
+      className="flex flex-col gap-2"
+      onSubmit={() => ditado.largar()}
+    >
+      <form action={agir} onSubmit={() => setEnviada(frase.trim())} className="flex flex-col gap-1">
         <input type="hidden" name="passo" value="frase" />
         <label
           id="fale"
@@ -39,19 +57,32 @@ export function Conversa() {
           Fale com o app
         </label>
         <div className="flex gap-2">
-          <input
-            ref={campoRef}
-            id="frase"
-            name="frase"
-            value={frase}
-            onChange={(ev) => setFrase(ev.target.value)}
-            maxLength={MAX_FRASE}
-            autoComplete="off"
-            enterKeyHint="send"
-            placeholder={estado.antes ? "Sua resposta" : "Não viajo na semana do dia 14"}
-            aria-describedby="fale-dica"
-            className={`${campo} placeholder:text-apagado min-w-0 flex-1`}
-          />
+          <div className="relative min-w-0 flex-1">
+            <input
+              ref={campoRef}
+              id="frase"
+              name="frase"
+              value={frase}
+              onChange={(ev) => {
+                // Corrigiu à mão: vale o que está escrito, e a pessoa é quem envia.
+                ditado.largar();
+                setFrase(ev.target.value);
+              }}
+              maxLength={MAX_FRASE}
+              autoComplete="off"
+              enterKeyHint="send"
+              placeholder={
+                ditado.ouvindo
+                  ? "Pode falar"
+                  : estado.antes
+                    ? "Sua resposta"
+                    : "Não viajo na semana do dia 14"
+              }
+              aria-describedby="fale-dica"
+              className={`${campo} placeholder:text-apagado ${ditado.existe ? "pr-12" : ""}`}
+            />
+            {ditado.existe ? <Microfone ditado={ditado} travado={esperando} /> : null}
+          </div>
           <button
             type="submit"
             disabled={esperando}
@@ -62,12 +93,20 @@ export function Conversa() {
           </button>
         </div>
         <p id="fale-dica" className="text-apagado text-sm">
-          Escreva ou dite pelo microfone do teclado.
+          {ditado.ouvindo
+            ? "Ouvindo… quando você parar de falar, eu respondo."
+            : ditado.existe
+              ? "Escreva ou toque no microfone e fale."
+              : "Escreva ou dite pelo microfone do teclado."}
         </p>
       </form>
-      <div role="status" className="flex flex-col">
+      <div role="status" className="flex flex-col gap-2">
+        {ditado.erro ? <Estado tom="confira">{ditado.erro}</Estado> : null}
         {esperando ? (
-          <p className="text-texto-medio">Um momento…</p>
+          <div className={cartao}>
+            {enviada ? <Dito frase={enviada} /> : null}
+            <p className="text-texto-medio">Um momento…</p>
+          </div>
         ) : (
           <Resposta estado={estado} agir={agir} />
         )}
@@ -76,22 +115,66 @@ export function Conversa() {
   );
 }
 
+const cartao = "border-linha bg-superficie flex flex-col gap-3 rounded-lg border p-4 sm:p-5";
+
+/** Azulejo de 44 px dentro do campo: toca para falar, toca de novo para terminar. */
+function Microfone({
+  ditado,
+  travado,
+}: {
+  ditado: ReturnType<typeof useDitado>;
+  travado: boolean;
+}) {
+  const { ouvindo } = ditado;
+  return (
+    <button
+      type="button"
+      onClick={ouvindo ? ditado.parar : ditado.comecar}
+      disabled={travado}
+      aria-pressed={ouvindo}
+      aria-label="Falar"
+      className={`absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-lg disabled:opacity-60 ${
+        ouvindo ? "bg-marca text-sobre-marca" : "text-apagado hover:text-texto-forte"
+      }`}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        className={`h-5 w-5 ${ouvindo ? "motion-safe:animate-pulse" : ""}`}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
+        <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6" />
+      </svg>
+    </button>
+  );
+}
+
+const Dito = ({ frase }: { frase: string }) => (
+  <p className="text-apagado text-sm">Você: “{frase}”</p>
+);
+
 function Resposta({ estado, agir }: { estado: EstadoDaConversa; agir: (fd: FormData) => void }) {
-  const { frase, texto, linhas, link, erro, confirmar, desfazer, antes } = estado;
+  const { frase, texto, blocos, feito, link, erro, confirmar, desfazer, antes } = estado;
   if (!texto && !erro) return null;
   return (
-    <div className="border-linha bg-superficie flex flex-col gap-2 rounded-lg border p-4">
-      {frase ? <p className="text-apagado text-sm">Você: “{frase}”</p> : null}
-      {erro ? <Estado tom="problema">{erro}</Estado> : <p className="text-texto-forte">{texto}</p>}
-      {linhas?.length ? (
-        <ul className="divide-linha border-linha text-texto-medio divide-y border-y">
-          {linhas.map((l) => (
-            <li key={l} className="py-2">
-              {l}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+    <div className={cartao}>
+      <div className="flex flex-col gap-1">
+        {frase ? <Dito frase={frase} /> : null}
+        {erro ? (
+          <Estado tom="problema">{erro}</Estado>
+        ) : feito ? (
+          <Estado tom="ok">
+            <span className="font-placa text-lg font-semibold">{texto}</span>
+          </Estado>
+        ) : (
+          <p className="font-placa text-texto-forte text-lg font-semibold">{texto}</p>
+        )}
+      </div>
+      {blocos?.length ? <Blocos blocos={blocos} /> : null}
       {confirmar || desfazer || link || antes ? (
         <div className="flex flex-wrap items-center gap-x-5">
           {confirmar ? (

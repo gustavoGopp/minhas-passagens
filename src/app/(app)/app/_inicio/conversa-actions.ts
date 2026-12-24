@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { carregarContexto } from "@/lib/conversa/carregar";
+import type { Bloco } from "@/lib/conversa/blocos";
 import { antesQueVale, decidir, type Decisao, type Link } from "@/lib/conversa/decidir";
 import { entender, type Falado } from "@/lib/conversa/entender";
 import { MAX_FRASE } from "@/lib/conversa/schema";
@@ -59,7 +60,9 @@ export interface EstadoDaConversa {
   /** O que a pessoa disse por último, para aparecer em cima da resposta. */
   frase?: string;
   texto?: string;
-  linhas?: string[];
+  blocos?: Bloco[];
+  /** O app gravou: a tela mostra o sinal de feito. */
+  feito?: boolean;
   link?: Link;
   erro?: string;
   /** Pronto para gravar, à espera do toque: vai em `dados` do botão. */
@@ -153,15 +156,15 @@ const mudouDeAssunto = (antes: string | undefined, agora: string) =>
 async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>): Promise<Saida> {
   switch (d.tipo) {
     case "resposta":
-      return { texto: d.texto, linhas: d.linhas, link: d.link };
+      return { texto: d.texto, blocos: d.blocos, link: d.link };
     case "marcar":
-      return marcar(userId, d.trechos, d.soltar, d.texto);
+      return { ...(await marcar(userId, d.trechos, d.soltar, d.texto)), blocos: d.blocos };
     case "desmarcar":
       return desmarcar(userId, d.ids, d.texto);
     case "confirmar-desmarcar":
       return pronto(d, "Confirmar", { tipo: "desmarcar", ids: d.ids });
     case "checkin":
-      return anotarCheckin(userId, d.flightId, d.texto);
+      return { ...(await anotarCheckin(userId, d.flightId, d.texto)), blocos: d.blocos };
     case "confirmar-checkin":
       return pronto(d, "Confirmar", { tipo: "checkin", flightId: d.flightId });
     case "confirmar-semana":
@@ -176,12 +179,12 @@ async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>):
 }
 
 const pronto = (
-  d: { texto: string; linhas: string[] },
+  d: { texto: string; blocos: Bloco[] },
   rotulo: string,
   dados: z.input<typeof confirmarSchema>,
 ): Saida => ({
   texto: d.texto,
-  linhas: d.linhas,
+  blocos: d.blocos,
   confirmar: { rotulo, dados: JSON.stringify(dados) },
 });
 
@@ -193,6 +196,7 @@ async function desmarcar(userId: string, ids: string[], texto: string): Promise<
   await apagarMarcas(client, userId, ids);
   atualizar();
   return {
+    feito: true,
     texto,
     desfazer: trechos.length ? JSON.stringify({ tipo: "desmarcadas", trechos }) : undefined,
   };
@@ -201,7 +205,7 @@ async function desmarcar(userId: string, ids: string[], texto: string): Promise<
 async function anotarCheckin(userId: string, flightId: string, texto: string): Promise<Saida> {
   await setCheckin(userId, flightId, true);
   atualizar();
-  return { texto, desfazer: JSON.stringify({ tipo: "checkin", flightId }) };
+  return { feito: true, texto, desfazer: JSON.stringify({ tipo: "checkin", flightId }) };
 }
 
 async function marcar(
@@ -218,7 +222,7 @@ async function marcar(
     .filter((m) => trechos.some((t) => t.de === m.de && t.para === m.para && t.dia === m.dia))
     .map((m) => m.id);
   atualizar();
-  return { texto, desfazer: JSON.stringify({ tipo: "marcas", ids }) };
+  return { feito: true, texto, desfazer: JSON.stringify({ tipo: "marcas", ids }) };
 }
 
 async function confirmar(userId: string, dados: unknown): Promise<Saida> {
@@ -231,6 +235,7 @@ async function confirmar(userId: string, dados: unknown): Promise<Saida> {
       const id = await createTrip(userId, rowsFromDraft({ ...c.rascunho, id: undefined }));
       atualizar();
       return {
+        feito: true,
         texto: "Passagem salva.",
         link: { href: `/app/passagens/${id}`, nome: "Abrir passagem" },
       };
@@ -240,6 +245,7 @@ async function confirmar(userId: string, dados: unknown): Promise<Saida> {
       await setTripStatus(userId, c.bookingId, "cancelled");
       atualizar();
       return {
+        feito: true,
         texto: "Marquei como cancelada.",
         link: { href: `/app/passagens/${c.bookingId}`, nome: "Abrir passagem" },
         desfazer: JSON.stringify({ tipo: "cancelamento", bookingId: c.bookingId }),
@@ -260,6 +266,7 @@ async function confirmar(userId: string, dados: unknown): Promise<Saida> {
       if (!(await mudarAlvo(userId, c.ids, c.cents))) return { erro: "Não achei esse monitor." };
       atualizar();
       return {
+        feito: true,
         texto: `Pronto: aviso quando ficar em até ${reaisCurtos(c.cents)}.`,
         link: { href: "/app/monitor", nome: "Preços" },
       };
@@ -275,5 +282,5 @@ async function desfazer(userId: string, dados: unknown): Promise<Saida> {
   else if (d.tipo === "checkin") await setCheckin(userId, d.flightId, false);
   else await setTripStatus(userId, d.bookingId, "active");
   atualizar();
-  return { texto: "Desfeito." };
+  return { feito: true, texto: "Desfeito." };
 }
