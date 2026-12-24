@@ -8,7 +8,7 @@ Leia antes de criar ou mudar uma tela. Visual **"Painel de embarque"** (direçã
 2. **Linha, não caixa.** Listas com um fio fino entre itens. Fundo próprio (`superficie`) só para o bloco principal da tela e para o que flutua. Sem sombra, sem cartões iguais, sem faixas cinzas.
 3. **Uma coisa por linha.** Cada linha tem uma coisa principal em `texto-forte`; o resto, se existir, em `apagado`. Nota extra só quando muda o que a pessoa faz (ônibus, compra repetida, véspera de feriado).
 4. **Um botão cheio por tela.** Em tinta (`button.primary`), ou em amarelo (`button.sinal`) quando há prazo: "Fazer check-in". O amarelo não aparece em mais nada, além do dia escolhido no calendário.
-5. **Ação de linha discreta.** A linha inteira é o toque; a palavra da ação fica à direita, em `apagado`, sem sublinhado, com uma setinha.
+5. **Ação discreta.** A linha inteira é o toque; a palavra da ação fica à direita, na letra de placa, em `apagado`, sem sublinhado, com uma setinha quando leva a outra tela (`acaoDeLinha`; `acaoDePerigo`, em vermelho, para apagar ou desligar). Vale também para a ação solta embaixo de uma lista. Sublinhado é só para link no meio de uma frase.
 6. **Estado nunca só por cor:** ícone e palavra. Verde (`sucesso`) só para aberto, feito, no alvo. Vermelho (`erro`) só para problema de verdade.
 7. **Caminho de volta** (`Voltar` de `src/components/ui.tsx`) em toda tela de segundo nível, antes do título.
 8. **Texto curto e direto, em português, sem jargão;** datas e horas no horário local do aeroporto. Erro diz o que houve e como resolver; tela vazia convida a agir.
@@ -60,6 +60,9 @@ Cor nova: primeiro tente um nome da tabela. Se nenhum servir, acrescente o nome 
 - Espaço em múltiplos de 4 px (4, 8, 12, 16, 24, 32, 48). Margem lateral de 16 px no celular.
 - Cantos quase retos, pela escala do Tailwind redefinida: `rounded-sm`/`rounded-md` 3 px; `rounded-lg`, `rounded-xl` e `rounded-2xl` 6 px; `rounded-3xl` 14 px (só a borda de cima da folha inferior). O canto de dentro nunca é maior que o de fora.
 - Todo controle com 44 × 44 px ou mais no celular (os botões de `ui.tsx` já têm `min-h-11`).
+- **Topo igual em toda tela de segundo nível:** `Voltar` colado ao título (com `solto`, quando é item direto de uma tela com `gap-6`).
+- Caixa de marcar na tinta (`accent-color` em `globals.css`), nunca no azul do navegador.
+- Conteúdo que ainda carrega mostra `Esperando` (linhas com fio), não a palavra "Carregando…".
 - Foco sempre visível: contorno de 2 px na cor `foco`.
 
 ## Peças
@@ -85,7 +88,7 @@ Celular primeiro: coluna única. O próximo voo aparece primeiro; o que precisa 
 
 Três blocos, nesta ordem (peças em `src/app/(app)/app/_inicio/`):
 
-1. **Próximo voo** (ou ônibus), o único bloco com fundo próprio: hora grande, rota, "Amanhã, quarta 02/12" ou a data com "Daqui a 6 dias". Check-in aberto é o único botão cheio da tela, em amarelo ("Fazer check-in na Gol"); "Já fiz o check-in" e "Desfazer" são discretos. Ônibus: embarque, desembarque, chegada e "Sem check-in", sem botão. Localizador com botão de copiar.
+1. **Próximo voo** (ou ônibus), o único bloco com fundo próprio: hora grande, rota, "Amanhã, quarta 02/12" ou "segunda 07/12, daqui a 6 dias" na mesma linha; embaixo, uma linha só com a chegada, o voo ("Gol G3 1234", `numeroDoVoo`) e o aeroporto. Check-in aberto é o único botão cheio da tela, em amarelo ("Fazer check-in na Gol"); "Já fiz o check-in" e "Desfazer" são discretos. Ônibus: embarque, desembarque, chegada e "Sem check-in", sem botão. Localizador com botão de copiar.
 2. **Precisa de você:** uma linha por assunto, com ícone, texto e a ação à direita, **no máximo 3** (decisão do dono em 02/12: o Início estava tomado por avisos). Os outros ficam em "Ver os outros 4 avisos ›", que abre `/app/avisos` com a lista inteira e o segundo caminho de cada aviso ("Cheguei por outro meio"), que não aparece no Início. O texto vem de `src/lib/trips/pendencias.ts` (`noInicio` corta a lista), que junta os avisos do mesmo dia (compra repetida, conflito, data a conferir) e não repete o check-in do próximo voo. Sem nada: "Nada agora."
 3. **Próximas semanas** (`_inicio/proximas-semanas.tsx`; contas em `src/lib/semanas/`): 4 semanas da rotina, um fio entre elas. Em cima, o período e os feriados; depois "Ida", "Volta" e "Outra" em linhas: a comprada com o dia, a hora e "Comprada" (ícone e palavra), e abre a passagem; a que falta com os dias possíveis, o dia e a hora do menor preço embaixo ("visto ontem" se não for de hoje) e o preço à direita, e abre o monitor. "Ver 8 semanas" leva a `/app/semanas`. **Quem não tem monitor semanal ligado, ou cidade de casa no perfil, vê "Depois":** as próximas 4 viagens em linha de viagem, com o feriado perto em nota.
 
@@ -170,6 +173,7 @@ Peças em `monitor/_lista/`; textos de `src/lib/prices/lista.ts` e `src/lib/pric
 
 - **Em 2026** (o único bloco com fundo próprio): o total líquido do ano, grande, e "Pago R$ 900,00, menos R$ 200,00 de reembolso." (milhas, quando há).
 - **Em linhas, sem tabela:** por mês da compra ("Novembro de 2026", com o pago e o reembolso embaixo só quando há reembolso ou milhas), por companhia, por canal, pessoal e trabalho, e preço médio por trecho (`SDU → CGH`, na letra de placa). O valor fica à direita, na letra de placa.
+- **Barra fina** embaixo de cada linha de mês, companhia, canal e etiqueta, na proporção do maior valor do grupo (`barras` em `src/lib/trips/visual.ts`); com uma linha só, sem barra. É apoio para o olho: o número diz tudo, e o leitor de tela a ignora. No computador, os grupos depois dos meses ficam em duas colunas.
 - **Outra moeda:** uma frase antes das listas, dizendo o que ficou fora da soma. Conta sem passagem: o convite e "Nova passagem".
 
 ## Créditos e reembolsos
