@@ -12,7 +12,10 @@ vi.mock("@/lib/integrations/repo", () => ({
     p === "gmail" ? "rt" : "sk-ant",
 }));
 
-const { advanceScan, syncAccounts } = await import("./scan");
+const registrarFalha = vi.fn();
+vi.mock("@/lib/falhas", () => ({ registrarFalha: (...a: unknown[]) => registrarFalha(...a) }));
+
+const { advanceRunningScans, advanceScan, syncAccounts } = await import("./scan");
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64url");
 const META: Record<string, { from: string; subject: string; unsub?: boolean }> = {
@@ -326,5 +329,66 @@ describe("sincronização contínua", () => {
       synced: 0,
       found: 0,
     });
+  });
+});
+
+describe("um e-mail com problema não prende a fila (visto em produção em 24/12)", () => {
+  const filtrar = async (f: typeof fetch) =>
+    advanceScan(
+      db.client(),
+      { ...scan("filtering"), kind: "sync" } as never,
+      Date.now() + 5_000,
+      f,
+    );
+  const fila = (...ids: string[]) => {
+    db.rows("mail_scans")[0].status = "filtering";
+    db.rows("mail_scans")[0].kind = "sync";
+    for (const id of ids)
+      db.rows("mail_messages").push({
+        id: `linha-${id}`,
+        user_id: "u1",
+        scan_id: "s1",
+        provider_message_id: id,
+        status: "listed",
+        attempts: 0,
+      });
+  };
+  /** O Gmail de sempre, menos para um e-mail, que responde outra coisa. */
+  const menos = (id: string, resposta: () => Response) =>
+    (async (input: RequestInfo | URL) =>
+      new URL(String(input)).pathname.endsWith(`/messages/${id}`)
+        ? resposta()
+        : fakeFetch(input)) as typeof fetch;
+
+  it("e-mail apagado no Gmail (404): sai da fila e os outros seguem", async () => {
+    fila("apagado", "m1", "m4");
+    const st = await filtrar(menos("apagado", () => new Response("", { status: 404 })));
+    expect(st).toBe("review");
+    expect(["apagado", "m1", "m4"].map(statusOf)).toEqual(["skipped", "extracted", "skipped"]);
+  });
+
+  it("resposta fora do formato: o e-mail vira erro e os outros seguem", async () => {
+    fila("torto", "m1");
+    const st = await filtrar(menos("torto", () => Response.json({ payload: "texto" })));
+    expect(st).toBe("review");
+    expect(["torto", "m1"].map(statusOf)).toEqual(["error", "extracted"]);
+  });
+
+  it("Gmail fora do ar (500): nada é descartado, e a falha vai para o registro", async () => {
+    fila("m1", "m4");
+    const fora = menos("m1", () => new Response("", { status: 500 }));
+    await expect(filtrar(fora)).rejects.toThrow("Gmail respondeu 500");
+    expect(["m1", "m4"].map(statusOf)).toEqual(["listed", "listed"]);
+    await advanceRunningScans(db.client(), Date.now() + 5_000, fora);
+    expect(registrarFalha).toHaveBeenCalledWith("agendador:gmail-busca", expect.any(Error));
+  });
+
+  it("fila com mais de mil e-mails: o que passou no filtro é lido, mesmo depois da milésima linha", async () => {
+    fila("m1");
+    for (let i = 0; i < 1000; i++)
+      db.rows("mail_messages").unshift({ id: `v${i}`, scan_id: "s1", status: "skipped" });
+    db.maxLinhas = 1000; // o teto de linhas por leitura da API do Supabase
+    expect(await filtrar(fakeFetch as never)).toBe("review");
+    expect(statusOf("m1")).toBe("extracted");
   });
 });

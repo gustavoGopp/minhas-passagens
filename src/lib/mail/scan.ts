@@ -18,6 +18,7 @@ import {
   getBody,
   getMeta,
   GmailError,
+  GmailFormatoError,
   listHistory,
   listMessageIds,
   recentQueries,
@@ -111,14 +112,34 @@ async function setScan(admin: SupabaseClient, id: string, patch: Partial<ScanRow
   if (error) throw new Error(`mail_scans: ${error.message}`);
 }
 
-/** Conta mensagens por estado (para a tela e para decidir a próxima etapa). */
+const ESTADOS_DA_MENSAGEM = [
+  "listed",
+  "skipped",
+  "candidate",
+  "processing",
+  "extracted",
+  "not_booking",
+  "error",
+] as const;
+
+/**
+ * Conta mensagens por estado (para a tela e para decidir a próxima etapa). A conta é feita
+ * no banco: uma leitura das linhas para em mil, e a fila pode ter mais do que isso.
+ */
 export async function scanCounts(admin: SupabaseClient, scanId: string) {
-  const { data, error } = await admin.from("mail_messages").select("status").eq("scan_id", scanId);
-  if (error) throw new Error(`mail_messages: ${error.message}`);
-  const c: Record<string, number> = {};
-  for (const r of data ?? []) c[r.status as string] = (c[r.status as string] ?? 0) + 1;
-  const total = Object.values(c).reduce((a, b) => a + b, 0);
-  return { total, ...c } as { total: number } & Record<string, number>;
+  const pares = await Promise.all(
+    ESTADOS_DA_MENSAGEM.map(async (estado) => {
+      const { count, error } = await admin
+        .from("mail_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("scan_id", scanId)
+        .eq("status", estado);
+      if (error) throw new Error(`mail_messages: ${error.message}`);
+      return [estado, count ?? 0] as const;
+    }),
+  );
+  const total = pares.reduce((n, [, c]) => n + c, 0);
+  return { ...Object.fromEntries(pares), total } as { total: number } & Record<string, number>;
 }
 
 async function accessToken(admin: SupabaseClient, userId: string, f: typeof fetch) {
@@ -220,16 +241,10 @@ export async function advanceScan(
       }
       for (const m of data) {
         if (clock() >= deadline) break;
-        const meta = await getMeta(token, m.provider_message_id as string, f);
         exigir(
           await admin
             .from("mail_messages")
-            .update({
-              status: headerDecision(meta) === "candidate" ? "candidate" : "skipped",
-              received_at: meta.receivedAt,
-              sender_domain: senderDomain(meta.from).slice(0, 255) || null,
-              class: classify(meta.subject, ""),
-            })
+            .update(await filtrarPeloCabecalho(token, m.provider_message_id as string, f))
             .eq("id", m.id),
           "mail_messages",
         );
@@ -318,6 +333,27 @@ export async function advanceScan(
     break;
   }
   return status;
+}
+
+/**
+ * O que gravar de um e-mail depois de ler o cabeçalho. Um e-mail que já não existe no Gmail,
+ * ou que veio fora do formato, sai da fila sozinho: antes ele prendia todos os outros. Gmail
+ * fora do ar ou no limite sobe como erro, e a rodada seguinte tenta de novo.
+ */
+async function filtrarPeloCabecalho(token: string, id: string, f: typeof fetch) {
+  try {
+    const meta = await getMeta(token, id, f);
+    return {
+      status: headerDecision(meta) === "candidate" ? "candidate" : "skipped",
+      received_at: meta.receivedAt,
+      sender_domain: senderDomain(meta.from).slice(0, 255) || null,
+      class: classify(meta.subject, ""),
+    };
+  } catch (e) {
+    if (e instanceof GmailError && e.status === 404) return { status: "skipped" };
+    if (e instanceof GmailFormatoError) return { status: "error", error: e.message };
+    throw e;
+  }
 }
 
 /** A reserva da leitura falhou no banco: o erro sobe para a rodada, não vira erro do e-mail. */
@@ -433,8 +469,9 @@ export async function advanceRunningScans(
     try {
       await advanceScan(admin, s, deadline, f);
       advanced++;
-    } catch {
+    } catch (e) {
       // Erro de uma varredura não para as outras; tenta de novo no próximo tick.
+      await registrarFalha("agendador:gmail-busca", e);
     }
   }
   return { advanced };
