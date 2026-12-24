@@ -139,63 +139,72 @@ async function Painel() {
   const byId = new Map(bookings.map((b) => [b.id, b]));
   const doId = new Map(flights.map((f) => [f.id, f]));
   const guardados = voos.flatMap((v) => doId.get(v.id) ?? []);
-  const doVoo = capa && doId.get(capa.voo.id);
+  const doVoo = (capa && doId.get(capa.voo.id)) || null;
   const props = { userId: user.id, bookings, flights, mudancas, resto, now };
 
   return (
     <>
       <OfflineSync snapshot={offlineSnapshot(guardados, byId, now, voos)} />
-      <Virada em={proximaVirada(voos, agora)} />
-      {doVoo ? (
-        <>
-          <CapaDoDia capa={capa} f={doVoo} now={now} />
-          <Suspense fallback={<Esperando />}>
-            <EmbaixoDaCapa {...props} vooId={doVoo.id} />
-          </Suspense>
-        </>
+      <Virada em={proximaVirada(voos, agora)} agora={agora} />
+      {capa && doVoo ? <CapaDoDia capa={capa} f={doVoo} now={now} /> : <Topo />}
+      <Suspense fallback={<Esperando />}>
+        <Embaixo {...props} doDia={doVoo} />
+      </Suspense>
+    </>
+  );
+}
+
+/**
+ * O campo de falar e o que vem embaixo: tudo aberto no Início normal, recolhido no dia do
+ * voo. O campo fica no mesmo lugar da árvore nos dois casos, para a resposta (e o Desfazer)
+ * não sumir quando a própria resposta troca a tela. No dia do voo, uma falha aqui não
+ * derruba o voo.
+ */
+async function Embaixo({ doDia, ...props }: DoInicio & { doDia: FlightRow | null }) {
+  const partes = await Promise.all([props.resto, conteudoDoInicio(props, doDia)]).catch(
+    async (e) => {
+      if (!doDia) throw e;
+      await registrarFalha("inicio:embaixo-do-voo", e);
+      return null;
+    },
+  );
+  if (!partes)
+    return <p className="text-apagado">Não consegui carregar o resto do Início agora.</p>;
+  const [{ passos, falaComOApp }, conteudo] = partes;
+  if (!props.flights.length) return <ContaNova passos={passos} />;
+  return (
+    <>
+      {falaComOApp ? <Conversa /> : null}
+      {doDia ? (
+        <details className="group">
+          <Abridor>Ver o resto do Início</Abridor>
+          <div className="flex flex-col gap-6 pt-3">{conteudo}</div>
+        </details>
       ) : (
-        <>
-          <Topo />
-          <InicioNormal {...props} />
-        </>
+        conteudo
       )}
     </>
   );
 }
 
-/** O campo de falar e o resto do Início, recolhido. Uma falha aqui não derruba o voo. */
-async function EmbaixoDaCapa({ vooId, ...props }: DoInicio & { vooId: string }) {
-  const partes = await Promise.all([props.resto, blocos(props, vooId)]).catch(async (e) => {
-    await registrarFalha("inicio:embaixo-do-voo", e);
-    return null;
-  });
-  if (!partes)
+/** O próximo voo (no dia dele, só o feriado perto: o voo já está no alto) e os blocos. */
+async function conteudoDoInicio(props: DoInicio, doDia: FlightRow | null) {
+  const { feriados } = await props.resto;
+  if (!props.flights.length) return null;
+  if (doDia) {
+    const feriado = feriadoPerto(feriados.holidays, doDia);
     return (
-      <p className="text-apagado">Não consegui carregar o resto do Início. O voo está certo.</p>
+      <>
+        <NovaPassagem />
+        {feriado ? <p className="text-apagado">{feriado}</p> : null}
+        {await blocos(props, doDia.id)}
+      </>
     );
-  const [{ falaComOApp }, conteudo] = partes;
-  return (
-    <>
-      {falaComOApp ? <Conversa /> : null}
-      <details className="group">
-        <Abridor>Ver o resto do Início</Abridor>
-        <div className="flex flex-col gap-6 pt-3">
-          <NovaPassagem />
-          {conteudo}
-        </div>
-      </details>
-    </>
-  );
-}
-
-async function InicioNormal(props: DoInicio) {
-  const { feriados, passos, falaComOApp } = await props.resto;
-  if (!props.flights.length) return <ContaNova passos={passos} />;
+  }
   const byId = new Map(props.bookings.map((b) => [b.id, b]));
   const proximo = upcomingFlights(props.flights, byId, props.now)[0];
   return (
     <>
-      {falaComOApp ? <Conversa /> : null}
       {proximo ? (
         <ProximaViagem
           f={proximo}

@@ -3,7 +3,7 @@ import { Checkin } from "@/components/checkin";
 import { CopiarLocalizador } from "@/components/copiar-localizador";
 import { acaoDeLinha, Estado } from "@/components/ui";
 import { airportTimeZone } from "@/lib/airports";
-import type { Capa, VooDoDia } from "@/lib/dia-do-voo/capa";
+import type { Capa, OutroVoo, VooDoDia } from "@/lib/dia-do-voo/capa";
 import { TELA_DE_IMPORTAR } from "@/lib/mail/mudancas";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
 import { Ceu } from "./ceu";
@@ -148,14 +148,14 @@ function Localizador({ voo }: { voo: VooDoDia }) {
 }
 
 /** O outro voo do dia, numa linha; na mesma hora, é outra passagem do mesmo voo. */
-function Depois({ v, mesmaHora }: { v: VooDoDia; mesmaHora: boolean }) {
+function Depois({ v, mesmaHora }: { v: OutroVoo; mesmaHora: boolean }) {
   return (
     <li>
       <Link
         href={`/app/passagens/${v.bookingId}`}
         className="hover:bg-fundo-sutil flex min-h-12 flex-wrap items-baseline gap-x-3 py-2.5"
       >
-        <span className="text-apagado">{mesmaHora ? "Também" : "Depois"}</span>
+        <span className="text-apagado">{v.outroDia ?? (mesmaHora ? "Também" : "Depois")}</span>
         <span className="font-placa text-texto-forte text-xl font-semibold tabular-nums">
           {v.hora}
         </span>
@@ -163,6 +163,7 @@ function Depois({ v, mesmaHora }: { v: VooDoDia; mesmaHora: boolean }) {
           {v.de.codigo} → {v.para.codigo}
         </span>
         <span className="text-apagado">{[v.quem, v.localizador].filter(Boolean).join(", ")}</span>
+        {v.situacao === "aberto" ? <Estado tom="ok">Check-in aberto</Estado> : null}
       </Link>
     </li>
   );

@@ -296,6 +296,57 @@ describe("tela do dia do voo (tabela aprovada em 24/12)", () => {
   });
 });
 
+describe("achados da auditoria de 24/12", () => {
+  const volta = () => voo("CGH", "SDU", "2027-01-11T19:00", "2027-01-11T20:05");
+
+  it("o check-in aberto do outro voo do dia aparece na linha dele", () => {
+    const [f, v] = [ida(), volta()];
+    expect(tela("2027-01-11T06:10", [f, v])?.depois[0].situacao).toBe("aberto");
+    expect(tela("2027-01-11T06:10", [f, { ...v, checkin_done: true }])?.depois[0].situacao).toBe(
+      "feito",
+    );
+  });
+
+  it("duas pessoas no mesmo voo: a ordem não troca quando uma faz o check-in", () => {
+    const a = { ...ida(), id: "a", checkin_done: true };
+    const b = { ...a, id: "b", booking_id: "outra", checkin_done: false };
+    for (const lista of [
+      [a, b],
+      [b, a],
+    ]) {
+      const t = tela("2027-01-11T05:00", lista);
+      expect([t?.voo.id, t?.depois[0].id, t?.depois[0].situacao]).toEqual(["a", "b", "aberto"]);
+    }
+  });
+
+  it("o outro voo diz o dia quando não é o mesmo", () => {
+    const noite = voo("SDU", "CGH", "2027-01-10T19:00", "2027-01-10T20:05");
+    const madrugada = voo("CGH", "SDU", "2027-01-11T00:30", null, { airline: "BUS" });
+    expect(tela("2027-01-10T18:40", [noite, madrugada])?.depois[0].outroDia).toBe("segunda 11/01");
+    expect(tela("2027-01-11T05:00", [ida(), volta()])?.depois[0].outroDia).toBeNull();
+  });
+
+  it("cancelar a compra em dobro não põe o aviso na passagem boa", () => {
+    const boa = ida();
+    const dobro = { ...boa, id: "dobro", booking_id: "b-dobro" };
+    const m = [{ key: "voo-cancelado:dobro", titulo: "", texto: "", urgente: true, emails: [] }];
+    expect(mudancaDoVoo(m, boa, [boa, dobro])).toBeNull();
+    expect(mudancaDoVoo(m, dobro, [boa, dobro])).toBe("Este voo pode ter sido cancelado.");
+  });
+
+  it("com anos de histórico, a conta continua rápida e guarda poucos voos", () => {
+    const historico = Array.from({ length: 400 }, (_, i) => {
+      const dia = new Date(Date.UTC(2027, 3, 1 - 3 * i)).toISOString().slice(0, 10);
+      return voo("SDU", "CGH", `${dia}T07:00`, `${dia}T08:05`);
+    });
+    const antes = performance.now();
+    const t = tela("2027-01-11T05:00", [...historico, ida()]);
+    expect(t?.igual).not.toBeNull();
+    // Antes do conserto passava de 2 segundos; a folga é para máquina lenta.
+    expect(performance.now() - antes).toBeLessThan(500);
+  });
+});
+
 describe("casos de borda", () => {
   it("vale a hora do aeroporto de saída, não a de Brasília", () => {
     // Manaus está uma hora atrás: a meia-noite de lá é 1h em Brasília.

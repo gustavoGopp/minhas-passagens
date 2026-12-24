@@ -98,7 +98,7 @@ const HTML = `<!doctype html>
   }
   var data = null;
   try { data = JSON.parse(localStorage.getItem(${JSON.stringify(OFFLINE_KEY)}) || "null"); } catch (e) {}
-  var todos = (data && data.flights) || [];
+  var todos = data && Array.isArray(data.flights) ? data.flights.filter(function (f) { return f && typeof f.when === "string"; }) : [];
   var salvoEm = data ? Date.parse(data.savedAt) : 0;
 
   /* A tela do dia do voo, na mesma ordem da do Início. */
@@ -162,10 +162,10 @@ const HTML = `<!doctype html>
       ul.setAttribute("aria-label", "Também neste dia");
       c.depois.forEach(function (d) {
         var li = el("li");
-        li.appendChild(el("span", "dia", d.sai === v.sai ? "Também" : "Depois"));
+        li.appendChild(el("span", "dia", d.outroDia || (d.sai === v.sai ? "Também" : "Depois")));
         li.appendChild(el("span", "hora-p", d.hora));
         li.appendChild(el("span", "rota-p", d.de.codigo + " → " + d.para.codigo));
-        li.appendChild(el("span", "apoio", [d.quem, d.localizador ? "localizador " + d.localizador : null].filter(Boolean).join(", ")));
+        li.appendChild(el("span", "apoio", [d.quem, d.localizador ? "localizador " + d.localizador : null, d.situacao === "aberto" ? "check-in aberto" : null].filter(Boolean).join(", ")));
         ul.appendChild(li);
       });
       alvo.appendChild(ul);
@@ -175,7 +175,8 @@ const HTML = `<!doctype html>
   var desenhado = null;
   function mostrar() {
     var agora = Date.now();
-    var capa = capaEm(todos.map(function (f) { return f.voo; }).filter(Boolean), agora);
+    var capa = null;
+    try { capa = capaEm(todos.map(function (f) { return f.voo; }).filter(Boolean), agora); } catch (e) {}
     /* Voo que já chegou sai da lista; o que foi guardado sem os instantes fica. */
     var voos = todos.filter(function (f) { return !f.voo || f.voo.chega > agora; });
     var agoraNaTela = JSON.stringify([capa, voos.length, new Date(agora).toDateString()]);
@@ -183,8 +184,13 @@ const HTML = `<!doctype html>
     desenhado = agoraNaTela;
     document.getElementById("capa").hidden = !capa;
     document.getElementById("lista").hidden = Boolean(capa);
-    if (capa) desenharCapa(capa);
-    else desenharLista(voos);
+    if (!capa) return desenharLista(voos);
+    /* Guardado por outra versão do app: se a tela do voo não der, a lista dá. */
+    try { desenharCapa(capa); } catch (e) {
+      document.getElementById("capa").hidden = true;
+      document.getElementById("lista").hidden = false;
+      desenharLista(voos);
+    }
   }
 
   function desenharLista(voos) {

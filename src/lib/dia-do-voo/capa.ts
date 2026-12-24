@@ -48,6 +48,16 @@ export interface VooDoDia {
   ceu: { cena: string; luz: string; x: number; y: number };
 }
 
+type Situacao = "nenhum" | "feito" | "fechado" | "aberto" | "encerrado";
+
+/** Outro voo que já tem tela, numa linha embaixo do principal. */
+export interface OutroVoo extends VooDoDia {
+  /** O check-in dele agora. */
+  situacao: Situacao;
+  /** O dia, quando não é o mesmo do voo principal. */
+  outroDia: string | null;
+}
+
 export interface Capa {
   voo: VooDoDia;
   /** "Hoje, segunda 11/01" */
@@ -57,9 +67,9 @@ export interface Capa {
   previsto: string | null;
   diferente: string[];
   igual: string | null;
-  checkin: "nenhum" | "feito" | "fechado" | "aberto" | "encerrado";
+  checkin: Situacao;
   /** Os outros voos do dia, um por linha. */
-  depois: VooDoDia[];
+  depois: OutroVoo[];
 }
 
 /**
@@ -69,14 +79,24 @@ export interface Capa {
 export function capaEm(voos: VooDoDia[], agora: number): Capa | null {
   const naTela = voos
     .filter((v) => v.comeca <= agora && agora < v.fim)
-    .sort((a, b) => a.sai - b.sai);
+    // Na mesma hora, sempre a mesma ordem: marcar o check-in não troca o voo da tela.
+    .sort((a, b) => a.sai - b.sai || (a.id < b.id ? -1 : 1));
   // O voo seguinte toma o lugar na chegada prevista do primeiro.
   const pelaFrente = naTela.filter((v) => v.chega > agora);
   const voo = pelaFrente[0] || naTela[naTela.length - 1];
   if (!voo) return null;
   const quando = agora < voo.diaDe ? "Amanhã" : agora < voo.diaAte ? "Hoje" : null;
   const saiu = agora >= voo.sai;
-  const c = voo.checkin;
+  const situacao = (c: VooDoDia["checkin"]): Situacao =>
+    !c
+      ? "nenhum"
+      : c.feito
+        ? "feito"
+        : agora < c.abre
+          ? "fechado"
+          : agora < c.fecha
+            ? "aberto"
+            : "encerrado";
   return {
     voo,
     dia: quando ? quando + ", " + voo.dia : voo.dia,
@@ -86,16 +106,12 @@ export function capaEm(voos: VooDoDia[], agora: number): Capa | null {
       : null,
     diferente: voo.diferente.map((d) => (quando || "Desta vez") + " " + d),
     igual: voo.igual,
-    checkin: !c
-      ? "nenhum"
-      : c.feito
-        ? "feito"
-        : agora < c.abre
-          ? "fechado"
-          : agora < c.fecha
-            ? "aberto"
-            : "encerrado",
-    depois: pelaFrente.slice(1),
+    checkin: situacao(voo.checkin),
+    depois: pelaFrente.slice(1).map((v) => ({
+      ...v,
+      situacao: situacao(v.checkin),
+      outroDia: v.dia === voo.dia ? null : v.dia,
+    })),
   };
 }
 

@@ -103,7 +103,7 @@ No dia do voo, o Início dá lugar a uma tela só com ele (`_inicio/capa-do-dia.
 - **O céu** (`src/lib/dia-do-voo/ceu.ts`, `_inicio/ceu.tsx`): SVG próprio, de borda a borda no celular. A cena é a da cidade de onde se sai: Pão de Açúcar com o bondinho, Ponte Estaiada ou, nas outras, morros e torre de controle. A luz é a da hora da saída: amanhecer (5h), manhã (6h30), dia (10h), pôr do sol (17h) e noite (20h). As cores são variáveis de CSS só do desenho, fora da tabela de cores com nome. Nunca leva texto em cima, não muda com o tema do aparelho e não é previsão do tempo. Sem movimento.
 - **Ordem:** o dia; o e-mail por conferir ("Este horário pode ter mudado. Conferir"); o aeroporto fora do costume, em letra de placa grande; a hora, o maior elemento do app; a rota e a companhia; o localizador grande com copiar; o check-in (o único botão cheio); "Mesmos aeroportos das suas outras idas". Com aviso, o céu encolhe; com aeroporto diferente, a hora também.
 - **Depois de sair:** "Saída prevista 07:00, chegada prevista 08:05". Nunca "no horário": o app não sabe.
-- **Embaixo:** os outros voos do dia em linhas, "Fale com o app" e "Ver o resto do Início" (`Abridor`), com tudo o que o Início normal mostra.
+- **Embaixo:** os outros voos do dia em linhas, com "Check-in aberto" quando for o caso, "Fale com o app" e "Ver o resto do Início" (`Abridor`), com tudo o que o Início normal mostra.
 - **Sem internet** (`offline/route.ts`): a mesma tela, com "Sem internet. Guardado às 5h12", nas letras do aparelho. Mudou uma, mude a outra.
 
 ## Calendário

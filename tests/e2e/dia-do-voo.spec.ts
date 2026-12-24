@@ -1,6 +1,7 @@
 // Décima entrega: a tela do dia do voo no navegador. As regras, linha a linha, estão em
 // src/lib/dia-do-voo/capa.test.ts; aqui, a tela de verdade, com e sem internet.
 import { expect, test } from "@playwright/test";
+import { encryptSecret, secretContext } from "../../src/lib/crypto/byok";
 import { admin, apagarPessoa, conferirTela, entrar, novaPessoa, semearVoo } from "./apoio";
 
 const HORA = 3_600_000;
@@ -81,6 +82,17 @@ test("Dia do voo: só o voo, check-in, aeroporto diferente e sem internet", asyn
     await page.goto("/app");
     await expect(voo).toBeHidden();
     await expect(page.getByText(/já passaram/)).toBeVisible();
+
+    // Guardado por outra versão do app, sem o céu: a lista, nunca uma tela quebrada.
+    await page.clock.setFixedTime(new Date());
+    await page.evaluate(() => {
+      const dado = JSON.parse(localStorage.getItem("mp_offline_v1")!);
+      for (const f of dado.flights) delete f.voo.ceu;
+      localStorage.setItem("mp_offline_v1", JSON.stringify(dado));
+    });
+    await page.goto("/app");
+    await expect(voo).toBeHidden();
+    await expect(page.getByRole("region", { name: "Próximo voo" })).toContainText("TESTE7");
   } finally {
     await context.setOffline(false);
     await apagarPessoa(ana);
@@ -127,8 +139,11 @@ test("Dia do voo: saiu, a volta numa linha e a cancelada fora", async ({
     await expect(voo.getByRole("list", { name: "Também neste dia" })).toContainText(
       `Depois${horaDe(volta)}CGH → SDU`,
     );
+    await expect(voo.getByRole("list", { name: "Também neste dia" })).toContainText(
+      "Check-in aberto",
+    );
     await expect(voo).not.toContainText("TESTEX");
-    await expect(voo).not.toContainText("Check-in");
+    await expect(voo.getByRole("link", { name: /Fazer check-in/ })).toHaveCount(0);
     await conferirTela(page, info, "dia-do-voo-3-saiu");
   } finally {
     await apagarPessoa(ana);
@@ -167,6 +182,51 @@ test("Dia do voo: ônibus mostra o ponto de embarque", async ({ page, context, b
     await expect(onibus).toContainText("Empresa Teste");
     await expect(onibus).not.toContainText("Check-in");
     await conferirTela(page, info, "dia-do-voo-4-onibus");
+  } finally {
+    await apagarPessoa(ana);
+  }
+});
+
+test("Dia do voo: cancelar falando devolve o Início, com a resposta ainda na tela", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const ana = await novaPessoa("Ana");
+  try {
+    const { error } = await admin()
+      .from("user_integrations")
+      .insert({
+        user_id: ana.id,
+        provider: "anthropic",
+        encrypted_key: encryptSecret(
+          "chave-ficticia",
+          process.env.BYOK_MASTER_KEY!,
+          secretContext(ana.id, "anthropic"),
+        ),
+        key_hint: "…icia",
+        status: "active",
+      });
+    expect(error).toBeNull();
+    await semearVoo(ana, {
+      localizador: "TESTE7",
+      origem: "SDU",
+      destino: "CGH",
+      partidaUtc: daqui(3),
+    });
+    await entrar(context, ana, baseURL!);
+    await page.goto("/app");
+    const voo = page.getByRole("region", { name: "Voo do dia: SDU para CGH" });
+    await expect(voo).toBeVisible();
+    const fale = page.getByRole("region", { name: "Fale com o app" });
+    await fale.getByLabel("Fale com o app").fill("Cancelei");
+    await fale.getByRole("button", { name: "Enviar" }).click();
+    await fale.getByRole("button", { name: "Confirmar" }).click();
+    await expect(voo).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Início", exact: true })).toBeVisible();
+    await expect(fale.getByText("Marquei como cancelada.")).toBeVisible();
+    await fale.getByRole("button", { name: "Desfazer" }).click();
+    await expect(voo).toBeVisible();
   } finally {
     await apagarPessoa(ana);
   }

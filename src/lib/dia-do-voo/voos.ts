@@ -15,6 +15,8 @@ import { ceuDe } from "./ceu";
 
 const HORA_MS = 3_600_000;
 const HORAS_ANTES_DA_MADRUGADA = 6;
+/** Os próximos voos que a tela e o aparelho precisam conhecer. */
+const VOOS_GUARDADOS = 12;
 /** "Quase sempre": 4 das 6 viagens mais próximas no mesmo sentido. */
 const VIAGENS_QUE_CONTAM = 6;
 const QUASE_SEMPRE = 4;
@@ -34,18 +36,28 @@ function deSempre(aeroportos: string[]): string | null {
 
 function costume(f: FlightRow, ativos: FlightRow[], homeCity: string | null) {
   const nada = { diferente: [], igual: null };
+  if (isBus(f.airline)) return nada;
   const voos = ativos.filter((v) => !isBus(v.airline));
-  if (isBus(f.airline) || emConexao(f, voos)) return nada;
+  if (emConexao(f, voos)) return nada;
   const sai = Date.parse(f.departs_at);
   const longe = (v: FlightRow) => Math.abs(Date.parse(v.departs_at) - sai);
   const mesmoVoo = (a: FlightRow, b: FlightRow) =>
     a.origin === b.origin && Date.parse(a.departs_at) === Date.parse(b.departs_at);
-  const perto = voos
-    .filter((v) => mesmasCidades(v, f) && !mesmoVoo(v, f) && !emConexao(v, voos))
-    // Duas pessoas no mesmo voo são uma viagem só.
-    .filter((v, i, lista) => lista.findIndex((x) => mesmoVoo(x, v)) === i)
+  // Duas pessoas no mesmo voo são uma viagem só.
+  const vistos = new Set<string>();
+  const candidatos = voos
+    .filter((v) => mesmasCidades(v, f) && !mesmoVoo(v, f))
     .sort((a, b) => longe(a) - longe(b))
-    .slice(0, VIAGENS_QUE_CONTAM);
+    .filter((v) => {
+      const chave = `${v.origin} ${Date.parse(v.departs_at)}`;
+      return !vistos.has(chave) && vistos.add(chave);
+    });
+  // A conexão compara com todos os voos: só até achar as que contam.
+  const perto: FlightRow[] = [];
+  for (const v of candidatos) {
+    if (perto.length === VIAGENS_QUE_CONTAM) break;
+    if (!emConexao(v, voos)) perto.push(v);
+  }
   const [de, para] = [
     deSempre(perto.map((v) => v.origin)),
     deSempre(perto.map((v) => v.destination)),
@@ -115,10 +127,14 @@ export function voosDoDia(input: {
   const ativas = new Map(input.bookings.filter((b) => b.status === "active").map((b) => [b.id, b]));
   const ativos = input.flights.filter((f) => ativas.has(f.booking_id));
   const agora = Date.parse(input.now);
+  // Sem chegada, o mais longo é o ônibus: o passado sai antes das contas de fuso.
+  const folga = DURACAO_DO_ONIBUS_MIN * 60_000 + HORA_MS;
   return ativos
+    .filter((f) => Date.parse(f.arrives_at ?? f.departs_at) + folga > agora)
+    .sort((a, b) => Date.parse(a.departs_at) - Date.parse(b.departs_at))
+    .slice(0, VOOS_GUARDADOS)
     .map((f) => ({ f, quando: instantes(f) }))
     .filter(({ quando }) => quando.fim > agora)
-    .sort((a, b) => a.quando.sai - b.quando.sai)
     .map(({ f, quando }) => {
       const b = ativas.get(f.booking_id);
       const onibus = isBus(f.airline);
