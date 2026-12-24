@@ -28,8 +28,8 @@ export async function GastoDaIA() {
         </p>
       )}
       <p className="text-apagado text-sm">
-        Hoje: {g.hoje} de {TETO_DIARIO_EXTRACOES} leituras automáticas e envios de print, PDF ou
-        texto. A busca completa que você confirma não entra nessa conta.
+        Hoje: {g.hoje} de {TETO_DIARIO_EXTRACOES} leituras automáticas, envios de print, PDF ou
+        texto e frases ditas ao app. A busca completa que você confirma não entra nessa conta.
       </p>
     </section>
   );

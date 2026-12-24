@@ -247,6 +247,19 @@ export async function setMonitorActive(userId: string, id: string, active: boole
   if (error) throw new Error(`Falha ao atualizar o monitor: ${error.message}`);
 }
 
+/** Troca só o preço-alvo; devolve quantos monitores da pessoa mudaram. */
+export async function mudarAlvo(userId: string, ids: string[], cents: number): Promise<number> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("price_monitors")
+    .update({ target_cents: cents })
+    .eq("user_id", userId)
+    .in("id", ids)
+    .select("id");
+  if (error) throw new Error(`Falha ao mudar o preço-alvo: ${error.message}`);
+  return data?.length ?? 0;
+}
+
 /** Antecipa a checagem dos monitores ativos de um provedor (ex.: logo após salvar a chave). */
 export async function checkMonitorsSoon(userId: string, provider: string) {
   const supabase = await createSupabaseServerClient();

@@ -65,6 +65,11 @@ export default function PrivacidadePage() {
         Anthropic usando a chave de API da própria pessoa, que paga o uso na conta dela. O conteúdo
         não fica guardado no app depois da extração.
       </p>
+      <p className={p}>
+        Quando você fala com o app, a frase e um resumo das suas viagens (datas, rotas, situação de
+        cada semana e preços-alvo) vão pelo mesmo caminho. O resumo não leva localizador, nome de
+        passageiro nem valor pago. A frase não fica guardada no app.
+      </p>
 
       <h2 className={h2}>Onde ficam os dados</h2>
       <p className={p}>
