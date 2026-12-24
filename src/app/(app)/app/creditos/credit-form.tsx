@@ -1,6 +1,7 @@
 "use client";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 import { AvisoSalvo } from "@/components/aviso-salvo";
+import { semApagar } from "@/components/sem-apagar";
 import { button } from "@/components/ui";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { utcToLocal } from "@/lib/trips/time";
@@ -27,10 +28,19 @@ export function CreditForm({
   defaultProvider?: string;
   destaque?: boolean;
 }) {
-  const [state, action, pending] = useActionState<CreditFormState, FormData>(addCreditAction, {});
+  const form = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState<"refund" | "credit">("credit");
+  const [state, action, pending] = useActionState<CreditFormState, FormData>(async (antes, fd) => {
+    const r = await addCreditAction(antes, fd);
+    // Registrado: o formulário volta ao começo, para o próximo.
+    if (r.ok) {
+      form.current?.reset();
+      setKind("credit");
+    }
+    return r;
+  }, {});
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form ref={form} {...semApagar(action)} className="flex flex-col gap-4">
       <input type="hidden" name="booking_id" value={bookingId ?? ""} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className={label}>

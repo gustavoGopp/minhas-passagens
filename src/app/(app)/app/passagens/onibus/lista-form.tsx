@@ -1,15 +1,22 @@
 "use client";
+import { useActionState, useRef } from "react";
 import Link from "next/link";
+import { semApagar } from "@/components/sem-apagar";
 import { acaoDeLinha, button, rotulo } from "@/components/ui";
-import { useActionState } from "react";
 import { colarOnibusAction, type ColarState } from "../actions";
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 export function ListaDeOnibusForm() {
-  const [state, action, pending] = useActionState<ColarState, FormData>(colarOnibusAction, {});
+  const form = useRef<HTMLFormElement>(null);
+  const [state, action, pending] = useActionState<ColarState, FormData>(async (antes, fd) => {
+    const r = await colarOnibusAction(antes, fd);
+    // Só limpa o que foi gravado: com erro, a lista fica para a pessoa corrigir.
+    if (r.gravadas != null) form.current?.reset();
+    return r;
+  }, {});
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form ref={form} {...semApagar(action)} className="flex flex-col gap-3">
       <label className={rotulo}>
         Passagens de ônibus (uma por linha)
         <textarea
@@ -21,7 +28,7 @@ export function ListaDeOnibusForm() {
       </label>
       {state.erros?.length ? (
         <div role="alert" className="text-erro flex flex-col gap-1">
-          <p className="font-medium">Nada foi gravado. Corrija e cole de novo:</p>
+          <p className="font-medium">Nada foi gravado. Corrija a lista e grave de novo:</p>
           <ul className="list-disc pl-5">
             {state.erros.map((e) => (
               <li key={`${e.linha}:${e.mensagem}`}>

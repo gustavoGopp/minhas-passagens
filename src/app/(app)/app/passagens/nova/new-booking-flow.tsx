@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useRef, useState, useTransition, type RefObject } from "react";
+import { semApagar } from "@/components/sem-apagar";
 import { acaoDeLinha, button } from "@/components/ui";
 import { partidaNaData } from "@/lib/trips/data-do-endereco";
 import { emptyDraft, type BookingDraft } from "@/lib/trips/draft";
@@ -52,7 +53,13 @@ export function NewBookingFlow({
   data?: string | null;
 }) {
   const [mode, setMode] = useState<Mode>(rota || data || !hasKey ? "manual" : "texto");
-  const [state, extract, extracting] = useActionState<ExtractState, FormData>(extractAction, {});
+  const texto = useRef<HTMLFormElement>(null);
+  const [state, extract, extracting] = useActionState<ExtractState, FormData>(async (antes, fd) => {
+    const r = await extractAction(antes, fd);
+    // Lido: o e-mail colado sai da tela. Com erro, fica, para tentar de novo.
+    if (r.drafts?.length) texto.current?.reset();
+    return r;
+  }, {});
   const [preparing, startPreparing] = useTransition();
   const [saved, setSaved] = useState<number[]>([]);
   const router = useRouter();
@@ -116,20 +123,7 @@ export function NewBookingFlow({
         </div>
       ) : null}
 
-      {mode === "texto" && hasKey ? (
-        <form action={extract} className="flex flex-col gap-2">
-          <textarea
-            name="text"
-            rows={8}
-            required
-            placeholder="Cole aqui o e-mail de confirmação da companhia ou da agência."
-            className="border-linha-forte bg-superficie text-texto-forte rounded-lg border px-3 py-2 text-base"
-          />
-          <button disabled={busy} className={`${button.primary} disabled:opacity-60`}>
-            {busy ? "Lendo…" : "Ler com IA"}
-          </button>
-        </form>
-      ) : null}
+      {mode === "texto" && hasKey ? <ColarTexto form={texto} ler={extract} busy={busy} /> : null}
 
       {mode === "print" && hasKey ? (
         <form
@@ -196,5 +190,31 @@ export function NewBookingFlow({
         ),
       )}
     </div>
+  );
+}
+
+/** O e-mail colado, para ler com IA. */
+function ColarTexto({
+  form,
+  ler,
+  busy,
+}: {
+  form: RefObject<HTMLFormElement | null>;
+  ler: (fd: FormData) => void;
+  busy: boolean;
+}) {
+  return (
+    <form ref={form} {...semApagar(ler)} className="flex flex-col gap-2">
+      <textarea
+        name="text"
+        rows={8}
+        required
+        placeholder="Cole aqui o e-mail de confirmação da companhia ou da agência."
+        className="border-linha-forte bg-superficie text-texto-forte rounded-lg border px-3 py-2 text-base"
+      />
+      <button disabled={busy} className={`${button.primary} disabled:opacity-60`}>
+        {busy ? "Lendo…" : "Ler com IA"}
+      </button>
+    </form>
   );
 }
