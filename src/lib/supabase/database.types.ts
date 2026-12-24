@@ -1141,6 +1141,34 @@ export type Database = {
         };
         Relationships: [];
       };
+      trechos_sem_viagem: {
+        Row: {
+          created_at: string;
+          de: string;
+          dia: string;
+          id: string;
+          para: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          de: string;
+          dia: string;
+          id?: string;
+          para: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          de?: string;
+          dia?: string;
+          id?: string;
+          para?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       user_integrations: {
         Row: {
           created_at: string;

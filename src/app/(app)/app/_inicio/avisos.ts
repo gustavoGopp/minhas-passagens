@@ -10,13 +10,22 @@ import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { semValor } from "@/lib/trips/reports";
 import type { CreditRow } from "@/lib/trips/rules";
 import { alertasDaPessoa } from "@/lib/semanas/repetidas";
-import { rotinaDe } from "@/lib/semanas/semanas";
+import { datasSemViagem } from "@/lib/semanas/sem-aviso";
+import type { SemViagem } from "@/lib/semanas/sem-viagem";
+import { lerMarcas } from "@/lib/semanas/sem-viagem-repo";
+import { rotinaDe, type Rotina } from "@/lib/semanas/semanas";
 
 /** Monitores ativos com preço no alvo em alguma data que a pessoa ainda não comprou. */
 export async function precosNoAlvo(
   userId: string,
   monitores: MonitorRow[],
-  viagens: { bookings: BookingRow[]; flights: FlightRow[]; holidays: HolidayEvent[] },
+  viagens: {
+    bookings: BookingRow[];
+    flights: FlightRow[];
+    holidays: HolidayEvent[];
+    rotina: Rotina | null;
+    marcas: SemViagem[];
+  },
 ) {
   const ativos = monitores.filter((m) => m.active);
   const checagens = await listChecks(
@@ -34,6 +43,13 @@ export async function precosNoAlvo(
     ),
     trechos: viagens.flights.map((f) => ({ ...f, status: situacao.get(f.booking_id) ?? "" })),
     holidays: viagens.holidays,
+    semViagem: (rota) =>
+      datasSemViagem({
+        rotina: viagens.rotina,
+        voos: viagens.flights.filter((f) => situacao.get(f.booking_id) === "active"),
+        marcas: viagens.marcas,
+        rota,
+      }),
   });
 }
 
@@ -55,6 +71,7 @@ export async function avisos(input: {
 }) {
   const { bookings, flights, credits, now } = input;
   const supabase = await createSupabaseServerClient();
+  const rotina = rotinaDe(input.monitores, input.homeCity);
   return pendencias({
     alerts: alertasDaPessoa({
       bookings,
@@ -62,7 +79,7 @@ export async function avisos(input: {
       credits,
       now,
       homeCity: input.homeCity,
-      rotina: rotinaDe(input.monitores, input.homeCity),
+      rotina,
     }),
     flights,
     credits,
@@ -71,6 +88,8 @@ export async function avisos(input: {
       bookings,
       flights,
       holidays: input.holidays,
+      rotina,
+      marcas: await lerMarcas(supabase, input.userId),
     }),
     vouchers: await vouchersPendentes(input.userId, credits, now).catch(async (e) => {
       await registrarFalha("inicio:vouchers", e);

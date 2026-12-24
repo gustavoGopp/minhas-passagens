@@ -14,6 +14,7 @@ import { checkinState } from "@/lib/trips/checkin";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { activeFlights, semRepetirPassageiro } from "@/lib/trips/rules";
 import { utcToLocal } from "@/lib/trips/time";
+import type { SemViagem } from "./sem-viagem";
 import { proximasSemanas, type PrecoVisto, type Rotina } from "./semanas";
 import { datasOu, ddmm, precoEmPalavras } from "./textos";
 
@@ -56,6 +57,7 @@ export function resumoDeDomingo(input: {
   flights: FlightRow[];
   precos: PrecoVisto[];
   holidays: HolidayEvent[];
+  marcas?: SemViagem[];
   now: string;
   timeZone: string;
 }): NotifyEvent | null {

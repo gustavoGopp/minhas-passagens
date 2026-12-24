@@ -30,7 +30,7 @@ export const mesmasCidades = (
 export const diaDaPartida = (t: { origin: string; departs_at: string }) =>
   utcToLocal(t.departs_at, airportTimeZone(t.origin) ?? "America/Sao_Paulo").slice(0, 10);
 
-type Trajeto = Pick<TrechoDaPessoa, "origin" | "destination" | "departs_at" | "arrives_at">;
+export type Trajeto = Pick<TrechoDaPessoa, "origin" | "destination" | "departs_at" | "arrives_at">;
 const HORA_MS = 3_600_000;
 const CONEXAO_MS = 6 * HORA_MS;
 const BATE_VOLTA_MS = 48 * HORA_MS;

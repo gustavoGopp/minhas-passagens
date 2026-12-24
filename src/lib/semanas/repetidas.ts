@@ -15,7 +15,8 @@ import {
   type TripAlert,
 } from "@/lib/trips/rules";
 import { utcToLocal } from "@/lib/trips/time";
-import { voosDoSentido, type Rotina } from "./semanas";
+import type { Rotina } from "./semanas";
+import { voosDoSentido } from "./voos-do-sentido";
 
 const emLista = (itens: string[]) =>
   itens.length < 2 ? itens.join("") : `${itens.slice(0, -1).join(", ")} e ${itens.at(-1)}`;

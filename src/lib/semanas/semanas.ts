@@ -11,16 +11,15 @@ import {
   cidadeDoTrecho,
   datasDaPerna,
   diaDaPartida,
-  emConexao,
-  logoAposAIda,
   mesmasCidades,
-  pernaDaSemana,
   primeiroDiaDaPerna,
 } from "@/lib/prices/resolvidas";
 import type { MonitorRule, WeeklySlot } from "@/lib/prices/types";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { activeFlights, semRepetirPassageiro } from "@/lib/trips/rules";
 import { utcToLocal } from "@/lib/trips/time";
+import { leitorDasMarcas, trechoDe, type SemViagem, type TrechoDaSemana } from "./sem-viagem";
+import { voosDoSentido } from "./voos-do-sentido";
 import { diasDoTrecho, trabalhoDaRotina, type Dias } from "./trabalho";
 
 export interface MonitorDaRotina {
@@ -61,7 +60,17 @@ export type Perna =
   | { tipo: "comprada"; voo: FlightRow; passou: boolean }
   | { tipo: "outro-meio" }
   /** `datas`: os dias do trecho em que ainda dá para ir. `monitorId`: quem mostra o preço. */
-  | { tipo: "falta"; datas: string[]; preco: PrecoVisto | null; monitorId: string }
+  | {
+      tipo: "falta";
+      datas: string[];
+      preco: PrecoVisto | null;
+      monitorId: string;
+      /** O que gravar, e que marcas soltar, se a pessoa disser "Não viajo". */
+      trecho: TrechoDaSemana;
+      soltar: string[];
+    }
+  /** A pessoa disse "Não viajo"; `marcas` é o que apagar para desfazer. */
+  | { tipo: "sem-viagem"; marcas: string[] }
   /** Semana quase toda de feriado (src/lib/semanas/trabalho.ts): não precisa comprar. */
   | { tipo: "feriado" }
   /** Os dias do trecho passaram sem compra. */
@@ -140,21 +149,10 @@ interface Agora {
   hora: string;
 }
 
-/** Os voos de cada sentido, pela semana a que pertencem (a data da perna mais próxima). */
-export function voosDoSentido(s: Sentido | null, voos: FlightRow[]): Map<string, FlightRow[]> {
-  const porSemana = new Map<string, FlightRow[]>();
-  if (!s) return porSemana;
-  for (const f of voos) {
-    if (!mesmasCidades(f, s) || emConexao(f, voos)) continue;
-    const [primeira] = pernaDaSemana(s.dias, diaDaPartida(f), logoAposAIda(f, voos));
-    porSemana.set(primeira, [...(porSemana.get(primeira) ?? []), f]);
-  }
-  return porSemana;
-}
-
 function pernaFaltando(
   s: Sentido,
   { datas, ate }: Dias,
+  marcar: { trecho: TrechoDaSemana; soltar: string[] },
   precos: PrecoVisto[],
   agora: Agora,
 ): Perna {
@@ -176,14 +174,15 @@ function pernaFaltando(
     )
     .sort((a, b) => a.cents - b.cents || a.date.localeCompare(b.date));
   const monitorId = preco?.monitorId ?? s.monitores[0].id;
-  return { tipo: "falta", datas: restam, preco, monitorId };
+  return { tipo: "falta", datas: restam, preco, monitorId, ...marcar };
 }
 
 /** Ainda há algo pela frente nesta perna? */
 const viva = (p: Perna | null, datas: string[], hoje: string) =>
   p?.tipo === "falta" ||
   (p?.tipo === "comprada" && !p.passou) ||
-  ((p?.tipo === "outro-meio" || p?.tipo === "feriado") && datas.some((d) => d >= hoje));
+  ((p?.tipo === "outro-meio" || p?.tipo === "feriado" || p?.tipo === "sem-viagem") &&
+    datas.some((d) => d >= hoje));
 
 export function proximasSemanas(input: {
   rotina: Rotina;
@@ -191,6 +190,7 @@ export function proximasSemanas(input: {
   flights: FlightRow[];
   precos: PrecoVisto[];
   holidays: HolidayEvent[];
+  marcas?: SemViagem[];
   now: string;
   timeZone: string;
   quantas: number;
@@ -213,6 +213,7 @@ export function proximasSemanas(input: {
   ]);
 
   const trabalho = trabalhoDaRotina(rotina);
+  const marcado = leitorDasMarcas(rotina, input.marcas ?? [], voos);
 
   const semana = (inicio: string) => {
     const fim = addDays(inicio, 6);
@@ -230,6 +231,8 @@ export function proximasSemanas(input: {
       if (!s) return null;
       if (f) return { tipo: "comprada", voo: f, passou: passou(f) };
       if (outroMeio) return { tipo: "outro-meio" };
+      const { marcas, soltar } = marcado(qual, datas[0]);
+      if (marcas.length) return { tipo: "sem-viagem", marcas };
       const dias = diasDoTrecho({
         trabalho,
         qual,
@@ -238,7 +241,7 @@ export function proximasSemanas(input: {
         holidays,
       });
       if (!dias) return { tipo: "feriado" };
-      return pernaFaltando(s, dias, precos, agora);
+      return pernaFaltando(s, dias, { trecho: trechoDe(s, datas[0]), soltar }, precos, agora);
     };
     const s: Semana = {
       inicio,

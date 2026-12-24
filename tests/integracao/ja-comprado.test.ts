@@ -167,3 +167,51 @@ describe("tabela 2: avisos de preço do que já foi comprado", () => {
     expect(buscadas).not.toContain(LONGE.domingo);
   });
 });
+
+describe("sétima entrega, linhas 9 e 10: 'Não viajo' cala o preço do trecho", () => {
+  async function moraNoRio(userId: string) {
+    const casa = await admin()
+      .from("profiles")
+      .update({ home_city: "Rio de Janeiro" })
+      .eq("id", userId);
+    expect(casa.error).toBeNull();
+  }
+  async function naoViajo(userId: string) {
+    await moraNoRio(userId);
+    const marca = await admin()
+      .from("trechos_sem_viagem")
+      .insert({ user_id: userId, de: "Rio de Janeiro", para: "São Paulo", dia: "2027-03-07" });
+    expect(marca.error).toBeNull();
+  }
+
+  it("a ida marcada não avisa; a volta, e a mesma ida de outra pessoa, continuam", async () => {
+    const [ana, bruno] = [await pessoa(), await pessoa()];
+    const ida = await monitor(ana, "SDU", "CGH", [0, 1]);
+    const volta = await monitor(ana, "CGH", "SDU", [4, 5]);
+    const doBruno = await monitor(bruno, "SDU", "CGH", [0, 1]);
+    await monitor(bruno, "CGH", "SDU", [4, 5]);
+    await moraNoRio(bruno);
+    await naoViajo(ana);
+    await ciclo();
+    expect(await datasAvisadas(ida)).toEqual([]);
+    expect(await datasAvisadas(volta)).toEqual(["2027-03-04", "2027-03-05"]);
+    expect(await datasAvisadas(doBruno)).toEqual(["2027-03-07", "2027-03-08"]);
+  });
+
+  it("monitor de datas escolhidas no mesmo dia continua avisando", async () => {
+    const id = await pessoa();
+    await monitor(id, "SDU", "CGH", [0, 1]);
+    const datas = await monitor(id, "SDU", "CGH", [0, 1]);
+    const r = await admin()
+      .from("price_monitors")
+      .update({
+        kind: "dates",
+        rule: { kind: "dates", ranges: [{ start: "2027-03-08", end: "2027-03-08", ...JANELA }] },
+      })
+      .eq("id", datas);
+    expect(r.error).toBeNull();
+    await naoViajo(id);
+    await ciclo();
+    expect(await datasAvisadas(datas)).toEqual(["2027-03-08"]);
+  });
+});

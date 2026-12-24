@@ -96,4 +96,13 @@ describe("preço no alvo no Início", () => {
     });
     expect(a.nome).toBe("SDU → CGH");
   });
+
+  it("sétima entrega, linha 9: dia de 'Não viajo' não aparece; só o monitor semanal obedece", () => {
+    const precos = [preco("2027-01-17", 19900), preco("2027-01-25", 30000)];
+    const base = { checagens: [checagem()], precos, trechos: [], holidays: [] };
+    const semViagem = () => new Set(["2027-01-17", "2027-01-18"]);
+    expect(alvosPelaFrente({ ...base, monitores: [m], semViagem })).toEqual([]);
+    const rule = { kind: "dates" as const, ranges: [] };
+    expect(alvosPelaFrente({ ...base, monitores: [{ ...m, rule }], semViagem })).toHaveLength(1);
+  });
 });
