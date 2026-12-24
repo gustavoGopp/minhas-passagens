@@ -17,16 +17,23 @@ function quando(iso: string, timeZone: string): string {
  * checagem falhou, diz quando e que não há preço novo; se há preços de antes, diz de quando são.
  */
 export function precosAgoraEmPalavras(
-  e: { falhou: boolean; checadoEm: string | null; ultimaComPreco: ChecagemComPreco | null },
+  e: {
+    falhou: boolean;
+    checadoEm: string | null;
+    ultimaComPreco: ChecagemComPreco | null;
+    /** Os preços da última checagem são só de voos que já saíram: não há o que listar. */
+    jaPartiram?: boolean;
+  },
   timeZone: string,
 ): string {
-  if (!e.falhou)
-    return e.ultimaComPreco
-      ? ultimaChecagemEmPalavras(e.ultimaComPreco, timeZone)
-      : "Ainda não houve checagem.";
+  if (!e.falhou) {
+    if (!e.ultimaComPreco) return "Ainda não houve checagem.";
+    const ultima = ultimaChecagemEmPalavras(e.ultimaComPreco, timeZone);
+    return e.jaPartiram ? `${ultima} Esses voos já partiram.` : ultima;
+  }
   const falha = e.checadoEm
     ? `A última checagem, em ${quando(e.checadoEm, timeZone)}, falhou. Nenhum preço novo.`
     : "A última checagem falhou. Nenhum preço novo.";
-  if (!e.ultimaComPreco) return falha;
+  if (!e.ultimaComPreco || e.jaPartiram) return falha;
   return `${falha} Os preços abaixo são da checagem de ${quando(e.ultimaComPreco.checked_at, timeZone)}.`;
 }

@@ -14,8 +14,10 @@ import { planoDosFeriadoes } from "@/lib/prices/feriadoes";
 import { listMonitors } from "@/lib/prices/repo";
 import { horizonFor, longWeekendPlan, PONTE_AEREA } from "@/lib/prices/rule";
 import { monitorInputSchema, type MonitorInput } from "@/lib/prices/schema";
+import { ganhouDatasNovas } from "@/lib/prices/vencidos";
 import { getProfile } from "@/lib/profiles/repo";
 import { parseMoney } from "@/lib/trips/money";
+import { utcToLocal } from "@/lib/trips/time";
 import { CHAVE_RECUSADA, erroDaChecagem } from "./erro-da-checagem";
 import { temPonteAerea } from "./ponte-aerea";
 
@@ -61,11 +63,17 @@ export async function saveMonitorAction(
     .or(z.literal(""))
     .parse(fd.get("id") ?? "");
   const profile = await getProfile(user.id);
+  const tz = profile?.timezone ?? "America/Sao_Paulo";
+  const antes = id ? await getMonitor(user.id, id) : null;
+  const hoje = utcToLocal(new Date().toISOString(), tz).slice(0, 10);
+  const religa = Boolean(antes && ganhouDatasNovas(antes.rule, parsed.data.rule, hoje));
   const savedId = await saveMonitor(
     user.id,
-    parsed.data,
-    profile?.timezone ?? "America/Sao_Paulo",
+    religa ? { ...parsed.data, active: true } : parsed.data,
+    tz,
     id || undefined,
+    // Com outras datas, não é mais o monitor daquele feriadão, que a limpeza pausaria.
+    religa ? { long_weekend: null } : {},
   );
   refresh(savedId);
   redirect(`/app/monitor/${savedId}?salvo=1`);

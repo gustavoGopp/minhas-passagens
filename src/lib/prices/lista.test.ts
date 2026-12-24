@@ -75,10 +75,27 @@ describe("linhaDoMonitor", () => {
     expect(l.preco).toBeNull();
   });
 
+  it("os voos com preço já partiram: não diz que faltou preço", () => {
+    const l = linhaDoMonitor(
+      entrada({ ultima: { preco: null, anterior: null, jaPartiram: true }, maisBarato: null }),
+    );
+    expect(l.estado.palavra).toBe("Os voos com preço já partiram");
+    expect(l.preco).toBeNull();
+  });
+
   it("pausado vem antes de tudo, sem preço", () => {
     const l = linhaDoMonitor(entrada({ monitor: { ...monitor, active: false }, temChave: false }));
     expect(l.estado).toEqual({ tipo: "pausado", palavra: "Pausado", resto: "" });
     expect(l.preco).toBeNull();
+  });
+
+  it("datas que já passaram: diz isso mesmo pausado, com o que fazer", () => {
+    const l = linhaDoMonitor(
+      entrada({ monitor: { ...monitor, active: false }, datas: 0, jaPassou: true }),
+    );
+    expect(l.estado.palavra).toBe("As datas já passaram");
+    expect(l.preco).toBeNull();
+    expect(l.apoio).toBe("SDU → CGH · alvo R$\u00a0250. Escolha outras datas ou apague o monitor.");
   });
 
   it("falta a chave da fonte: diz onde colar", () => {

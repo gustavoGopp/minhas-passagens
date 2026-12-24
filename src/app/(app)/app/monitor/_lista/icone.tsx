@@ -45,6 +45,8 @@ export const ESTADO: Record<
   "sem-preco": { desenho: "vazio", icone: "text-apagado", palavra: "text-texto-medio" },
   "sem-checagem": { desenho: "relogio", icone: "text-apagado", palavra: "text-texto-medio" },
   pausado: { desenho: "pausa", icone: "text-apagado", palavra: "text-texto-medio" },
+  "ja-partiram": { desenho: "vazio", icone: "text-apagado", palavra: "text-texto-medio" },
+  "ja-passou": { desenho: "calendario", icone: "text-apagado", palavra: "text-texto-medio" },
   "sem-datas": { desenho: "calendario", icone: "text-apagado", palavra: "text-texto-medio" },
   "sem-chave": { desenho: "problema", icone: "text-texto-forte", palavra: "text-texto-forte" },
   falhou: { desenho: "problema", icone: "text-erro", palavra: "text-erro font-semibold" },

@@ -76,6 +76,14 @@ describe("datasParaChecar", () => {
     });
   });
 
+  it("mais datas do que uma checagem olha: conta só as que ela vai olhar", () => {
+    const r = datasParaChecar({ ...base, horizonWeeks: 52, rule: PONTE_AEREA.rioSp.rule });
+    expect(r.n).toBe(60);
+    expect(r.texto).toBe(
+      "60 datas para checar (as mais próximas, de 104), cerca de 1.800 consultas por mês. Grátis.",
+    );
+  });
+
   it("datas que já passaram: avisa que não há nada para checar", () => {
     const r = datasParaChecar({
       ...base,

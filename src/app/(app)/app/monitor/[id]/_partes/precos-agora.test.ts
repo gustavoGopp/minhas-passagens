@@ -44,3 +44,26 @@ describe("frase de “Preços agora” no monitor", () => {
     );
   });
 });
+
+describe("só voos que já partiram", () => {
+  const ultimaComPreco = {
+    checked_at: "2026-12-01T19:09:00Z",
+    dates_matched: 1,
+    target_dates: 16,
+  };
+  const frase = (falhou: boolean) =>
+    precosAgoraEmPalavras(
+      { falhou, checadoEm: "2026-12-02T10:05:00Z", ultimaComPreco, jaPartiram: true },
+      "America/Sao_Paulo",
+    );
+
+  it("diz por que não há preço na lista", () => {
+    expect(frase(false)).toBe(
+      "Última checagem: ter 01/12 às 16:09. 1 de 16 datas com preço nos seus horários. Esses voos já partiram.",
+    );
+  });
+
+  it("com a última checagem falhando, não promete preços abaixo", () => {
+    expect(frase(true)).not.toContain("Os preços abaixo");
+  });
+});

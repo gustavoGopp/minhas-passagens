@@ -18,6 +18,8 @@ export type TipoDeEstado =
   | "sem-checagem"
   | "pausado"
   | "sem-datas"
+  | "ja-passou"
+  | "ja-partiram"
   | "sem-chave"
   | "falhou";
 
@@ -35,8 +37,10 @@ export interface EntradaDaLinha {
   temChave: boolean;
   /** Datas que o monitor checa daqui para a frente. */
   datas: number;
-  /** Menor preço da última checagem e da anterior; null se nunca checou. */
-  ultima: { preco: number | null; anterior: number | null } | null;
+  /** Todas as datas escolhidas já passaram (src/lib/prices/vencidos.ts). */
+  jaPassou?: boolean;
+  /** O que `ultimoPreco` devolve: o menor preço e o da mesma data na checagem anterior. */
+  ultima: { preco: number | null; anterior: number | null; jaPartiram?: true } | null;
   /** O voo mais barato da última checagem, se houver. */
   maisBarato: { data: string; hora: string; companhia: string } | null;
   /** Para monitor de feriadão: "Próximos: Natal (25 a 27/12)…". */
@@ -58,13 +62,14 @@ export function reaisCurtos(cents: number): string {
 
 function estadoDe(e: EntradaDaLinha): TipoDeEstado {
   const m = e.monitor;
+  if (e.jaPassou) return "ja-passou";
   if (!m.active) return "pausado";
   if (!e.temChave) return "sem-chave";
   if (m.last_error) return "falhou";
   if (!e.datas) return "sem-datas";
   if (!e.ultima) return "sem-checagem";
   const p = e.ultima.preco;
-  if (p == null) return "sem-preco";
+  if (p == null) return e.ultima.jaPartiram ? "ja-partiram" : "sem-preco";
   if (p <= m.target_cents) return "alvo";
   return p <= nearThreshold(m) ? "perto" : "acima";
 }
@@ -77,6 +82,8 @@ const PALAVRA: Record<TipoDeEstado, string> = {
   "sem-checagem": "Sem checagem ainda",
   pausado: "Pausado",
   "sem-datas": "Sem datas para checar",
+  "ja-partiram": "Os voos com preço já partiram",
+  "ja-passou": "As datas já passaram",
   "sem-chave": "Falta a chave da fonte de preços",
   falhou: "A última checagem falhou",
 };
@@ -112,7 +119,9 @@ function apoioSemPreco(e: EntradaDaLinha, tipo: TipoDeEstado): string {
         ? (m.last_error ?? "")
         : tipo === "sem-datas"
           ? "Nenhuma data pela frente: edite ou apague o monitor."
-          : null;
+          : tipo === "ja-passou"
+            ? "Escolha outras datas ou apague o monitor."
+            : null;
   if (problema != null) return `${rotaEAlvo(m)}. ${problema}`.trim();
   if (m.kind === "holiday" && e.proximos) return e.proximos;
   return rotaEAlvo(m);

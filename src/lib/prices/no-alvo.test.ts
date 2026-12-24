@@ -3,6 +3,8 @@ import type { HolidayEvent } from "@/lib/holidays/types";
 import { alvosPelaFrente } from "./no-alvo";
 import { PONTE_AEREA } from "./rule";
 
+const AGORA = "2027-01-06T12:00:00Z";
+
 // Tabela 2 da segunda entrega, linha 7: "Preço no alvo" no Início só de data não comprada.
 const m = { id: "m1", name: "Ida", target_cents: 25000, ...PONTE_AEREA.rioSp };
 const checagem = (over = {}) => ({
@@ -15,6 +17,7 @@ const checagem = (over = {}) => ({
 const preco = (flight_date: string, price_cents: number, check_id = "c2") => ({
   check_id,
   flight_date,
+  departs_local: `${flight_date}T07:00`,
   price_cents,
 });
 const voo = {
@@ -28,7 +31,15 @@ const alvos = (
   precos: ReturnType<typeof preco>[],
   trechos: (typeof voo)[] = [voo],
   checagens = [checagem()],
-) => alvosPelaFrente({ monitores: [m], checagens, precos, trechos, holidays: [] });
+) =>
+  alvosPelaFrente({
+    monitores: [m],
+    checagens,
+    precos,
+    trechos,
+    holidays: [],
+    now: AGORA,
+  });
 
 describe("preço no alvo no Início", () => {
   it("só em data já comprada: não aparece", () => {
@@ -39,6 +50,10 @@ describe("preço no alvo no Início", () => {
     expect(alvos([preco("2027-01-11", 19900), preco("2027-01-18", 23000)])).toEqual([
       { id: "m1", nome: "Ida", cents: 23000 },
     ]);
+  });
+
+  it("só em voo que já partiu: não aparece (issue 133)", () => {
+    expect(alvos([preco("2027-01-04", 19900), preco("2027-01-18", 30000)], [])).toEqual([]);
   });
 
   it("sem voo comprado, continua como era", () => {
@@ -81,6 +96,7 @@ describe("preço no alvo no Início", () => {
         precos: [preco("2027-03-26", 19900)],
         trechos,
         holidays: [paixao],
+        now: AGORA,
       });
     expect(com([])).toHaveLength(1);
     expect(com([{ ...voo, departs_at: "2027-03-25T22:00:00Z" }])).toEqual([]);
@@ -93,13 +109,14 @@ describe("preço no alvo no Início", () => {
       precos: [],
       trechos: [],
       holidays: [],
+      now: AGORA,
     });
     expect(a.nome).toBe("SDU → CGH");
   });
 
   it("sétima entrega, linha 9: dia de 'Não viajo' não aparece; só o monitor semanal obedece", () => {
     const precos = [preco("2027-01-17", 19900), preco("2027-01-25", 30000)];
-    const base = { checagens: [checagem()], precos, trechos: [], holidays: [] };
+    const base = { checagens: [checagem()], precos, trechos: [], holidays: [], now: AGORA };
     const semViagem = () => new Set(["2027-01-17", "2027-01-18"]);
     expect(alvosPelaFrente({ ...base, monitores: [m], semViagem })).toEqual([]);
     const rule = { kind: "dates" as const, ranges: [] };

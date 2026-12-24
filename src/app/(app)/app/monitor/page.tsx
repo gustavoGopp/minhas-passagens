@@ -11,11 +11,13 @@ import { erroDaChecagem } from "./erro-da-checagem";
 import {
   listChecks,
   listMonitors,
-  maisBaratosDasChecagens,
+  precosDasChecagens,
   type CheckRow,
   type MonitorRow,
 } from "@/lib/prices/repo";
 import { expandRule } from "@/lib/prices/rule";
+import { ultimoPreco } from "@/lib/prices/ultimo-preco";
+import { jaPassou } from "@/lib/prices/vencidos";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { FeriadoesCriados } from "./_lista/feriadoes-criados";
 import { LinhaDeMonitor } from "./_lista/linha-de-monitor";
@@ -59,12 +61,20 @@ function recemCriados(param: string | undefined, monitors: MonitorRow[]) {
   };
 }
 
-/** Menor preço da última checagem que deu certo e da anterior. */
-function ultimas(checks: CheckRow[], monitorId: string) {
-  const ok = checks.filter((c) => c.monitor_id === monitorId && !c.error);
-  return ok[0]
-    ? { ultima: ok[0], anterior: ok[1]?.min_price_cents ?? null }
-    : { ultima: null, anterior: null };
+/** O preço da linha de cada monitor: uma leitura por monitor, das duas últimas checagens. */
+async function precosDosMonitores(userId: string, monitors: MonitorRow[], checks: CheckRow[]) {
+  const now = new Date().toISOString();
+  const lidos = await Promise.all(
+    monitors.map(async (m) => {
+      const checagens = checks.filter((c) => c.monitor_id === m.id && !c.error).slice(0, 2);
+      const precos = await precosDasChecagens(
+        userId,
+        checagens.map((c) => c.id),
+      );
+      return [m.id, ultimoPreco({ checagens, precos, origin: m.origin, now })] as const;
+    }),
+  );
+  return new Map(lidos);
 }
 
 async function Monitores({ searchParams }: { searchParams: Params }) {
@@ -80,11 +90,7 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
     user.id,
     monitors.map((m) => m.id),
   );
-  const porMonitor = new Map(monitors.map((m) => [m.id, ultimas(checks, m.id)]));
-  const baratos = await maisBaratosDasChecagens(
-    user.id,
-    [...porMonitor.values()].flatMap((u) => (u.ultima ? [u.ultima.id] : [])),
-  );
+  const porMonitor = await precosDosMonitores(user.id, monitors, checks);
   const { holidays, today } = ctx;
   const chaves = new Set(integrations.map((i) => i.provider));
   const proximos = proximosFeriadoes(holidays, today);
@@ -107,14 +113,15 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
         {monitors.length ? (
           <ul className="divide-linha border-linha flex flex-col divide-y border-y">
             {monitors.map((m) => {
-              const { ultima, anterior } = porMonitor.get(m.id) ?? { ultima: null, anterior: null };
-              const barato = ultima ? baratos.get(ultima.id) : undefined;
+              const preco = porMonitor.get(m.id);
+              const barato = preco?.maisBarato;
               const linha = linhaDoMonitor({
                 monitor: { ...m, last_error: erroDaChecagem(m.last_error) },
                 temChave: chaves.has(m.provider),
                 datas: expandRule(m.rule, { today, horizonWeeks: m.horizon_weeks, holidays })
                   .length,
-                ultima: ultima ? { preco: ultima.min_price_cents, anterior } : null,
+                jaPassou: jaPassou(m.rule, today),
+                ultima: preco?.ultima ?? null,
                 maisBarato: barato
                   ? {
                       data: barato.flight_date,
