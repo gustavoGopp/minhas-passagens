@@ -223,7 +223,8 @@ export async function runTick(
         // Feriados nunca derrubam os demais avisos.
         await registrarFalha("agendador:feriados", e);
       }
-      events.push(...gmailExpirado(expiredMailBy.get(userId), now), ...extrasDe(userId));
+      events.push(...gmailExpirado(expiredMailBy.get(userId), now));
+      events.push(...extrasDe(userId));
       if (!events.length) continue;
       const prontos = prontosParaEnviar(events, now, tz, p.quiet_hours_end);
       const r = await deliverNew(admin, userId, prontos, quietFor(p), recipientFor(p), cfg, now);

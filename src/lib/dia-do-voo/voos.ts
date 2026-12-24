@@ -2,8 +2,9 @@
 import { airportTimeZone, nomeCurto } from "@/lib/airports";
 import { DEFAULT_DURATION_MIN } from "@/lib/calendar/ics";
 import { addDays } from "@/lib/holidays/dates";
-import { mudancaDoVoo, type MudancaDeVoo } from "@/lib/mail/mudancas";
+import { mudancaDoVoo, TALVEZ_CANCELADO, type MudancaDeVoo } from "@/lib/mail/mudancas";
 import { cidadeDe, emConexao, mesmasCidades } from "@/lib/prices/resolvidas";
+import { telaDaAjuda } from "@/lib/protecao/direitos";
 import { airlineName, DURACAO_DO_ONIBUS_MIN, isBus } from "@/lib/trips/airlines";
 import { checkinRule } from "@/lib/trips/checkin";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
@@ -133,6 +134,7 @@ export function voosDoDia(input: {
     .map(({ f, quando }) => {
       const b = ativas.get(f.booking_id);
       const onibus = isBus(f.airline);
+      const mudanca = mudancaDoVoo(input.mudancas, f, ativos);
       return {
         id: f.id,
         bookingId: f.booking_id,
@@ -152,7 +154,10 @@ export function voosDoDia(input: {
               .join(" "),
         localizador: b?.locator ?? null,
         ...costume(f, ativos, input.homeCity),
-        mudanca: mudancaDoVoo(input.mudancas, f, ativos),
+        mudanca,
+        ...(mudanca === TALVEZ_CANCELADO && !onibus
+          ? { ajuda: telaDaAjuda(f, { tipo: "cancelado" }) }
+          : {}),
         checkin: checkinDe(f, quando.sai),
         ceu: ceuDe(f.origin, quando.hora),
       };

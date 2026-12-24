@@ -298,13 +298,15 @@ export function mudancaDoVoo(
   if (
     partes.some(([tipo, ...ids]) => tipo === "voo-cancelado" && ids.some((i) => cancelados.has(i)))
   )
-    return "Este voo pode ter sido cancelado.";
+    return TALVEZ_CANCELADO;
   if (partes.some(([tipo, id]) => tipo === "voo-mudou" && mudaram.has(id)))
     return "Este horário pode ter mudado.";
   if (partes.some(([tipo, id]) => tipo === "cancelamento-a-conferir" && id === voo.booking_id))
     return "Um e-mail fala em cancelamento desta passagem.";
   return null;
 }
+
+export const TALVEZ_CANCELADO = "Este voo pode ter sido cancelado.";
 
 export function eventoDaMudanca(m: MudancaDeVoo): NotifyEvent {
   return {
