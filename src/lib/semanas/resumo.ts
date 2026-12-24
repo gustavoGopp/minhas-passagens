@@ -60,9 +60,11 @@ export function resumoDeDomingo(input: {
   const { rotina, now, timeZone } = input;
   const hoje = utcToLocal(now, timeZone).slice(0, 10);
   const fim = addDays(hoje, 6);
-  const semanas = rotina
-    ? proximasSemanas({ ...input, rotina, holidays: [], quantas: SEMANAS_A_FRENTE })
+  // A semana que já acabou, com a volta marcada para hoje, não ocupa a vaga de uma das 4.
+  const lidas = rotina
+    ? proximasSemanas({ ...input, rotina, holidays: [], quantas: SEMANAS_A_FRENTE + 1 })
     : [];
+  const semanas = lidas.slice(0, SEMANAS_A_FRENTE + (lidas[0]?.fim < hoje ? 1 : 0));
 
   const nome = new Map<string, string>();
   for (const s of semanas) {

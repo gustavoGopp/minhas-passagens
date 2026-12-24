@@ -130,6 +130,13 @@ describe("o que diz", () => {
     expect(e.body).not.toContain("Esta semana");
   });
 
+  it("a volta marcada para hoje não tira uma das 4 semanas seguintes", () => {
+    const { body } = resumo([voo("2027-01-10T20:00", "CGH>SDU")])!;
+    expect(body).toContain("Volta: dom 10/01 às 20:00");
+    expect(body).toContain("Ida de 31/01 ou 01/02");
+    expect(body).not.toContain("Ida de 07 ou 08/02");
+  });
+
   it("voo que já saiu, de outra semana ou cancelado não entra", () => {
     const e = resumo(
       [

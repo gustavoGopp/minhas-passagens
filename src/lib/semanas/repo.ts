@@ -171,7 +171,7 @@ async function resumoDe(
     rotina,
     bookings: flights.map((f) => f.bookings),
     flights,
-    precos: await precosVistos(admin, p.id, rotina, now, addDays(dia, 35)),
+    precos: await precosVistos(admin, p.id, rotina, now, addDays(dia, 42)),
     now,
     timeZone,
   });

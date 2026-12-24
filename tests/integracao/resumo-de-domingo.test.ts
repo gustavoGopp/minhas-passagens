@@ -129,16 +129,30 @@ describe("resumo de domingo", () => {
   it("linhas 2 e 3: se o app voltou às 11h, sai às 11h; se só voltou na segunda, não sai", async () => {
     const p = await pessoa();
     await monitor(p.id, "SDU", "CGH", [0, 1]);
-    const q = await pessoa();
-    await monitor(q.id, "SDU", "CGH", [0, 1]);
     telegram.fora = true;
     await ciclo(AS_9H);
     telegram.fora = false;
     await ciclo(AS_11H);
     expect(p.resumos()).toHaveLength(2); // a tentativa que falhou e a que chegou
-    const antes = q.resumos().length;
+    // Quem não recebeu nada no domingo inteiro também não recebe na segunda.
+    const q = await pessoa();
+    await monitor(q.id, "SDU", "CGH", [0, 1]);
     await ciclo(SEGUNDA);
-    expect(q.resumos()).toHaveLength(antes);
+    expect(q.resumos()).toEqual([]);
+  });
+
+  it("no horário de silêncio o resumo espera; quando ele acaba, sai", async () => {
+    const p = await pessoa();
+    await monitor(p.id, "SDU", "CGH", [0, 1]);
+    const r = await admin()
+      .from("profiles")
+      .update({ quiet_hours_start: "22:00", quiet_hours_end: "10:00" })
+      .eq("id", p.id);
+    expect(r.error).toBeNull();
+    await ciclo(AS_9H);
+    expect(p.resumos()).toEqual([]);
+    await ciclo(AS_11H);
+    expect(p.resumos()).toHaveLength(1);
   });
 
   it("linha 4: sem voo e sem rotina, não sai nada; passagem cancelada não conta", async () => {
