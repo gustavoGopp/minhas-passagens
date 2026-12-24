@@ -11,6 +11,8 @@ import {
   listCredits,
   setCreditRemaining,
 } from "@/lib/trips/credits-repo";
+import { devolverVoucher, tomarVoucher } from "@/lib/mail/importacao";
+import { creditoDoVoucher } from "@/lib/mail/voucher";
 import { parseMoney } from "@/lib/trips/money";
 import { getTrip } from "@/lib/trips/repo";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
@@ -77,6 +79,28 @@ export async function addCreditAction(
   });
   refresh(d.booking_id);
   return { ok: true };
+}
+
+/** O voucher lido do Gmail vira um crédito, com o valor e a validade do e-mail. */
+export async function guardarVoucherAction(fd: FormData) {
+  const user = await getCurrentUser();
+  const id = z.uuid().parse(fd.get("id"));
+  const voucher = await tomarVoucher(user.id, id);
+  if (voucher) {
+    try {
+      await addCredit(user.id, creditoDoVoucher(voucher));
+    } catch (e) {
+      await devolverVoucher(user.id, id);
+      throw e;
+    }
+  }
+  refresh();
+}
+
+export async function descartarVoucherAction(fd: FormData) {
+  const user = await getCurrentUser();
+  await tomarVoucher(user.id, z.uuid().parse(fd.get("id")));
+  refresh();
 }
 
 export async function updateRemainingAction(fd: FormData) {

@@ -9,11 +9,13 @@ import {
   cancelarBusca,
   candidatosPendentes,
   confirmarBusca,
+  descartarCandidatos,
   descartarPendentes,
   iniciarBusca,
   marcarCandidato,
   type Progresso,
 } from "@/lib/mail/importacao";
+import { idsQueJaPassaram } from "@/lib/mail/passadas";
 import { draftSchema, rowsFromDraft } from "@/lib/trips/draft";
 import {
   createTrip,
@@ -168,6 +170,25 @@ export async function importCandidatesAction(
   revalidatePath("/app");
   revalidatePath("/app/gastos");
   return out;
+}
+
+/**
+ * Limpa da lista só os e-mails de viagens que já passaram: os que a tela mostrava, e que
+ * continuam passados na conta feita agora.
+ */
+export async function limparPassadasAction(formData: FormData) {
+  const user = await getCurrentUser();
+  const naTela = new Set(z.array(z.uuid()).max(1000).parse(formData.getAll("passada")));
+  const candidates = await candidatosPendentes(user.id);
+  const [trips, alteradaEm] = await Promise.all([listTrips(user.id), ultimasMudancas(user.id)]);
+  const decisions = decideCandidates({ candidates, ...trips, alteradaEm });
+  const passadas = idsQueJaPassaram(decisions, candidates, new Date().toISOString());
+  await descartarCandidatos(
+    user.id,
+    [...passadas].filter((id) => naTela.has(id)),
+  );
+  revalidatePath(PATH);
+  revalidatePath("/app");
 }
 
 /** Descarta os candidatos que sobraram (não importa nada). */

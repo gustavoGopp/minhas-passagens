@@ -50,6 +50,9 @@ export default defineConfig({
       SUPABASE_SERVICE_ROLE_KEY: process.env.SERVICE_ROLE_KEY ?? "",
       NEXT_PUBLIC_APP_URL: baseURL,
       BYOK_MASTER_KEY: process.env.BYOK_MASTER_KEY ?? "",
+      // Cliente do Google de mentira: a tela de Importar só abre a lista com um configurado.
+      GOOGLE_OAUTH_CLIENT_ID: "teste-e2e",
+      GOOGLE_OAUTH_CLIENT_SECRET: "teste-e2e",
     },
   },
 });

@@ -1,6 +1,7 @@
 import { registrarFalha } from "@/lib/falhas";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import { mudancasPendentes } from "@/lib/mail/mudancas-repo";
+import { vouchersPendentes } from "@/lib/mail/vouchers-repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { alvosPelaFrente, checagensNoAlvo } from "@/lib/prices/no-alvo";
 import { listChecks, precosDasChecagens, type MonitorRow } from "@/lib/prices/repo";
@@ -70,6 +71,10 @@ export async function avisos(input: {
       bookings,
       flights,
       holidays: input.holidays,
+    }),
+    vouchers: await vouchersPendentes(input.userId, credits, now).catch(async (e) => {
+      await registrarFalha("inicio:vouchers", e);
+      return [];
     }),
     semValor: bookings.filter(semValor).length,
     mudancas: await mudancasPendentes(supabase, input.userId, { bookings, flights }, now).catch(

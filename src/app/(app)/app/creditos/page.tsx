@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { Esperando, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { registrarFalha } from "@/lib/falhas";
+import { vouchersPendentes } from "@/lib/mail/vouchers-repo";
 import { proximoVencimento, saldoTotal } from "@/lib/trips/creditos";
 import { listCreditUses, listCredits } from "@/lib/trips/credits-repo";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
@@ -10,6 +12,7 @@ import { formatBRL } from "@/lib/trips/summary";
 import { utcToLocal } from "@/lib/trips/time";
 import { CreditForm } from "./credit-form";
 import { CreditList } from "./credit-list";
+import { VouchersDoEmail } from "./vouchers";
 
 export const metadata = { title: "Créditos e reembolsos" };
 
@@ -76,10 +79,16 @@ function ParaUsar({ credits, hoje }: { credits: Parameters<typeof saldoTotal>[0]
 async function Credits() {
   const user = await getCurrentUser();
   const [credits, usos] = await Promise.all([listCredits(user.id), listCreditUses(user.id)]);
+  const vouchers = await vouchersPendentes(user.id, credits).catch(async (e) => {
+    // Os créditos continuam na tela; a falha fica no registro.
+    await registrarFalha("creditos:vouchers", e);
+    return [];
+  });
   const hoje = utcToLocal(new Date().toISOString(), DEFAULT_TZ).slice(0, 10);
   return (
     <>
       <ParaUsar credits={credits} hoje={hoje} />
+      <VouchersDoEmail vouchers={vouchers} />
       <section aria-labelledby="registros" className="flex flex-col gap-2">
         <SectionTitle id="registros">Registros</SectionTitle>
         <CreditList credits={credits} today={hoje} usos={usos} />
