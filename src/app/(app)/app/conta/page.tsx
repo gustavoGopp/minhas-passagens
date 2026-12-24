@@ -2,20 +2,20 @@ import { Abridor } from "@/components/ui";
 import { Suspense } from "react";
 import { LogoutButton } from "@/components/logout-button";
 import { getCurrentUser } from "@/lib/auth/current-user";
-import { Conteudo, Grupo, Icone, ICONE, linha, LinhaDeLink } from "./_partes/linha";
+import { Conteudo, Grupo, Icone, ICONE, linha, LinhaDeLink, Redondo } from "./_partes/linha";
 import { DeleteAccountForm } from "./delete-account-form";
 
 export const metadata = { title: "Mais" };
 
 /**
- * Mais (visual A3, docs/DESIGN.md): três grupos de linhas e, no fim, "Apagar conta"
+ * Mais (docs/DESIGN.md): três grupos de linhas e, no fim, "Apagar conta"
  * recolhido. Gastos fica só no menu; Créditos mora aqui no celular.
  */
 export default function ContaPage() {
   return (
     <main className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">Mais</h1>
+        <h1 className="font-placa text-3xl font-bold">Mais</h1>
         <Suspense fallback={null}>
           <Conectado />
         </Suspense>
@@ -48,7 +48,9 @@ export default function ContaPage() {
         </li>
         <li>
           <LogoutButton className={linha}>
-            <Icone d={ICONE.sair} />
+            <Redondo>
+              <Icone d={ICONE.sair} className="text-ceu" />
+            </Redondo>
             <span className="text-texto-forte">Sair</span>
           </LogoutButton>
         </li>

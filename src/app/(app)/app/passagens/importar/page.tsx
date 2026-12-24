@@ -36,7 +36,7 @@ export const metadata = { title: "Importar do Gmail" };
 export const maxDuration = 60;
 
 /**
- * Importar do Gmail (visual A3, docs/DESIGN.md): um bloco principal para a etapa em
+ * Importar do Gmail (docs/DESIGN.md): um bloco principal para a etapa em
  * que a varredura está (conectar, procurar, confirmar o custo, andamento) e, quando
  * há o que revisar, a lista em linhas com "Importar marcadas".
  */
@@ -45,11 +45,10 @@ export default function ImportarPage() {
     <main className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <Voltar href="/app">Início</Voltar>
-        <h1 className="text-2xl font-semibold tracking-tight">Importar do Gmail</h1>
+        <h1 className="font-placa text-3xl font-bold">Importar do Gmail</h1>
         <p className="text-texto-medio">
-          Procura no seu Gmail, inclusive em arquivados, spam e lixeira, os e-mails de companhias e
-          agências, lê só os que parecem passagens e mostra tudo aqui para você conferir antes de
-          importar. O e-mail em si não fica guardado.
+          O app acha as passagens no seu Gmail, inclusive em arquivados, spam e lixeira, e você
+          confere antes de importar. O e-mail não fica guardado.
         </p>
       </div>
       <Suspense fallback={<Esperando />}>

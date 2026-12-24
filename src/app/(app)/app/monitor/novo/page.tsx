@@ -75,7 +75,7 @@ async function Form({ searchParams }: { searchParams: Params }) {
           Preços
         </Voltar>
       )}
-      <h1 className="text-2xl font-semibold tracking-tight">Novo monitor</h1>
+      <h1 className="font-placa text-3xl font-bold">Novo monitor</h1>
       {naData ? (
         <p className="text-texto-medio">
           Para {diaComSemana(naData.dia)}. Confira origem, destino e horário antes de criar.

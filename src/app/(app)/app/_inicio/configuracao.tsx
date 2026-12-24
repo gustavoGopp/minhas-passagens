@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LinkButton, SectionTitle, acaoDeLinha } from "@/components/ui";
+import { bloco, lista, LinkButton, SectionTitle, acaoDeLinha } from "@/components/ui";
 import type { OnboardingStep } from "@/lib/onboarding";
 
 /** Uma linha no fim do Início enquanto faltar passo: "Configuração: 2 de 5 passos". */
@@ -10,13 +10,23 @@ export function LinhaConfiguracao({ passos }: { passos: OnboardingStep[] }) {
   return (
     <Link
       href={proximo.href}
-      className="border-linha hover:bg-fundo-sutil flex min-h-12 items-center justify-between gap-3 border-y py-2.5 text-sm"
+      className={`${bloco} hover:ring-ceu flex flex-col gap-2.5 hover:ring-2`}
     >
-      <span className="text-texto-medio">
-        Configuração: {feitos} de {passos.length} passos
+      <span className="flex items-center justify-between gap-3">
+        <span className="text-texto-medio">
+          Configuração: {feitos} de {passos.length} passos
+        </span>{" "}
+        <span className="font-placa text-ceu font-medium">
+          Continuar <span aria-hidden>›</span>
+        </span>
       </span>
-      <span className="font-placa text-apagado text-base font-medium">
-        Continuar <span aria-hidden>›</span>
+      <span aria-hidden className="flex gap-1.5">
+        {passos.map((p, i) => (
+          <span
+            key={p.href + i}
+            className={`h-2 flex-1 rounded-full ${i < feitos ? "bg-ceu-medio" : "bg-fundo-sutil"}`}
+          />
+        ))}
       </span>
     </Link>
   );
@@ -29,7 +39,7 @@ export function ContaNova({ passos }: { passos: OnboardingStep[] }) {
     <>
       <section
         aria-labelledby="convite"
-        className="border-linha bg-superficie flex flex-col items-start gap-3 rounded-lg border p-4 sm:p-5"
+        className="bg-superficie flex flex-col items-start gap-3 rounded-2xl p-4 sm:p-5"
       >
         <h2 id="convite" className="font-placa text-2xl font-semibold">
           Sua primeira passagem
@@ -57,12 +67,12 @@ export function ContaNova({ passos }: { passos: OnboardingStep[] }) {
               {feitos} de {passos.length}
             </span>
           </div>
-          <ol className="divide-linha border-linha flex flex-col divide-y border-y">
+          <ol className={lista}>
             {passos.map((p) => (
               <li key={p.key}>
                 <Link
                   href={p.href}
-                  className="hover:bg-fundo-sutil grid min-h-12 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-x-3 py-2.5"
+                  className="hover:bg-fundo-sutil -mx-2 grid min-h-12 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-x-3 rounded-lg px-2 py-2.5"
                 >
                   <span
                     aria-hidden

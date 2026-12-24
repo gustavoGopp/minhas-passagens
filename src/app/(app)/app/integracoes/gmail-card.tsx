@@ -49,7 +49,7 @@ export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmai
   return (
     <section
       aria-labelledby="gmail-title"
-      className="border-linha bg-superficie flex flex-col gap-3 rounded-lg border p-4 sm:p-5"
+      className="bg-superficie flex flex-col gap-3 rounded-2xl p-4 sm:p-5"
     >
       <div className="flex flex-col gap-1">
         <h2 id="gmail-title" className="font-placa text-texto-forte text-xl font-semibold">

@@ -1,4 +1,4 @@
-import { SectionTitle } from "@/components/ui";
+import { lista, SectionTitle } from "@/components/ui";
 import { SIGNAL_LABEL, situacaoDoAviso, type Signal } from "@/lib/prices/alerts";
 import { diaEHora } from "@/lib/prices/detalhe";
 import { reaisCurtos } from "@/lib/prices/lista";
@@ -20,7 +20,7 @@ export function Avisos({ avisos }: { avisos: Aviso[] }) {
     <section aria-labelledby="avisos" className="flex flex-col gap-2">
       <SectionTitle id="avisos">Avisos</SectionTitle>
       {avisos.length ? (
-        <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+        <ul className={lista}>
           {avisos.map((a) => (
             <li key={a.id} className="flex items-start justify-between gap-3 py-3">
               <span className="flex flex-col gap-0.5">

@@ -7,7 +7,7 @@ import { situacaoDaChave } from "@/lib/integrations/situacao";
 import { removeApiKeyAction, saveApiKeyAction, type IntegrationFormState } from "./actions";
 
 /**
- * Uma chave em Integrações (visual A3): o nome, para que serve e a situação em
+ * Uma chave em Integrações: o nome, para que serve e a situação em
  * palavra. "Cadastrar chave" (ou "Trocar chave") fica recolhido; "Remover chave"
  * é discreto e pergunta antes (cenário C13).
  */

@@ -19,7 +19,7 @@ export default function SemanasPage() {
     <main className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <Voltar href="/app">Início</Voltar>
-        <h1 className="text-2xl font-semibold tracking-tight">Próximas semanas</h1>
+        <h1 className="font-placa text-3xl font-bold">Próximas semanas</h1>
       </div>
       <Suspense fallback={<Esperando />}>
         <Semanas />

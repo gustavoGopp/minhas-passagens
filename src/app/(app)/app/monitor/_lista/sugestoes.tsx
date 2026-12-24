@@ -1,11 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { SectionTitle } from "@/components/ui";
+import { lista, SectionTitle } from "@/components/ui";
 import { monitorarTodosAction } from "../actions";
 import { Icone, type DESENHO } from "./icone";
 
 const linha =
-  "hover:bg-fundo-sutil grid min-h-12 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 py-3 text-left";
+  "hover:bg-fundo-sutil -mx-2 grid min-h-12 w-[calc(100%+1rem)] rounded-lg px-2 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 py-3 text-left";
 
 /** Conteúdo comum das linhas de sugestão: ícone, texto, apoio e a ação à direita. */
 function Conteudo({
@@ -23,7 +23,7 @@ function Conteudo({
     <>
       <Icone desenho={desenho} className="text-apagado mt-0.5" />
       <span className="text-texto-forte">{texto}</span>
-      <span className="font-placa text-apagado font-medium whitespace-nowrap">
+      <span className="font-placa text-ceu font-medium whitespace-nowrap">
         {acao} <span aria-hidden>›</span>
       </span>
       <span className="text-apagado col-span-2 col-start-2 text-sm">{apoio}</span>
@@ -47,7 +47,7 @@ export function Sugestoes({
   return (
     <section aria-labelledby="sugestao" className="flex flex-col gap-2">
       <SectionTitle id="sugestao">Sugestão</SectionTitle>
-      <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+      <ul className={lista}>
         {semChave ? (
           <li>
             <Link href="/app/integracoes" className={linha}>
@@ -67,7 +67,7 @@ export function Sugestoes({
                 <Conteudo
                   desenho="calendario"
                   texto="Feriadões sem monitor"
-                  apoio={`Cria um monitor de ida e um de volta para os feriadões dos próximos 12 meses. ${feriadoes}`}
+                  apoio={`Ida e volta dos próximos 12 meses, de uma vez. ${feriadoes}`}
                   acao="Monitorar todos"
                 />
               </button>
