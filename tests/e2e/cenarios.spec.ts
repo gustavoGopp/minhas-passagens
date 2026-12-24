@@ -2382,6 +2382,60 @@ test("Adicionar passagem nesta data", async ({ page, context, baseURL }, info) =
 });
 
 // Leves L1, L8 e L9 da auditoria de telas: Gastos, dia aberto do Calendário e Créditos.
+test("Visual: barras em Gastos, caixas na tinta e ações sem sublinhado", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const ana = await pessoa("Ana");
+  const [barata, cara] = [
+    await semearVoo(ana, {
+      localizador: "TESTEV31",
+      origem: "SDU",
+      destino: "CGH",
+      partidaUtc: emDias(8, 7),
+    }),
+    await semearVoo(ana, {
+      localizador: "TESTEV32",
+      origem: "CGH",
+      destino: "SDU",
+      partidaUtc: emDias(12, 7),
+    }),
+  ];
+  for (const [id, mudanca] of [
+    [barata, { amount_cents: 30000, purchased_on: diaDaqui(-40) }],
+    [cara, { amount_cents: 60000, airline: "AD", purchased_on: diaDaqui(0) }],
+  ] as const) {
+    const { error } = await admin().from("bookings").update(mudanca).eq("id", id);
+    if (error) throw error;
+  }
+  await entrar(context, ana, baseURL!);
+
+  // O maior valor enche a linha; a metade do gasto, meia linha.
+  await page.goto("/app/gastos");
+  const barras = page.getByRole("region", { name: "Por companhia" }).locator("[data-barra] > span");
+  await expect(barras).toHaveCount(2);
+  const larguras = await barras.evaluateAll((l) =>
+    l.map((b) => Math.round((100 * b.clientWidth) / b.parentElement!.clientWidth)),
+  );
+  expect(larguras.sort((a, b) => b - a)).toEqual([100, 50]);
+  await conferirTela(page, info, "gastos-com-barras");
+
+  await page.goto("/app/monitor/novo");
+  await page.getByText("Mais opções", { exact: false }).first().click();
+  const caixa = page.getByRole("checkbox").first();
+  const cores = await caixa.evaluate((c) => [
+    getComputedStyle(c).accentColor,
+    getComputedStyle(document.body).color,
+  ]);
+  expect(cores[0]).toBe(cores[1]);
+
+  // A ação discreta é a letra de placa; o sublinhado fica só para link no meio de frase.
+  await page.goto(`/app/passagens/${barata}`);
+  const cancelar = page.getByRole("button", { name: "Marcar como cancelada" });
+  await expect(cancelar).toHaveCSS("text-decoration-line", "none");
+});
+
 test("Gastos, dia aberto e Créditos: leves", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
   await semearVoo(ana, {

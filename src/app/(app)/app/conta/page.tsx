@@ -1,3 +1,4 @@
+import { acaoDeLinha } from "@/components/ui";
 import { Suspense } from "react";
 import { LogoutButton } from "@/components/logout-button";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -70,9 +71,7 @@ async function Conectado() {
 function ApagarConta() {
   return (
     <details className="group">
-      <summary className="text-apagado hover:text-texto-forte inline-flex min-h-11 cursor-pointer list-none items-center text-sm underline underline-offset-4">
-        Apagar conta
-      </summary>
+      <summary className={`${acaoDeLinha} list-none`}>Apagar conta</summary>
       <div className="border-linha mt-2 flex flex-col gap-3 border-t pt-3">
         <p className="text-erro flex items-center gap-2 font-semibold">
           <Icone d={ICONE.problema} className="text-erro" />

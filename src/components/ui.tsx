@@ -22,9 +22,16 @@ export const button = {
 export const campo =
   "min-h-11 w-full rounded-lg border border-linha-forte bg-superficie px-3 text-base text-texto-forte";
 
-/** Ação de linha discreta (regra 5 da A3), à direita ou embaixo, com 44 px de toque. */
-export const acaoDeLinha =
-  "text-apagado hover:text-texto-forte inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1 text-sm";
+/**
+ * Ação discreta (regra 5 da A3), à direita da linha ou embaixo: letra de placa, sem
+ * sublinhado, com 44 px de toque. Quem leva a outra tela ganha a setinha "›".
+ */
+const acaoBase =
+  "font-placa inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1 text-base font-medium";
+export const acaoDeLinha = `${acaoBase} text-apagado hover:text-texto-forte`;
+
+/** A mesma ação quando apaga ou desliga de vez. */
+export const acaoDePerigo = `${acaoBase} text-erro hover:text-erro-forte`;
 
 /** Rótulo em cima do campo. */
 export const rotulo = "flex flex-col gap-1 text-sm font-medium text-texto-medio";
@@ -97,13 +104,19 @@ export function LinkButton({
   );
 }
 
-/** Caminho de volta das telas de segundo nível, acima do título. */
-export function Voltar({ href, children }: { href: string; children: ReactNode }) {
+/** Caminho de volta das telas de segundo nível, colado ao título que vem embaixo. */
+export function Voltar({
+  href,
+  solto = false,
+  children,
+}: {
+  href: string;
+  /** Item direto de uma tela com `gap-6`: puxa o título para perto. */
+  solto?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <Link
-      href={href}
-      className="text-apagado hover:text-texto-forte inline-flex min-h-11 min-w-11 items-center gap-1.5 pr-2 text-sm hover:underline hover:underline-offset-4"
-    >
+    <Link href={href} className={`${acaoDeLinha} self-start pr-2 ${solto ? "-mb-5" : ""}`}>
       <span aria-hidden>‹</span>
       {children}
     </Link>
@@ -185,6 +198,23 @@ export function Marcar({
       />
       <span>{children}</span>
     </label>
+  );
+}
+
+/** O lugar do conteúdo enquanto ele chega: linhas com fio, sem o texto pular na tela. */
+export function Esperando() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-4 motion-safe:animate-pulse">
+      <span className="sr-only">Carregando…</span>
+      <div className="divide-linha border-linha flex flex-col divide-y border-y">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-3 py-4">
+            <div className="bg-fundo-sutil h-4 w-16 rounded-sm" />
+            <div className="bg-fundo-sutil h-4 flex-1 rounded-sm" />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 

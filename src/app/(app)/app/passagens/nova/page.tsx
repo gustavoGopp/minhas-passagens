@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Voltar } from "@/components/ui";
+import { Esperando, Voltar, acaoDeLinha } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { dataDoEndereco } from "@/lib/trips/data-do-endereco";
@@ -17,14 +17,13 @@ type Busca = Promise<{
 
 export default function NovaPassagemPage({ searchParams }: { searchParams: Busca }) {
   return (
-    <main className="flex flex-col gap-4">
-      <Voltar href="/app/passagens">Passagens</Voltar>
+    <main className="flex flex-col gap-6">
+      <Voltar solto href="/app/passagens">
+        Passagens
+      </Voltar>
       <div className="flex flex-wrap items-center justify-between gap-x-3">
         <h1 className="text-2xl font-semibold tracking-tight">Nova passagem</h1>
-        <Link
-          href="/app/passagens/importar"
-          className="text-texto-forte inline-flex min-h-11 items-center gap-1.5 text-sm font-medium underline underline-offset-4"
-        >
+        <Link href="/app/passagens/importar" className={acaoDeLinha}>
           <svg
             viewBox="0 0 24 24"
             className="h-4 w-4"
@@ -40,7 +39,7 @@ export default function NovaPassagemPage({ searchParams }: { searchParams: Busca
           Importar do Gmail
         </Link>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Flow searchParams={searchParams} />
       </Suspense>
     </main>

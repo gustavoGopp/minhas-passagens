@@ -65,8 +65,8 @@ export function PrecisaDeVoce({
                   {l.texto}
                 </span>{" "}
                 <span
-                  className={`text-sm whitespace-nowrap ${
-                    l.tipo === "boa" ? "text-sucesso font-placa font-semibold" : "text-apagado"
+                  className={`font-placa whitespace-nowrap ${
+                    l.tipo === "boa" ? "text-sucesso font-semibold" : "text-apagado font-medium"
                   }`}
                 >
                   {l.acao} <span aria-hidden>›</span>
@@ -99,10 +99,7 @@ function OutroMeio({ qual, flightId, rotulo }: NonNullable<LinhaPendencia["outro
       className="-mt-2 pl-8"
     >
       <input type="hidden" name="flight_id" value={flightId} />
-      <button
-        type="submit"
-        className="text-apagado hover:text-texto-forte min-h-11 text-sm underline underline-offset-4"
-      >
+      <button type="submit" className={acaoDeLinha}>
         {rotulo}
       </button>
     </form>

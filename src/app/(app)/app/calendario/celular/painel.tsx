@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { PendingButton } from "@/components/pending-button";
-import { button } from "@/components/ui";
+import { button, acaoDePerigo } from "@/components/ui";
 import { desligarLinkAction, gerarLinkAction, type EstadoDoLink } from "./actions";
 
 /**
@@ -35,7 +35,7 @@ export function Painel({ situacao }: { situacao: { desde: string; leitura: strin
             </form>
             <form action={desligarLinkAction}>
               <PendingButton
-                className="text-erro min-h-11 min-w-11 text-sm underline underline-offset-4"
+                className={acaoDePerigo}
                 pendingLabel="Desligando…"
                 confirm="Desligar o calendário no celular? O link para de funcionar e os voos somem de lá."
               >

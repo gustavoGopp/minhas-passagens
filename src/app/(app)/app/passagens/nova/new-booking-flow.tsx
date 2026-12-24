@@ -110,10 +110,7 @@ export function NewBookingFlow({
             A leitura automática usa sua chave da Anthropic (custa centavos). Sem ela, use o modo
             Manual.
           </p>
-          <Link
-            className="inline-flex min-h-11 items-center gap-1 font-medium underline underline-offset-2"
-            href="/app/integracoes"
-          >
+          <Link className={acaoDeLinha} href="/app/integracoes">
             Cadastrar chave em Integrações <span aria-hidden>›</span>
           </Link>
         </div>

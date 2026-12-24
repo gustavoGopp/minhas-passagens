@@ -1,9 +1,11 @@
+import { acaoDeLinha } from "@/components/ui";
 import Link from "next/link";
 import { airportTimeZone, findAirport } from "@/lib/airports";
 import { airlineName, isBus } from "@/lib/trips/airlines";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
 import { chegada } from "@/lib/trips/passagem";
 import { quandoSai } from "@/lib/trips/pendencias";
+import { numeroDoVoo } from "@/lib/trips/visual";
 import { utcToLocal } from "@/lib/trips/time";
 import { Checkin } from "@/components/checkin";
 import { CopiarLocalizador } from "@/components/copiar-localizador";
@@ -34,7 +36,11 @@ export function ProximaViagem({
   const chega = chegada(f);
   const quem = onibus
     ? [airlineName(f.airline), empresa]
-    : [airlineName(f.airline), f.flight_number, findAirport(f.origin)?.name];
+    : [
+        chega ? `chega ${chega}` : null,
+        [airlineName(f.airline), numeroDoVoo(f.flight_number, f.airline)].filter(Boolean).join(" "),
+        findAirport(f.origin)?.name,
+      ];
   return (
     <section
       aria-label={`${titulo}: ${f.origin} para ${f.destination}`}
@@ -42,10 +48,7 @@ export function ProximaViagem({
     >
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-placa text-apagado text-base font-semibold">{titulo}</h2>
-        <Link
-          href={`/app/passagens/${f.booking_id}`}
-          className="text-apagado hover:text-texto-forte inline-flex min-h-11 items-center px-1 text-sm"
-        >
+        <Link href={`/app/passagens/${f.booking_id}`} className={acaoDeLinha}>
           Detalhes <span aria-hidden>›</span>
         </Link>
       </div>
@@ -59,8 +62,15 @@ export function ProximaViagem({
               {f.origin} → {f.destination}
             </span>
           </div>
-          <p className={falta ? "text-texto-forte font-semibold" : "text-texto-medio"}>{quando}</p>
-          {falta ? <p className="text-apagado text-sm">{falta}</p> : null}
+          <p className="text-texto-forte text-lg font-semibold">
+            {quando}
+            {falta ? (
+              <span className="text-apagado text-base font-normal">
+                {", "}
+                {falta.charAt(0).toLowerCase() + falta.slice(1)}
+              </span>
+            ) : null}
+          </p>
           {onibus ? (
             <dl className="text-texto-medio mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-sm">
               <dt className="text-apagado">Embarque</dt>
@@ -74,11 +84,9 @@ export function ProximaViagem({
                 </>
               ) : null}
             </dl>
-          ) : chega ? (
-            <p className="text-apagado text-sm">chega {chega}</p>
           ) : null}
-          <p className="text-apagado text-sm">{quem.filter(Boolean).join(" · ")}</p>
-          {feriado ? <p className="text-texto-medio text-sm">{feriado}</p> : null}
+          <p className="text-texto-medio">{quem.filter(Boolean).join(" · ")}</p>
+          {feriado ? <p className="text-apagado text-sm">{feriado}</p> : null}
         </div>
         <div className="flex flex-col gap-2 sm:w-60 sm:items-stretch">
           <Checkin f={f} tz={tz} now={now} />

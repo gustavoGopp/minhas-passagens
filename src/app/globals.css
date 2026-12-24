@@ -150,6 +150,11 @@ body {
 /* Foco sempre visível: tinta no claro, amarelo de placa no escuro. Na camada base, para
    que `outline-none` valha onde o foco é só para o leitor de tela (título do dia aberto). */
 @layer base {
+  /* Caixa de marcar na tinta do app, não no azul do navegador. */
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--marca);
+  }
   :focus-visible {
     outline: 2px solid var(--foco);
     outline-offset: 2px;

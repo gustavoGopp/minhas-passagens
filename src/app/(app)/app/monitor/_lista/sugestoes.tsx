@@ -5,7 +5,7 @@ import { monitorarTodosAction } from "../actions";
 import { Icone, type DESENHO } from "./icone";
 
 const linha =
-  "hover:bg-fundo-sutil grid min-h-12 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3 text-left";
+  "hover:bg-fundo-sutil grid min-h-12 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 py-3 text-left";
 
 /** Conteúdo comum das linhas de sugestão: ícone, texto, apoio e a ação à direita. */
 function Conteudo({
@@ -22,13 +22,11 @@ function Conteudo({
   return (
     <>
       <Icone desenho={desenho} className="text-apagado mt-0.5" />
-      <span className="flex flex-col gap-0.5">
-        <span className="text-texto-forte">{texto}</span>
-        <span className="text-apagado text-sm">{apoio}</span>
-      </span>
-      <span className="text-apagado text-sm whitespace-nowrap">
+      <span className="text-texto-forte">{texto}</span>
+      <span className="font-placa text-apagado font-medium whitespace-nowrap">
         {acao} <span aria-hidden>›</span>
       </span>
+      <span className="text-apagado col-span-2 col-start-2 text-sm">{apoio}</span>
     </>
   );
 }

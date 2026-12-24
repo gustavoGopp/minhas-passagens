@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { acaoDeLinha, Estado, SectionTitle, Voltar } from "@/components/ui";
+import { Esperando, acaoDeLinha, Estado, SectionTitle, Voltar } from "@/components/ui";
 import { GastoDaIA } from "@/components/gasto-da-ia";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { MENSAGEM_DO_TETO } from "@/lib/extract/consumo";
@@ -48,7 +48,7 @@ export default function ImportarPage() {
           importar. O e-mail em si não fica guardado.
         </p>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <ImportState />
       </Suspense>
       <Suspense fallback={null}>

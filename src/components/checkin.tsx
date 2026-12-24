@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { toggleCheckinAction } from "@/app/(app)/app/passagens/actions";
-import { button } from "@/components/ui";
+import { button, acaoDeLinha } from "@/components/ui";
 import { airlineName } from "@/lib/trips/airlines";
 import { checkinRule, checkinState } from "@/lib/trips/checkin";
 import type { FlightRow } from "@/lib/trips/draft";
@@ -41,10 +41,7 @@ function MarcarCheckin({ id, feito, children }: { id: string; feito: boolean; ch
     <form action={toggleCheckinAction}>
       <input type="hidden" name="flight_id" value={id} />
       <input type="hidden" name="done" value={String(feito)} />
-      <button
-        type="submit"
-        className="text-apagado hover:text-texto-forte min-h-11 text-sm underline underline-offset-4"
-      >
+      <button type="submit" className={acaoDeLinha}>
         {children}
       </button>
     </form>

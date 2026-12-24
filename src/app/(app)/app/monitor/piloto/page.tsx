@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { acaoDeLinha, SectionTitle, Voltar } from "@/components/ui";
+import { Esperando, acaoDeLinha, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { NEAR_DAYS, SERPAPI_MONTHLY_CAP } from "@/lib/prices/hybrid";
 import { pilotComparison } from "@/lib/prices/repo";
@@ -49,7 +49,7 @@ export default function PilotoPage() {
           </div>
         </details>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <SerpComparison />
       </Suspense>
       <PilotRunner />

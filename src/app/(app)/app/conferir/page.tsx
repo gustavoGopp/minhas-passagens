@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { LinhaDeViagem } from "@/components/linha-de-viagem";
 import { PendingButton } from "@/components/pending-button";
-import { acaoDeLinha, button, Estado, SectionTitle, Voltar } from "@/components/ui";
+import { Esperando, acaoDeLinha, button, Estado, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { vistaDoCandidato } from "@/lib/mail/revisao";
 import { resumoDaReserva } from "@/lib/trips/conferir";
@@ -39,7 +39,7 @@ export default function ConferirPage() {
           e pronto.
         </p>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Items />
       </Suspense>
       <Suspense fallback={null}>

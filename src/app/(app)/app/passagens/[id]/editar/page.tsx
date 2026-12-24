@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Voltar } from "@/components/ui";
+import { Esperando, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { draftFromRows } from "@/lib/trips/draft";
 import { getTrip } from "@/lib/trips/repo";
@@ -14,7 +14,7 @@ type Params = Promise<{ id: string }>;
 export default function EditarPassagemPage({ params }: { params: Params }) {
   return (
     <main className="flex flex-col gap-6">
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Editar params={params} />
       </Suspense>
     </main>
@@ -29,7 +29,9 @@ async function Editar({ params }: { params: Params }) {
   if (!trip) notFound();
   return (
     <>
-      <Voltar href={`/app/passagens/${id}`}>Passagem</Voltar>
+      <Voltar solto href={`/app/passagens/${id}`}>
+        Passagem
+      </Voltar>
       <h1 className="text-2xl font-semibold tracking-tight">Editar passagem</h1>
       <BookingForm initial={draftFromRows(trip.booking, trip.flights)} />
     </>

@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { monitorLongWeekendAction } from "@/app/(app)/app/monitor/actions";
-import { SectionTitle } from "@/components/ui";
+import { SectionTitle, acaoDeLinha } from "@/components/ui";
 import type { LongWeekendItem } from "@/lib/holidays/context";
 import { bridgeSuggestion, describeLongWeekend, longWeekendDays } from "@/lib/prices/rule";
 
-const acao =
-  "text-apagado hover:text-texto-forte inline-flex min-h-11 shrink-0 items-center text-sm whitespace-nowrap";
+const acao = `${acaoDeLinha} shrink-0 whitespace-nowrap`;
 
 /** "Próximos feriadões" (Calendário), uma linha cada, com o atalho do monitor à direita. */
 export function LongWeekends({ items }: { items: LongWeekendItem[] }) {
@@ -35,7 +34,7 @@ export function LongWeekends({ items }: { items: LongWeekendItem[] }) {
                 ) : (
                   <form action={monitorLongWeekendAction}>
                     <input type="hidden" name="start" value={lw.start} />
-                    <button type="submit" className={`${acao} underline underline-offset-4`}>
+                    <button type="submit" className={acao}>
                       Monitorar este feriadão
                     </button>
                   </form>

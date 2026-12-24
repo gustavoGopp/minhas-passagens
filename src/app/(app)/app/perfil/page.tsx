@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Voltar } from "@/components/ui";
+import { Esperando, Voltar } from "@/components/ui";
 import { listAirportCities } from "@/lib/airports";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listCities } from "@/lib/holidays";
@@ -16,7 +16,7 @@ export default function PerfilPage() {
         <Voltar href="/app/conta">Mais</Voltar>
         <h1 className="text-2xl font-semibold tracking-tight">Perfil e preferências</h1>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <ProfileLoader />
       </Suspense>
     </main>

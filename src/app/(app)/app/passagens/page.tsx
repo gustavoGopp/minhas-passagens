@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { LinhaDeViagem } from "@/components/linha-de-viagem";
 import Link from "next/link";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
-import { button, Estado, LinkButton, SectionTitle, Voltar } from "@/components/ui";
+import { button, Estado, LinkButton, SectionTitle, Voltar, acaoDeLinha } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
@@ -189,10 +189,7 @@ function Busca({ q }: { q: string }) {
 
 function LimparBusca() {
   return (
-    <Link
-      href="/app/passagens"
-      className="text-texto-forte inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4"
-    >
+    <Link href="/app/passagens" className={acaoDeLinha}>
       Limpar busca
     </Link>
   );

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LinhaDeViagem } from "@/components/linha-de-viagem";
-import { SectionTitle } from "@/components/ui";
+import { SectionTitle, acaoDeLinha } from "@/components/ui";
 import type { FlightRow } from "@/lib/trips/draft";
 
 /** "Depois": as próximas viagens depois da primeira, uma linha cada, e o caminho para todas. */
@@ -28,11 +28,8 @@ export function Depois({
           Nenhuma outra viagem marcada.
         </p>
       )}
-      <Link
-        href="/app/passagens"
-        className="text-texto-forte inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-4"
-      >
-        Ver todas as viagens
+      <Link href="/app/passagens" className={`${acaoDeLinha} self-start`}>
+        Ver todas as viagens <span aria-hidden>›</span>
       </Link>
     </section>
   );

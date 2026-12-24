@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Estado, LinkButton, SectionTitle } from "@/components/ui";
+import { Esperando, Estado, LinkButton, SectionTitle } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
@@ -38,7 +38,7 @@ export default function MonitorPage({ searchParams }: { searchParams: Params }) 
           + Novo monitor
         </LinkButton>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Monitores searchParams={searchParams} />
       </Suspense>
     </main>

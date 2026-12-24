@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { SectionTitle, Voltar } from "@/components/ui";
+import { Esperando, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { situacaoDoLink } from "@/lib/calendar/situacao";
 import { getProfile } from "@/lib/profiles/repo";
@@ -24,7 +24,7 @@ export default function CalendarioNoCelularPage() {
           Você adiciona o link uma vez.
         </p>
       </div>
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Situacao />
       </Suspense>
       <ComoAdicionar />

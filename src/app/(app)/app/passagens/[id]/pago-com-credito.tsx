@@ -79,8 +79,8 @@ function Formulario({ bookingId, opcoes }: { bookingId: string; opcoes: OpcaoDeC
   const sugerido = opcoes.find((o) => o.id === escolhido)?.sugerido ?? "";
   return (
     <details>
-      <summary className="text-texto-forte flex min-h-11 cursor-pointer items-center text-sm font-medium underline underline-offset-4">
-        Paguei com crédito
+      <summary className={`${acaoDeLinha} list-none`}>
+        <span aria-hidden>+</span> Paguei com crédito
       </summary>
       <form action={action} className="flex flex-col gap-4 pt-2">
         <input type="hidden" name="booking_id" value={bookingId} />

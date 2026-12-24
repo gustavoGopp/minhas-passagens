@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LinhaDeViagem } from "@/components/linha-de-viagem";
-import { SectionTitle } from "@/components/ui";
+import { SectionTitle, acaoDeLinha } from "@/components/ui";
 import type { HolidayEvent } from "@/lib/holidays";
 import type { FlightRow } from "@/lib/trips/draft";
 import { removeOverrideAction } from "../actions";
@@ -105,10 +105,7 @@ export function Ocultados({
             </span>
             <form action={removeOverrideAction}>
               <input type="hidden" name="id" value={h.id} />
-              <button
-                className="text-apagado hover:text-texto-forte min-h-11 underline underline-offset-4"
-                type="submit"
-              >
+              <button className={acaoDeLinha} type="submit">
                 Mostrar de novo
               </button>
             </form>

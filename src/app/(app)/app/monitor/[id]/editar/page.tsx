@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Voltar } from "@/components/ui";
+import { Esperando, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
@@ -13,7 +13,7 @@ export const metadata = { title: "Editar monitor" };
 export default function EditarMonitorPage({ params }: { params: Promise<{ id: string }> }) {
   return (
     <main className="flex flex-col gap-6">
-      <Suspense fallback={<p className="text-apagado text-sm">Carregando…</p>}>
+      <Suspense fallback={<Esperando />}>
         <Edit params={params} />
       </Suspense>
     </main>
@@ -35,7 +35,9 @@ async function Edit({ params }: { params: Promise<{ id: string }> }) {
     .filter((p): p is PriceProviderId => (PRICE_PROVIDERS as readonly string[]).includes(p));
   return (
     <>
-      <Voltar href={`/app/monitor/${id}`}>Monitor</Voltar>
+      <Voltar solto href={`/app/monitor/${id}`}>
+        Monitor
+      </Voltar>
       <h1 className="text-2xl font-semibold tracking-tight">Editar monitor</h1>
       <MonitorForm
         id={id}
