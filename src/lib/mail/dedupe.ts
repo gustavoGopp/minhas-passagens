@@ -184,34 +184,43 @@ function contraACadastrada(cadastrada: Email, junta: Junta, reais: Email[]): Dec
 }
 
 /**
- * Os e-mails mostram que o código é de outra compra: a confirmação dela, com valor ou com
- * outro horário, ou uma mudança que cita um horário original diferente do que está no app.
+ * Os e-mails podem ser de outra compra: a confirmação dela, com outro valor ou outro horário,
+ * ou uma mudança cujo horário original nunca foi o da passagem. `proprios` são os e-mails que
+ * já estavam ligados à passagem: os horários deles também valem.
  */
-function ehDeOutraCompra(app: BookingDraft, reais: Email[], ehMudanca: (id: string) => boolean) {
+function podeSerDeOutraCompra(
+  app: BookingDraft,
+  proprios: Email[],
+  reais: Email[],
+  ehMudanca: (id: string) => boolean,
+): boolean {
   const doDia = (l: LegDraft) => `${rotaDe(l)} ${l.departure_local.slice(0, 10)}`;
-  const noApp = new Map(app.legs.map((l) => [doDia(l), hora(l)]));
-  const horarios = (e: Email, l: LegDraft) =>
-    e.draft.legs.filter((x) => doDia(x) === doDia(l)).map(hora);
-  const primeiraMudanca = reais.findIndex((e) => ehMudanca(e.id));
-  return reais.some((e, i) => {
-    const mudanca = ehMudanca(e.id);
-    if (!mudanca && (e.draft.amount.trim() || e.draft.miles.trim())) return true;
-    return e.draft.legs.some((l) => {
-      const original = noApp.get(doDia(l));
-      if (!original) return false;
-      const citados = horarios(e, l);
-      const trazOriginal = mudanca ? citados.length > 1 : i < primeiraMudanca;
-      return trazOriginal && !citados.includes(original);
-    });
+  const conhecidos = new Map(app.legs.map((l) => [doDia(l), new Set([hora(l)])]));
+  const valor = (d: BookingDraft) => `${d.amount.trim()}|${d.miles.trim()}`;
+  const outroValor = (d: BookingDraft) =>
+    valor(d) !== "|" && valor(app) !== "|" && valor(d) !== valor(app);
+  return [...proprios, ...reais].sort(maisVelhoAntes).some((e) => {
+    const horas = e.draft.legs.map((l) => ({ dia: conhecidos.get(doDia(l)), l }));
+    const estranha =
+      reais.includes(e) &&
+      horas.some(({ dia, l }) => {
+        if (!dia) return false;
+        const citados = e.draft.legs.filter((x) => doDia(x) === doDia(l)).map(hora);
+        // Mudança que só traz o horário novo não diz qual era o velho.
+        if (ehMudanca(e.id) && citados.length < 2) return false;
+        return !citados.some((h) => dia.has(h));
+      });
+    if (estranha || (reais.includes(e) && !ehMudanca(e.id) && outroValor(e.draft))) return true;
+    for (const { dia, l } of horas) dia?.add(hora(l));
+    return false;
   });
 }
 
+const maisVelhoAntes = (a: Email, b: Email) =>
+  a.receivedAt.localeCompare(b.receivedAt) || a.id.localeCompare(b.id);
+
 /** A passagem do app, sem código, que estes e-mails de mudança dizem que mudou de horário. */
-function mudancaDaSemCodigo(
-  cadastrada: Email,
-  reais: Email[],
-  ehMudanca: (id: string) => boolean,
-): Junta | null {
+function mudancaDaSemCodigo(cadastrada: Email, proprios: Email[], reais: Email[]): Junta | null {
   const { draft } = cadastrada;
   const novo = reais[reais.length - 1];
   const igual = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
@@ -220,29 +229,46 @@ function mudancaDaSemCodigo(
   if (reais.some((e) => saoOutrasPessoas(e.draft, draft))) return null;
   // Mudança de antes da compra é de outra passagem.
   if (reais.some((e) => e.receivedAt.slice(0, 10) < draft.purchased_on)) return null;
-  if (ehDeOutraCompra(draft, reais, ehMudanca)) return null;
-  const junta = juntarMudanca(cadastrada, reais);
+  const junta = juntarMudanca(cadastrada, [...proprios, ...reais].sort(maisVelhoAntes));
   if (junta.draft.status !== "active" || junta.parcial || junta.reativada) return null;
   // Mesma rota e mesmo dia, em outro horário. Trecho a mais ou a menos já é outra viagem.
   const m = mudancaDe(draft, junta.draft);
   return m.muda.length && !m.entra.length && !m.sai.length ? junta : null;
 }
 
+interface Ligada {
+  cadastrada: Email;
+  junta: Junta;
+  /** Todos os e-mails da linha, do mais velho ao mais novo. */
+  reais: Email[];
+}
+
 /**
  * Regra 1 da quinta entrega: a companhia manda a mudança com o código, e a passagem está sem
  * código no app (compra em agência). Liga as duas quando só há uma candidata de cada lado;
- * se há mais de uma, o app não escolhe. Vem sempre desmarcada: é uma pergunta.
+ * na dúvida, o app não escolhe: a linha vem desmarcada, com aviso. A ligada também vem
+ * desmarcada: é uma pergunta.
  */
-function mudancasSemCodigo(grupos: Grupo[], cadastradas: Email[], classe: Map<string, unknown>) {
-  const ligadas = new Map<Grupo, { cadastrada: Email; junta: Junta }>();
+function mudancasSemCodigo(
+  grupos: Grupo[],
+  cadastradas: Email[],
+  classe: Map<string, unknown>,
+  alteradaEm: Map<string, string> | undefined,
+) {
+  const ligadas = new Map<Grupo, Ligada>();
   const semSaber = new Set<Grupo>();
+  /** Grupos cujos e-mails entraram na linha de outro. */
+  const absorvidos = new Set<Grupo>();
+  const donas = new Set<Email>();
   const ehMudanca = (id: string) => classe.get(id) === "change";
-  // Uma passagem recebe uma mudança por vez: gravar duas de uma vez desfaria a primeira.
-  const donas = new Set(
+  // A passagem que já tem outra mudança por conferir recebe as duas numa linha só: gravadas
+  // uma depois da outra, a segunda desfaria a primeira.
+  const comMudanca = new Map(
     grupos.flatMap((g) => {
       const c = g.membros.find((m) => m.cadastrada);
       const reais = g.membros.filter((m) => !m.cadastrada);
-      return c && g.junta && contraACadastrada(c, g.junta, reais).kind !== "duplicate" ? [c] : [];
+      const mexe = c && g.junta && contraACadastrada(c, g.junta, reais).kind !== "duplicate";
+      return mexe ? [[c, { grupo: g, reais }] as const] : [];
     }),
   );
   const doMaisNovo = [...grupos].sort((a, b) =>
@@ -252,19 +278,33 @@ function mudancasSemCodigo(grupos: Grupo[], cadastradas: Email[], classe: Map<st
     if (g.membros.some((m) => m.cadastrada)) continue;
     if (!g.membros.some((m) => m.draft.locator.trim() && ehMudanca(m.id))) continue;
     const opcoes = cadastradas.flatMap((cadastrada) => {
-      const junta = mudancaDaSemCodigo(cadastrada, g.membros, ehMudanca);
-      return junta ? [{ cadastrada, junta }] : [];
+      if (!mudancaDaSemCodigo(cadastrada, [], g.membros)) return [];
+      const dela = comMudanca.get(cadastrada);
+      const mexidaEm = Date.parse(alteradaEm?.get(cadastrada.cadastrada ?? "") ?? "");
+      // Confirmação de antes de a pessoa corrigir o horário no app não muda mais nada.
+      const valem = (dela?.reais ?? []).filter(
+        (e) => ehMudanca(e.id) || !(Date.parse(e.receivedAt) < mexidaEm),
+      );
+      const junta = mudancaDaSemCodigo(cadastrada, valem, g.membros);
+      const certa =
+        junta && !podeSerDeOutraCompra(cadastrada.draft, valem, g.membros, ehMudanca)
+          ? junta
+          : null;
+      return [{ cadastrada, dela, certa }];
     });
     if (!opcoes.length) continue;
+    const [{ cadastrada, dela, certa }] = opcoes;
     // Dois códigos para uma passagem só: vale o e-mail mais novo.
-    if (opcoes.length > 1 || donas.has(opcoes[0].cadastrada)) {
+    if (opcoes.length > 1 || !certa || donas.has(cadastrada)) {
       semSaber.add(g);
       continue;
     }
-    donas.add(opcoes[0].cadastrada);
-    ligadas.set(g, opcoes[0]);
+    donas.add(cadastrada);
+    if (dela) absorvidos.add(dela.grupo);
+    const reais = [...(dela?.reais ?? []), ...g.membros].sort(maisVelhoAntes);
+    ligadas.set(g, { cadastrada, junta: certa, reais });
   }
-  return { ligadas, semSaber };
+  return { ligadas, semSaber, absorvidos };
 }
 
 /** A linha de um grupo sem passagem cadastrada: é passagem nova. */
@@ -325,15 +365,21 @@ export function decideCandidates(input: {
   const out = new Map<string, CandidateDecision>();
   const grupos = agrupar([...cadastradas, ...input.candidates]);
   const classe = new Map(input.candidates.map((c) => [c.id, c.classe]));
-  const { ligadas, semSaber } = mudancasSemCodigo(grupos, cadastradas, classe);
+  const { ligadas, semSaber, absorvidos } = mudancasSemCodigo(
+    grupos,
+    cadastradas,
+    classe,
+    input.alteradaEm,
+  );
   for (const g of grupos) {
-    const reais = g.membros.filter((m) => !m.cadastrada);
+    if (absorvidos.has(g)) continue;
+    const ligada = ligadas.get(g);
+    const reais = ligada?.reais ?? g.membros.filter((m) => !m.cadastrada);
     const c = reais[reais.length - 1];
     if (!c) continue;
     // O e-mail mais novo representa o grupo; os outros entram junto com ele.
     for (const m of reais.slice(0, -1))
       out.set(m.id, { id: m.id, kind: "duplicate", bookingId: null, coveredBy: c.id });
-    const ligada = ligadas.get(g);
     const cadastrada = ligada?.cadastrada ?? g.membros.find((m) => m.cadastrada);
     const juntada = ligada?.junta ?? g.junta;
     // Na lista de e-mails da passagem juntada só entram e-mails de verdade.

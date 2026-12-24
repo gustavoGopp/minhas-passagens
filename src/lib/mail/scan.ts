@@ -26,7 +26,13 @@ import {
 } from "./gmail";
 import { gmailProfile, OAuthError, refreshAccessToken } from "./google-oauth";
 import { lerVouchers } from "./voucher";
-import { bodyDecision, classify, headerDecision, senderDomain } from "./prefilter";
+import {
+  bodyDecision,
+  citaMudancaDeVoo,
+  classify,
+  headerDecision,
+  senderDomain,
+} from "./prefilter";
 
 /**
  * Varredura do Gmail em etapas curtas (cabe no tempo de uma função da Vercel e
@@ -530,7 +536,8 @@ async function processMessage(
     };
     const tipo = classify(meta.subject, "");
     // "Seu voo foi alterado" pode trazer o voucher junto: o voo ainda precisa ser lido.
-    const falaDoVoo = ["change", "cancellation", "confirmation"].includes(tipo);
+    const falaDoVoo =
+      ["change", "cancellation", "confirmation"].includes(tipo) || citaMudancaDeVoo(text);
     if (vouchers.length && !falaDoVoo) return await soVoucher();
     if (bodyDecision(text, tipo) === "skip") {
       if (vouchers.length) return await soVoucher();

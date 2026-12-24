@@ -226,14 +226,63 @@ describe("regra 1: a mudança é de outra compra", () => {
     expect(classify("Reserva TESTE1", corpo)).toBe("change");
   });
 
-  it("a passagem já tem outra mudança por conferir → uma por vez, para uma não desfazer a outra", () => {
-    const semCodigo = mudou([CEDO, ["CGH", "SDU", "2027-01-21T21:30"]], { locator: "" });
-    const { decisions } = ler([semCodigo, mudou([TARDE], {}, { id: "e2" })], undefined, [
+  it("na dúvida, a linha não entra marcada como passagem nova", () => {
+    const { decisions } = ler([mudou([["SDU", "CGH", "2027-01-18T08:00"], TARDE])]);
+    expect(decisions[0]).toMatchObject({ desmarcada: true, aviso: AVISO_MUDANCA_DE_QUAL });
+  });
+
+  it("confirmação de mudança no corpo continua mudança, mesmo com assunto de compra", () => {
+    expect(classify("Seu e-ticket foi atualizado", "Seu voo foi alterado.")).toBe("change");
+    expect(classify("Confirmação do seu novo itinerário", "Mudança de horário")).toBe("change");
+  });
+});
+
+describe("regra 1: a mudança é da passagem do app", () => {
+  const DEZ: Trecho = ["SDU", "CGH", "2027-01-18T10:00"];
+  const antes = { id: "e0", em: "2027-01-08T10:00:00Z" };
+
+  it.each([
+    [
+      "duas mudanças seguidas, a 2ª de 10:00 para 12:55",
+      [mudou([DEZ], {}, antes), mudou([DEZ, TARDE])],
+    ],
+    [
+      "a confirmação da companhia, com o mesmo voo e o mesmo valor",
+      [email({ locator: "TESTE1", amount: "175,83" }, [CEDO], antes), mudou([TARDE])],
+    ],
+    [
+      "um recibo com o mesmo valor depois da mudança",
+      [mudou([TARDE], {}, antes), email({ locator: "TESTE1", amount: "175,83" }, [TARDE])],
+    ],
+    ["uma mudança mais velha, sem código", [mudou([DEZ], { locator: "" }, antes), mudou([TARDE])]],
+  ])("%s → avisa, com o horário mais novo", (_, emails) => {
+    const { mudancas } = ler(emails);
+    expect(mudancas).toHaveLength(1);
+    expect(mudancas[0].texto).toContain("Antes: seg 18/01 às 06:35. Depois: seg 18/01 às 12:55");
+  });
+
+  it("uma mudança na volta, sem código, e outra na ida → uma linha só, com as duas", () => {
+    const naVolta = mudou([CEDO, ["CGH", "SDU", "2027-01-21T21:30"]], { locator: "" }, antes);
+    const { decisions, mudancas } = ler([naVolta, mudou([TARDE])], undefined, [
       voo("f1", CEDO),
       voo("f2", VOLTA),
     ]);
-    expect(decisions.map((d) => d.kind)).toEqual(["update", "new"]);
-    expect(decisions[1]).toMatchObject({ desmarcada: true, aviso: AVISO_MUDANCA_DE_QUAL });
+    expect(decisions.map((d) => d.kind)).toEqual(["duplicate", "update"]);
+    expect(decisions[1].junta?.draft.legs.map((l) => l.departure_local.slice(0, 16))).toEqual([
+      TARDE[2],
+      "2027-01-21T21:30",
+    ]);
+    expect(mudancas).toHaveLength(2);
+  });
+
+  it("confirmação velha, de antes de a pessoa corrigir o horário → não segura a mudança", () => {
+    const velha = email({}, [DEZ], { id: "e0", em: "2026-11-30T10:00:00Z" });
+    const candidates = [velha, mudou([TARDE])];
+    const alteradaEm = new Map([["b1", "2027-01-05T10:00:00Z"]]);
+    const base = { bookings: [passagem()], flights: [voo("f1", CEDO)], alteradaEm };
+    const decisions = decideCandidates({ candidates, ...base });
+    const avisos = mudancasDeVoo({ decisions, candidates, ...base, importados: [], now: AGORA });
+    expect(avisos.map((m) => m.key)).toEqual(["voo-mudou:f1:2027-01-18T12:55"]);
   });
 });
 
@@ -338,8 +387,31 @@ describe("regra 2: nunca manda cancelar o único bilhete bom", () => {
       app({ locator: null }),
       mudou([VOLTA], { status: "cancelled" }, { classe: "cancellation" }),
     ],
+    [
+      "a companhia mudou, e o app tem o pedido da agência",
+      app({ locator: "DEC998877" }),
+      mudou([["CGH", "SDU", "2027-01-21T22:10"]]),
+    ],
+    [
+      "a companhia mudou para outro dia, e o app está sem código",
+      app({ locator: null }),
+      mudou([["CGH", "SDU", "2027-01-22T20:10"]]),
+    ],
   ])("%s e a pessoa comprou outro → não avisa", (_, bookings, pendente) => {
     expect(ler([pendente, nova()], bookings, idaEVolta).dois).toEqual([]);
+  });
+
+  it("cancelamento de outra pessoa no mesmo dia → o aviso continua", () => {
+    const de = (nome: string, h = "20:10"): Trecho => ["CGH", "SDU", `2027-01-21T${h}`, nome];
+    const cancela = mudou([de("Bruno Souza", "08:00")], { status: "cancelled", locator: "TESTE7" });
+    const minha = email(
+      { seller: "Trip.com", channel: "agency", amount: "256,17" },
+      [de("Ana Lima")],
+      {
+        id: "nova",
+      },
+    );
+    expect(ler([cancela, minha], app(), [voo("f2", de("Ana Lima"))]).dois).toHaveLength(1);
   });
 
   it.each(["corporate", "miles"] as const)(

@@ -18,12 +18,14 @@ import {
 import { parseMoney } from "@/lib/trips/money";
 import { formatMoney } from "@/lib/trips/summary";
 import { localDateTimeProblem, localToUtc } from "@/lib/trips/time";
-import { AVISO_MUDANCA_DE_QUAL, type Candidate, type CandidateDecision } from "./dedupe";
+import type { Candidate, CandidateDecision } from "./dedupe";
 import { ehAvisoDeCancelamento, ehCodigoDeCompanhia } from "./juntar";
 import type { MudancaDeVoo } from "./mudancas";
 import { saoOutrasPessoas } from "./pessoas";
 
 const DIA_MS = 86_400_000;
+/** A companhia remarca para o mesmo dia ou para um dia perto. */
+const DIAS_PERTO = 3;
 
 interface Compra {
   draft: BookingDraft;
@@ -64,38 +66,55 @@ const partida = (l: LegDraft) =>
     ? NaN
     : Date.parse(localToUtc(l.departure_local, airportTimeZone(l.origin) ?? DEFAULT_TZ));
 
-/** "AD SDU-CGH 2027-01-18": companhia, rota e dia de um trecho. */
-const vooDoDia = (d: BookingDraft, l: LegDraft) =>
-  `${maiusculas(d.airline)} ${maiusculas(l.origin)}-${maiusculas(l.destination)} ${l.departure_local.slice(0, 10)}`;
+const mesmaRota = (a: LegDraft, b: LegDraft) =>
+  maiusculas(a.origin) === maiusculas(b.origin) &&
+  maiusculas(a.destination) === maiusculas(b.destination);
+const dia = (l: LegDraft) => l.departure_local.slice(0, 10);
 
 /**
- * Voos com cancelamento ou mudança por conferir: um dos bilhetes pode já não valer, e mandar
- * cancelar o outro faria perder o único bom. O aviso da mudança vem antes.
+ * O trecho tem um cancelamento ou uma mudança por conferir? Então um dos bilhetes pode já não
+ * valer, e mandar cancelar o outro faria perder o único bom. O aviso da mudança vem antes.
  */
-function voosEmDuvida(decisions: CandidateDecision[], doId: Map<string, Candidate>) {
-  const dias = new Set<string>();
-  const trechos = new Set<string>();
-  for (const d of decisions) {
-    for (const l of [...(d.mudanca?.muda ?? []), ...(d.mudanca?.sai ?? [])]) trechos.add(l.id);
-    const c = doId.get(d.id);
-    if (!c) continue;
-    const cancela = c.draft.status === "cancelled" || c.classe === "cancellation";
-    if (cancela || d.aviso === AVISO_MUDANCA_DE_QUAL)
-      for (const l of c.draft.legs) dias.add(vooDoDia(c.draft, l));
-  }
-  return { dias, trechos };
+function trechoEmDuvida(decisions: CandidateDecision[], doId: Map<string, Candidate>) {
+  const trechos = new Set(
+    decisions
+      .flatMap((d) => [...(d.mudanca?.muda ?? []), ...(d.mudanca?.sai ?? [])])
+      .map((t) => t.id),
+  );
+  const cancelados = [...doId.values()]
+    .filter((c) => c.draft.status === "cancelled" || c.classe === "cancellation")
+    .map((c) => c.draft);
+  // Mudança que o app não ligou a nenhuma passagem.
+  const mudados = decisions.flatMap((d) => {
+    const muda = (d.junta?.de ?? [d.id]).some((id) => doId.get(id)?.classe === "change");
+    const draft = d.junta?.draft ?? doId.get(d.id)?.draft;
+    return d.kind === "new" && muda && draft ? [draft] : [];
+  });
+  return (compra: BookingDraft, l: LegDraft): boolean => {
+    const outro = (d: BookingDraft) =>
+      maiusculas(d.airline) !== maiusculas(compra.airline) || saoOutrasPessoas(d, compra);
+    return (
+      Boolean(l.id && trechos.has(l.id)) ||
+      cancelados.some(
+        (d) => !outro(d) && d.legs.some((x) => mesmaRota(x, l) && dia(x) === dia(l)),
+      ) ||
+      mudados.some(
+        (d) =>
+          !outro(d) &&
+          d.legs.some(
+            (x) =>
+              mesmaRota(x, l) &&
+              partida(x) !== partida(l) &&
+              Math.abs(Date.parse(dia(x)) - Date.parse(dia(l))) <= DIAS_PERTO * DIA_MS,
+          ),
+      )
+    );
+  };
 }
 
 function vooEmComum(a: BookingDraft, b: BookingDraft, agora: number): LegDraft | undefined {
   return a.legs.find(
-    (x) =>
-      partida(x) > agora &&
-      b.legs.some(
-        (y) =>
-          maiusculas(x.origin) === maiusculas(y.origin) &&
-          maiusculas(x.destination) === maiusculas(y.destination) &&
-          partida(x) === partida(y),
-      ),
+    (x) => partida(x) > agora && b.legs.some((y) => mesmaRota(x, y) && partida(x) === partida(y)),
   );
 }
 
@@ -120,12 +139,10 @@ export function doisBilhetes(input: {
 }): MudancaDeVoo[] {
   const agora = Date.parse(input.now);
   const doId = new Map(input.candidates.map((c) => [c.id, c]));
-  const emDuvida = voosEmDuvida(input.decisions, doId);
+  const emDuvida = trechoEmDuvida(input.decisions, doId);
   const semDuvida = (draft: BookingDraft): BookingDraft => ({
     ...draft,
-    legs: draft.legs.filter(
-      (l) => !(l.id && emDuvida.trechos.has(l.id)) && !emDuvida.dias.has(vooDoDia(draft, l)),
-    ),
+    legs: draft.legs.filter((l) => !emDuvida(draft, l)),
   });
   const cancelando = new Set(
     input.decisions.flatMap((d) => (d.kind === "cancel" && d.bookingId ? [d.bookingId] : [])),
