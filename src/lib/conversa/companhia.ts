@@ -29,10 +29,10 @@ export function cancelouQuem(frase: string): "pessoa" | "companhia" | "os dois" 
   const negaPessoa = /\bnao (?:fui eu(?: (?:que|quem) cancel[a-z]+)?|cancelei)\b/g;
   const daPessoa =
     /\b(?:cancelei|cancelamos|desmarquei|desmarcamos|fui eu(?: (?:que|quem) cancel[a-z]+)?|(?<!\b(?:gol|azul|latam|companhia|aerea) (?:ja )?)(?:tinha|tenho|havia) cancelado|cancelad[oa] por mim|nao foi (?:a |o )?[a-z]+ (?:que|quem) cancel[a-z]+|(?:a gente|ele|ela|minha (?!companhia|passagem|viagem|reserva)[a-z]+|meu (?!voo|onibus|aviao)[a-z]+) (?:ja )?cancelou)\b/g;
-  const semNegacao = t.replace(negaPessoa, "");
+  const semNegacao = t.replace(negaPessoa, " ");
   const pessoa = semNegacao.search(daPessoa) >= 0;
   const companhia =
-    semNegacao !== t || /\b(?:cancelaram|cancelou|cancelad[oa]s?)\b/.test(t.replace(daPessoa, ""));
+    semNegacao !== t || /\b(?:cancelaram|cancelou|cancelad[oa]s?)\b/.test(t.replace(daPessoa, " "));
   if (pessoa && companhia) return "os dois";
   return pessoa ? "pessoa" : companhia ? "companhia" : null;
 }
