@@ -101,6 +101,13 @@ describe("crédito vencendo", () => {
     expect(dias("2026-11-05", "2026-11-02T20:50:00.000Z")[0].title).toBe("Crédito vence em 3 dias");
   });
 
+  it("depois das 21h de Brasília, hoje ainda é hoje", () => {
+    // 02/11 às 23h em Brasília já é 03/11 no horário do servidor.
+    const noite = "2026-11-03T02:00:00.000Z";
+    expect(dias("2026-11-05", noite)[0].title).toBe("Crédito vence em 3 dias");
+    expect(dias("2026-11-02", noite)).toHaveLength(1);
+  });
+
   it("um dia vai no singular; o texto diz de quem é e até quando vale", () => {
     expect(dias("2026-11-03")).toEqual([
       {
