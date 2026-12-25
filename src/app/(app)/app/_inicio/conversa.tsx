@@ -11,7 +11,7 @@ import { useDitado } from "./ditado";
 /**
  * "Fale com o app": uma frase, escrita ou falada no microfone, e a resposta logo embaixo. O
  * app lembra as últimas falas ("e a volta?"), que ficam recolhidas embaixo da resposta.
- * O que foi falado vai sozinho quando a pessoa para de falar. O que já vale traz Desfazer; o que grava algo novo espera o toque.
+ * O que foi falado vai sozinho depois de 4 segundos de silêncio, ou no toque. O que já vale traz Desfazer; o que grava algo novo espera o toque.
  */
 export function Conversa() {
   const [estado, agir, esperando] = useActionState<EstadoDaConversa, FormData>(conversarAction, {
@@ -83,7 +83,7 @@ export function Conversa() {
               aria-describedby="fale-dica"
               className={`${campo} placeholder:text-apagado ${ditado.existe ? "pr-12" : ""}`}
             />
-            {ditado.existe ? <Microfone ditado={ditado} travado={esperando} /> : null}
+            {ditado.existe ? <Microfone ditado={ditado} frase={frase} travado={esperando} /> : null}
           </div>
           <button
             type="submit"
@@ -96,7 +96,7 @@ export function Conversa() {
         </div>
         <p id="fale-dica" className="text-apagado text-sm">
           {ditado.ouvindo
-            ? "Ouvindo… quando você parar de falar, eu respondo."
+            ? "Ouvindo… pode pausar para pensar. Terminou? Toque no microfone ou espere 4 segundos."
             : ditado.existe
               ? "Escreva ou toque no microfone e fale."
               : "Escreva ou dite pelo microfone do teclado."}
@@ -151,16 +151,18 @@ const cartao = "bg-superficie flex flex-col gap-3 rounded-2xl p-4 sm:p-5";
 /** Azulejo de 44 px dentro do campo: toca para falar, toca de novo para terminar. */
 function Microfone({
   ditado,
+  frase,
   travado,
 }: {
   ditado: ReturnType<typeof useDitado>;
+  frase: string;
   travado: boolean;
 }) {
   const { ouvindo } = ditado;
   return (
     <button
       type="button"
-      onClick={ouvindo ? ditado.parar : ditado.comecar}
+      onClick={ouvindo ? ditado.parar : () => ditado.comecar(frase)}
       disabled={travado}
       aria-pressed={ouvindo}
       aria-label="Falar"

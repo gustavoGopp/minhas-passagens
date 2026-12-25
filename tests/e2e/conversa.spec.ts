@@ -137,6 +137,12 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
     await expect(fale.getByText(/não liberou o microfone/)).toBeVisible();
     // O aviso não esconde a resposta que já estava na tela.
     await expect(fale.getByText("SDU → SSA")).toBeVisible();
+    // Sair da tela e voltar: o microfone não fica preso em "Ouvindo…".
+    await microfone.click();
+    await page.getByRole("link", { name: "Preços" }).first().click();
+    await page.waitForURL("**/app/monitor");
+    await page.goBack();
+    await expect(microfone).toHaveAttribute("aria-pressed", "false");
     // Corrigiu à mão enquanto ouvia: o microfone fecha e nada vai sozinho.
     const campo = fale.getByLabel("Fale com o app");
     await microfone.click();
@@ -147,14 +153,20 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
     await ouvir({});
     await expect(campo).toHaveValue("Não viajo na semana do dia 14");
     // O navegador não deu a frase por certa: fica no campo, para a pessoa enviar.
+    await campo.fill("");
     await microfone.click();
     await ouvir({ frase: "Não viajo", provisorio: true });
-    await ouvir({});
+    await microfone.click();
     await expect(fale.getByText(/Confira o que eu ouvi/)).toBeVisible();
     await expect(campo).toHaveValue("Não viajo");
     expect(await marcas()).toBe(0);
+    await campo.fill("");
+    // Pausa para pensar: o navegador encerra, o app volta a ouvir e soma, sem enviar.
     await microfone.click();
-    await ouvir({ frase: "Comprei ônibus, 120 reais" });
+    await ouvir({ frase: "Comprei ônibus," });
+    await ouvir({});
+    await expect(microfone).toHaveAttribute("aria-pressed", "true");
+    await ouvir({ frase: "120 reais" });
     await expect(fale.getByLabel("Fale com o app")).toHaveValue("Comprei ônibus, 120 reais");
     await expect(microfone).toHaveAttribute("aria-pressed", "true");
     await conferirTela(page, info, "conversa-6-ouvindo");
@@ -179,6 +191,12 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
     const passagens = async () =>
       (await admin().from("bookings").select("status").eq("user_id", ana.id)).data;
     expect(await passagens()).toHaveLength(1);
+    // Sem toque: depois do silêncio, a frase vai sozinha.
+    await microfone.click();
+    await ouvir({ frase: "E quando é o próximo voo?" });
+    await expect(fale.getByText("Você: “E quando é o próximo voo?”")).toBeVisible({
+      timeout: 15_000,
+    });
     await dizer("Comprei ônibus, R$ 120");
     // Salvar com o microfone aberto fecha o microfone.
     await microfone.click();
