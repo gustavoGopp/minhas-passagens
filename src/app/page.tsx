@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { acaoDeLinha, Estado, LinkButton, SectionTitle } from "@/components/ui";
+import { Ceu } from "@/components/ceu";
+import { lista, acaoDeLinha, Estado, LinkButton, SectionTitle } from "@/components/ui";
+import { ceuDe } from "@/lib/dia-do-voo/ceu";
 
 const features = [
   {
@@ -17,14 +19,14 @@ const features = [
 ];
 
 /**
- * Página inicial (visual A3, docs/DESIGN.md): o nome, um exemplo do painel com a hora
+ * Página inicial (docs/DESIGN.md): o nome, um exemplo do painel com a hora
  * em destaque, o que o app faz em linhas e "Entrar com Google", o único botão cheio.
  */
 export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-10 px-4 py-12 sm:py-20">
       <header className="flex flex-col gap-3">
-        <h1 className="font-placa text-texto-forte text-4xl font-semibold tracking-tight sm:text-5xl">
+        <h1 className="font-placa text-texto-forte text-4xl font-bold sm:text-6xl">
           Minhas Passagens
         </h1>
         <p className="text-texto-medio text-lg leading-7">
@@ -35,24 +37,29 @@ export default function Home() {
 
       <figure
         aria-label="Exemplo de como o app mostra o próximo voo"
-        className="border-linha bg-superficie m-0 flex flex-col gap-2 rounded-lg border p-4 sm:p-5"
+        className="bg-superficie m-0 overflow-hidden rounded-3xl"
       >
-        <figcaption className="font-placa text-apagado text-base font-semibold">
-          Próximo voo (exemplo)
-        </figcaption>
-        <div className="flex flex-wrap items-baseline gap-x-4">
-          <span className="font-placa text-texto-forte text-5xl font-semibold tabular-nums">
-            07:00
-          </span>
-          <span className="font-placa text-texto-forte text-2xl font-semibold">SDU → CGH</span>
+        <Ceu ceu={ceuDe("SDU", "07:00")} className="h-40 sm:h-52" />
+        <div className="flex flex-col gap-1 p-4 sm:p-5">
+          <figcaption className="text-apagado">Próximo voo (exemplo)</figcaption>
+          <div className="flex flex-wrap items-center gap-x-4">
+            <span className="font-placa text-texto-forte text-7xl leading-none font-bold tracking-tight tabular-nums">
+              07:00
+            </span>
+            <span className="flex flex-col">
+              <span className="font-placa text-texto-forte text-2xl leading-tight font-semibold">
+                Rio → São Paulo
+              </span>
+              <span className="text-apagado">SDU → CGH, amanhã</span>
+            </span>
+          </div>
+          <Estado tom="ok">Check-in aberto</Estado>
         </div>
-        <p className="text-texto-medio">Amanhã, chega 08:05, voo G3 1020</p>
-        <Estado tom="ok">Check-in aberto</Estado>
       </figure>
 
       <section aria-labelledby="o-que-faz" className="flex flex-col gap-2">
         <SectionTitle id="o-que-faz">O que o app faz</SectionTitle>
-        <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+        <ul className={lista}>
           {features.map((f) => (
             <li key={f.title} className="flex flex-col gap-1 py-3">
               <span className="text-texto-forte font-semibold">{f.title}</span>

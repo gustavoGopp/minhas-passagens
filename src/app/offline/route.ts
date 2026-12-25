@@ -22,35 +22,35 @@ const HTML = `<!doctype html>
 <meta name="theme-color" content="#101b28">
 <title>Sem conexão · Minhas Passagens</title>
 <style>
-  /* Visual A3 (docs/DESIGN.md), com as cores de src/app/globals.css repetidas aqui porque offline nada mais carrega. */
-  :root { color-scheme:light; --bg:#f4f6f8; --fg:#101b28; --muted:#4b596a; --medio:#2f3c4c; --card:#fff; --line:#d4dae1; --forte:#7e8b99; --faixa:#e8ecf1; --botao:#101b28; --sobre:#fff; --foco:#101b28; }
+  /* Visual "Janela" (docs/DESIGN.md), com as cores de src/app/globals.css repetidas aqui porque offline nada mais carrega. */
+  :root { color-scheme:light; --bg:#edf2f7; --fg:#101b28; --muted:#4b596a; --medio:#2f3c4c; --card:#fff; --line:#dbe2ea; --forte:#7e8b99; --faixa:#e8ecf1; --botao:#101b28; --sobre:#fff; --foco:#101b28; }
   @media (prefers-color-scheme: dark) {
     :root { color-scheme:dark; --bg:#0e141b; --fg:#eaf0f5; --muted:#a7b4c1; --medio:#c9d3dd; --card:#172029; --line:#2c3945; --forte:#6b7a8a; --faixa:#1d2833; --botao:#eaf0f5; --sobre:#0e141b; --foco:#ffcb1f; }
   }
   * { box-sizing: border-box; }
   body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; display:flex; flex-direction:column; gap:16px; }
-  .banner { background:var(--faixa); border-radius:6px; padding:12px 14px; margin:0; font-weight:600; }
+  .banner { background:var(--faixa); border-radius:12px; padding:12px 14px; margin:0; font-weight:600; }
   h1 { font-size:24px; margin:0; }
-  #lista { display:flex; flex-direction:column; gap:16px; }
+  #lista, #conteudo { display:flex; flex-direction:column; gap:16px; }
   .muted { color:var(--muted); font-size:14px; margin:0; }
   .medio { color:var(--medio); }
-  .bloco { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:16px; display:flex; flex-direction:column; gap:6px; }
+  .bloco { background:var(--card); border-radius:20px; padding:16px; display:flex; flex-direction:column; gap:6px; }
   .rotulo { color:var(--muted); font-weight:600; }
   .linha { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:16px; }
   .hora { font-size:48px; font-weight:600; line-height:1.05; font-variant-numeric:tabular-nums; }
   .rota { font-size:24px; font-weight:600; }
   .loc { display:flex; align-items:baseline; gap:8px; color:var(--muted); font-size:14px; padding-top:6px; }
   .loc b { color:var(--fg); font-size:20px; letter-spacing:.12em; }
-  h2 { font-size:18px; margin:8px 0 0; }
-  ul { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  h2 { font-size:20px; margin:8px 0 -6px; }
+  ul { list-style:none; margin:0; padding:0 16px; background:var(--card); border-radius:20px; }
   li { padding:10px 0; border-top:1px solid var(--line); display:grid; grid-template-columns:6.5rem 4rem minmax(0,1fr); column-gap:12px; align-items:baseline; }
   li:first-child { border-top:0; }
   .dia { color:var(--muted); font-size:14px; }
   .hora-p { font-size:22px; font-weight:600; font-variant-numeric:tabular-nums; }
   .rota-p { font-weight:600; font-size:18px; }
   .apoio { grid-column:3; color:var(--muted); font-size:14px; }
-  button { align-self:flex-start; min-height:44px; font:600 16px system-ui, sans-serif; color:var(--sobre); background:var(--botao); border:0; border-radius:6px; padding:0 16px; }
+  button { align-self:flex-start; min-height:44px; font:600 16px system-ui, sans-serif; color:var(--sobre); background:var(--botao); border:0; border-radius:14px; padding:0 16px; }
   button.discreto { color:var(--muted); background:transparent; border:1px solid var(--forte); }
   [hidden] { display:none !important; }
   .ceu { height:28vh; height:28svh; min-height:160px; margin:-24px -16px 0; overflow:hidden; }
@@ -63,7 +63,7 @@ const HTML = `<!doctype html>
   .capa .rota { font-size:28px; }
   .capa .codigo { font-size:34px; font-weight:600; letter-spacing:.12em; overflow-wrap:anywhere; }
   .capa .ponto { font-size:22px; font-weight:600; }
-  .capa .aviso { background:var(--card); border:1px solid var(--forte); border-radius:6px; padding:12px; font-weight:600; }
+  .capa .aviso { background:var(--card); border:1px solid var(--forte); border-radius:12px; padding:12px; font-weight:600; }
   .capa .junto { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
   button:focus-visible { outline:2px solid var(--foco); outline-offset:2px; }
 </style>

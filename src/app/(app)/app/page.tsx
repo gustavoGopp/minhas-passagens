@@ -37,8 +37,8 @@ import { Virada } from "./_inicio/virada";
 export const metadata = { title: "Início" };
 
 /**
- * Início (visual A3, docs/DESIGN.md): o campo para falar com o app (com a chave da
- * Anthropic cadastrada), o próximo voo, até 3 avisos de "Precisa de você"
+ * Início (docs/DESIGN.md): o próximo voo com o céu da saída, o campo para falar com o app
+ * (com a chave da Anthropic cadastrada), até 3 avisos de "Precisa de você"
  * (o resto em /app/avisos) e as próximas semanas da rotina, com o que falta comprar (sem
  * monitor semanal, as próximas viagens). Todas as viagens ficam em Passagens; feriadões, no Calendário;
  * números do mês, em Gastos. No dia do voo, a tela é só o voo (`CapaDoDia`), e isto tudo
@@ -64,7 +64,7 @@ export default function AppHome() {
 function Topo() {
   return (
     <div className="flex items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold tracking-tight">Início</h1>
+      <h1 className="font-placa text-3xl font-bold">Início</h1>
       <NovaPassagem />
     </div>
   );
@@ -147,6 +147,7 @@ async function Painel() {
       <OfflineSync snapshot={offlineSnapshot(guardados, byId, now, voos)} />
       <Virada em={proximaVirada(voos, agora)} agora={agora} />
       {capa && doVoo ? <CapaDoDia capa={capa} f={doVoo} now={now} /> : <Topo />}
+      {capa ? null : <Proximo {...props} />}
       <Suspense fallback={<Esperando />}>
         <Embaixo {...props} doDia={doVoo} />
       </Suspense>
@@ -187,7 +188,35 @@ async function Embaixo({ doDia, ...props }: DoInicio & { doDia: FlightRow | null
   );
 }
 
-/** O próximo voo (no dia dele, só o feriado perto: o voo já está no alto) e os blocos. */
+/** O próximo voo, no alto: não espera o resto do Início, que chega depois. */
+function Proximo({ bookings, flights, resto, now }: DoInicio) {
+  if (!flights.length) return null;
+  const byId = new Map(bookings.map((b) => [b.id, b]));
+  const f = upcomingFlights(flights, byId, now)[0];
+  if (!f) return <p className="text-apagado">Nenhuma viagem marcada.</p>;
+  return (
+    <ProximaViagem
+      f={f}
+      localizador={byId.get(f.booking_id)?.locator ?? null}
+      empresa={byId.get(f.booking_id)?.seller ?? null}
+      now={now}
+      feriado={
+        <Suspense fallback={null}>
+          <FeriadoPerto resto={resto} f={f} />
+        </Suspense>
+      }
+    />
+  );
+}
+
+/** Uma falha aqui aparece em `Embaixo`, que lê o mesmo dado: o voo fica na tela. */
+async function FeriadoPerto({ resto, f }: { resto: DoInicio["resto"]; f: FlightRow }) {
+  const lido = await resto.catch(() => null);
+  const texto = lido ? feriadoPerto(lido.feriados.holidays, f) : null;
+  return texto ? <p className="text-apagado">{texto}</p> : null;
+}
+
+/** Os blocos do Início; no dia do voo, também o feriado perto (o voo já está no alto). */
 async function conteudoDoInicio(props: DoInicio, doDia: FlightRow | null) {
   const { feriados } = await props.resto;
   if (!props.flights.length) return null;
@@ -202,23 +231,7 @@ async function conteudoDoInicio(props: DoInicio, doDia: FlightRow | null) {
     );
   }
   const byId = new Map(props.bookings.map((b) => [b.id, b]));
-  const proximo = upcomingFlights(props.flights, byId, props.now)[0];
-  return (
-    <>
-      {proximo ? (
-        <ProximaViagem
-          f={proximo}
-          localizador={byId.get(proximo.booking_id)?.locator ?? null}
-          empresa={byId.get(proximo.booking_id)?.seller ?? null}
-          now={props.now}
-          feriado={feriadoPerto(feriados.holidays, proximo)}
-        />
-      ) : (
-        <p className="text-apagado">Nenhuma viagem marcada.</p>
-      )}
-      {await blocos(props, proximo?.id ?? null)}
-    </>
-  );
+  return await blocos(props, upcomingFlights(props.flights, byId, props.now)[0]?.id ?? null);
 }
 
 /** "Perto de Natal": a véspera de feriado muda o que a pessoa faz (aeroporto cheio). */

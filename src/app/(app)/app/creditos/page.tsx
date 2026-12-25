@@ -17,7 +17,7 @@ import { VouchersDoEmail } from "./vouchers";
 export const metadata = { title: "Créditos e reembolsos" };
 
 /**
- * Créditos e reembolsos (visual A3, docs/DESIGN.md): o saldo para usar em destaque,
+ * Créditos e reembolsos (docs/DESIGN.md): o saldo para usar em destaque,
  * com o próximo vencimento; os registros em linhas; e o formulário, com o único
  * botão cheio da tela. No celular, a tela fica dentro de Mais.
  */
@@ -28,7 +28,7 @@ export default function CreditosPage() {
         <div className="lg:hidden">
           <Voltar href="/app/conta">Mais</Voltar>
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight">Créditos e reembolsos</h1>
+        <h1 className="font-placa text-3xl font-bold">Créditos e reembolsos</h1>
       </div>
       <Suspense fallback={<Esperando />}>
         <Credits />
@@ -44,14 +44,14 @@ function ParaUsar({ credits, hoje }: { credits: Parameters<typeof saldoTotal>[0]
   return (
     <section
       aria-labelledby="para-usar"
-      className="border-linha bg-superficie flex flex-col gap-1 rounded-lg border p-4 sm:p-5"
+      className="bilhete bg-superficie flex flex-col gap-1 rounded-2xl px-7 py-5"
     >
       <h2 id="para-usar" className="font-placa text-apagado text-base font-semibold">
         Para usar
       </h2>
       {total.quantos ? (
         <>
-          <p className="font-placa text-texto-forte text-5xl font-semibold tabular-nums">
+          <p className="font-placa text-texto-forte text-6xl leading-none font-bold tracking-tight tabular-nums">
             {formatBRL(total.cents)}
           </p>
           <p className="text-texto-medio">

@@ -112,7 +112,7 @@ export function NewBookingFlow({
       </div>
 
       {mode !== "manual" && !hasKey ? (
-        <div className="border-linha-forte bg-fundo-sutil text-texto-forte flex flex-col items-start rounded-lg border px-3 pt-3 text-sm">
+        <div className="bg-superficie text-texto-forte flex flex-col items-start rounded-2xl px-4 pt-4 text-sm">
           <p>
             A leitura automática usa sua chave da Anthropic (custa centavos). Sem ela, use o modo
             Manual.

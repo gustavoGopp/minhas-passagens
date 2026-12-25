@@ -3,7 +3,7 @@ import { LinhaDeViagem } from "@/components/linha-de-viagem";
 import Link from "next/link";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
 import {
-  button,
+  lista,
   Estado,
   LinkButton,
   SectionTitle,
@@ -32,7 +32,7 @@ export default function PassagensPage({ searchParams }: { searchParams: Params }
         <Voltar href="/app">Início</Voltar>
       </div>
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Passagens</h1>
+        <h1 className="font-placa text-3xl font-bold">Passagens</h1>
         <LinkButton href="/app/passagens/nova" variant="secondary" className="lg:hidden">
           + Nova
         </LinkButton>
@@ -149,7 +149,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
               <Mes key={g.mes} rotulo={g.rotulo}>
                 {g.items.map((f) => (
                   <li key={f.id}>
-                    <LinhaDeViagem f={f} companhia nota={situacao(f)} />
+                    <LinhaDeViagem f={f} companhia compacta nota={situacao(f)} />
                   </li>
                 ))}
               </Mes>
@@ -164,33 +164,36 @@ async function Lista({ searchParams }: { searchParams: Params }) {
 /** Busca por endereço (`?q=`): um formulário comum, que funciona sem JavaScript. */
 function Busca({ q }: { q: string }) {
   return (
-    <form method="get" action="/app/passagens" role="search" className="flex flex-col gap-1">
-      <label htmlFor="busca" className="text-apagado text-sm">
+    <form method="get" action="/app/passagens" role="search" className="relative">
+      <label htmlFor="busca" className="sr-only">
         Buscar por localizador, aeroporto ou companhia
       </label>
-      <div className="flex gap-2">
-        <input
-          id="busca"
-          name="q"
-          type="search"
-          defaultValue={q}
-          maxLength={60}
-          className="border-linha-forte bg-superficie text-texto-forte min-h-11 w-full rounded-lg border px-3 text-base"
-        />
-        <button type="submit" aria-label="Buscar" className={`${button.secondary} min-w-11 px-3`}>
-          <svg
-            viewBox="0 0 24 24"
-            className="h-5 w-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            aria-hidden
-          >
-            <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM20 20l-4.8-4.8" />
-          </svg>
-        </button>
-      </div>
+      <input
+        id="busca"
+        name="q"
+        type="search"
+        defaultValue={q}
+        maxLength={60}
+        placeholder="Buscar cidade, companhia ou código"
+        className="bg-superficie text-texto-forte placeholder:text-apagado border-linha-forte min-h-12 w-full rounded-xl border pr-13 pl-4 text-base"
+      />
+      <button
+        type="submit"
+        aria-label="Buscar"
+        className="text-ceu hover:text-texto-forte absolute inset-y-0 right-0 inline-flex w-12 items-center justify-center rounded-xl"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="h-5 w-5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          aria-hidden
+        >
+          <path d="M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM20 20l-4.8-4.8" />
+        </svg>
+      </button>
     </form>
   );
 }
@@ -229,9 +232,9 @@ function Grupo({
 
 function Mes({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col">
-      <h3 className="text-apagado border-linha border-b pb-1 text-sm">{rotulo}</h3>
-      <ul className="divide-linha flex flex-col divide-y">{children}</ul>
+    <div className="flex flex-col gap-1.5">
+      <h3 className="text-apagado px-1 text-sm">{rotulo}</h3>
+      <ul className={lista}>{children}</ul>
     </div>
   );
 }

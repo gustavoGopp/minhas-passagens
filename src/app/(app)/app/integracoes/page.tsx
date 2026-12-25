@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { GastoDaIA } from "@/components/gasto-da-ia";
-import { Esperando, SectionTitle, Voltar } from "@/components/ui";
+import { lista, Esperando, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listIntegrationsPublic, type Provider } from "@/lib/integrations/repo";
 import { PROVIDER_INFO } from "@/lib/integrations/providers";
@@ -10,7 +10,7 @@ import { IntegrationCard } from "./integration-card";
 export const metadata = { title: "Integrações" };
 
 /**
- * Integrações (visual A3, docs/DESIGN.md): o Gmail no bloco principal, com o único
+ * Integrações (docs/DESIGN.md): o Gmail no bloco principal, com o único
  * botão cheio; depois as chaves, uma por linha, e o gasto com a leitura por IA.
  */
 export default function IntegracoesPage({
@@ -22,10 +22,10 @@ export default function IntegracoesPage({
     <main className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <Voltar href="/app/conta">Mais</Voltar>
-        <h1 className="text-2xl font-semibold tracking-tight">Integrações</h1>
+        <h1 className="font-placa text-3xl font-bold">Integrações</h1>
         <p className="text-texto-medio">
-          Cada pessoa usa as próprias chaves. Elas ficam cifradas no banco, nunca chegam ao
-          navegador, e o uso é cobrado só na sua conta de cada serviço.
+          As chaves são suas, ficam cifradas e nunca chegam ao navegador. O uso é cobrado na sua
+          conta de cada serviço.
         </p>
       </div>
       <Suspense fallback={<Esperando />}>
@@ -59,9 +59,7 @@ async function IntegrationsList() {
   return (
     <section aria-labelledby="chaves" className="flex flex-col gap-2">
       <SectionTitle id="chaves">Chaves</SectionTitle>
-      <ul className="divide-linha border-linha flex flex-col divide-y border-y">
-        {principais.map(linha)}
-      </ul>
+      <ul className={lista}>{principais.map(linha)}</ul>
       <details className="group">
         <summary className="text-texto-forte flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
           <span aria-hidden className="text-apagado transition-transform group-open:rotate-90">
@@ -69,9 +67,7 @@ async function IntegrationsList() {
           </span>
           Outras fontes de preços (opcionais)
         </summary>
-        <ul className="divide-linha border-linha flex flex-col divide-y border-y">
-          {opcionais.map(linha)}
-        </ul>
+        <ul className={lista}>{opcionais.map(linha)}</ul>
       </details>
     </section>
   );

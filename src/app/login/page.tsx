@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Ceu } from "@/components/ceu";
 import { acaoDeLinha, button, Marca } from "@/components/ui";
+import { ceuDe } from "@/lib/dia-do-voo/ceu";
 import { friendlyAuthError } from "@/lib/auth/parse-auth-hash";
 import { signInWithGoogle } from "./actions";
 import { HashError } from "./hash-error";
@@ -8,7 +10,7 @@ import { HashError } from "./hash-error";
 export const metadata = { title: "Entrar" };
 
 /**
- * Entrada (visual A3, docs/DESIGN.md): a marca, o título, o que o app usa da conta
+ * Entrada (docs/DESIGN.md): a marca, o título, o que o app usa da conta
  * Google e "Entrar com Google", o único botão da tela (cenário C1).
  */
 export default function LoginPage({
@@ -18,11 +20,10 @@ export default function LoginPage({
 }) {
   return (
     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 py-12">
+      <Ceu ceu={ceuDe("SDU", "17:30")} className="h-44 overflow-hidden rounded-3xl" />
       <Marca />
       <header className="flex flex-col gap-2">
-        <h1 className="font-placa text-texto-forte text-3xl font-semibold tracking-tight">
-          Entrar
-        </h1>
+        <h1 className="font-placa text-texto-forte text-4xl font-bold">Entrar</h1>
         <p className="text-texto-medio">
           Use sua conta Google. Não pedimos acesso ao seu e-mail: só nome e endereço para
           identificar a conta.

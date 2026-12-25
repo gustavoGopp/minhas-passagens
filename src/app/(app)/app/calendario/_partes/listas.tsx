@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LinhaDeViagem } from "@/components/linha-de-viagem";
-import { SectionTitle, acaoDeLinha } from "@/components/ui";
+import { lista, SectionTitle, acaoDeLinha } from "@/components/ui";
 import type { HolidayEvent } from "@/lib/holidays";
 import type { FlightRow } from "@/lib/trips/draft";
 import { removeOverrideAction } from "../actions";
@@ -17,7 +17,7 @@ export function ViagensDoMes({ nomeDoMes, viagens }: { nomeDoMes: string; viagen
     <section aria-labelledby="viagens-mes" className="flex flex-col gap-2">
       <SectionTitle id="viagens-mes">Viagens em {nomeDoMes}</SectionTitle>
       {viagens.length ? (
-        <ol className="divide-linha border-linha flex flex-col divide-y border-y">
+        <ol className={lista}>
           {viagens.map((f) => (
             <li key={f.id}>
               <LinhaDeViagem f={f} />
@@ -46,13 +46,13 @@ export function FeriadosDoMes({
     <section aria-labelledby="feriados-mes" className="flex flex-col gap-2">
       <SectionTitle id="feriados-mes">Feriados em {nomeDoMes}</SectionTitle>
       {eventos.length ? (
-        <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+        <ul className={lista}>
           {eventos.map((e) => (
             <li key={`${e.key}-${e.date}`}>
               <Link
                 href={hrefDia(e.date)}
                 scroll={false}
-                className="hover:bg-fundo-sutil grid min-h-12 grid-cols-[4.25rem_minmax(0,1fr)] items-baseline gap-x-3 py-2.5 sm:grid-cols-[5rem_minmax(0,1fr)]"
+                className="hover:bg-fundo-sutil -mx-2 grid min-h-12 grid-cols-[4.25rem_minmax(0,1fr)] items-baseline gap-x-3 rounded-lg px-2 py-2.5 sm:grid-cols-[5rem_minmax(0,1fr)]"
               >
                 <span className="text-apagado text-sm whitespace-nowrap">{diaCurto(e.date)}</span>{" "}
                 <span className="flex flex-col">

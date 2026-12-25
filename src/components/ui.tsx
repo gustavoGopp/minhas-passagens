@@ -2,33 +2,40 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 /**
- * Peças base da interface (visual "Painel de embarque", docs/DESIGN.md). As cores
+ * Peças base da interface (visual "Janela", docs/DESIGN.md). As cores
  * vêm dos nomes de `globals.css`; o contraste AA é conferido por
  * scripts/contraste.test.mjs. Um só botão cheio por tela: `primary` (tinta) ou,
  * quando há prazo (fazer check-in), `sinal` (amarelo). Todos com 44 px de altura.
  */
 const botaoBase =
-  "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 font-placa text-base font-semibold";
+  "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 font-placa text-base font-semibold";
 
 export const button = {
   primary: `${botaoBase} bg-marca text-sobre-marca hover:bg-marca-forte`,
   sinal: `${botaoBase} bg-sinal text-sobre-sinal hover:ring-2 hover:ring-sobre-sinal`,
-  secondary: `${botaoBase} border border-linha-forte text-texto-forte hover:border-texto-forte`,
+  secondary: `${botaoBase} bg-ceu-fundo text-ceu hover:ring-2 hover:ring-ceu`,
   danger: `${botaoBase} border border-erro text-erro hover:bg-erro-fundo`,
   link: "text-sm font-medium text-marca underline underline-offset-4",
 } as const;
+
+/**
+ * Bloco claro de canto redondo, sem borda e sem sombra: o fundo da página é que separa.
+ * `lista` é o mesmo bloco com linhas dentro, um fio entre elas.
+ */
+export const bloco = "bg-superficie rounded-2xl p-4 sm:p-5";
+export const lista = "divide-linha bg-superficie flex flex-col divide-y rounded-2xl px-4 sm:px-5";
 
 /** Campo de formulário: letra de 16 px (o iPhone não dá zoom) e 44 px de altura. */
 export const campo =
   "min-h-11 w-full rounded-lg border border-linha-forte bg-superficie px-3 text-base text-texto-forte";
 
 /**
- * Ação discreta (regra 5 da A3), à direita da linha ou embaixo: letra de placa, sem
+ * Ação discreta (regra 5 de docs/DESIGN.md), à direita da linha ou embaixo: letra de placa, sem
  * sublinhado, com 44 px de toque. Quem leva a outra tela ganha a setinha "›".
  */
 const acaoBase =
   "font-placa inline-flex min-h-11 min-w-11 cursor-pointer items-center gap-1 text-base font-medium";
-export const acaoDeLinha = `${acaoBase} text-apagado hover:text-texto-forte`;
+export const acaoDeLinha = `${acaoBase} text-ceu hover:text-texto-forte`;
 
 /**
  * Resposta da pessoa que o app grava ("Já fiz o check-in", "Cheguei por outro meio"):
@@ -67,12 +74,9 @@ export function Card({
   className?: string;
   tone?: "default" | "warn";
 } & React.HTMLAttributes<HTMLElement>) {
-  const base = tone === "warn" ? "border-linha-forte bg-fundo-sutil" : "border-linha bg-superficie";
+  const base = tone === "warn" ? "bg-fundo-sutil" : "bg-superficie";
   return (
-    <section
-      className={`flex flex-col gap-3 rounded-2xl border p-4 ${base} ${className}`}
-      {...rest}
-    >
+    <section className={`flex flex-col gap-3 rounded-2xl p-4 ${base} ${className}`} {...rest}>
       {children}
     </section>
   );
@@ -81,7 +85,7 @@ export function Card({
 /** Título de seção, na letra de placa, em caixa normal. */
 export function SectionTitle({ children, id }: { children: ReactNode; id?: string }) {
   return (
-    <h2 id={id} className="font-placa text-texto-forte text-lg font-semibold">
+    <h2 id={id} className="font-placa text-texto-forte text-xl font-bold">
       {children}
     </h2>
   );
@@ -159,7 +163,7 @@ const COR_DO_TOM = {
 } as const;
 
 /**
- * Estado com ícone e palavra (regra 6 da A3): verde só no que funciona ou está
+ * Estado com ícone e palavra (regra 6 de docs/DESIGN.md): verde só no que funciona ou está
  * feito; vermelho só para problema de verdade.
  */
 export function Estado({
@@ -224,7 +228,7 @@ export function Esperando() {
   return (
     <div aria-busy="true" className="flex flex-col gap-4 motion-safe:animate-pulse">
       <span className="sr-only">Carregando…</span>
-      <div className="divide-linha border-linha flex flex-col divide-y border-y">
+      <div className={lista}>
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex items-center gap-3 py-4">
             <div className="bg-fundo-sutil h-4 w-16 rounded-sm" />

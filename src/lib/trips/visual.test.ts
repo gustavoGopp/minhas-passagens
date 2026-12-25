@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barras, numeroDoVoo } from "./visual";
+import { barras, mesesDoGrafico, numeroDoVoo } from "./visual";
 
 describe("número do voo para ler", () => {
   it("separa a companhia do número", () => {
@@ -29,5 +29,29 @@ describe("barras de Gastos", () => {
     expect(barras([90000])).toEqual([null]);
     expect(barras([])).toEqual([]);
     expect(barras([0, 0])).toEqual([null, null]);
+  });
+});
+
+describe("meses do gráfico de Gastos", () => {
+  const m = (month: string, netCents: number) => ({ month, netCents });
+
+  it("do mais antigo ao mais novo, com o mês sem compra valendo zero", () => {
+    expect(mesesDoGrafico([m("2027-01", 300), m("2026-11", 100)])).toEqual([
+      m("2026-11", 100),
+      m("2026-12", 0),
+      m("2027-01", 300),
+    ]);
+  });
+
+  it("no máximo 12 meses seguidos: nunca dois meses com o mesmo nome", () => {
+    const meses = mesesDoGrafico([m("2026-12", 5), m("2026-01", 4), m("2025-12", 9)]);
+    expect(meses).toHaveLength(12);
+    expect(meses[0]).toEqual(m("2026-01", 4));
+  });
+
+  it("sem gráfico quando não há o que comparar", () => {
+    expect(mesesDoGrafico([])).toEqual([]);
+    expect(mesesDoGrafico([m("2026-12", 5)])).toEqual([]);
+    expect(mesesDoGrafico([m("2026-12", 0), m("2026-11", -200)])).toEqual([]);
   });
 });
