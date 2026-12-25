@@ -26,6 +26,7 @@ import { datasSemViagem } from "./sem-aviso";
 import { lerMarcas } from "./sem-viagem-repo";
 import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
+import { semUsoSchema } from "@/lib/trips/sem-uso";
 import {
   proximasSemanas,
   rotinaDe,
@@ -76,6 +77,7 @@ const vooSchema = z.object({
   checkin_done: z.boolean(),
   ignore_missing_leg: z.boolean(),
   ignore_missing_return: z.boolean(),
+  sem_uso: semUsoSchema.nullable(),
   bookings: z.object({ id: z.string(), status: z.enum(["active", "cancelled", "rebooked"]) }),
 });
 
@@ -315,7 +317,7 @@ export async function voosDaRotina(client: SupabaseClient, userId: string, now: 
   const { data, error } = await client
     .from("flights")
     .select(
-      "id, booking_id, airline, flight_number, origin, destination, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return, bookings!inner(id, status)",
+      "id, booking_id, airline, flight_number, origin, destination, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return, sem_uso, bookings!inner(id, status)",
     )
     .eq("user_id", userId)
     .eq("bookings.status", "active")

@@ -122,6 +122,13 @@ Uma linha por decisão, com data e motivo, separada por assunto. Decisão trocad
 - **25/12** A prova tem 40 frases, 3 vezes cada: 100% nas armadilhas e 90% no resto. `prova.test.ts` falha enquanto não houver resultado aprovado para as mesmas instruções, ferramentas e modelo. **Por quê:** O dono só aceita pôr no ar depois da prova com a IA de verdade; mudar uma instrução pede prova nova.
 - **25/12** A conversa não vai para o banco: fica na tela aberta e volta validada a cada envio, com as 6 últimas falas. **Por quê:** Sem migração e sem guardar o que a pessoa disse.
 - **25/12** O microfone de "Fale com o app" usa o reconhecimento de voz do navegador e some onde não há suporte. A frase é enviada depois de 4 segundos sem falar, ou no toque; quem conta é o app (`src/lib/conversa/escuta.ts`). Se o navegador encerra antes, o app volta a ouvir e soma; se não consegue, a frase fica no campo para conferir. **Por quê:** Pedido do dono. É grátis e sem pacote novo; quem transcreve é a empresa do navegador (Google, no Chrome), dito em Privacidade. Na primeira versão (24/12), a frase saía pela metade na primeira pausa.
+- **25/12** Na conversa, dois itens ou mais, ou "não vou usar", esperam o toque num cartão só; um pedido claro grava na hora. **Por quê:** Exemplos 5 e 7, aprovados pelo dono.
+- **25/12** O plano não vai para o banco: volta da tela validado, e cada item é conferido de novo antes de gravar e lido de volta depois. **Por quê:** Sem tabela nova; semana comprada no meio do caminho é pulada, e "feito" só aparece se gravou.
+- **25/12** "Não vou usar" é uma coluna em `flights` (`sem_uso`), com dois valores: não viaja ou vai de outro jeito. **Por quê:** O trecho só volta a ser cobrado se ele disser que vai de outro jeito.
+- **25/12** Ligar monitor pela conversa cria um monitor de datas por sentido, com alvo, margem e horários do semanal, só na fonte grátis. **Por quê:** Não gasta as buscas do Google.
+- **25/12** O monitor semanal não conta como "já vigiada"; só outro monitor de datas. **Por quê:** O semanal da fonte grátis só olha 8 semanas; sem isso, nada seria ligado.
+- **25/12** A IA separa a frase em pedidos e copia as palavras de cada um; o app confere cada pedido com essas palavras e avisa de data dita que ficou sem resposta. **Por quê:** Uma parte da frase não pode provar outra, e pedido esquecido aparece.
+- **25/12** A prova passou de 40 para 60 frases, com 14 armadilhas; a nota de corte é a mesma. **Por quê:** O que o app passou a fazer precisa ser medido.
 
 ## Telas
 

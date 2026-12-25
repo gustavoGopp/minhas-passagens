@@ -1,14 +1,18 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { diffDays } from "@/lib/holidays/dates";
+import { cidadeDe, diaDaPartida } from "@/lib/prices/resolvidas";
+import { apagarMarcas, lerMarcas } from "@/lib/semanas/sem-viagem-repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { planLegChanges, type BookingRow, type FlightRow, type rowsFromDraft } from "./draft";
+import type { SemUso } from "./sem-uso";
 
 type Rows = ReturnType<typeof rowsFromDraft>;
 
 const BOOKING_COLS =
   "id, locator, airline, seller, channel, amount_cents, currency, miles, taxes_cents, purchased_on, tag, status, source, notes";
 const FLIGHT_COLS =
-  "id, booking_id, airline, flight_number, origin, destination, origin_place, destination_place, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return";
+  "id, booking_id, airline, flight_number, origin, destination, origin_place, destination_place, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return, sem_uso";
 
 export async function listTrips(
   userId: string,
@@ -105,7 +109,7 @@ export async function updateTrip(userId: string, id: string, rows: Rows): Promis
 
   const cur = await supabase
     .from("flights")
-    .select("id, departs_at, flight_number, origin")
+    .select("id, departs_at, flight_number, origin, destination, sem_uso")
     .eq("booking_id", id)
     .eq("user_id", userId);
   if (cur.error) throw new Error(`Falha ao ler trechos: ${cur.error.message}`);
@@ -153,6 +157,59 @@ export async function setCheckin(userId: string, flightId: string, done: boolean
     .eq("id", flightId)
     .eq("user_id", userId);
   if (error) throw new Error(`Falha ao marcar check-in: ${error.message}`);
+}
+
+/** "Vou de outro jeito" é viajar: o "Não viajo" daquele trecho, naquela semana, sai. */
+async function soltarNaoViajo(
+  supabase: SupabaseClient,
+  userId: string,
+  f: { origin: string; destination: string; departs_at: string },
+) {
+  const dia = diaDaPartida(f);
+  // Como na leitura das marcas: valem para a semana mais próxima do dia.
+  const doTrecho = (await lerMarcas(supabase, userId)).filter(
+    (m) =>
+      m.de === cidadeDe(f.origin) &&
+      m.para === cidadeDe(f.destination) &&
+      Math.abs(diffDays(m.dia, dia)) <= 3,
+  );
+  await apagarMarcas(
+    supabase,
+    userId,
+    doTrecho.map((m) => m.id),
+  );
+}
+
+/**
+ * "Não vou usar" (./sem-uso.ts), ou `null` para "Vou usar, sim". Vale para todos os
+ * passageiros do mesmo voo na mesma passagem. Só trecho que ainda não saiu; devolve os
+ * trechos gravados, vazio se nenhum.
+ */
+export async function setSemUso(
+  userId: string,
+  flightId: string,
+  value: SemUso | null,
+): Promise<string[]> {
+  const supabase = await createSupabaseServerClient();
+  const lido = await supabase
+    .from("flights")
+    .select("booking_id, origin, destination, departs_at")
+    .eq("id", flightId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (lido.error) throw new Error(`Falha ao ler o trecho: ${lido.error.message}`);
+  if (!lido.data) return [];
+  const { booking_id, origin, destination, departs_at } = lido.data;
+  const { data, error } = await supabase
+    .from("flights")
+    .update({ sem_uso: value })
+    .eq("user_id", userId)
+    .match({ booking_id, origin, destination, departs_at })
+    .gt("departs_at", new Date().toISOString())
+    .select("id");
+  if (error) throw new Error(`Falha ao atualizar o trecho: ${error.message}`);
+  if (value === "outro_jeito" && data?.length) await soltarNaoViajo(supabase, userId, lido.data);
+  return (data ?? []).map((f) => String(f.id));
 }
 
 /** "Volto por outro meio": silencia o aviso de volta não comprada depois deste voo. */

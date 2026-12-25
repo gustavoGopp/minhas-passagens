@@ -183,6 +183,21 @@ export async function comprasNoPrazo(
   return compras;
 }
 
+/** Até quando dá para desistir de cada passagem sem custo, em palavras. */
+export async function prazosPorPassagem(
+  client: SupabaseClient,
+  userId: string,
+  now: string,
+): Promise<Map<string, string>> {
+  const compras = await comprasNoPrazo(client, userId, now);
+  return new Map(
+    compras.flatMap((c): [string, string][] => {
+      const prazo = prazoParaDesistir(c, now);
+      return c.bookingId && prazo ? [[c.bookingId, textoDoPrazo(prazo, c.draft)]] : [];
+    }),
+  );
+}
+
 /** Voos que um e-mail pendente diz que mudaram, e bilhetes em dobro, para "Precisa de você". */
 export async function mudancasPendentes(
   client: SupabaseClient,
@@ -192,7 +207,8 @@ export async function mudancasPendentes(
 ): Promise<MudancaDeVoo[]> {
   const candidates = await pendentes(client, userId);
   if (!candidates.length && !(await importouAgora(client, userId, now))) return [];
-  return (await decidir(client, userId, candidates, viagens, now)).mudancas;
+  const { mudancas } = await decidir(client, userId, candidates, viagens, now);
+  return mudancas.filter((m) => !m.calada);
 }
 
 const desde = (dias: number, now: string) =>
@@ -239,7 +255,7 @@ export async function avisosDoGmail(
       avisos.set(userId, [
         ...mudancas
           // A compra já importada não tem e-mail por conferir; o prazo dela é de 24 horas.
-          .filter((m) => m.expira || m.emails.some((id) => depoisDe(id, inicio)))
+          .filter((m) => !m.calada && (m.expira || m.emails.some((id) => depoisDe(id, inicio))))
           .map(eventoDaMudanca),
         ...daPessoa.flatMap((l) => {
           const n = novas.filter((id) => depoisDe(id, String(l.created_at))).length;

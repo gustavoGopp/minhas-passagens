@@ -1,7 +1,7 @@
 // Nona entrega: a ação da conversa contra o Supabase local, com a API da Anthropic falsa.
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { EstadoDaConversa } from "@/app/(app)/app/_inicio/conversa-actions";
-import type { Entendido } from "@/lib/conversa/schema";
+import { registrar, type PedidoCurto } from "@/lib/conversa/avaliacao/ia-ensaiada";
 import {
   admin,
   entrarComo,
@@ -38,18 +38,6 @@ async function pessoa() {
   await saveIntegration(p.id, "anthropic", "chave-ficticia", true);
   return p;
 }
-const NADA: Omit<Entendido, "acao"> = {
-  viagens: [],
-  semana: "",
-  trechos: "nao_dito",
-  monitores: [],
-  valor: null,
-  milhas: null,
-  companhia: "nao_dita",
-  localizador: "",
-  vendedor: "",
-  comprados: [],
-};
 /** A IA responde com um texto ou, dado um registro, com o uso da ferramenta. */
 function ia(resposta: string | object, stop_reason = "end_turn", status = 200) {
   instalarRedeFalsa({
@@ -75,7 +63,7 @@ function ia(resposta: string | object, stop_reason = "end_turn", status = 200) {
       ),
   });
 }
-const entende = (x: Partial<Entendido> & Pick<Entendido, "acao">) => ia({ ...NADA, ...x });
+const entende = (...pedidos: PedidoCurto[]) => ia(registrar(...pedidos).pedido);
 const diz = (texto: string, mostrar: string[] = []) =>
   ia(JSON.stringify({ texto, mostrar, tela: "nenhuma" }));
 /** O que a pessoa disse, como foi para a IA na chamada `i`. */

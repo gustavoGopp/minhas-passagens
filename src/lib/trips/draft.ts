@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { airportTimeZone, isKnownAirport } from "@/lib/airports";
+import { airportTimeZone, findAirport, isKnownAirport } from "@/lib/airports";
 import type { ExtractedBooking } from "@/lib/extract/schema";
 import { isBus } from "./airlines";
 import { currencyCode, parseMoney } from "./money";
@@ -167,6 +167,8 @@ export interface FlightRow {
   ignore_missing_leg?: boolean;
   /** "Volto por outro meio": silencia o aviso de volta não comprada depois deste voo. */
   ignore_missing_return?: boolean;
+  /** "Comprei, mas não vou usar" (./sem-uso.ts); vazio: vai usar. */
+  sem_uso?: "nao_viajo" | "outro_jeito" | null;
 }
 
 export function draftFromRows(b: BookingRow, flights: FlightRow[]): BookingDraft {
@@ -407,8 +409,26 @@ export interface LegPlan {
     id: string;
     fields: FlightFields & { checkin_done?: false; ignore_missing_leg?: false };
   }[];
-  insert: FlightFields[];
+  insert: (FlightFields & Pick<FlightRow, "sem_uso">)[];
   remove: string[];
+}
+
+type Lugar = Pick<FlightRow, "origin" | "departs_at"> & Partial<Pick<FlightRow, "destination">>;
+/**
+ * A companhia trocou só o aeroporto (CGH → SDU vira CGH → GIG no mesmo dia): é a mesma viagem
+ * com um trecho novo, e o "não vou usar" vale para ele também.
+ */
+function marcaDoTrocado(
+  antes: (Lugar & Pick<FlightRow, "sem_uso">)[],
+  novo: Lugar,
+): FlightRow["sem_uso"] {
+  const viagem = (f: Lugar) => {
+    const cidades = [f.origin, f.destination ?? ""].map((x) => findAirport(x)?.city ?? x);
+    const fuso = airportTimeZone(f.origin) ?? DEFAULT_TZ;
+    return [...cidades, utcToLocal(f.departs_at, fuso).slice(0, 10)].join();
+  };
+  const iguais = antes.filter((f) => viagem(f) === viagem(novo));
+  return iguais.every((f) => f.sem_uso) ? iguais[0]?.sem_uso : undefined;
 }
 
 /**
@@ -418,7 +438,8 @@ export interface LegPlan {
  * Ids desconhecidos viram trechos novos.
  */
 export function planLegChanges(
-  existing: Pick<FlightRow, "id" | "departs_at" | "flight_number" | "origin">[],
+  existing: (Pick<FlightRow, "id" | "departs_at" | "flight_number" | "origin"> &
+    Partial<Pick<FlightRow, "destination" | "sem_uso">>)[],
   next: FlightInput[],
 ): LegPlan {
   const byId = new Map(existing.map((f) => [f.id, f]));
@@ -427,7 +448,8 @@ export function planLegChanges(
   for (const { id, ...fields } of next) {
     const old = id ? byId.get(id) : undefined;
     if (!old || kept.has(old.id)) {
-      plan.insert.push(fields);
+      const sem_uso = marcaDoTrocado(existing, fields);
+      plan.insert.push(sem_uso ? { ...fields, sem_uso } : fields);
       continue;
     }
     kept.add(old.id);

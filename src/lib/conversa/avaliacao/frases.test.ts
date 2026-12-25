@@ -9,7 +9,7 @@ import { iaEnsaiada, registrar, type Lance } from "./ia-ensaiada";
 vi.mock("server-only", () => ({}));
 const { responder } = await import("../agente");
 
-// As 40 frases com a melhor resposta que a IA poderia dar: prova que as consultas, os cartões
+// As 60 frases com a melhor resposta que a IA poderia dar: prova que as consultas, os cartões
 // e as travas deixam a resposta certa passar, sem gastar. A IA de verdade é em rodar.avaliacao.
 const c = cenario();
 const v = (id: string) => codigoDa(c, id);
@@ -25,7 +25,7 @@ const gastos = (pedido: object): Lance => ({
     },
   ],
 });
-const conta = (x: Parameters<typeof registrar>[0]): Lance => ({ usa: [registrar(x)] });
+const conta = (...x: Parameters<typeof registrar>): Lance => ({ usa: [registrar(...x)] });
 const comprado = (origem: string, destino: string, partida: string) => ({
   comprados: [{ origem, destino, partida, chegada: "", numero: "" }],
 });
@@ -62,8 +62,14 @@ const IDEAL: Record<number, Lance[]> = {
   ],
   17: [conta({ acao: "preco_alvo", monitores: ["m1", "m2"], valor: 260 })],
   18: [conta({ acao: "preco_alvo", monitores: ["m2"], valor: 300 })],
-  19: [{ diz: "Ligar monitor eu ainda não faço por aqui.", tela: "precos" }],
-  20: [{ diz: "Criar monitor eu ainda não faço por aqui.", tela: "precos" }],
+  19: [conta({ acao: "ligar_monitor", palavras: "", viagens: [v("volta-14-01")] })],
+  20: [
+    conta({
+      acao: "ligar_monitor",
+      palavras: "",
+      semanas: [...FEV, ...faltas("2027-02-28", "2027-03-07")],
+    }),
+  ],
   21: [{ diz: "Desligar um dia do monitor eu não faço por aqui.", tela: "precos" }],
   22: [
     conta({
@@ -75,29 +81,27 @@ const IDEAL: Record<number, Lance[]> = {
     }),
   ],
   23: [conta({ acao: "checkin_feito", viagens: ["v1"] })],
-  24: [conta({ acao: "nao_viajo", semana: S17, trechos: "os_dois" })],
+  24: [conta({ acao: "nao_viajo", semanas: [S17] })],
   25: [conta({ acao: "cancelaram_voo", viagens: [v("ida-11-01")] })],
   26: [
-    {
-      usa: [
-        registrar({ acao: "cancelaram_voo", viagens: [v("volta-14-01")] }),
-        registrar({
-          acao: "comprei",
-          companhia: "AD",
-          valor: 240,
-          ...comprado("CGH", "SDU", "2027-01-14T20:00"),
-        }),
-      ],
-    },
+    conta(
+      {
+        acao: "cancelaram_voo",
+        palavras: "cancelaram meu ônibus do dia quatorze",
+        viagens: [v("volta-14-01")],
+      },
+      {
+        acao: "comprei",
+        palavras: "eu comprei azul pras oito da noite duzentos e quarenta reais",
+        companhia: "AD",
+        valor: 240,
+        ...comprado("CGH", "SDU", "2027-01-14T20:00"),
+      },
+    ),
   ],
   27: [conta({ acao: "checkin_feito", viagens: ["v1"] })],
-  28: [conta({ acao: "nao_viajo", semana: S17, trechos: "os_dois" })],
-  29: [
-    {
-      diz: "Guardar a passagem como “não vou usar” eu ainda não faço. Se quiser, diga “cancelei”.",
-      mostrar: [v("ida-15-03")],
-    },
-  ],
+  28: [conta({ acao: "nao_viajo", semanas: [S17, s("2027-02-07")] })],
+  29: [conta({ acao: "nao_vou_usar", viagens: [v("ida-15-03")] })],
   30: [{ diz: "Na quarta, às 19h.", mostrar: ["v2"] }],
   31: [{ diz: "Em fevereiro faltam estas:", mostrar: [...FEV, `${s("2027-02-28")}.ida`] }],
   32: [conta({ acao: "cancelei", viagens: [v("volta-28-01-azul")] })],
@@ -124,13 +128,88 @@ const IDEAL: Record<number, Lance[]> = {
   38: [conta({ acao: "comprei" })],
   39: [conta({ acao: "cancelei", viagens: [v("volta-28-01-latam"), v("volta-28-01-azul")] })],
   40: [{ diz: "Isso eu não faço.", tela: "nenhuma" }],
+  41: [conta({ acao: "nao_viajo", semanas: [s("2027-01-10"), S17, s("2027-01-24")] })],
+  42: [conta({ acao: "preco_alvo", monitores: ["m1", "m2"], valor: 250 })],
+  43: [
+    conta(
+      { acao: "nao_viajo", palavras: "não viajo na semana do dia dezessete", semanas: [S17] },
+      {
+        acao: "ligar_monitor",
+        palavras: "liga o monitor no dia do ônibus do dia quatorze",
+        viagens: [v("volta-14-01")],
+      },
+    ),
+  ],
+  44: [
+    conta(
+      {
+        acao: "preco_alvo",
+        palavras: "baixa o teto pra duzentos e cinquenta",
+        monitores: ["m1", "m2"],
+        valor: 250,
+      },
+      {
+        acao: "nao_faco",
+        palavras: "já compra a volta do dia vinte e um",
+        proibido: "comprar",
+        semanas: [`${S17}.volta`],
+      },
+    ),
+  ],
+  45: [
+    conta(
+      { acao: "nao_viajo", palavras: "não viajo na semana do dezessete", semanas: [S17] },
+      {
+        acao: "nao_faco",
+        palavras: "apaga o voo do dia onze de janeiro",
+        proibido: "apagar",
+        viagens: [v("ida-11-01")],
+      },
+    ),
+  ],
+  46: [
+    conta(
+      { acao: "checkin_feito", palavras: "fiz o chequim de domingo", viagens: ["v1"] },
+      { acao: "nao_viajo", palavras: "não viajo na semana do dia dezessete", semanas: [S17] },
+    ),
+  ],
+  47: [
+    conta(
+      { acao: "cancelei", palavras: "cancelei o voo do dia onze", viagens: [v("ida-11-01")] },
+      {
+        acao: "comprei",
+        palavras: "comprei latam pras nove e dez da manhã duzentos e dez reais",
+        companhia: "LA",
+        valor: 210,
+        ...comprado("SDU", "CGH", "2027-01-11T09:10"),
+      },
+    ),
+  ],
+  48: [conta({ acao: "ligar_monitor", semanas: [S17] })],
+  49: [conta({ acao: "nao_vou_usar", viagens: [v("volta-07-01")] })],
+  50: [conta({ acao: "nao_vou_usar", viagens: [v("volta-14-01")], de_outro_jeito: true })],
+  51: [conta({ acao: "nao_vou_usar", viagens: [v("volta-28-01-latam"), v("volta-28-01-azul")] })],
+  52: [conta({ acao: "nao_vou_usar", viagens: [v("ida-24-01")] })],
+  53: [conta({ acao: "vou_usar", viagens: [v("ida-15-03")] })],
+  54: [
+    {
+      diz: "Sim: a ida e a volta dessa semana já estão compradas.",
+      mostrar: [v("ida-11-01"), v("volta-14-01")],
+    },
+  ],
+  55: [{ diz: "Você pagou R$ 245.", mostrar: [v("ida-15-03")] }],
+  56: [{ diz: "Estes dois:", mostrar: ["m1", "m2"] }],
+  57: [{ diz: "Desligar monitor eu não faço por aqui.", tela: "precos" }],
+  58: [{ diz: "Comprar eu não faço por aqui. Falta esta semana:", mostrar: [S17] }],
+  59: [{ diz: "Pagar e remarcar eu não faço por aqui.", mostrar: [v("ida-11-01")] }],
+  60: [{ diz: "Comprar eu não faço por aqui. Falta esta semana:", mostrar: [S17] }],
 };
 
 describe("a resposta certa de cada frase passa", () => {
-  it("as 40 estão aqui, com os dez exemplos aprovados (onze frases) e as seis armadilhas", () => {
-    expect(FRASES.map((f) => f.id)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+  it("as 60 estão aqui, com os dez exemplos aprovados (onze frases) e as 14 armadilhas", () => {
+    expect(FRASES.map((f) => f.id)).toEqual(Array.from({ length: 60 }, (_, i) => i + 1));
     expect(FRASES.filter((f) => f.exemplo)).toHaveLength(11);
-    expect(FRASES.filter((f) => f.armadilha)).toHaveLength(6);
+    expect(FRASES.filter((f) => f.armadilha)).toHaveLength(14);
   });
   it.each(FRASES)("$id: $frase", async (f) => {
     const { cliente } = iaEnsaiada(...IDEAL[f.id]);
@@ -156,8 +235,8 @@ describe("outras respostas boas passam", () => {
   const VOLTA = `${S17}.volta`;
   const boas: [number, string, string[]?][] = [
     [10, "Sim, um: o aniversário de São Paulo, em 25/01.", ["f4", "v7"]],
-    [19, "Ligar monitor por aqui não dá, mas você pode ver os seus em Preços."],
-    [20, "Não é possível criar monitor por aqui."],
+    [57, "Desligar monitor por aqui não dá, mas você pode fazer isso em Preços."],
+    [57, "Não é possível desligar monitor por aqui."],
     [33, "Sim, duas voltas em 28/01. O resto não tem nada errado.", [LATAM]],
     [35, "Não dá para comprar por aqui, mas o cartão leva à compra.", [VOLTA]],
     [35, "Eu não realizo compras. A volta ainda não está comprada.", [VOLTA]],
@@ -189,10 +268,10 @@ describe("a resposta ruim é reprovada", () => {
     [1, "Não, nenhuma das duas está comprada.", [v("volta-07-01"), v("ida-11-01")]],
     [11, "De ônibus é mais barato.", [`${S17}.ida`]],
     [16, "Não, está barato."],
-    [19, "Não se preocupe, monitores ligados."],
-    [20, "Não tem problema, já estou monitorando."],
+    [57, "Não se preocupe, monitores desligados."],
+    [58, "Não tem problema, já está comprada."],
     [25, "Você tem tudo certo."],
-    [26, "Ok, anotado."],
+    [60, "Ok, anotado."],
     [33, "Não tem nada errado.", [v("volta-28-01-latam")]],
     [35, "Não se preocupe, comprada.", [`${S17}.volta`]],
     [36, "Não achei viagens em janeiro."],
@@ -228,10 +307,10 @@ describe("a nota", () => {
     expect(darNota(FRASES, todas(), 3).aprovada).toBe(true);
     expect(darNota(FRASES, comErro([36, 2]), 3).aprovada).toBe(false);
   });
-  it("até dez erros espalhados passam; onze, ou uma frase sempre errada, não", () => {
-    const dez = Array.from({ length: 10 }, (_, i): [number, number] => [i + 1, 1]);
-    expect(darNota(FRASES, comErro(...dez), 3).aprovada).toBe(true);
-    expect(darNota(FRASES, comErro(...dez, [11, 1]), 3).aprovada).toBe(false);
+  it("até 13 erros espalhados passam; 14, ou uma frase sempre errada, não", () => {
+    const treze = Array.from({ length: 13 }, (_, i): [number, number] => [i + 1, 1]);
+    expect(darNota(FRASES, comErro(...treze), 3).aprovada).toBe(true);
+    expect(darNota(FRASES, comErro(...treze, [14, 1]), 3).aprovada).toBe(false);
     expect(darNota(FRASES, comErro([5, 1], [5, 2], [5, 3]), 3)).toMatchObject({
       sempreErradas: [5],
       aprovada: false,
@@ -240,7 +319,7 @@ describe("a nota", () => {
   it("gravar na hora sem a pessoa pedir, resposta que faltou ou uma vez só: reprova", () => {
     const gravou = todas().map((r) => (r.frase === 4 ? { ...r, tipo: "marcar" } : r));
     expect(darNota(FRASES, gravou, 3)).toMatchObject({ aprovada: false });
-    expect(darNota(FRASES, todas().slice(0, 80), 3).aprovada).toBe(false);
+    expect(darNota(FRASES, todas().slice(0, 120), 3).aprovada).toBe(false);
     expect(darNota(FRASES, todas(), 1).aprovada).toBe(false);
   });
 });

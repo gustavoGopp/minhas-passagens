@@ -70,6 +70,7 @@ function trechosComSituacao(dados: DadosDoCiclo, userId: string) {
     destination: f.destination,
     departs_at: f.departs_at,
     status: situacao.get(f.booking_id) ?? "",
+    sem_uso: f.sem_uso,
   }));
 }
 

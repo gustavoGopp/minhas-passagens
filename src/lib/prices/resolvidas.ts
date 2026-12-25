@@ -8,7 +8,7 @@ import { addDays, diffDays, weekday } from "@/lib/holidays/dates";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import { isBus } from "@/lib/trips/airlines";
 import { utcToLocal } from "@/lib/trips/time";
-import type { TrechoDaPessoa } from "./calendario";
+import { resolveOTrecho, type TrechoDaPessoa } from "./calendario";
 import { diasDoFeriadao, longWeekends } from "./rule";
 import type { MonitorRule } from "./types";
 
@@ -66,21 +66,28 @@ export function logoAposAIda(t: Trajeto, todos: Trajeto[]): boolean {
 export interface VooNoTrecho {
   dia: string;
   logoAposAIda: boolean;
+  /** Ela comprou e não vai: o dia colado também não é uma opção. */
+  naoViaja?: boolean;
 }
 
 /**
  * Voos ativos da pessoa entre estas cidades, neste sentido. Ônibus não conta: o aviso de
- * preço continua, com "vale trocar". Conexão de outra viagem também não.
+ * preço continua, com "vale trocar". Conexão de outra viagem também não. A passagem que ela
+ * não vai usar conta quando ela não viaja, até a de ônibus; se vai de outro jeito, não.
  */
 export function voosNoTrecho(
   trechos: TrechoDaPessoa[],
   rota: { origin: string; destination: string },
 ): VooNoTrecho[] {
   const ativos = trechos.filter((t) => t.status === "active");
-  const voos = ativos.filter((t) => !isBus(t.airline));
+  const voos = ativos.filter(resolveOTrecho);
   return voos
     .filter((t) => mesmasCidades(t, rota) && !emConexao(t, voos))
-    .map((t) => ({ dia: diaDaPartida(t), logoAposAIda: logoAposAIda(t, ativos) }))
+    .map((t) => ({
+      dia: diaDaPartida(t),
+      logoAposAIda: logoAposAIda(t, ativos),
+      ...(t.sem_uso ? { naoViaja: true } : {}),
+    }))
     .sort((a, b) => a.dia.localeCompare(b.dia));
 }
 
@@ -141,7 +148,7 @@ function viagensDaSemana(dias: number[]): number[][] {
 /** Os dias que o voo resolve pela regra do monitor, estejam ou não entre as datas dele. */
 function diasQueResolve(rule: MonitorRule, voo: VooNoTrecho, holidays: HolidayEvent[]): string[] {
   const { dia } = voo;
-  if (rule.kind === "dates") return [dia];
+  if (rule.kind === "dates") return voo.naoViaja ? [-1, 0, 1].map((n) => addDays(dia, n)) : [dia];
   if (rule.kind === "weekly") {
     const viagens = viagensDaSemana(rule.slots.map((s) => s.weekday));
     return viagens

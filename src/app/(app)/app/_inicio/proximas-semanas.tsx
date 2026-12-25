@@ -139,6 +139,8 @@ function LadoDaSemana({
         situacao={perna.passou ? "Feita" : "Comprada"}
       />
     );
+  if (perna.tipo === "sem-uso")
+    return <Viagem nome={nome} f={perna.voo} nota="Não vou usar" parada />;
   if (perna.tipo === "falta") return <Falta {...{ nome, perna, now, timeZone }} />;
   return <Vazia nome={nome} texto={SEM_COMPRA[perna.tipo]} />;
 }
@@ -198,11 +200,14 @@ function Viagem({
   f,
   nota,
   situacao,
+  parada = false,
 }: {
   nome: string;
   f: FlightRow;
   nota: string | null;
   situacao?: "Feita" | "Comprada";
+  /** Comprada, mas ela não vai usar: a janela apagada. */
+  parada?: boolean;
 }) {
   const { semana, data, hora } = partesDaPartida(f);
   return (
@@ -210,7 +215,9 @@ function Viagem({
       href={`/app/passagens/${f.booking_id}`}
       className={`${LUGAR} bg-ceu-fundo hover:ring-ceu items-center gap-2.5 hover:ring-2`}
     >
-      <Janela origem={f.origin} hora={hora} />
+      <span className={parada ? "opacity-50 grayscale" : undefined}>
+        <Janela origem={f.origin} hora={hora} />
+      </span>
       <span className="flex min-w-0 flex-col">
         <span className="text-apagado">{nome}</span>{" "}
         <span className="text-texto-forte font-semibold">

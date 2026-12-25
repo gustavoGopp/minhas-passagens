@@ -61,7 +61,7 @@ export function voltaAtrasada(input: Entrada): VoltaAtrasada | null {
   const semBuscaDePreco = { ...input, precos: [], quantas: 3 };
   const entao = proximasSemanas({ ...semBuscaDePreco, now: ida.departs_at });
   const perna = entao.find((s) => s.inicio <= daVolta && daVolta <= s.fim)?.volta;
-  if (perna?.tipo === "sem-viagem") return resolvida;
+  if (perna?.tipo === "sem-viagem" || perna?.tipo === "sem-uso") return resolvida;
   if (perna?.tipo !== "falta") return null;
 
   const hoje = utcToLocal(input.now, input.timeZone).slice(0, 10);

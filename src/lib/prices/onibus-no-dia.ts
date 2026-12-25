@@ -1,5 +1,6 @@
 import { airportTimeZone } from "@/lib/airports";
 import { isBus } from "@/lib/trips/airlines";
+import type { SemUso } from "@/lib/trips/sem-uso";
 import { utcToLocal } from "@/lib/trips/time";
 
 /**
@@ -22,6 +23,8 @@ export interface TrechoDeOnibus {
   departs_at: string;
   /** Situação da passagem do trecho; só a ativa conta. */
   status: string;
+  /** "Não vou usar" (src/lib/trips/sem-uso.ts): esse ônibus ela não pega. */
+  sem_uso?: SemUso | null;
 }
 
 function diaSeguinte(dia: string): string {
@@ -36,7 +39,7 @@ export function datasComOnibus(
   const datas = new Set<string>();
   const agora = Date.parse(nowIso);
   for (const t of trechos) {
-    if (!isBus(t.airline) || t.status !== "active") continue;
+    if (!isBus(t.airline) || t.status !== "active" || t.sem_uso) continue;
     if (t.origin.trim() !== monitor.origin.trim()) continue;
     if (t.destination.trim() !== monitor.destination.trim()) continue;
     if (Date.parse(t.departs_at) <= agora) continue;

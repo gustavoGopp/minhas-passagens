@@ -12,6 +12,7 @@ import {
 import type { Contexto } from "./check";
 import type { MonitorRow } from "./repo";
 import { diasSemAviso } from "@/lib/semanas/repo";
+import { emUso, semUsoSchema } from "@/lib/trips/sem-uso";
 import { voosNoTrecho } from "./resolvidas";
 
 /** Linha de price_alerts no formato de `ultimosAvisos`. */
@@ -64,6 +65,7 @@ const trechosSchema = z.array(
     destination: z.string(),
     departs_at: z.string(),
     arrives_at: z.string().nullable(),
+    sem_uso: semUsoSchema.nullable(),
     bookings: z.object({ status: z.string() }),
   }),
 );
@@ -75,7 +77,7 @@ const trechosSchema = z.array(
 async function resolvidoNoTrecho(client: SupabaseClient, m: MonitorRow, today: string) {
   const { data, error } = await client
     .from("flights")
-    .select("airline, origin, destination, departs_at, arrives_at, bookings!inner(status)")
+    .select("airline, origin, destination, departs_at, arrives_at, sem_uso, bookings!inner(status)")
     .eq("user_id", m.user_id)
     .eq("bookings.status", "active")
     .gte("departs_at", `${addDays(today, -7)}T00:00:00Z`)
@@ -87,7 +89,7 @@ async function resolvidoNoTrecho(client: SupabaseClient, m: MonitorRow, today: s
     voosNoTrecho: voosNoTrecho(trechos, m),
     semViagem:
       m.rule.kind === "weekly"
-        ? await diasSemAviso(client, m.user_id, m, trechos)
+        ? await diasSemAviso(client, m.user_id, m, trechos.filter(emUso))
         : new Set<string>(),
   };
 }

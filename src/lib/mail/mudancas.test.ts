@@ -260,3 +260,60 @@ describe("a companhia muda o voo por e-mail", () => {
     expect(ler([email(COM_CODIGO, [TARDE])], { bookings }).mudancas).toEqual([]);
   });
 });
+
+// "Comprei, mas não vou usar", exemplo 21 da tabela aprovada pelo dono em 25/12/2026.
+describe("a companhia mexe num voo que a pessoa não vai usar", () => {
+  const parada = VOOS.map((f) =>
+    f.id === "f-volta" ? { ...f, sem_uso: "nao_viajo" as const } : f,
+  );
+  it("mudou mais de 30 minutos: fala do dinheiro e de “Vou usar, sim”", () => {
+    const { mudancas, novas } = ler([email(COM_CODIGO, [TARDE])], { flights: parada });
+    expect(mudancas).toHaveLength(1);
+    expect(mudancas[0]).toMatchObject({
+      titulo: "Mudou o voo que você não vai usar: CGH → SDU",
+      texto: "Antes: qui 21/01 às 19:00. Depois: qui 21/01 às 20:30.",
+      urgente: false,
+    });
+    expect(mudancas[0].direito).toMatch(/todo o dinheiro de volta.*“Vou usar, sim”/);
+    expect(novas).toEqual([]);
+  });
+  it("avisa uma vez só, mesmo que a companhia mude de novo", () => {
+    const chave = (hora: string) =>
+      ler([email(COM_CODIGO, [["CGH", "SDU", `2027-01-21T${hora}`]])], { flights: parada })
+        .mudancas[0].key;
+    expect(chave("20:30")).toBe(chave("21:00"));
+    const cancelou = email({ ...COM_CODIGO, status: "cancelled" }, [VOLTA]);
+    expect(ler([cancelou], { flights: parada }).mudancas[0].key).toBe(chave("20:30"));
+  });
+  it("já avisado antes de ela marcar: o recado novo sabe qual foi", () => {
+    const mudou = email(COM_CODIGO, [TARDE]);
+    const cancelou = email({ ...COM_CODIGO, status: "cancelled" }, [VOLTA]);
+    for (const e of [mudou, cancelou]) {
+      const antes = ler([e]).mudancas[0].key;
+      expect(ler([e], { flights: parada }).mudancas[0].jaDito).toContain(antes);
+    }
+  });
+  it("mudança pequena não avisa, nem vira passagem nova", () => {
+    const dez: Trecho = ["CGH", "SDU", "2027-01-21T19:10"];
+    expect(ler([email(COM_CODIGO, [dez])], { flights: parada })).toEqual({
+      mudancas: [expect.objectContaining({ calada: true })],
+      novas: [],
+    });
+  });
+  it("cancelado: pode dar o dinheiro de volta", () => {
+    const { mudancas } = ler([email({ ...COM_CODIGO, status: "cancelled" }, [VOLTA])], {
+      flights: parada,
+    });
+    expect(mudancas).toHaveLength(1);
+    expect(mudancas[0].titulo).toBe("Cancelaram o voo que você não vai usar? CGH → SDU");
+    expect(mudancas[0].direito).toMatch(/dinheiro de volta/);
+  });
+  it("cancelou a ida, que ele vai usar, junto: o aviso é o de sempre", () => {
+    const { mudancas } = ler([email({ ...COM_CODIGO, status: "cancelled" }, [IDA, VOLTA])], {
+      flights: parada,
+    });
+    expect(mudancas.map((m) => m.titulo)).toEqual([
+      "Voo cancelado pela companhia? SDU → CGH e CGH → SDU",
+    ]);
+  });
+});

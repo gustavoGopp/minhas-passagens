@@ -150,8 +150,22 @@ describe("voo mudado por e-mail", () => {
     expect(avisos[0]).toContain("/app/passagens/importar");
     expect(p.recebidos("Passagens novas")).toEqual([]);
     expect(q.recebidos("Seu voo mudou")).toEqual([]);
+    // Por causa do aviso, ela marca que não vai usar: o mesmo e-mail não avisa de novo.
+    await admin().from("flights").update({ sem_uso: "nao_viajo" }).eq("id", f);
+    await ciclo("2027-03-08T13:10:00Z");
+    expect(p.recebidos("Mudou o voo que você não vai usar")).toEqual([]);
     const { data } = await admin().from("flights").select("departs_at").eq("id", f).single();
     expect(Date.parse(data!.departs_at)).toBe(Date.parse("2027-03-18T22:00:00Z"));
+  });
+
+  it("“não vou usar”: o agendador não lembra do check-in", async () => {
+    const [p, q] = [await pessoa(), await pessoa()];
+    const parado = await voo(p.id, "TESTE1", "SDU>CGH", "2027-03-09T12:00:00Z");
+    await admin().from("flights").update({ sem_uso: "nao_viajo" }).eq("id", parado);
+    await voo(q.id, "TESTE1", "SDU>CGH", "2027-03-09T12:00:00Z");
+    await ciclo(DE_MANHA);
+    expect(p.recebidos("Check-in")).toEqual([]);
+    expect(q.recebidos("Check-in")).toHaveLength(1);
   });
 
   it("de madrugada, só o voo que sai nas próximas 24 horas", async () => {

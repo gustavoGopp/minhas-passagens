@@ -1,11 +1,13 @@
 import { airportTimeZone } from "@/lib/airports";
 import { MONTH_NAMES } from "@/lib/calendar/grid";
+import { emUso, type SemUso } from "./sem-uso";
 import { utcToLocal } from "./time";
 export interface FlightLike {
   id: string;
   booking_id: string;
   departs_at: string;
   arrives_at: string | null;
+  sem_uso?: SemUso | null;
 }
 
 export interface BookingLike {
@@ -18,8 +20,8 @@ export interface BookingLike {
   currency: string;
 }
 
-/** Trechos ativos que ainda não terminaram, em ordem de partida. */
-export function upcomingFlights<F extends FlightLike>(
+/** Trechos ativos que ainda não terminaram, também os que a pessoa não vai usar. */
+export function naoTerminados<F extends FlightLike>(
   flights: F[],
   bookings: Map<string, BookingLike>,
   nowIso: string,
@@ -30,6 +32,13 @@ export function upcomingFlights<F extends FlightLike>(
     .filter((f) => Date.parse(f.arrives_at ?? f.departs_at) >= now)
     .sort((a, b) => a.departs_at.localeCompare(b.departs_at));
 }
+
+/** Os próximos trechos que a pessoa vai fazer, em ordem de partida. */
+export const upcomingFlights = <F extends FlightLike>(
+  flights: F[],
+  bookings: Map<string, BookingLike>,
+  nowIso: string,
+): F[] => naoTerminados(flights, bookings, nowIso).filter(emUso);
 
 /**
  * Trechos que ainda não terminaram, de qualquer situação, em ordem de partida. Só para a

@@ -123,6 +123,8 @@ export function emDias(dias: number, horaLocal: number): string {
  */
 export async function conferirTela(page: Page, info: TestInfo, nome: string) {
   await page.waitForLoadState("networkidle").catch(() => undefined);
+  // Logo depois de gravar, o título da página some por um instante e volta com a tela nova.
+  await expect(page).toHaveTitle(/\S/);
   const imagem = await page.screenshot({ fullPage: true });
   await info.attach(`${nome}.png`, { body: imagem, contentType: "image/png" });
   const pasta = path.join("capturas", info.project.name);

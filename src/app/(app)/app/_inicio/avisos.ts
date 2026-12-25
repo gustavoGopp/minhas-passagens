@@ -8,6 +8,7 @@ import { alvosPelaFrente, checagensNoAlvo } from "@/lib/prices/no-alvo";
 import { listChecks, precosDasChecagens, type MonitorRow } from "@/lib/prices/repo";
 import { pendencias } from "@/lib/trips/pendencias";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
+import { emUso } from "@/lib/trips/sem-uso";
 import { semValor } from "@/lib/trips/reports";
 import type { CreditRow } from "@/lib/trips/rules";
 import { alertasDaPessoa } from "@/lib/semanas/repetidas";
@@ -51,7 +52,7 @@ export async function precosNoAlvo(
     semViagem: (rota) =>
       datasSemViagem({
         rotina: viagens.rotina,
-        voos: viagens.flights.filter((f) => situacao.get(f.booking_id) === "active"),
+        voos: viagens.flights.filter((f) => situacao.get(f.booking_id) === "active" && emUso(f)),
         marcas: viagens.marcas,
         rota,
       }),

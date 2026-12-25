@@ -186,7 +186,8 @@ function doNaoViajo(semanas: Semana[]): JaDisse["trechos"] {
   const pernas = semanas.flatMap((s) => [s.ida, s.volta]);
   return pernas.flatMap((p, i) => {
     const antes = pernas[i - 1];
-    if (p?.tipo !== "sem-viagem" || antes?.tipo !== "comprada") return [];
+    if ((p?.tipo !== "sem-viagem" && p?.tipo !== "sem-uso") || antes?.tipo !== "comprada")
+      return [];
     // O trecho contrário do que veio antes: leva de volta à cidade de onde ele saiu.
     return [{ depoisDe: antes.voo.id, para: cidadeDe(antes.voo.origin) }];
   });

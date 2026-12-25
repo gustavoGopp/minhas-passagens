@@ -340,3 +340,22 @@ it("lê número por extenso", () => {
   expect(lidos("em 20/01")).toEqual([1, 20]);
   expect(lidos("dia nove de janeiro às 7h30")).toEqual([7, 9, 30]);
 });
+
+describe("anunciar o registro sem registrar volta para a IA (vistos na prova de 25/12)", () => {
+  it.each([
+    "O teto de R$ 250 vai como pedido para os dois monitores, e o app pede seu toque.",
+    "Vou levar a mudança do teto para R$ 250 ao app, e você confirma no cartão.",
+    "Achei duas viagens no dia 28/01. Escolha no cartão qual você cancelou.",
+    "Uma delas é a que você cancelou. Escolha qual é nos cartões abaixo.",
+    "Falta dizer o dia da compra, e o app vai pedir.",
+    "Ele ainda vai pedir o dia e a rota da compra.",
+    "O cancelamento fica para você confirmar no app.",
+  ])("barra: %s", (texto) => {
+    const frase = "baixa o teto pra 250, cancelei o voo do dia 28 de janeiro";
+    expect(problemas(texto, [], frase).join(" ")).toContain("chame registrar agora");
+  });
+  it.each([
+    "Comprar eu não faço por aqui: o cartão leva à compra.",
+    "Para mudar o teto, abra a tela de preços.",
+  ])("passa: %s", (texto) => passa(texto));
+});

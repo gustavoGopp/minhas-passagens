@@ -177,6 +177,7 @@ function viagemDaResposta(f: FlightRow, c: Contexto, frase: string): Bloco {
   const notas = [
     passagem?.status === "cancelled" ? "Cancelada" : "",
     passagem?.status === "rebooked" ? "Remarcada" : "",
+    f.sem_uso ? "Você não vai usar" : "",
     falaEmChegar(frase)
       ? f.arrives_at
         ? `Chega ${formatInZone(f.arrives_at, airportTimeZone(f.destination) ?? DEFAULT_TZ, c.now)}`
@@ -190,13 +191,14 @@ function viagemDaResposta(f: FlightRow, c: Contexto, frase: string): Bloco {
   ].filter(Boolean);
   return viagem(f, c.now, {
     codigo: passagem?.locator || undefined,
-    checkin: !futura
-      ? undefined
-      : estado === "open"
-        ? "aberto"
-        : estado === "done"
-          ? "feito"
-          : undefined,
+    checkin:
+      !futura || f.sem_uso
+        ? undefined
+        : estado === "open"
+          ? "aberto"
+          : estado === "done"
+            ? "feito"
+            : undefined,
     nota: notas.length ? `${notas.join(". ")}.` : undefined,
   });
 }

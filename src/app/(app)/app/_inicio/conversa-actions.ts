@@ -3,11 +3,21 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { carregarContexto } from "@/lib/conversa/carregar";
-import type { Bloco } from "@/lib/conversa/blocos";
+import type { Contexto } from "@/lib/conversa/contexto";
+import { nota, type Bloco } from "@/lib/conversa/blocos";
 import { mesmoAssunto, type Decisao, type Link } from "@/lib/conversa/decidir";
 import { responder } from "@/lib/conversa/agente";
 import { MENSAGEM_DO_TETO_DA_CONVERSA, TETO_DO_DIA_USD } from "@/lib/conversa/limites";
 import { conversaSchema, lembrar, type Fala } from "@/lib/conversa/memoria";
+import { desfazerPlano, fazerPlano, type FeitoDoPlano } from "@/lib/conversa/fazer-plano";
+import {
+  desfazerPlanoSchema,
+  planoSchema,
+  type Linha,
+  type Plano,
+  type PlanoDoBotao,
+} from "@/lib/conversa/plano-tipos";
+import { tituloDoResultado } from "@/lib/conversa/resultado-do-plano";
 import { MAX_FRASE } from "@/lib/conversa/schema";
 import {
   gastoDoEnvioHoje,
@@ -17,11 +27,13 @@ import {
 } from "@/lib/extract/consumo";
 import { registrarFalha } from "@/lib/falhas";
 import { getDecryptedKey } from "@/lib/integrations/repo";
+import { prazosPorPassagem } from "@/lib/mail/mudancas-repo";
 import { mudarAlvo } from "@/lib/prices/repo";
 import { reaisCurtos } from "@/lib/prices/lista";
 import { apagarMarcas, gravarMarcas, lerMarcas } from "@/lib/semanas/sem-viagem-repo";
 import type { TrechoDaSemana } from "@/lib/semanas/sem-viagem";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { isBus } from "@/lib/trips/airlines";
 import { draftSchema, purchaseAfterFlight, rowsFromDraft } from "@/lib/trips/draft";
 import { createTrip, getTrip, setCheckin, setTripStatus } from "@/lib/trips/repo";
 
@@ -75,6 +87,12 @@ export interface EstadoDaConversa {
   /** Pronto para gravar, à espera do toque: vai em `dados` do botão. */
   confirmar?: { rotulo: string; dados: string };
   desfazer?: string;
+  /** Vários pedidos num cartão; `dados` volta no botão, com o que ficou marcado. */
+  plano?: Omit<Plano, "texto" | "blocos"> & { dados: string };
+  /** O que o plano fez, linha por linha, e o que os botões mandam de volta. */
+  feitos?: { linhas: Linha[]; quantos: number; tentar?: string; desfazer?: string };
+  /** O toque que deu neste resultado: o mesmo toque outra vez não refaz nada. */
+  toque?: string;
   /** O app perguntou: a próxima frase é a resposta. */
   antes?: z.infer<typeof antesSchema>;
   /** As últimas falas, da mais velha à mais nova; a última é a que está na tela. */
@@ -86,6 +104,8 @@ const atualizar = () => revalidatePath("/app", "layout");
 /** O que a pessoa tocou, em palavras, para a conversa lembrar. */
 const TOQUES: Record<string, string> = {
   confirmar: "(tocou em Confirmar)",
+  fazer: "(tocou em Fazer)",
+  "desfazer-plano": "(tocou em Desfazer)",
   desfazer: "(tocou em Desfazer)",
   largar: "(tocou em Não era isso)",
 };
@@ -103,17 +123,13 @@ export async function conversarAction(
   const conversa = conversaSchema.safeParse(anterior.conversa ?? []).data ?? [];
   try {
     if (passo === "frase") {
-      const r = await falar(user.id, anterior, conversa, fd);
+      const r = await falar(user.id, anterior, conversa, fd, vez);
       // Frase vazia, longa ou sem resposta: nada a lembrar.
       const lembra = r.frase && !r.erro;
       return { vez, ...r, conversa: lembra ? lembrar(conversa, r.frase!, r) : conversa };
     }
-    const r: Saida =
-      passo === "confirmar"
-        ? await confirmar(user.id, lerDados(fd))
-        : passo === "desfazer"
-          ? await desfazer(user.id, lerDados(fd))
-          : { texto: "Certo, não gravei nada." };
+    if (passo === "fazer" && anterior.toque === toqueDe(fd)) return anterior;
+    const r = await tocar(user.id, passo, fd, vez);
     return { vez, ...r, conversa: lembrar(conversa, TOQUES[passo] ?? TOQUES.largar, r) };
   } catch (e) {
     await registrarFalha("tela:conversa", e);
@@ -122,11 +138,30 @@ export async function conversarAction(
       conversa,
       frase: anterior.frase,
       erro: "Não deu para concluir agora. Confira se gravou antes de tentar de novo.",
+      // O plano é conferido de novo a cada toque: os botões podem ficar.
+      ...(passo === "fazer" || passo === "desfazer-plano"
+        ? { plano: anterior.plano, feitos: anterior.feitos, blocos: anterior.blocos }
+        : {}),
     };
   }
 }
 
 type Saida = Omit<EstadoDaConversa, "vez" | "conversa">;
+
+async function tocar(userId: string, passo: string, fd: FormData, vez: number): Promise<Saida> {
+  switch (passo) {
+    case "confirmar":
+      return confirmar(userId, lerDados(fd));
+    case "desfazer":
+      return desfazer(userId, lerDados(fd));
+    case "fazer":
+      return fazerOPlano(userId, fd, vez);
+    case "desfazer-plano":
+      return desfazerOPlano(userId, lerDados(fd));
+    default:
+      return { texto: "Certo, não gravei nada." };
+  }
+}
 
 function lerDados(fd: FormData): unknown {
   return JSON.parse(String(fd.get("dados") ?? ""));
@@ -137,6 +172,7 @@ async function falar(
   anterior: EstadoDaConversa,
   conversa: Fala[],
   fd: FormData,
+  vez: number,
 ): Promise<Saida> {
   const frase = String(fd.get("frase") ?? "").trim();
   // A pergunta em aberto continua valendo quando a frase vem vazia ou longa demais.
@@ -175,6 +211,8 @@ async function falar(
         acao,
       },
     };
+  if (d.tipo === "plano")
+    return { frase, ...cartaoDoPlano(d, await prazosDoPlano(userId, d, contexto), vez) };
   return { frase, ...(await fazer(userId, d)) };
 }
 
@@ -183,7 +221,10 @@ const mudouDeAssunto = (antes: string | undefined, agora: string) =>
   antes !== undefined && !mesmoAssunto(antes, agora) && ![antes, agora].includes("perguntar");
 
 /** Faz o que vale na hora ("Não viajo", check-in) e prepara o que espera o toque. */
-async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>): Promise<Saida> {
+async function fazer(
+  userId: string,
+  d: Exclude<Decisao, { tipo: "pergunta" | "plano" }>,
+): Promise<Saida> {
   switch (d.tipo) {
     case "resposta":
       return { texto: d.texto, blocos: d.blocos, link: d.link };
@@ -206,6 +247,117 @@ async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>):
     case "confirmar-alvo":
       return pronto(d, "Confirmar", { tipo: "alvo", ids: d.ids, cents: d.cents });
   }
+}
+
+/** Voo que ela não vai usar e ainda dá para desistir sem custo: diz até quando. */
+async function prazosDoPlano(userId: string, d: Plano, c: Contexto): Promise<Bloco[]> {
+  const ids = d.itens.flatMap(({ faz }) => {
+    const f = faz.tipo === "uso" && faz.valor && c.viagens.find((x) => x.id === faz.flightId);
+    return f && !isBus(f.airline) ? [f.booking_id] : [];
+  });
+  if (!ids.length) return [];
+  try {
+    const prazos = await prazosPorPassagem(await createSupabaseServerClient(), userId, c.now);
+    return [...new Set(ids)].flatMap((id) => (prazos.has(id) ? [nota(prazos.get(id)!)] : []));
+  } catch (e) {
+    await registrarFalha("tela:conversa", e);
+    return [];
+  }
+}
+
+function cartaoDoPlano(
+  { texto, itens, duvidas, fora, blocos, link }: Plano & { link?: Link },
+  prazos: Bloco[],
+  vez: number,
+): Saida {
+  const dados: PlanoDoBotao = { itens, duvidas, feitos: [], vez };
+  return {
+    texto,
+    blocos: [...blocos, ...prazos],
+    link,
+    plano: { itens, duvidas, fora, dados: JSON.stringify(dados) },
+  };
+}
+
+/** O que foi tocado, com o que estava marcado. */
+const toqueDe = (fd: FormData) =>
+  JSON.stringify([...fd].filter(([k]) => /^(dados|item|duvida-\d+)$/.test(k)));
+
+/** Só o que ficou marcado, e a opção escolhida em cada dúvida. */
+function lerEscolhas(plano: PlanoDoBotao, fd: FormData) {
+  const marcados = new Set(fd.getAll("item").map(String));
+  const escolhidos = plano.itens.filter((_, i) => plano.deNovo || marcados.has(String(i)));
+  const semEscolha: string[] = [];
+  plano.duvidas.forEach((d, i) => {
+    const escolha = d.opcoes.find((_, j) => String(j) === fd.get(`duvida-${i}`));
+    if (escolha) escolhidos.push(escolha.item);
+    else semEscolha.push(d.pergunta);
+  });
+  return { escolhidos, semEscolha };
+}
+
+async function fazerOPlano(userId: string, fd: FormData, vez: number): Promise<Saida> {
+  const plano = planoSchema.parse(lerDados(fd));
+  const { escolhidos, semEscolha } = lerEscolhas(plano, fd);
+  if (!escolhidos.length) return { texto: "Nada marcado: não gravei nada." };
+  const r = await fazerPlano(userId, plano, escolhidos, semEscolha);
+  atualizar();
+  return { ...resultadoDoPlano(r, vez), toque: toqueDe(fd) };
+}
+
+function resultadoDoPlano({ linhas, faltam }: FeitoDoPlano, vez: number): Saida {
+  const feitas = linhas.filter((l) => l.linha.estado === "feito");
+  const tentar: PlanoDoBotao = {
+    itens: faltam,
+    duvidas: [],
+    deNovo: true,
+    // O que falhou entra de novo pela tentativa; o resto fica na lista.
+    feitos: linhas.filter((l) => !["falhou", "incerto"].includes(l.linha.estado)),
+    vez,
+  };
+  const voltas = feitas.flatMap(({ linha, volta }) =>
+    volta ? [{ titulo: linha.titulo, volta }] : [],
+  );
+  const so = linhas.map((l) => l.linha);
+  const salvas = linhas.flatMap((l) => l.salva ?? []);
+  return {
+    texto: tituloDoResultado(so),
+    feito: so.every((l) => l.estado === "feito"),
+    feitos: {
+      linhas: so,
+      quantos: voltas.length,
+      tentar: faltam.length ? JSON.stringify(tentar) : undefined,
+      desfazer: voltas.length ? JSON.stringify(voltas) : undefined,
+    },
+    ...(salvas.length
+      ? {
+          blocos: [nota("A passagem salva fica guardada, mesmo com o Desfazer.")],
+          link: { href: `/app/passagens/${salvas[0]}`, nome: "Abrir passagem" },
+        }
+      : {}),
+  };
+}
+
+async function desfazerOPlano(userId: string, dados: unknown): Promise<Saida> {
+  const voltas = desfazerPlanoSchema.parse(dados);
+  const linhas = await desfazerPlano(userId, voltas);
+  atualizar();
+  const feito = linhas.every((l) => l.estado === "feito");
+  // O que não desfez continua com o botão.
+  const faltam = voltas.filter((_, i) => ["falhou", "incerto"].includes(linhas[i].estado));
+  return {
+    texto: tituloDoResultado(linhas, true),
+    feito,
+    ...(feito
+      ? {}
+      : {
+          feitos: {
+            linhas: linhas.filter((l) => l.estado !== "feito"),
+            quantos: faltam.length,
+            desfazer: faltam.length ? JSON.stringify(faltam) : undefined,
+          },
+        }),
+  };
 }
 
 const pronto = (

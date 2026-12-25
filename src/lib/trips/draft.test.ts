@@ -154,6 +154,15 @@ describe("planLegChanges (editar sem recriar trechos)", () => {
     expect(plan.update.every((u) => !("checkin_done" in u.fields))).toBe(true);
   });
 
+  it("a companhia troca o aeroporto no mesmo dia: o trecho novo segue sem uso", () => {
+    const parado = [{ ...old[1], destination: "SDU", sem_uso: "nao_viajo" as const }];
+    const volta = { id: undefined, origin: "CGH", destination: "GIG" };
+    const mesmoDia = leg({ ...volta, departs_at: "2026-11-12T23:30:00.000Z" });
+    const outroDia = leg({ ...volta, departs_at: "2026-11-19T21:30:00.000Z" });
+    expect(planLegChanges(parado, [mesmoDia]).insert[0].sem_uso).toBe("nao_viajo");
+    expect(planLegChanges(parado, [outroDia]).insert[0].sem_uso).toBeUndefined();
+  });
+
   it("remarcação zera o check-in; trocar a origem zera também 'cheguei por outro meio'", () => {
     const plan = planLegChanges(old, [
       leg({ id: "f1", departs_at: "2026-11-10T09:20:00.000Z" }),

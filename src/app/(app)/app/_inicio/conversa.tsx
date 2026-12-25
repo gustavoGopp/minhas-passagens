@@ -6,6 +6,7 @@ import { Abridor, acaoDeLinha, acaoDeResposta, button, campo, Estado } from "@/c
 import { MAX_FRASE } from "@/lib/conversa/schema";
 import { conversarAction, type EstadoDaConversa } from "./conversa-actions";
 import { Blocos } from "./conversa-blocos";
+import { CartaoDoPlano, LinhasDoResultado } from "./conversa-plano";
 import { useDitado } from "./ditado";
 
 /**
@@ -192,7 +193,8 @@ const Dito = ({ frase }: { frase: string }) => (
 );
 
 function Resposta({ estado, agir }: { estado: EstadoDaConversa; agir: (fd: FormData) => void }) {
-  const { frase, texto, blocos, feito, link, erro, confirmar, desfazer, antes } = estado;
+  const { frase, texto, blocos, feito, link, erro, confirmar, desfazer, antes, plano, feitos } =
+    estado;
   if (!texto && !erro) return null;
   return (
     <div className={cartao}>
@@ -208,8 +210,17 @@ function Resposta({ estado, agir }: { estado: EstadoDaConversa; agir: (fd: FormD
           <p className="font-placa text-texto-forte text-lg font-semibold">{texto}</p>
         )}
       </div>
-      {blocos?.length ? <Blocos blocos={blocos} /> : null}
-      {confirmar || desfazer || link || antes ? (
+      {plano ? (
+        <CartaoDoPlano key={estado.vez} plano={plano} agir={agir}>
+          {blocos?.length ? <Blocos blocos={blocos} /> : null}
+        </CartaoDoPlano>
+      ) : (
+        <>
+          {feitos ? <LinhasDoResultado linhas={feitos.linhas} /> : null}
+          {blocos?.length ? <Blocos blocos={blocos} /> : null}
+        </>
+      )}
+      {confirmar || desfazer || link || antes || feitos?.tentar || feitos?.desfazer ? (
         <div className="flex flex-wrap items-center gap-x-5">
           {confirmar ? (
             <>
@@ -236,6 +247,21 @@ function Resposta({ estado, agir }: { estado: EstadoDaConversa; agir: (fd: FormD
               Desfazer
             </Passo>
           ) : null}
+          {feitos?.tentar ? (
+            <Passo agir={agir} passo="fazer" dados={feitos.tentar} classe={button.secondary}>
+              Tentar de novo
+            </Passo>
+          ) : null}
+          {feitos?.desfazer ? (
+            <Passo
+              agir={agir}
+              passo="desfazer-plano"
+              dados={feitos.desfazer}
+              classe={acaoDeResposta}
+            >
+              {feitos.quantos > 1 ? `Desfazer os ${feitos.quantos}` : "Desfazer"}
+            </Passo>
+          ) : null}
           {link ? (
             <Link href={link.href} className={acaoDeLinha}>
               {link.nome} <span aria-hidden>›</span>
@@ -255,7 +281,7 @@ function Passo({
   children,
 }: {
   agir: (fd: FormData) => void;
-  passo: "confirmar" | "desfazer" | "largar" | "nova";
+  passo: "confirmar" | "desfazer" | "fazer" | "desfazer-plano" | "largar" | "nova";
   dados?: string;
   classe: string;
   children: string;

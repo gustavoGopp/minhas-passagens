@@ -1,6 +1,6 @@
 /** Uma IA de papel para os testes: devolve, em ordem, as respostas combinadas. */
 import Anthropic from "@anthropic-ai/sdk";
-import type { Entendido, RespostaDaIA } from "../schema";
+import type { PedidoDaIA, RespostaDaIA } from "../schema";
 
 export type Lance =
   | { usa: { nome: string; pedido: object }[] }
@@ -17,10 +17,10 @@ export interface Gravada {
   stop_reason: string | null;
 }
 
-const VAZIO: Omit<Entendido, "acao"> = {
+const VAZIO: Omit<PedidoDaIA, "acao"> = {
+  palavras: "",
   viagens: [],
-  semana: "",
-  trechos: "nao_dito",
+  semanas: [],
   monitores: [],
   valor: null,
   milhas: null,
@@ -28,10 +28,15 @@ const VAZIO: Omit<Entendido, "acao"> = {
   localizador: "",
   vendedor: "",
   comprados: [],
+  de_outro_jeito: false,
+  proibido: "nenhum",
 };
-export const registrar = (x: Partial<Entendido> & Pick<Entendido, "acao">) => ({
+export type PedidoCurto = Partial<PedidoDaIA> & Pick<PedidoDaIA, "acao">;
+export const pedido = (x: PedidoCurto): PedidoDaIA => ({ ...VAZIO, ...x });
+/** A ferramenta, com os pedidos na ordem da frase. */
+export const registrar = (...pedidos: PedidoCurto[]) => ({
   nome: "registrar",
-  pedido: { ...VAZIO, ...x },
+  pedido: { pedidos: pedidos.map(pedido) },
 });
 
 const MENSAGEM = {

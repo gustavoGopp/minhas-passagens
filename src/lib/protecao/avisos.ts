@@ -33,6 +33,7 @@ import {
   type FlightRow,
 } from "@/lib/trips/draft";
 import { activeFlights, semRepetirPassageiro, type TripAlert } from "@/lib/trips/rules";
+import { emUso } from "@/lib/trips/sem-uso";
 import { utcToLocal } from "@/lib/trips/time";
 import { prazoParaDesistir, textoDoPrazo, type Compra, type Prazo } from "./desistencia";
 
@@ -66,7 +67,7 @@ function comLinhas(e: EntradaDosAvisos) {
     const prazo = prazoParaDesistir(c, e.now);
     if (!prazo) return [];
     if (c.bookingId) {
-      const voos = e.flights.filter((f) => f.booking_id === c.bookingId);
+      const voos = e.flights.filter((f) => f.booking_id === c.bookingId && emUso(f));
       return [{ ...c, prazo, reserva: c.bookingId, voos }];
     }
     const lido = draftSchema.safeParse(c.draft);

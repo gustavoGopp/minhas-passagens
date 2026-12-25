@@ -50,7 +50,7 @@ export async function lerDadosDoCiclo(admin: SupabaseClient, now: string): Promi
     admin
       .from("flights")
       .select(
-        "id, user_id, booking_id, airline, flight_number, origin, destination, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return",
+        "id, user_id, booking_id, airline, flight_number, origin, destination, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return, sem_uso",
       )
       .gte("departs_at", since),
     admin

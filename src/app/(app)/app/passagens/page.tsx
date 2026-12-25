@@ -72,6 +72,7 @@ async function Lista({ searchParams }: { searchParams: Params }) {
           <span aria-hidden>↻ </span>Remarcada
         </span>
       );
+    if (f.sem_uso) return <span className="text-texto-medio">Não vou usar</span>;
     return undefined;
   };
   const notaDe = (f: FlightRow) => {

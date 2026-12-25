@@ -25,9 +25,11 @@ import {
   setCheckin,
   setIgnoreMissingLeg,
   setIgnoreMissingReturn,
+  setSemUso,
   setTripStatus,
   updateTrip,
 } from "@/lib/trips/repo";
+import { semUsoSchema } from "@/lib/trips/sem-uso";
 
 export interface ExtractState {
   drafts?: BookingDraft[];
@@ -238,6 +240,15 @@ export async function toggleCheckinAction(formData: FormData) {
   revalidatePath("/app");
   // A tela da passagem também mostra o check-in (o formulário só tem o trecho).
   revalidatePath("/(app)/app/passagens/[id]", "page");
+}
+
+/** "Não vou usar" um trecho, ou "Vou usar, sim". */
+export async function semUsoAction(formData: FormData) {
+  const user = await getCurrentUser();
+  const flightId = idSchema.parse(formData.get("flight_id"));
+  const como = z.enum(["", ...semUsoSchema.options]).parse(formData.get("sem_uso"));
+  await setSemUso(user.id, flightId, como || null);
+  revalidatePath("/app", "layout");
 }
 
 export async function ignoreMissingReturnAction(formData: FormData) {

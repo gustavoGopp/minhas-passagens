@@ -142,6 +142,42 @@ function lerHoras(t: string): Hora[] {
   });
 }
 
+const FALADA = new RegExp(
+  `\\b(?:as|pras) (\\d{1,2}|${EXTENSO})(?:(?: horas)?(?: e |:|h)(\\d{2}|meia|${EXTENSO}))?(?: horas|h)? da (manha|tarde|noite)\\b`,
+);
+/** "Pras nove e dez da manhã" é 09:10; null se a hora não foi dita ou pode ser duas. */
+export function horaClara(frase: string): string | null {
+  const t = simples(frase);
+  const escrever = (h: number, min: number) =>
+    h > 23 || min > 59 ? null : `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+  const [, hora, minuto, turno] = FALADA.exec(t) ?? [];
+  if (hora) {
+    const n = (x: string) => POR_EXTENSO.get(x) ?? Number(x);
+    const h = n(hora);
+    const min = minuto === "meia" ? 30 : minuto ? n(minuto) : 0;
+    // "Doze da noite" é meia-noite de que dia? Melhor perguntar.
+    if (h === 12 && turno !== "tarde") return null;
+    return escrever(turno !== "manha" && h < 12 ? h + 12 : h, min);
+  }
+  const lidas = lerHoras(t);
+  return lidas.length === 1 && lidas[0].horas.length === 1
+    ? escrever(lidas[0].horas[0], lidas[0].minuto ?? 0)
+    : null;
+}
+
+const SOLTA_ANTES = new RegExp(
+  `\\bdia (\\d{1,2})\\b(?!/| de | do )\\D*\\b(\\d{1,2}) de (${MESES.join("|")})\\b`,
+);
+/**
+ * "A semana do dia 17 nem a do dia 7 de fevereiro": o 17 vem antes do 7, então fevereiro é só
+ * da segunda data. Em "dia 10 e dia 17 de fevereiro" o mês vale para as duas.
+ */
+function mesSoDaSegunda(t: string): number | null {
+  const [, solta, comMes, mes] = SOLTA_ANTES.exec(t) ?? [];
+  const umaVez = t.split(mes).length === 2;
+  return mes && umaVez && Number(solta) > Number(comMes) ? MESES.indexOf(mes) + 1 : null;
+}
+
 /** Lê uma frase só. */
 function ler(frase: string, hoje: string): Dito {
   // "A segunda semana", "minha segunda viagem": aí não é o dia da semana.
@@ -152,7 +188,8 @@ function ler(frase: string, hoje: string): Dito {
   const tem = (r: RegExp) => r.test(t);
   const palavra = (p: string) => new RegExp(`\\b${p}\\b`).test(t);
   const { datas, anos } = lerDatas(t, hoje);
-  const meses = MESES.flatMap((m, i) => (palavra(m) ? [i + 1] : []));
+  const foraDaLista = mesSoDaSegunda(t);
+  const meses = MESES.flatMap((m, i) => (palavra(m) && i + 1 !== foraDaLista ? [i + 1] : []));
   const [ano, mes] = [Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7))];
   const mesRelativo = (n: number) => {
     const total = ano * 12 + mes - 1 + n;

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Ceu } from "@/components/ceu";
 import { Checkin } from "@/components/checkin";
 import { CopiarLocalizador } from "@/components/copiar-localizador";
@@ -36,6 +36,7 @@ import { numeroDoVoo } from "@/lib/trips/visual";
 import { utcToLocal } from "@/lib/trips/time";
 import { CreditForm } from "../../creditos/credit-form";
 import { CreditList } from "../../creditos/credit-list";
+import { NaoVouUsar } from "./nao-vou-usar";
 import { PagoComCredito } from "./pago-com-credito";
 import { PrazoParaDesistir } from "./prazo-para-desistir";
 import { deleteBookingAction, setStatusAction } from "../actions";
@@ -68,7 +69,17 @@ export default function PassagemPage({
 const horaDe = (f: FlightRow) =>
   utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ).slice(11, 16);
 
-function Trecho({ f, nome, now }: { f: FlightRow; nome: string; now: string }) {
+function Trecho({
+  f,
+  nome,
+  now,
+  children,
+}: {
+  f: FlightRow;
+  nome: string;
+  now: string;
+  children?: ReactNode;
+}) {
   const chega = chegada(f);
   const pontos = [f.origin_place, f.destination_place].filter(Boolean).join(" → ");
   const extra = isBus(f.airline)
@@ -82,7 +93,7 @@ function Trecho({ f, nome, now }: { f: FlightRow; nome: string; now: string }) {
       <h3 id={`trecho-${f.id}`} className="text-apagado">
         {nome}, <span className="text-texto-forte">{diaDoTrecho(f, now)}</span>
       </h3>
-      <div className="flex flex-wrap items-center gap-x-4">
+      <div className={`flex flex-wrap items-center gap-x-4 ${f.sem_uso ? "text-texto-medio" : ""}`}>
         <span className="font-placa -ml-0.5 text-6xl leading-none font-bold tracking-tight tabular-nums">
           {horaDe(f)}
         </span>
@@ -98,6 +109,7 @@ function Trecho({ f, nome, now }: { f: FlightRow; nome: string; now: string }) {
       {extra.some(Boolean) ? (
         <p className="text-texto-medio">{extra.filter(Boolean).join(", ")}</p>
       ) : null}
+      {children}
     </section>
   );
 }
@@ -124,7 +136,7 @@ async function Passagem({ params }: { params: Params }) {
   const trechos = [...trip.flights].sort((x, y) => x.departs_at.localeCompare(y.departs_at));
   const nomes = nomesDosTrechos(trechos);
   const now = new Date().toISOString();
-  const proximo = trechos.findIndex((f) => f.departs_at > now);
+  const proximo = trechos.findIndex((f) => f.departs_at > now && !f.sem_uso);
   const onibus = isBus(b.airline);
   // O céu é o do próximo trecho; na passagem que já passou, o do último.
   const capa = trechos[proximo] ?? trechos.at(-1);
@@ -139,7 +151,12 @@ async function Passagem({ params }: { params: Params }) {
       </div>
 
       <section aria-labelledby="resumo" className="bg-superficie overflow-hidden rounded-3xl">
-        {capa ? <Ceu ceu={ceuDe(capa.origin, horaDe(capa))} className="h-36 sm:h-44" /> : null}
+        {capa ? (
+          <Ceu
+            ceu={ceuDe(capa.origin, horaDe(capa))}
+            className={`h-36 sm:h-44 ${capa.sem_uso ? "opacity-50 grayscale" : ""}`}
+          />
+        ) : null}
         <div className="flex flex-col gap-2 p-4 sm:p-5">
           <h2 id="resumo" className="font-placa text-apagado text-lg font-semibold">
             {resumoDaPassagem(b.airline, trechos)}
@@ -154,7 +171,9 @@ async function Passagem({ params }: { params: Params }) {
           ) : null}
           <div className="divide-linha flex flex-col divide-y">
             {trechos.map((f, i) => (
-              <Trecho key={f.id} f={f} nome={nomes[i]} now={now} />
+              <Trecho key={f.id} f={f} nome={nomes[i]} now={now}>
+                {b.status === "active" ? <NaoVouUsar f={f} daPassagem={trechos} now={now} /> : null}
+              </Trecho>
             ))}
           </div>
           <div className="border-linha flex flex-col gap-2 border-t pt-3">

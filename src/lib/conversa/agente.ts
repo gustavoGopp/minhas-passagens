@@ -3,22 +3,23 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 import { mensagemDeErro, type Chamada } from "@/lib/extract/extract";
-import { nota } from "./blocos";
 import { buscarViagens } from "./buscar";
 import { paraOModelo, type Contexto } from "./contexto";
 import { simples } from "./datas-da-frase";
-import { antesQueVale, decidir, TELAS, type Decisao } from "./decidir";
+import { TELAS, type Decisao } from "./decidir";
 import { somarGastos, type ContaDeGastos } from "./gastos";
 import { INSTRUCOES } from "./instrucoes";
 import { ESPERA_POR_PASSO_MS, ESPERA_TOTAL_MS, MAX_CORRECOES, MAX_PASSOS } from "./limites";
 import type { Fala } from "./memoria";
 import { mostrar } from "./mostrar";
+import { pedeRegistro, perguntaOuSupoe } from "./pede-registro";
+import { decidirPedidos } from "./plano";
 import {
   buscaSchema,
-  entendidoSchema,
   gastosSchema,
+  registroSchema,
   respostaSchema,
-  type Entendido,
+  type PedidoDaIA,
   type RespostaDaIA,
 } from "./schema";
 import { conferirPedido, conferirTexto } from "./verdade";
@@ -43,6 +44,9 @@ export type Respondido = (
 const NAO_DEU = "Não consegui responder agora. Tente de novo.";
 const DEMOROU = "A IA demorou para responder. Tente de novo.";
 
+const FALTOU_REGISTRAR =
+  "O app não mostrou essa resposta: a pessoa contou ou pediu algo que se registra. Chame registrar com tudo o que a frase traz, também o que o app não faz (nao_faco).";
+
 const esquema = (s: z.ZodType) => zodOutputFormat(s).schema as Anthropic.Tool["input_schema"];
 export const ESFORCO = "medium";
 export const FORMATO = zodOutputFormat(respostaSchema);
@@ -64,17 +68,15 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
   {
     name: "registrar",
     description:
-      "Registra algo que a pessoa CONTOU que aconteceu, ou uma marcação que ela pediu no app (não viajo, preço-alvo). Nunca para perguntas. O app confere e pede o toque dela.",
-    input_schema: esquema(entendidoSchema),
+      "Leva ao app o que a pessoa CONTOU que aconteceu e o que ela pediu para marcar ou ligar no app. Uma chamada só, com todos os pedidos da frase. Nunca para perguntas. O app confere, monta o cartão e pede o toque dela.",
+    input_schema: esquema(registroSchema),
     strict: true,
   },
 ];
 
 /** "Já comprei para o fim de semana?" pergunta; não conta uma compra. */
-function pareceSoPergunta(frase: string, e: Entendido): boolean {
-  // "Quanto gastei?" nunca conta algo que aconteceu.
-  if (/^(e |ai |ei |oi |entao )*(quanto|quando|quais|qual|que horas|o que)\b/.test(simples(frase)))
-    return true;
+function pareceSoPergunta(frase: string, e: PedidoDaIA): boolean {
+  if (perguntaOuSupoe(frase)) return true;
   if (e.acao !== "comprei" || e.valor !== null || e.localizador) return false;
   const t = simples(frase);
   if (/\?\s*$/.test(t)) return true;
@@ -116,6 +118,8 @@ export async function responder(
     },
   ];
   let correcoes = 0;
+  /** O que falta exigir da IA: o registro que a frase pede. Uma vez só. */
+  let registro: "ela decide" | "exigir" | "exigido" = "ela decide";
   let reprovada: { lida: RespostaDaIA; outraCoisa: boolean } | null = null;
 
   try {
@@ -133,27 +137,27 @@ export async function responder(
           messages: mensagens,
           cache_control: { type: "ephemeral" },
           output_config: { format: FORMATO, effort: ESFORCO },
+          ...(registro === "exigir" ? { tool_choice: { type: "tool", name: "registrar" } } : {}),
         },
         { timeout: Math.min(ESPERA_POR_PASSO_MS, resta) },
       );
       anotarConsumo(chamada, r);
+      if (registro === "exigir") registro = "exigido";
       mensagens.push({ role: "assistant", content: r.content });
 
       if (r.stop_reason === "tool_use") {
         chamada.resultado = "ok";
         const pedidos = r.content.filter((b) => b.type === "tool_use");
         const registros = pedidos.filter((p) => p.name === "registrar");
-        const primeiro = entendidoSchema.safeParse(registros[0]?.input);
-        if (primeiro.success && !pareceSoPergunta(falado.frase, primeiro.data)) {
-          const { acao } = primeiro.data;
-          const decisao = decidir(falado.frase, primeiro.data, c, antesQueVale(falado.antes, acao));
+        const contados = registros
+          .flatMap((p) => registroSchema.safeParse(p.input).data?.pedidos ?? [])
+          .filter((x) => !pareceSoPergunta(falado.frase, x));
+        if (contados.length)
           return {
             ok: true,
-            acao,
-            decisao: registros.length > 1 ? comOutro(decisao) : decisao,
+            ...decidirPedidos(falado.frase, contados, c, falado.antes),
             chamadas,
           };
-        }
         mensagens.push({
           role: "user",
           content: pedidos.map((p) => resultado(p, c, contas)),
@@ -170,6 +174,17 @@ export async function responder(
       const mostrado = mostrar(lida.mostrar, c, contas, falado.frase);
       const doPedido = conferirPedido(falado.frase, lida.texto, mostrado, c);
       const problemas = [...conferirTexto(lida.texto, mostrado, ditas, c.hoje), ...doPedido];
+      // "LATAM às 19h ou Azul às 21h. Qual você cancelou?", com as duas à mostra, já ajuda.
+      const perguntaQual = /\?\s*$/.test(lida.texto) && mostrado.blocos.length > 1;
+      if (
+        registro === "ela decide" &&
+        pedeRegistro(falado.frase) &&
+        (problemas.length || !perguntaQual)
+      ) {
+        registro = "exigir";
+        mensagens.push({ role: "user", content: FALTOU_REGISTRAR });
+        continue;
+      }
       if (!problemas.length)
         return { ok: true, acao: "perguntar", decisao: emDecisao(lida, mostrado), chamadas };
       if (correcoes === MAX_CORRECOES) {
@@ -289,10 +304,4 @@ function emDecisao(r: RespostaDaIA, m: ReturnType<typeof mostrar>): Decisao {
   // Sem cartão e com "?", é uma pergunta: a tela espera a resposta.
   if (!m.blocos.length && texto.endsWith("?")) return { tipo: "pergunta", texto };
   return { tipo: "resposta", texto, blocos: m.blocos, link };
-}
-
-const O_OUTRO = "Uma coisa de cada vez: esta primeiro. Depois me diga a outra.";
-function comOutro(d: Decisao): Decisao {
-  if (d.tipo === "pergunta") return d;
-  return { ...d, blocos: [...(("blocos" in d && d.blocos) || []), nota(O_OUTRO)] } as Decisao;
 }

@@ -35,6 +35,7 @@ import {
 } from "./datas-da-frase";
 import { cancelouQuem, companhiaMudou } from "./companhia";
 import { apontadas, combina } from "./qual-viagem";
+import type { Plano } from "./plano-tipos";
 import type { Entendido, RespostaDaIA } from "./schema";
 
 export interface Link {
@@ -58,7 +59,8 @@ export type Decisao =
   | { tipo: "confirmar-checkin"; texto: string; blocos: Bloco[]; flightId: string }
   | { tipo: "confirmar-compra"; texto: string; blocos: Bloco[]; rascunho: BookingDraft }
   | { tipo: "confirmar-cancelamento"; texto: string; blocos: Bloco[]; bookingId: string }
-  | { tipo: "confirmar-alvo"; texto: string; blocos: Bloco[]; ids: string[]; cents: number };
+  | { tipo: "confirmar-alvo"; texto: string; blocos: Bloco[]; ids: string[]; cents: number }
+  | ({ tipo: "plano"; link?: Link } & Plano);
 
 const pergunta = (texto: string): Decisao => ({ tipo: "pergunta", texto });
 const resposta = (texto: string, extra: { blocos?: Bloco[]; link?: Link } = {}): Decisao => ({
@@ -80,7 +82,7 @@ const QUEM_CANCELOU = "Foi você que cancelou ou foi a companhia?";
 const MAX_REAIS = 100_000;
 
 const valorOk = (v: number) => Number.isFinite(v) && v > 0 && v <= MAX_REAIS;
-const maiuscula = (t: string) => t[0].toUpperCase() + t.slice(1);
+export const maiuscula = (t: string) => t[0].toUpperCase() + t.slice(1);
 const dinheiro = (v: number) => v.toFixed(2).replace(".", ",");
 /**
  * O que foi dito antes ainda vale? Só quando a frase nova segue o mesmo pedido: a data de
@@ -89,7 +91,7 @@ const dinheiro = (v: number) => v.toFixed(2).replace(".", ",");
  */
 export function antesQueVale(
   antes: { frase: string; acao: string } | undefined,
-  acao: Entendido["acao"],
+  acao: string,
 ): string {
   if (!antes) return "";
   if (mesmoAssunto(antes.acao, acao)) return antes.frase;
@@ -156,26 +158,44 @@ function conferirSemana(
   return d.datas.length || d.semana !== null ? "bate" : "sem-data";
 }
 
-function semana(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
+export type Qual = "ida" | "volta";
+/** A semana e os trechos que a pessoa disse, ou a pergunta que falta responder. */
+export function lerSemana(
+  dito: Dito,
+  e: Entendido,
+  c: Contexto,
+):
+  | { duvida: Decisao }
+  | { s: Semana; conferida: "bate" | "em-parte" | "sem-data"; daIA: Qual | null; quais: Qual[] } {
   if (!c.semanas)
-    return resposta("Para isso eu preciso dos monitores de preço de toda semana, ida e volta.", {
-      link: { href: "/app/monitor/novo", nome: "Novo monitor" },
-    });
+    return {
+      duvida: resposta("Para isso eu preciso dos monitores de preço de toda semana, ida e volta.", {
+        link: { href: "/app/monitor/novo", nome: "Novo monitor" },
+      }),
+    };
   const s = doCodigo("s", e.semana, c.semanas);
-  if (!s) return pergunta("Em qual semana? Diga um dia dela, como “semana do dia 14/01”.");
+  if (!s)
+    return {
+      duvida: pergunta("Em qual semana? Diga um dia dela, como “semana do dia 14/01”."),
+    };
   const conferida = conferirSemana(dito, s, c);
   if (conferida === "nao-bate")
-    return pergunta("Fiquei em dúvida. Diga uma semana de cada vez, com o dia e o mês.");
-  const nome = `semana de ${ddmm(s.inicio)} a ${ddmm(s.fim)}`;
-  const todas: ["ida" | "volta", Perna | null][] = [
-    ["ida", s.ida],
-    ["volta", s.volta],
-  ];
+    return {
+      duvida: pergunta("Fiquei em dúvida. Diga uma semana de cada vez, com o dia e o mês."),
+    };
   // Ida ou volta: vale a palavra da pessoa; sem ela, a da IA.
   const daIA = e.trechos === "ida" || e.trechos === "volta" ? e.trechos : null;
-  const ditoPorVerbo = falaEmVoltar(tudo) ? "volta" : null;
   const qual = dito.sentido ?? daIA;
-  const pernas = todas.filter(([q]) => !qual || qual === q);
+  return { s, conferida, daIA, quais: qual ? [qual] : ["ida", "volta"] };
+}
+
+function semana(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
+  const lida = lerSemana(dito, e, c);
+  if ("duvida" in lida) return lida.duvida;
+  const { s, conferida, daIA, quais } = lida;
+  const nome = `semana de ${ddmm(s.inicio)} a ${ddmm(s.fim)}`;
+  const ditoPorVerbo = falaEmVoltar(tudo) ? "volta" : null;
+  const pernas = quais.map((q): [Qual, Perna | null] => [q, s[q]]);
   const certeza =
     conferida === "bate" &&
     dito.datas.length <= 1 &&
@@ -186,18 +206,18 @@ function semana(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
     const marcadas = pernas.flatMap(([q, p]) => (p?.tipo === "sem-viagem" ? [{ q, p }] : []));
     if (!marcadas.length) return resposta(`Nada a desfazer na ${nome}: não estava marcada.`);
     const ids = [...new Set(marcadas.flatMap(({ p }) => p.marcas))];
-    const quais = marcadas.map(({ q }) => q).join(" e a ");
+    const juntas = marcadas.map(({ q }) => q).join(" e a ");
     return certeza
       ? {
           tipo: "desmarcar",
           ids,
-          texto: `Desmarquei a ${quais} da ${nome}. Volto a cobrar e a avisar preço.`,
+          texto: `Desmarquei a ${juntas} da ${nome}. Volto a cobrar e a avisar preço.`,
         }
       : {
           tipo: "confirmar-desmarcar",
           ids,
           texto: `Tirar o “Não viajo” da ${nome}?`,
-          blocos: [nota(`Volto a cobrar e a avisar preço da ${quais}.`)],
+          blocos: [nota(`Volto a cobrar e a avisar preço da ${juntas}.`)],
         };
   }
 

@@ -114,7 +114,7 @@ async function deliverNew(
     .eq("user_id", userId)
     .in(
       "event_key",
-      events.map((e) => e.key),
+      events.flatMap((e) => [e.key, ...(e.jaDito ?? [])]),
     );
   // Sem saber o que já foi enviado, não envia nada (evita repetir tudo).
   if (error) throw new Error(`notification_log: ${error.message}`);
@@ -137,6 +137,7 @@ async function deliverNew(
     seen.add(e.key);
     const before = prev.get(e.key);
     if (retryDecision(before, now) !== "attempt") continue;
+    if (e.jaDito?.some((k) => prev.get(k)?.status === "sent")) continue;
     if (quiet && !e.urgent) {
       deferred++;
       continue; // tenta de novo depois da janela silenciosa
