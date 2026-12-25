@@ -9,6 +9,7 @@ import { airlineName, DURACAO_DO_ONIBUS_MIN, isBus } from "@/lib/trips/airlines"
 import { checkinRule } from "@/lib/trips/checkin";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { chegada, diaDoTrecho } from "@/lib/trips/passagem";
+import { emUso } from "@/lib/trips/sem-uso";
 import { localToUtc, utcToLocal } from "@/lib/trips/time";
 import { numeroDoVoo } from "@/lib/trips/visual";
 import type { VooDoDia } from "./capa";
@@ -121,7 +122,7 @@ export function voosDoDia(input: {
   now: string;
 }): VooDoDia[] {
   const ativas = new Map(input.bookings.filter((b) => b.status === "active").map((b) => [b.id, b]));
-  const ativos = input.flights.filter((f) => ativas.has(f.booking_id));
+  const ativos = input.flights.filter((f) => ativas.has(f.booking_id) && emUso(f));
   const agora = Date.parse(input.now);
   // Sem chegada, o mais longo é o ônibus: o passado sai antes das contas de fuso.
   const folga = DURACAO_DO_ONIBUS_MIN * 60_000 + HORA_MS;

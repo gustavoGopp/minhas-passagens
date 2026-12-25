@@ -167,6 +167,8 @@ export interface FlightRow {
   ignore_missing_leg?: boolean;
   /** "Volto por outro meio": silencia o aviso de volta não comprada depois deste voo. */
   ignore_missing_return?: boolean;
+  /** "Comprei, mas não vou usar" (./sem-uso.ts); vazio: vai usar. */
+  sem_uso?: "nao_viajo" | "outro_jeito" | null;
 }
 
 export function draftFromRows(b: BookingRow, flights: FlightRow[]): BookingDraft {

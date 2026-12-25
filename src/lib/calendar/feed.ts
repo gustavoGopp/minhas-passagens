@@ -9,6 +9,7 @@
 import "server-only";
 import { registrarFalha } from "@/lib/falhas";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { semUsoSchema } from "@/lib/trips/sem-uso";
 import { buildCalendar, FEED_PAST_DAYS } from "./ics";
 import { deveMarcarLeitura, hashFeedToken, newFeedToken, parseFeedParam } from "./link";
 
@@ -59,7 +60,7 @@ export async function carregarCalendario(
     admin
       .from("flights")
       .select(
-        "id, booking_id, airline, flight_number, origin, destination, departs_at, arrives_at, updated_at",
+        "id, booking_id, airline, flight_number, origin, destination, departs_at, arrives_at, updated_at, sem_uso",
       )
       .eq("user_id", feed.user_id)
       .gte("departs_at", since)
@@ -72,7 +73,10 @@ export async function carregarCalendario(
   return {
     status: 200,
     body: buildCalendar({
-      flights: flights.data ?? [],
+      flights: (flights.data ?? []).map((f) => ({
+        ...f,
+        sem_uso: semUsoSchema.nullable().parse(f.sem_uso),
+      })),
       bookings: (bookings.data ?? []).filter(
         (b): b is typeof b & { status: "active" | "cancelled" | "rebooked" } =>
           b.status === "active" || b.status === "cancelled" || b.status === "rebooked",

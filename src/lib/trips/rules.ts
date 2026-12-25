@@ -2,6 +2,7 @@ import { airportTimeZone, findAirport } from "@/lib/airports";
 import { DURACAO_DO_ONIBUS_MIN, isBus } from "./airlines";
 import { checkinState } from "./checkin";
 import type { BookingRow, FlightRow } from "./draft";
+import { emUso } from "./sem-uso";
 import { utcToLocal } from "./time";
 
 export type AlertType =
@@ -64,17 +65,18 @@ const arrival = (f: FlightRow) =>
     ? Date.parse(f.arrives_at)
     : Date.parse(f.departs_at) + (isBus(f.airline) ? DEFAULT_BUS_DURATION : DEFAULT_DURATION);
 const route = (f: FlightRow) => `${f.origin}→${f.destination}`;
+const cidade = (iata: string) => findAirport(iata)?.city ?? iata;
 const localDay = (f: FlightRow) =>
   utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? "America/Sao_Paulo").slice(0, 10);
 const brDate = (iso: string) => iso.split("-").reverse().join("/");
 
-/** Trechos de reservas ativas, em ordem de partida. */
+/** Trechos de reservas ativas que a pessoa vai usar, em ordem de partida. */
 export function activeFlights(
   flights: FlightRow[],
   bookings: Map<string, Pick<BookingRow, "status">>,
 ): FlightRow[] {
   return flights
-    .filter((f) => bookings.get(f.booking_id)?.status === "active")
+    .filter((f) => bookings.get(f.booking_id)?.status === "active" && emUso(f))
     .sort((a, b) => a.departs_at.localeCompare(b.departs_at));
 }
 
@@ -129,8 +131,24 @@ function avisosDeCheckin(flights: FlightRow[], nowIso: string): TripAlert[] {
   });
 }
 
+/**
+ * O trecho que liga as duas cidades, neste intervalo, foi comprado e a pessoa não vai fazê-lo:
+ * ela sabe que ele falta.
+ */
+const deixouDeFazer = (
+  parados: FlightRow[],
+  t: { de: string; para: string; desde: string; ate?: string },
+) =>
+  parados.some(
+    (f) =>
+      cidade(f.origin) === cidade(t.de) &&
+      cidade(f.destination) === cidade(t.para) &&
+      f.departs_at >= t.desde &&
+      (!t.ate || f.departs_at <= t.ate),
+  );
+
 /** Pares consecutivos: sobreposição, conexão curta e trecho faltando. */
-function avisosDePares(flights: FlightRow[], now: number): TripAlert[] {
+function avisosDePares(flights: FlightRow[], parados: FlightRow[], now: number): TripAlert[] {
   const alerts: TripAlert[] = [];
   for (let i = 1; i < flights.length; i++) {
     const a = flights[i - 1];
@@ -171,7 +189,17 @@ function avisosDePares(flights: FlightRow[], now: number): TripAlert[] {
         ...par,
       });
     }
-    if (a.destination !== b.origin && !b.ignore_missing_leg && gap <= MISSING_LEG_WINDOW) {
+    if (
+      a.destination !== b.origin &&
+      !b.ignore_missing_leg &&
+      gap <= MISSING_LEG_WINDOW &&
+      !deixouDeFazer(parados, {
+        de: a.destination,
+        para: b.origin,
+        desde: a.departs_at,
+        ate: b.departs_at,
+      })
+    ) {
       alerts.push({
         key: `missing:${a.id}:${b.id}`,
         type: "missing_leg",
@@ -190,7 +218,12 @@ function avisosDePares(flights: FlightRow[], now: number): TripAlert[] {
  * o próximo sai de outra cidade, sem ir para casa, mais de 30 dias depois (issue 121). Até 30 dias, quem
  * avisa é "Trecho faltando".
  */
-function avisosDeVolta(flights: FlightRow[], now: number, homeCity?: string | null): TripAlert[] {
+function avisosDeVolta(
+  flights: FlightRow[],
+  parados: FlightRow[],
+  now: number,
+  homeCity?: string | null,
+): TripAlert[] {
   if (!homeCity) return [];
   return flights.flatMap((ida, i): TripAlert[] => {
     const cidade = findAirport(ida.destination)?.city;
@@ -206,6 +239,14 @@ function avisosDeVolta(flights: FlightRow[], now: number, homeCity?: string | nu
         Date.parse(proximo.departs_at) - arrival(ida) <= MISSING_LEG_WINDOW)
     )
       return [];
+    const parada = parados.some(
+      (f) =>
+        findAirport(f.origin)?.city === cidade &&
+        findAirport(f.destination)?.city === homeCity &&
+        f.departs_at >= ida.departs_at &&
+        (!proximo || f.departs_at <= proximo.departs_at),
+    );
+    if (parada) return [];
     return [
       {
         key: `return:${ida.id}`,
@@ -335,10 +376,13 @@ export function computeAlerts(input: {
   const now = Date.parse(input.now);
   const flights = activeFlights(input.flights, bookings);
   const trechos = semRepetirPassageiro(flights);
+  const parados = input.flights.filter(
+    (f) => f.sem_uso === "nao_viajo" && bookings.get(f.booking_id)?.status === "active",
+  );
   const alerts = [
     ...avisosDeCheckin(flights, input.now),
-    ...avisosDePares(trechos, now),
-    ...avisosDeVolta(trechos, now, input.homeCity),
+    ...avisosDePares(trechos, parados, now),
+    ...avisosDeVolta(trechos, parados, now, input.homeCity),
     ...avisosDeData(flights, bookings, now),
     ...avisosDeRepetida(flights, bookings, now),
     ...avisosDeCredito(input.credits ?? [], input.now),

@@ -192,7 +192,8 @@ export async function mudancasPendentes(
 ): Promise<MudancaDeVoo[]> {
   const candidates = await pendentes(client, userId);
   if (!candidates.length && !(await importouAgora(client, userId, now))) return [];
-  return (await decidir(client, userId, candidates, viagens, now)).mudancas;
+  const { mudancas } = await decidir(client, userId, candidates, viagens, now);
+  return mudancas.filter((m) => !m.calada);
 }
 
 const desde = (dias: number, now: string) =>
@@ -239,7 +240,7 @@ export async function avisosDoGmail(
       avisos.set(userId, [
         ...mudancas
           // A compra já importada não tem e-mail por conferir; o prazo dela é de 24 horas.
-          .filter((m) => m.expira || m.emails.some((id) => depoisDe(id, inicio)))
+          .filter((m) => !m.calada && (m.expira || m.emails.some((id) => depoisDe(id, inicio))))
           .map(eventoDaMudanca),
         ...daPessoa.flatMap((l) => {
           const n = novas.filter((id) => depoisDe(id, String(l.created_at))).length;

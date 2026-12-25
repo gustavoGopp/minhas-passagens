@@ -16,7 +16,7 @@ import { checkinState } from "@/lib/trips/checkin";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import type { MonthLine } from "@/lib/trips/reports";
 import type { TripAlert } from "@/lib/trips/rules";
-import { upcomingFlights } from "@/lib/trips/summary";
+import { naoTerminados } from "@/lib/trips/summary";
 import { utcToLocal } from "@/lib/trips/time";
 
 export type MonitorDaConversa = Pick<
@@ -71,7 +71,7 @@ export function montarContexto(p: {
 }): Contexto {
   const passagens = new Map(p.bookings.map((b) => [b.id, b]));
   const agora = Date.parse(p.now);
-  const viagens = upcomingFlights(p.flights, passagens, p.now);
+  const viagens = naoTerminados(p.flights, passagens, p.now);
   const passou = p.flights.filter((f) => Date.parse(f.departs_at) < Date.parse(p.now));
   const hoje = utcToLocal(p.now, p.timeZone).slice(0, 10);
   const pelaFrente = viagens.slice(0, MAX_VIAGENS);
@@ -161,6 +161,7 @@ export const SITUACAO: Record<Perna["tipo"], string> = {
   comprada: "comprada",
   falta: "falta comprar",
   "outro-meio": "vai por outro meio",
+  "sem-uso": "comprada, mas ela não vai usar",
   "sem-viagem": "marcada como não viajo",
   feriado: "feriado, não precisa",
   passou: "já passou",

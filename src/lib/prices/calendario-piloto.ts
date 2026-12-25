@@ -32,6 +32,7 @@ import { regraGravadaSchema } from "./linha";
 import { consultarSaldo } from "./providers/serpapi";
 import { buscarCalendario, type LeituraDoCalendario } from "./providers/serpapi-calendario";
 import type { FetchLike } from "./providers/types";
+import { semUsoSchema } from "@/lib/trips/sem-uso";
 import { datasResolvidas, voosNoTrecho, type VooNoTrecho } from "./resolvidas";
 import { expandRule } from "./rule";
 import type { MonitorConfig, Target } from "./types";
@@ -100,6 +101,7 @@ const trechoSchema = z.object({
   destination: z.string(),
   departs_at: z.string(),
   arrives_at: z.string().nullable(),
+  sem_uso: semUsoSchema.nullable(),
   bookings: z.object({ status: z.string() }),
 });
 const COLUNAS = "id, monitor_id, round_date, range_start, range_end, requests, error, fields";
@@ -239,7 +241,7 @@ async function voosNaRota(ctx: Contexto): Promise<VooNoTrecho[]> {
   const faixa = faixaDasDatas(ctx.today);
   const { data, error } = await ctx.client
     .from("flights")
-    .select("airline, origin, destination, departs_at, arrives_at, bookings!inner(status)")
+    .select("airline, origin, destination, departs_at, arrives_at, sem_uso, bookings!inner(status)")
     .eq("user_id", ctx.monitor.user_id)
     // Um dia de folga em cada ponta: o dia do voo é o local do aeroporto, não o de UTC.
     .gte("departs_at", `${addDays(faixa.inicio, -1)}T00:00:00Z`)

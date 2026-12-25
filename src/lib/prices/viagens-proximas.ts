@@ -5,6 +5,7 @@
  */
 import { addDays, diffDays } from "@/lib/holidays/dates";
 import { isBus } from "@/lib/trips/airlines";
+import { emUso } from "@/lib/trips/sem-uso";
 import { CAL_DE_DIAS, type TrechoDaPessoa } from "./calendario";
 import { diaDaPartida, voosNoTrecho } from "./resolvidas";
 
@@ -38,7 +39,7 @@ const chave = (r: Rota, date: string) => `${r.origin.trim()}|${r.destination.tri
 /** O dia do ônibus e o seguinte (o noturno chega de manhã), se não há avião para a viagem. */
 export function viagensDeOnibus(trechos: TrechoDaPessoa[]): ViagemProxima[] {
   return trechos
-    .filter((t) => isBus(t.airline) && t.status === "active")
+    .filter((t) => isBus(t.airline) && t.status === "active" && emUso(t))
     .flatMap((t) => {
       const rota = { origin: t.origin.trim(), destination: t.destination.trim() };
       const dia = diaDaPartida({ ...t, ...rota });

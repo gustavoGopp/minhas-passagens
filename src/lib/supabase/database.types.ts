@@ -294,6 +294,7 @@ export type Database = {
           origin: string;
           origin_place: string | null;
           passenger: string | null;
+          sem_uso: string | null;
           updated_at: string;
           user_id: string;
         };
@@ -314,6 +315,7 @@ export type Database = {
           origin: string;
           origin_place?: string | null;
           passenger?: string | null;
+          sem_uso?: string | null;
           updated_at?: string;
           user_id: string;
         };
@@ -333,6 +335,7 @@ export type Database = {
           origin?: string;
           origin_place?: string | null;
           passenger?: string | null;
+          sem_uso?: string | null;
           updated_at?: string;
           user_id?: string;
         };

@@ -1,6 +1,7 @@
 import { airportTimeZone } from "@/lib/airports";
 import { addDays, diffDays } from "@/lib/holidays/dates";
 import { isBus } from "@/lib/trips/airlines";
+import type { SemUso } from "@/lib/trips/sem-uso";
 import { utcToLocal } from "@/lib/trips/time";
 
 // Busca do Google de 2 a 5 meses à frente (regra aprovada pelo dono em 04/12): contas
@@ -66,7 +67,16 @@ export interface TrechoDaPessoa {
   departs_at: string;
   arrives_at?: string | null;
   status: string;
+  /** "Comprei, mas não vou usar" (src/lib/trips/sem-uso.ts). */
+  sem_uso?: SemUso | null;
 }
+
+/**
+ * A passagem tira o trecho dos avisos de preço? O voo, sim, a não ser que a pessoa vá de
+ * outro jeito; o ônibus, só quando ela não vai viajar.
+ */
+export const resolveOTrecho = (t: TrechoDaPessoa) =>
+  t.status === "active" && (t.sem_uso ? t.sem_uso === "nao_viajo" : !isBus(t.airline));
 
 /** Dias (locais do aeroporto de origem) em que a pessoa já tem voo ativo neste trecho. */
 export function datasComVoo(
@@ -75,7 +85,7 @@ export function datasComVoo(
 ): Set<string> {
   const datas = new Set<string>();
   for (const t of trechos) {
-    if (isBus(t.airline) || t.status !== "active") continue;
+    if (!resolveOTrecho(t)) continue;
     if (t.origin.trim() !== rota.origin.trim()) continue;
     if (t.destination.trim() !== rota.destination.trim()) continue;
     const tz = airportTimeZone(t.origin.trim()) ?? "America/Sao_Paulo";

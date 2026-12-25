@@ -7,6 +7,7 @@
  */
 import { findAirport } from "@/lib/airports";
 import { airlineName, DURACAO_DO_ONIBUS_MIN, isBus } from "@/lib/trips/airlines";
+import { emUso, type SemUso } from "@/lib/trips/sem-uso";
 
 export interface FeedBooking {
   id: string;
@@ -23,6 +24,7 @@ export interface FeedFlight {
   departs_at: string;
   arrives_at: string | null;
   updated_at?: string | null;
+  sem_uso?: SemUso | null;
 }
 
 /** Voos passados que ainda entram no calendário. */
@@ -95,7 +97,7 @@ export function feedFlights(
   const active = new Set(bookings.filter((b) => b.status === "active").map((b) => b.id));
   const since = Date.parse(nowIso) - FEED_PAST_DAYS * 86_400_000;
   return flights
-    .filter((f) => active.has(f.booking_id) && Date.parse(f.departs_at) >= since)
+    .filter((f) => active.has(f.booking_id) && emUso(f) && Date.parse(f.departs_at) >= since)
     .sort((a, b) => a.departs_at.localeCompare(b.departs_at));
 }
 

@@ -2,13 +2,14 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { planLegChanges, type BookingRow, type FlightRow, type rowsFromDraft } from "./draft";
+import type { SemUso } from "./sem-uso";
 
 type Rows = ReturnType<typeof rowsFromDraft>;
 
 const BOOKING_COLS =
   "id, locator, airline, seller, channel, amount_cents, currency, miles, taxes_cents, purchased_on, tag, status, source, notes";
 const FLIGHT_COLS =
-  "id, booking_id, airline, flight_number, origin, destination, origin_place, destination_place, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return";
+  "id, booking_id, airline, flight_number, origin, destination, origin_place, destination_place, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return, sem_uso";
 
 export async function listTrips(
   userId: string,
@@ -153,6 +154,37 @@ export async function setCheckin(userId: string, flightId: string, done: boolean
     .eq("id", flightId)
     .eq("user_id", userId);
   if (error) throw new Error(`Falha ao marcar check-in: ${error.message}`);
+}
+
+/**
+ * "Não vou usar" (./sem-uso.ts), ou `null` para "Vou usar, sim". Vale para todos os
+ * passageiros do mesmo voo na mesma passagem. Só trecho que ainda não saiu; devolve os
+ * trechos gravados, vazio se nenhum.
+ */
+export async function setSemUso(
+  userId: string,
+  flightId: string,
+  value: SemUso | null,
+): Promise<string[]> {
+  const supabase = await createSupabaseServerClient();
+  const lido = await supabase
+    .from("flights")
+    .select("booking_id, origin, destination, departs_at")
+    .eq("id", flightId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (lido.error) throw new Error(`Falha ao ler o trecho: ${lido.error.message}`);
+  if (!lido.data) return [];
+  const { booking_id, origin, destination, departs_at } = lido.data;
+  const { data, error } = await supabase
+    .from("flights")
+    .update({ sem_uso: value })
+    .eq("user_id", userId)
+    .match({ booking_id, origin, destination, departs_at })
+    .gt("departs_at", new Date().toISOString())
+    .select("id");
+  if (error) throw new Error(`Falha ao atualizar o trecho: ${error.message}`);
+  return (data ?? []).map((f) => String(f.id));
 }
 
 /** "Volto por outro meio": silencia o aviso de volta não comprada depois deste voo. */

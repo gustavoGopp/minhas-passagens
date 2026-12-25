@@ -75,6 +75,8 @@ export type Perna =
     }
   /** A pessoa disse "Não viajo"; `marcas` é o que apagar para desfazer. */
   | { tipo: "sem-viagem"; marcas: string[] }
+  /** Comprada, mas a pessoa não vai fazer a viagem (src/lib/trips/sem-uso.ts). */
+  | { tipo: "sem-uso"; voo: FlightRow }
   /** Semana quase toda de feriado (src/lib/semanas/trabalho.ts): não precisa comprar. */
   | { tipo: "feriado" }
   /** Os dias do trecho passaram sem compra. */
@@ -192,7 +194,10 @@ function pernaFaltando(
 const viva = (p: Perna | null, datas: string[], hoje: string) =>
   p?.tipo === "falta" ||
   (p?.tipo === "comprada" && !p.passou) ||
-  ((p?.tipo === "outro-meio" || p?.tipo === "feriado" || p?.tipo === "sem-viagem") &&
+  ((p?.tipo === "outro-meio" ||
+    p?.tipo === "feriado" ||
+    p?.tipo === "sem-viagem" ||
+    p?.tipo === "sem-uso") &&
     datas.some((d) => d >= hoje));
 
 export function proximasSemanas(input: {
@@ -212,11 +217,19 @@ export function proximasSemanas(input: {
   const voos = semRepetirPassageiro(
     activeFlights(input.flights, new Map(input.bookings.map((b) => [b.id, b]))),
   );
+  const ativas = new Set(input.bookings.flatMap((b) => (b.status === "active" ? [b.id] : [])));
+  const parados = semRepetirPassageiro(
+    input.flights.filter((f) => f.sem_uso === "nao_viajo" && ativas.has(f.booking_id)),
+  );
   const passou = (f: FlightRow) => Date.parse(f.departs_at) <= Date.parse(agora.iso);
   const seguinte = (f: FlightRow | undefined) => f && voos[voos.indexOf(f) + 1];
 
   const idas = voosDoSentido(rotina.ida, voos);
   const voltas = voosDoSentido(rotina.volta, voos);
+  const semUso = {
+    ida: voosDoSentido(rotina.ida, parados),
+    volta: voosDoSentido(rotina.volta, parados),
+  };
   // Na semana com duas idas, a ida é a primeira; com duas voltas, a volta é a última.
   const usados = new Set([
     ...[...idas.values()].map((l) => l[0].id),
@@ -241,6 +254,8 @@ export function proximasSemanas(input: {
     ): Perna | null => {
       if (!s) return null;
       if (f) return { tipo: "comprada", voo: f, passou: passou(f) };
+      const parado = semUso[qual].get(datas[0])?.[0];
+      if (parado) return { tipo: "sem-uso", voo: parado };
       if (outroMeio) return { tipo: "outro-meio" };
       const { marcas, soltar } = marcado(qual, datas[0]);
       if (marcas.length) return { tipo: "sem-viagem", marcas };

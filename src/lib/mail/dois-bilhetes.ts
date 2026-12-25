@@ -16,6 +16,7 @@ import {
   type LegDraft,
 } from "@/lib/trips/draft";
 import { parseMoney } from "@/lib/trips/money";
+import { emUso } from "@/lib/trips/sem-uso";
 import { formatMoney } from "@/lib/trips/summary";
 import { localDateTimeProblem, localToUtc } from "@/lib/trips/time";
 import type { Candidate, CandidateDecision } from "./dedupe";
@@ -152,7 +153,7 @@ export function doisBilhetes(input: {
     .map((b): Compra => ({
       draft: draftFromRows(
         b,
-        input.flights.filter((f) => f.booking_id === b.id),
+        input.flights.filter((f) => f.booking_id === b.id && emUso(f)),
       ),
       emails: [],
     }));

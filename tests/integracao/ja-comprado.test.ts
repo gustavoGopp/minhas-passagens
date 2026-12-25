@@ -143,6 +143,19 @@ describe("tabela 2: avisos de preço do que já foi comprado", () => {
     expect(await datasAvisadas(volta)).toEqual(["2027-03-04", "2027-03-05"]);
   });
 
+  it("“não vou usar” (25/12): não viaja cala até o ônibus; vai de outro jeito volta a avisar", async () => {
+    const id = await pessoa();
+    const ida = await monitor(id, "SDU", "CGH", [0, 1]);
+    await comprou(id, "2027-03-08T10:00:00Z", { airline: "BUS", sem_uso: "nao_viajo" });
+    await ciclo();
+    expect(await datasAvisadas(ida)).toEqual([]);
+    const outra = await pessoa();
+    const daOutra = await monitor(outra, "SDU", "CGH", [0, 1]);
+    await comprou(outra, "2027-03-08T10:00:00Z", { sem_uso: "outro_jeito" });
+    await ciclo();
+    expect(await datasAvisadas(daOutra)).toEqual(["2027-03-07", "2027-03-08"]);
+  });
+
   it("linhas 4 e 5: ônibus e passagem cancelada não calam o aviso", async () => {
     const id = await pessoa();
     const ida = await monitor(id, "SDU", "CGH", [0, 1]);

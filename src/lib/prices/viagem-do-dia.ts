@@ -10,6 +10,7 @@ import { lerMarcas } from "@/lib/semanas/sem-viagem-repo";
 import { proximasSemanas, rotinaDe } from "@/lib/semanas/semanas";
 import { exigir } from "@/lib/supabase/exigir";
 import { A_ESPERA, CAL_DE_DIAS, TABELA_DO_GOOGLE } from "./calendario";
+import { emUso } from "@/lib/trips/sem-uso";
 import { expandRule } from "./rule";
 import type { MonitorRule } from "./types";
 import {
@@ -88,7 +89,7 @@ async function viagensDaPessoa(e: Entrada, ativos: MonitorDaViagem[]): Promise<V
   );
   // Semana marcada "Não viajo" não é olhada, nem com ônibus comprado.
   return [...onibus, ...faltam].filter((v) => {
-    const fora = datasSemViagem({ rotina, voos: flights, marcas, rota: v });
+    const fora = datasSemViagem({ rotina, voos: flights.filter(emUso), marcas, rota: v });
     return !v.datas.some((d) => fora.has(d));
   });
 }
