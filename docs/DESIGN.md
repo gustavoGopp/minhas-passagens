@@ -105,7 +105,7 @@ Por último, "Configuração: 2 de 5 passos", com a barra de passos, enquanto fa
 
 ## Comprar
 
-`/app/comprar` (`comprar/page.tsx`, `comprar/abrir.tsx`; endereço em `src/lib/comprar/link.ts`): o voo num bloco com a janela e a hora; embaixo, o preço de agora em número grande, "Subiu: era R$ 240 quando o app viu." e um botão cheio, "Abrir a compra na Gol ↗". Quando o voo não abre direto, diz por quê antes e oferece "Ver os voos do dia ↗". A conferência gasta uma busca, por isso só sai com a tela aberta, nunca no carregamento adiantado. O app nunca compra.
+`/app/comprar` (`comprar/page.tsx`, `comprar/abrir.tsx`; endereço em `src/lib/comprar/link.ts`): o voo num bloco com a janela e a hora; embaixo, o preço de agora em número grande, "Subiu: era R$ 240 quando o app viu." e um botão cheio, "Abrir a compra na Gol ↗". Quando o voo não abre direto, diz por quê antes e oferece "Ver os voos do dia ↗". Embaixo, só quando uma agência custa pelo menos R$ 30 a menos que a companhia, o bloco "Mais barato em agência": nome, preço, "R$ 108 a menos que na Azul", o aviso do Pix e do reembolso e um botão azul-claro; a 123 Milhas e a MaxMilhas levam "Risco: em recuperação judicial" (ícone e palavra). A conferência gasta uma busca, por isso só sai com a tela aberta, nunca no carregamento adiantado. O app nunca compra.
 
 ## Compras da semana
 

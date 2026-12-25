@@ -35,6 +35,7 @@ import {
   type Semana,
   type Sentido,
 } from "./semanas";
+import { voltaAtrasada, type VoltaAtrasada } from "./volta-atrasada";
 
 const DIA_MS = 86_400_000;
 /** Teto de linhas por leitura (o mesmo da API do Supabase). */
@@ -163,21 +164,23 @@ function cabeNoMonitor(m: Sentido["monitores"][number], o: Observacao, time: str
   );
 }
 
-/** As próximas semanas da pessoa, para as telas; null se não há rotina (sem monitor semanal). */
-export async function semanasDaPessoa(
+interface DaPessoa {
+  userId: string;
+  monitores: MonitorDaRotina[];
+  bookings: BookingRow[];
+  flights: FlightRow[];
+  holidays: HolidayEvent[];
+  homeCity: string | null;
+  timeZone: string;
+  now: string;
+  quantas: number;
+}
+
+/** As próximas semanas e a volta que passou sem compra; null se não há rotina. */
+export async function semanasEVolta(
   client: SupabaseClient,
-  p: {
-    userId: string;
-    monitores: MonitorDaRotina[];
-    bookings: BookingRow[];
-    flights: FlightRow[];
-    holidays: HolidayEvent[];
-    homeCity: string | null;
-    timeZone: string;
-    now: string;
-    quantas: number;
-  },
-): Promise<Semana[] | null> {
+  p: DaPessoa,
+): Promise<{ semanas: Semana[]; volta: VoltaAtrasada | null } | null> {
   const rotina = rotinaDe(p.monitores, p.homeCity);
   if (!rotina) return null;
   const ate = addDays(p.now.slice(0, 10), (p.quantas + 1) * 7);
@@ -185,7 +188,18 @@ export async function semanasDaPessoa(
     precosVistos(client, p.userId, rotina, p.now, ate),
     lerMarcas(client, p.userId),
   ]);
-  return proximasSemanas({ ...p, rotina, precos, marcas });
+  return {
+    semanas: proximasSemanas({ ...p, rotina, precos, marcas }),
+    volta: voltaAtrasada({ ...p, rotina, marcas }),
+  };
+}
+
+/** As próximas semanas da pessoa, para as telas; null se não há rotina (sem monitor semanal). */
+export async function semanasDaPessoa(
+  client: SupabaseClient,
+  p: DaPessoa,
+): Promise<Semana[] | null> {
+  return (await semanasEVolta(client, p))?.semanas ?? null;
 }
 
 /** As compras da semana, para a tela e a linha do Início; null se não há rotina. */

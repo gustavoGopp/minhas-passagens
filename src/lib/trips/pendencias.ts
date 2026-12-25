@@ -47,7 +47,7 @@ export function noInicio(linhas: LinhaPendencia[]): {
 }
 
 /** Nova passagem já com a rota ("Adicionar trecho"); sem destino seguro, só a origem. */
-const novaComRota = (de: string, para: string | null) =>
+export const novaComRota = (de: string, para: string | null) =>
   `/app/passagens/nova?de=${encodeURIComponent(de)}${para ? `&para=${encodeURIComponent(para)}` : ""}`;
 
 /**

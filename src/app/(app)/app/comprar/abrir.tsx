@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { bloco, button } from "@/components/ui";
+import { bloco, button, Estado } from "@/components/ui";
 import type { CompraAberta } from "@/lib/comprar/abrir";
 import { precoMudou } from "@/lib/comprar/mudou";
+import { emRecuperacaoJudicial } from "@/lib/comprar/risco";
 import { reaisCurtos } from "@/lib/prices/lista";
 import { abrirCompraAction } from "./actions";
 
@@ -40,38 +41,101 @@ export function AbrirCompra({
       .catch(() => setAchado({ tipo: "falhou" }));
   }, [params]);
 
+  const agencias = achado?.tipo === "achou" ? achado.agencias : [];
   return (
-    <section aria-live="polite" aria-busy={!achado} className={`${bloco} flex flex-col gap-3`}>
-      {!achado ? (
-        <p className="text-texto-medio">Conferindo o preço de agora…</p>
-      ) : achado.tipo === "achou" ? (
-        <Achou opcao={achado.opcao} visto={visto} companhia={companhia} />
-      ) : (
-        <>
-          <p className="text-texto-forte">{SEM_COMPRA[achado.tipo]}</p>
-          <p className="text-apagado text-sm">
-            Dá para abrir a busca do dia no Google e escolher o voo lá. O app viu este por{" "}
-            {reaisCurtos(visto)}; o preço pode ter mudado.
-          </p>
-          <a href={buscaDoDia} target="_blank" rel="noopener noreferrer" className={button.primary}>
-            Ver os voos do dia <span aria-hidden="true">↗</span>
-            <span className="sr-only"> (abre em nova aba)</span>
-          </a>
-        </>
-      )}
+    <div aria-live="polite" className="flex flex-col gap-6">
+      <section aria-busy={!achado} className={`${bloco} flex flex-col gap-3`}>
+        {!achado ? (
+          <p className="text-texto-medio">Conferindo o preço de agora…</p>
+        ) : achado.tipo === "achou" ? (
+          <Achou opcao={achado.opcao} visto={visto} companhia={companhia} />
+        ) : (
+          <>
+            <p className="text-texto-forte">{SEM_COMPRA[achado.tipo]}</p>
+            <p className="text-apagado text-sm">
+              Dá para abrir a busca do dia no Google e escolher o voo lá. O app viu este por{" "}
+              {reaisCurtos(visto)}; o preço pode ter mudado.
+            </p>
+            <a
+              href={buscaDoDia}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={button.primary}
+            >
+              Ver os voos do dia <span aria-hidden="true">↗</span>
+              <span className="sr-only"> (abre em nova aba)</span>
+            </a>
+          </>
+        )}
+      </section>
+      {achado?.tipo === "achou" && agencias.length ? (
+        <Agencias agencias={agencias} principal={achado.opcao} />
+      ) : null}
+    </div>
+  );
+}
+
+type Opcao = Extract<CompraAberta, { tipo: "achou" }>["opcao"];
+
+/** As agências que custam bem menos que a companhia (regra do dono de 25/12), ou que a agência principal. */
+function Agencias({ agencias, principal }: { agencias: Opcao[]; principal: Opcao }) {
+  return (
+    <section aria-labelledby="agencias" className={`${bloco} flex flex-col gap-4`}>
+      <div className="flex flex-col gap-1">
+        <h2 id="agencias" className="text-texto-forte font-semibold">
+          Mais barato em agência
+        </h2>
+        <p className="text-texto-medio text-sm">
+          O preço pode valer só no Pix. Troca e reembolso são com a agência.
+        </p>
+      </div>
+      {agencias.map((a) => (
+        <div key={a.vendedor} className="border-linha flex flex-col gap-3 border-t pt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <span className="text-texto-forte font-medium">{a.vendedor}</span>
+            <span className="font-placa text-texto-forte text-2xl font-bold tabular-nums">
+              {reaisCurtos(a.cents)}
+            </span>
+            <span className="text-texto-medio w-full text-sm">
+              {reaisCurtos(principal.cents - a.cents)} a menos que na {principal.vendedor}
+            </span>
+          </div>
+          <Risco vendedor={a.vendedor} />
+          <Formulario opcao={a} className={button.secondary} />
+        </div>
+      ))}
     </section>
   );
 }
 
-function Achou({
-  opcao,
-  visto,
-  companhia,
-}: {
-  opcao: Extract<CompraAberta, { tipo: "achou" }>["opcao"];
-  visto: number;
-  companhia: string;
-}) {
+function Risco({ vendedor }: { vendedor: string }) {
+  if (!emRecuperacaoJudicial(vendedor)) return null;
+  return (
+    <div className="flex flex-col gap-1 text-sm">
+      <Estado tom="problema">Risco: em recuperação judicial</Estado>
+      <p className="text-texto-medio">
+        Se a empresa quebrar antes do voo, reaver o dinheiro pode ser difícil.
+      </p>
+    </div>
+  );
+}
+
+/** O botão que leva à página de compra, numa aba nova. */
+function Formulario({ opcao, className }: { opcao: Opcao; className: string }) {
+  return (
+    <form method="post" action={opcao.url} target="_blank" className="flex flex-col">
+      {opcao.campos.map(([nome, valor], i) => (
+        <input key={i} type="hidden" name={nome} value={valor} />
+      ))}
+      <button type="submit" className={className}>
+        Abrir a compra na {opcao.vendedor} <span aria-hidden="true">↗</span>
+        <span className="sr-only"> (abre em nova aba)</span>
+      </button>
+    </form>
+  );
+}
+
+function Achou({ opcao, visto, companhia }: { opcao: Opcao; visto: number; companhia: string }) {
   return (
     <>
       <div className="flex flex-col">
@@ -83,18 +147,12 @@ function Achou({
       </div>
       {opcao.companhia ? null : (
         <p className="text-texto-medio text-sm">
-          Quem vende é uma agência ({opcao.vendedor}). O site da {companhia} não apareceu.
+          Quem vende é uma agência ({opcao.vendedor}). O site da {companhia} não apareceu. O preço
+          pode valer só no Pix. Troca e reembolso são com a agência.
         </p>
       )}
-      <form method="post" action={opcao.url} target="_blank" className="flex flex-col">
-        {opcao.campos.map(([nome, valor], i) => (
-          <input key={i} type="hidden" name={nome} value={valor} />
-        ))}
-        <button type="submit" className={button.primary}>
-          Abrir a compra na {opcao.vendedor} <span aria-hidden="true">↗</span>
-          <span className="sr-only"> (abre em nova aba)</span>
-        </button>
-      </form>
+      <Risco vendedor={opcao.vendedor} />
+      <Formulario opcao={opcao} className={button.primary} />
       <p className="text-apagado text-sm">
         O app só abre a página. Confira lá o dia, a hora e o preço antes de pagar.
       </p>

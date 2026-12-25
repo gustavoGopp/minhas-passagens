@@ -73,8 +73,19 @@ describe("abrir a compra de um voo", () => {
         url: pedido.url,
         campos: [["u", "ficticio"]],
       },
+      agencias: [],
     });
     expect(await contadas(p)).toEqual([{ motivo: "abrir" }]);
+  });
+  it("agência bem mais barata vem junto, na mesma busca", async () => {
+    const p = await pessoa();
+    const kiwi = { book_with: "Kiwi.com", price: 230, booking_request: pedido };
+    fonte.opcoes.push({ together: kiwi });
+    expect(await abrirCompra(p.id, VOO, AGORA)).toMatchObject({
+      opcao: { vendedor: "Gol" },
+      agencias: [{ vendedor: "Kiwi.com", companhia: false, cents: 23000 }],
+    });
+    expect(buscas()).toHaveLength(1);
   });
   it("sem opção de compra para o voo: diz que não achou", async () => {
     const p = await pessoa();

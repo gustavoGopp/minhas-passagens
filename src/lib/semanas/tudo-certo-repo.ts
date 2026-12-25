@@ -11,6 +11,7 @@ import type { TripAlert } from "@/lib/trips/rules";
 import type { Semana } from "./semanas";
 import { fraseDoInicio, type EntradaDaFrase, type FraseDoInicio } from "./tudo-certo";
 import { achadosNoEmail, lidoAte, problemasDasViagens } from "./tudo-certo-dados";
+import type { VoltaAtrasada } from "./volta-atrasada";
 
 /** E-mail que não abriu há mais tempo do que isto não pede mais conferência aqui. */
 const DIAS_DOS_NAO_LIDOS = 30;
@@ -92,6 +93,7 @@ export async function fraseDaPessoa(
   p: {
     userId: string;
     semanas: Semana[];
+    volta: VoltaAtrasada | null;
     /** De `alertasDaPessoa`. */
     alerts: TripAlert[];
     mudancas: MudancaDeVoo[];
@@ -121,6 +123,7 @@ export async function fraseDaPessoa(
     : [];
   return fraseDoInicio({
     semanas: p.semanas,
+    volta: p.volta,
     problemas: problemasDasViagens(p),
     achados: achadosNoEmail(candidates, decisoes),
     gmail,
