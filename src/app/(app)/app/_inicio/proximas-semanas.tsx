@@ -145,7 +145,10 @@ function LadoDaSemana({
 
 const LUGAR = "flex min-h-24 min-w-0 rounded-xl p-2.5 text-sm";
 
-/** O trecho que falta comprar: abre o monitor, que mostra os preços de cada dia. */
+/**
+ * O trecho que falta comprar: abre a compra do voo mais barato ou, se a fonte não disse o
+ * número dele, o monitor, que mostra os preços de cada dia.
+ */
 function Falta({
   nome,
   perna,
@@ -160,7 +163,7 @@ function Falta({
   const { preco } = perna;
   return (
     <Link
-      href={`/app/monitor/${perna.monitorId}`}
+      href={preco?.comprar ?? `/app/monitor/${perna.monitorId}`}
       className={`${LUGAR} border-linha-forte hover:border-ceu hover:bg-fundo-sutil flex-col border-[1.5px] border-dashed`}
     >
       <span className="text-apagado">{nome}</span>{" "}
@@ -176,6 +179,11 @@ function Falta({
             <span className="sr-only">Menor preço: </span>
             {reaisCurtos(preco.cents)}
           </span>
+          {preco.comprar ? (
+            <span className="font-placa text-ceu text-base font-medium">
+              Comprar <span aria-hidden>›</span>
+            </span>
+          ) : null}
         </>
       ) : (
         <span className="text-apagado">Sem preço ainda</span>

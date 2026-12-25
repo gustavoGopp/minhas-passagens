@@ -98,7 +98,9 @@ export interface PendingPriceEvent {
   event: NotifyEvent;
 }
 
-const trechoDoMonitorSchema = z.object({ origin: z.string(), destination: z.string() }).nullable();
+const trechoDoMonitorSchema = z
+  .object({ origin: z.string(), destination: z.string(), allow_connections: z.boolean() })
+  .nullable();
 
 /** Avisos de preço ainda não enviados, agrupados num aviso por monitor. */
 export async function pendingPriceEvents(
@@ -113,7 +115,7 @@ export async function pendingPriceEvents(
   const { data, error } = await admin
     .from("price_alerts")
     .select(
-      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(origin, destination)",
+      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(origin, destination, allow_connections)",
     )
     .is("sent_at", null)
     .order("flight_date")
@@ -184,7 +186,12 @@ export async function pendingPriceEvents(
       });
       continue;
     }
-    const rota = { id: monitorId, origin: mon.origin.trim(), destination: mon.destination.trim() };
+    const rota = {
+      id: monitorId,
+      origin: mon.origin.trim(),
+      destination: mon.destination.trim(),
+      conexoes: mon.allow_connections,
+    };
     const msg = alertMessage(rota, items, datasComOnibus(trechosDe(userId), rota, now));
     out.push({
       userId,

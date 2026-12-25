@@ -36,7 +36,7 @@ export interface Sentido {
   destination: string;
   dias: number[];
   slots: WeeklySlot[];
-  monitores: { id: string }[];
+  monitores: { id: string; origin: string; destination: string }[];
 }
 
 export interface Rotina {
@@ -53,6 +53,8 @@ export interface PrecoVisto {
   time: string;
   cents: number;
   vistoEm: string;
+  /** O caminho que abre a compra deste voo; null ou ausente se a fonte não disse o número. */
+  comprar?: string | null;
 }
 
 export type Perna =
@@ -103,7 +105,7 @@ function sentido(
     destination: rota.destination,
     dias: [...new Set(slots.map((s) => s.weekday))],
     slots,
-    monitores: doTrecho.map((m) => ({ id: m.id })),
+    monitores: doTrecho.map(({ id, origin, destination }) => ({ id, origin, destination })),
   };
 }
 

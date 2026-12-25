@@ -86,6 +86,37 @@ export type Database = {
         };
         Relationships: [];
       };
+      buscas_de_compra: {
+        Row: {
+          destination: string;
+          feita_em: string;
+          flight_date: string;
+          id: string;
+          motivo: string;
+          origin: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          destination: string;
+          feita_em?: string;
+          flight_date: string;
+          id?: string;
+          motivo: string;
+          origin: string;
+          user_id: string;
+        };
+        Update: {
+          destination?: string;
+          feita_em?: string;
+          flight_date?: string;
+          id?: string;
+          motivo?: string;
+          origin?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       calendar_feeds: {
         Row: {
           created_at: string;
@@ -104,6 +135,55 @@ export type Database = {
           created_at?: string;
           last_fetched_at?: string | null;
           token_hash?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      compras_de_mentira: {
+        Row: {
+          airline: string;
+          de: string;
+          decidido_em: string;
+          departs_local: string;
+          destination: string;
+          dia: string;
+          flight_number: string;
+          id: string;
+          origin: string;
+          para: string;
+          price_cents: number;
+          teto_cents: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          airline: string;
+          de: string;
+          decidido_em?: string;
+          departs_local: string;
+          destination: string;
+          dia: string;
+          flight_number: string;
+          id?: string;
+          origin: string;
+          para: string;
+          price_cents: number;
+          teto_cents: number;
+          user_id: string;
+        };
+        Update: {
+          airline?: string;
+          de?: string;
+          decidido_em?: string;
+          departs_local?: string;
+          destination?: string;
+          dia?: string;
+          flight_number?: string;
+          id?: string;
+          origin?: string;
+          para?: string;
+          price_cents?: number;
+          teto_cents?: number;
           user_id?: string;
         };
         Relationships: [];

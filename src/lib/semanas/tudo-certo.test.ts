@@ -149,6 +149,16 @@ describe("quando falta algo", () => {
     });
   });
 
+  it('com o número do voo, "Ver esse voo" abre a compra dele (regra 11 da compra)', () => {
+    const comprar = "/app/comprar?de=CGH&para=SDU&dia=2027-01-14&hora=19%3A00&voo=G31001";
+    const volta = falta(["2027-01-14", "2027-01-15"], 31000);
+    if (volta.tipo === "falta" && volta.preco) volta.preco.comprar = comprar;
+    expect(frase({ semanas: [ATUAL, s10(IDA_11, volta), S17, FALTA_24] }).acoes[0]).toEqual({
+      tipo: "ver-voo",
+      href: comprar,
+    });
+  });
+
   it("o limite: 14 dias é alerta, 15 ainda é tudo certo", () => {
     const em = (dia: string) =>
       frase({ semanas: [semana("2027-01-17", "2027-01-23", null, falta([dia]))] }).tipo;

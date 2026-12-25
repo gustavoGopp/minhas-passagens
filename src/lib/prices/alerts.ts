@@ -1,3 +1,4 @@
+import { caminhoDaCompra } from "@/lib/comprar/link";
 import { airlineName } from "@/lib/trips/airlines";
 import { formatBRL } from "@/lib/trips/summary";
 import { weekday } from "@/lib/holidays/dates";
@@ -267,11 +268,12 @@ export function formatFlightDate(date: string, time?: string): string {
 
 /** Um aviso por monitor por checagem, com até 5 datas. */
 export function alertMessage(
-  monitor: { id: string; origin: string; destination: string },
+  /** `conexoes`: aceita voo com conexão, que um número de voo só não identifica. */
+  monitor: { id: string; origin: string; destination: string; conexoes?: boolean },
   items: PriceAlertItem[],
   /** Datas em que a pessoa já tem ônibus nesta rota (`datasComOnibus`). */
   onibus: ReadonlySet<string> = new Set(),
-): { title: string; body: string; path: string; buyUrl: string } {
+): { title: string; body: string; path: string; buyUrl: string; buyPath?: string } {
   const best = items.reduce((a, b) => (b.offer.priceCents < a.offer.priceCents ? b : a));
   const title = `Preço ${monitor.origin} → ${monitor.destination}: ${formatBRL(best.offer.priceCents)} (${SIGNAL_LABEL[best.signals[0]]})`;
   const lines = items.slice(0, 5).map((i) => {
@@ -290,7 +292,21 @@ export function alertMessage(
     destination: monitor.destination,
     date: best.date,
   });
-  return { title, body: lines.join("\n"), path: `/app/monitor/${monitor.id}`, buyUrl };
+  const { date, offer } = best;
+  const buyPath = monitor.conexoes
+    ? null
+    : caminhoDaCompra({
+        origin: monitor.origin,
+        destination: monitor.destination,
+        date,
+        time: offer.time,
+        airline: offer.airline,
+        flightNumber: offer.flightNumber,
+        cents: offer.priceCents,
+        monitorId: monitor.id,
+      });
+  const path = `/app/monitor/${monitor.id}`;
+  return { title, body: lines.join("\n"), path, buyUrl, ...(buyPath ? { buyPath } : {}) };
 }
 
 /** Datas a até `days` dias de um feriado (via holidaysNear); ficam fora da média. */

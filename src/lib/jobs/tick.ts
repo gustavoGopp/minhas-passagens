@@ -28,6 +28,7 @@ import {
   MONITORS_PER_TICK,
   runDueMonitors,
 } from "@/lib/prices/jobs";
+import { rodarCompraDeMentira } from "@/lib/mentira/motor";
 import { avisosDoGoogleParado } from "@/lib/prices/google-situacao";
 import { lerRegraGravada } from "@/lib/prices/linha";
 import { guardarPrecosDoDia } from "@/lib/prices/precos-do-dia";
@@ -290,7 +291,7 @@ export async function runTick(
         await registrarFalha("agendador:avisos-de-preco", e);
       }
     }
-    const run = await runDueMonitors(admin, now, MONITORS_PER_TICK, startedAt + TICK_BUDGET_MS);
+    const run = await checarPrecos(admin, now, startedAt + TICK_BUDGET_MS);
     prices = { ...run, sent: priceSent, deferred: priceDeferred };
   } catch (e) {
     prices = { error: (e as Error).message };
@@ -408,6 +409,16 @@ async function deliverNew(
     else if (outcome.kind === "failed") failed++;
   }
   return { sent, deferred, failed };
+}
+
+/** As checagens vencidas; num ciclo sem nenhuma, a rodada diária da compra de mentira. */
+async function checarPrecos(admin: SupabaseClient, now: string, deadline: number) {
+  const run = await runDueMonitors(admin, now, MONITORS_PER_TICK, deadline);
+  const ocupado = run.checked + run.failed + run.skipped > 0;
+  await rodarCompraDeMentira(admin, now, { ocupado, prazo: deadline }).catch(
+    falhou("agendador:compra-de-mentira"),
+  );
+  return run;
 }
 
 /**

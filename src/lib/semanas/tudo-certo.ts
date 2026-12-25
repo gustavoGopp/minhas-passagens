@@ -287,7 +287,7 @@ function montar(e: EntradaDaFrase): FraseDoInicio {
       titulo: `Falta ${trechoFalta(falta)}.`,
       linhas: [`${preco}.`, outra ? tambem(outra) : `O resto está certo até ${ddmm(ate)}.`],
       acoes: [
-        { tipo: "ver-voo", href: `/app/monitor/${falta.monitorId}` },
+        { tipo: "ver-voo", href: falta.preco?.comprar ?? `/app/monitor/${falta.monitorId}` },
         { tipo: "nao-viajo", trecho: falta.trecho, soltar: falta.soltar },
       ],
     };

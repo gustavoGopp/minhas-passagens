@@ -218,6 +218,39 @@ export const TABELAS: Tabela[] = [
     dono: soLer,
   },
   {
+    nome: "compras_de_mentira",
+    pk: "id",
+    linha: (c, n) => ({
+      user_id: c.user,
+      de: "Rio de Janeiro",
+      // Um trecho diferente a cada chamada: a chave é o trecho e a semana.
+      para: `Cidade ${n}`.slice(0, 80),
+      dia: "2027-03-01",
+      origin: "SDU",
+      destination: "CGH",
+      departs_local: "2027-03-01T07:00",
+      airline: "G3",
+      flight_number: "G3 1001",
+      price_cents: 24000,
+      teto_cents: 25000,
+    }),
+    alterar: { coluna: "price_cents", valor: 1 },
+    dono: soLer,
+  },
+  {
+    nome: "buscas_de_compra",
+    pk: "id",
+    linha: (c) => ({
+      user_id: c.user,
+      motivo: "abrir",
+      origin: "SDU",
+      destination: "CGH",
+      flight_date: "2027-03-01",
+    }),
+    alterar: { coluna: "motivo", valor: "conferir" },
+    dono: soLer,
+  },
+  {
     // Décima primeira entrega: resumo do histórico de preço, sem prazo para apagar.
     nome: "precos_do_dia",
     pk: "id",

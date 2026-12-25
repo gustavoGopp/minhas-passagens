@@ -1,0 +1,117 @@
+/**
+ * As opções de compra de um voo exato no Google Flights (SerpApi, "booking options"):
+ * quem vende, por quanto, e o formulário que leva à página de compra. Formato conferido em
+ * https://serpapi.com/google-flights-booking-options. O app só abre a página; não compra.
+ */
+import { z } from "zod";
+import { normalizeAirline } from "../filter";
+import { ProviderAuthError, toCents, type FetchLike } from "./types";
+
+const REDIRECIONADOR = "https://www.google.com/travel/clk/";
+
+const opcaoSchema = z.looseObject({
+  together: z
+    .looseObject({
+      book_with: z.string().nullish(),
+      airline: z.boolean().nullish(),
+      price: z.unknown().nullish(),
+      booking_request: z.looseObject({ url: z.string(), post_data: z.string() }).nullish(),
+    })
+    .nullish(),
+});
+const respostaSchema = z.looseObject({ booking_options: z.array(opcaoSchema).nullish() });
+
+export interface VooExato {
+  origin: string;
+  destination: string;
+  /** Data local da partida. */
+  date: string;
+  /** Companhia e número juntos: "G31001". */
+  numero: string;
+}
+
+export interface OpcaoDeCompra {
+  vendedor: string;
+  /** Vendido pela própria companhia aérea. */
+  companhia: boolean;
+  cents: number;
+  /** Endereço e campos do formulário que abre a página de compra. */
+  url: string;
+  campos: [string, string][];
+}
+
+/** "G3" + "G3 1001" ou "1001" → "G31001"; null se não der para montar. */
+export function numeroDoVoo(airline: string, flightNumber: string | null): string | null {
+  const companhia = normalizeAirline(airline);
+  const n = /^(?:[A-Z0-9]{2}\s+|[A-Z][A-Z0-9]|[0-9][A-Z])?(\d{1,4})$/.exec(
+    (flightNumber ?? "").trim().toUpperCase(),
+  );
+  return n && /^[A-Z0-9]{2}$/.test(companhia) ? `${companhia}${n[1]}` : null;
+}
+
+export function urlDaCompra(v: VooExato, key: string): string {
+  const p = new URLSearchParams({
+    engine: "google_flights",
+    type: "2", // só ida
+    currency: "BRL",
+    hl: "pt",
+    gl: "br",
+    selected_flights_json: JSON.stringify({
+      outbound: [
+        {
+          flight_number: v.numero,
+          departure_id: v.origin,
+          arrival_id: v.destination,
+          date: v.date,
+        },
+      ],
+    }),
+    api_key: key,
+  });
+  return `https://serpapi.com/search.json?${p}`;
+}
+
+/** A melhor opção: a própria companhia, a mais barata; sem ela, a agência mais barata. */
+export function lerOpcoesDeCompra(json: unknown): OpcaoDeCompra | null {
+  const lido = respostaSchema.safeParse(json);
+  if (!lido.success) throw new Error("SerpApi: resposta fora do formato");
+  const opcoes = (lido.data.booking_options ?? []).flatMap(({ together: t }): OpcaoDeCompra[] => {
+    const pedido = t?.booking_request;
+    if (!t || !pedido || !pedido.url.startsWith(REDIRECIONADOR)) return [];
+    // Uma opção com preço torto não derruba as outras.
+    if (typeof t.price !== "number" || !Number.isFinite(t.price) || t.price <= 0) return [];
+    const campos = [...new URLSearchParams(pedido.post_data)];
+    if (!campos.length) return [];
+    return [
+      {
+        vendedor: t.book_with?.trim() || "site de venda",
+        companhia: t.airline === true,
+        cents: toCents(t.price),
+        url: pedido.url,
+        campos,
+      },
+    ];
+  });
+  opcoes.sort((a, b) => Number(b.companhia) - Number(a.companhia) || a.cents - b.cents);
+  return opcoes[0] ?? null;
+}
+
+/** Quantas opções a resposta trouxe, sirvam ou não. */
+export const contarOpcoes = (json: unknown) =>
+  respostaSchema.safeParse(json).data?.booking_options?.length ?? 0;
+
+/**
+ * Gasta uma busca da SerpApi. `opcao` null: o Google não mostrou onde comprar este voo, ou
+ * nenhuma das `recebidas` veio num formato que o app aceita.
+ */
+export async function buscarCompra(
+  v: VooExato,
+  key: string,
+  f: FetchLike = fetch,
+): Promise<{ opcao: OpcaoDeCompra | null; recebidas: number }> {
+  const res = await f(urlDaCompra(v, key), { signal: AbortSignal.timeout(30_000) });
+  if (res.status === 401 || res.status === 403) throw new ProviderAuthError("Chave inválida");
+  if (!res.ok) throw new Error(`SerpApi respondeu ${res.status}`);
+  const json: unknown = await res.json();
+  return { opcao: lerOpcoesDeCompra(json), recebidas: contarOpcoes(json) };
+}

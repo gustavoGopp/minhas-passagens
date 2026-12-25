@@ -58,6 +58,8 @@ export function resumoDeDomingo(input: {
   precos: PrecoVisto[];
   holidays: HolidayEvent[];
   marcas?: SemViagem[];
+  /** As linhas da compra de mentira (src/lib/mentira/placar.ts), a primeira é o título. */
+  placar?: string[] | null;
   now: string;
   timeZone: string;
 }): NotifyEvent | null {
@@ -100,6 +102,7 @@ export function resumoDeDomingo(input: {
   const blocos = [
     viagens.length ? [`Esta semana (${ddmm(hoje)} a ${ddmm(fim)})`, ...viagens] : [],
     faltam.length ? ["Falta comprar", ...faltam] : [],
+    input.placar ?? [],
   ].filter((b) => b.length);
   return {
     key: chaveDoResumo(hoje),
