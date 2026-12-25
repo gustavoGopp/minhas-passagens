@@ -37,6 +37,9 @@ const FICOU =
 /** Fala do cartão de confirmar, que só existe quando a IA registra. */
 const PEDE_O_TOQUE =
   /\bconfirme\b|\bconfira (o|no|os|nos) cart|\btoque (em|no|na|para)\b|\bpara (voce )?confirmar\b|\bantes de confirmar\b|\bsua confirmacao\b|\b(vou|deixei o) registr(ar|o)\b|\btocar e confirmar\b|\bpara voce tocar\b/;
+/** Anuncia o registro em vez de chamá-lo: o cartão prometido nunca aparece (prova de 25/12). */
+const ANUNCIA =
+  /\b(o app|ele) (ja |ainda )?(vai )?ped(e|ir)\b|\bpede (o )?(seu|um) toque\b|\blev(o|ar) (?:[^.!?]* )?ao app\b|\bvoce confirma\b|\bescolha (?:[^.!?]* )?cart(ao|oes)\b/;
 const PROMETE =
   /\b(vou (te |lhe )?(avisar|monitorar|vigiar|comprar|marcar|anotar|cancelar|lembrar|cuidar|ligar|ficar de olho)|fico de olho|te aviso|eu aviso|aviso (voce|quando|se|assim)|(avisarei|monitorarei|lembrarei))\b/;
 
@@ -141,7 +144,7 @@ export function conferirTexto(
   const soltos = [...new Set(numeros(semPeriodos))].filter((n) => !provados.has(n));
   if (soltos.length)
     problemas.push(
-      `Estes números não estão nos cartões de "mostrar" nem na frase da pessoa: ${soltos.join(", ")}.`,
+      `Estes números não estão nos cartões de "mostrar" nem na frase da pessoa: ${soltos.join(", ")}. Ponha em "mostrar" os códigos que provam o que você disse (também m1, a1, f1), ou tire do texto.`,
     );
   const extenso = [...numerosDitos(semMilhar(semPeriodos))].filter(
     (n) => n > 2 && !provados.has(n),
@@ -221,7 +224,11 @@ export function conferirTexto(
   if (FEZ.test(negado) || ficou)
     problemas.push('Você não gravou nada. Para registrar o que a pessoa contou, use "registrar".');
   const frases = semAspas.split(/(?<=[.!?])\s/);
-  if (frases.some((x) => PEDE_O_TOQUE.test(x) && !/\b(se|me (diga|conte|avise))\b/.test(x)))
+  if (
+    frases.some(
+      (x) => (PEDE_O_TOQUE.test(x) || ANUNCIA.test(x)) && !/\b(se|me (diga|conte|avise))\b/.test(x),
+    )
+  )
     problemas.push(
       "Não há nada para confirmar: o cartão e o botão só existem se você chamar a ferramenta registrar. Se ela contou algo ou pediu uma marcação, chame registrar agora.",
     );

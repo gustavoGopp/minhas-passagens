@@ -142,6 +142,29 @@ function lerHoras(t: string): Hora[] {
   });
 }
 
+const FALADA = new RegExp(
+  `\\b(?:as|pras) (\\d{1,2}|${EXTENSO})(?:(?: horas)?(?: e |:|h)(\\d{2}|meia|${EXTENSO}))?(?: horas|h)? da (manha|tarde|noite)\\b`,
+);
+/** "Pras nove e dez da manhã" é 09:10; null se a hora não foi dita ou pode ser duas. */
+export function horaClara(frase: string): string | null {
+  const t = simples(frase);
+  const escrever = (h: number, min: number) =>
+    h > 23 || min > 59 ? null : `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
+  const [, hora, minuto, turno] = FALADA.exec(t) ?? [];
+  if (hora) {
+    const n = (x: string) => POR_EXTENSO.get(x) ?? Number(x);
+    const h = n(hora);
+    const min = minuto === "meia" ? 30 : minuto ? n(minuto) : 0;
+    // "Doze da noite" é meia-noite de que dia? Melhor perguntar.
+    if (h === 12 && turno !== "tarde") return null;
+    return escrever(turno !== "manha" && h < 12 ? h + 12 : h, min);
+  }
+  const lidas = lerHoras(t);
+  return lidas.length === 1 && lidas[0].horas.length === 1
+    ? escrever(lidas[0].horas[0], lidas[0].minuto ?? 0)
+    : null;
+}
+
 const SOLTA_ANTES = new RegExp(
   `\\bdia (\\d{1,2})\\b(?!/| de | do )\\D*\\b(\\d{1,2}) de (${MESES.join("|")})\\b`,
 );

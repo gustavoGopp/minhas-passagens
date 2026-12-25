@@ -7,8 +7,15 @@
 import { addDays } from "@/lib/holidays/dates";
 import { nota, type Bloco } from "./blocos";
 import type { FlightRow } from "@/lib/trips/draft";
-import { partidaLocal, type Contexto } from "./contexto";
-import { combinaComODia, oQueDisse, simples, type Dito } from "./datas-da-frase";
+import { doCodigo, partidaLocal, type Contexto } from "./contexto";
+import {
+  combinaComODia,
+  disseAlgo,
+  horaClara,
+  oQueDisse,
+  simples,
+  type Dito,
+} from "./datas-da-frase";
 import { antesQueVale, decidir, lerSemana, type Decisao } from "./decidir";
 import { falaDeTodos, juntar, parteDe, type Parte, type Pedido } from "./partes";
 import { MAX_ITENS, type ItemDoPlano } from "./plano-tipos";
@@ -165,13 +172,32 @@ function umSo(
   return d;
 }
 
+/**
+ * "Cancelei o voo do dia 11 e comprei LATAM às 9h10": sem outro dia dito, a compra é no lugar
+ * da cancelada (frase 47 da prova). Só com uma cancelada e uma hora clara; o cartão avisa.
+ */
+function noLugarDaCancelada(p: PedidoDaIA, pedidos: PedidoDaIA[], c: Contexto): PedidoDaIA {
+  if (p.acao !== "comprei" || p.comprados.length) return p;
+  const canceladas = pedidos.filter((x) => ["cancelei", "cancelaram_voo"].includes(x.acao));
+  const codigos = [...new Set(canceladas.flatMap((x) => x.viagens))];
+  const f = codigos.length === 1 ? doCodigo("v", codigos[0], c.viagens) : undefined;
+  const dito = oQueDisse(p.palavras, "", c.hoje);
+  const hora = horaClara(p.palavras);
+  if (!f || !hora || disseAlgo({ ...dito, horas: [] })) return p;
+  const partida = `${partidaLocal(f).slice(0, 10)}T${hora}`;
+  const { origin: origem, destination: destino } = f;
+  return { ...p, comprados: [{ origem, destino, partida, chegada: "", numero: "" }] };
+}
+
 /** O que o app faz com tudo o que a IA separou da frase. */
 export function decidirPedidos(
   frase: string,
-  pedidos: PedidoDaIA[],
+  daIA: PedidoDaIA[],
   c: Contexto,
   antes?: { frase: string; acao: string },
 ): { decisao: Decisao; acao: string } {
+  const pedidos = daIA.map((p) => noLugarDaCancelada(p, daIA, c));
+  const completou = pedidos.some((p, i) => p !== daIA[i]);
   const acao = pedidos[0]?.acao ?? "perguntar";
   const sozinho = pedidos.length === 1;
   const simplesmente = sozinho ? umSo(pedidos[0], frase, antes, c) : null;
@@ -241,6 +267,7 @@ export function decidirPedidos(
         ...(sobra
           ? [nota(`Ficaram ${sobra} de fora: faço até ${MAX_ITENS} por vez. Peça o resto depois.`)]
           : []),
+        ...(completou ? [nota("Usei o dia e o trecho da passagem cancelada: confira.")] : []),
         ...perguntas.map((q) => nota(`Faltou saber: ${q}`)),
         ...preparados.flatMap(semanasQueFaltam),
         ...esquecidas(

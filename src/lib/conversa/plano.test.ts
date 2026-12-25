@@ -3,6 +3,7 @@ import { PONTE_AEREA } from "@/lib/prices/rule";
 import { cenario, codigoDa, monitor, MONITORES, semanaDo } from "./avaliacao/cenario";
 import { pedido, type PedidoCurto } from "./avaliacao/ia-ensaiada";
 import { paraOModelo, type Contexto } from "./contexto";
+import { horaClara } from "./datas-da-frase";
 import { mostrar } from "./mostrar";
 import { decidirPedidos } from "./plano";
 import { planoEmLinhas } from "./plano-tipos";
@@ -596,4 +597,62 @@ describe("a IA esquece ou erra uma parte", () => {
         .sort(),
     ).toEqual(["Marcar como cancelada a volta de qui 14/01", "Salvar a volta de qui 14/01"]);
   });
+});
+
+describe("cancelei uma e comprei outra, sem repetir o dia", () => {
+  const trocar = (
+    c: Contexto,
+    compra: string,
+    viagens: string[],
+    acao: "cancelei" | "cancelaram_voo" = "cancelei",
+  ) =>
+    pedir(
+      c,
+      `cancelei o voo do dia onze e ${compra}`,
+      { acao, viagens, palavras: "cancelei o voo do dia onze" },
+      { acao: "comprei", companhia: "LA", valor: 210, palavras: compra },
+    );
+  it("vale o dia e o trecho da cancelada, e o cartão avisa", () => {
+    const c = cenario();
+    const r = trocar(c, "comprei latam pras nove e dez da manhã duzentos e dez reais", [
+      codigoDa(c, "ida-11-01"),
+    ]);
+    expect(r.texto).toContain("Salvar a ida de seg 11/01. LATAM, 09:10");
+    expect(r.texto).toContain("Usei o dia e o trecho da passagem cancelada: confira.");
+    expect(r.texto).not.toContain("Faltou saber");
+  });
+  it.each([
+    ["sem hora", "comprei latam por duzentos e dez reais"],
+    ["com outro dia", "comprei latam pras nove e dez da manhã do dia doze"],
+    ["hora que pode ser de manhã ou de noite", "comprei latam pras nove e dez"],
+  ])("%s, o app pergunta", (_, compra) => {
+    const c = cenario();
+    const r = trocar(c, compra, [codigoDa(c, "ida-11-01")]);
+    expect(r.texto).toContain("Faltou saber");
+    expect(r.texto).not.toContain("Salvar");
+  });
+  it("sem saber qual foi cancelada, o app pergunta", () => {
+    const c = cenario();
+    const r = trocar(c, "comprei latam pras nove e dez da manhã", [
+      codigoDa(c, "ida-11-01"),
+      codigoDa(c, "volta-14-01"),
+    ]);
+    expect(r.texto).not.toContain("Salvar");
+  });
+});
+
+describe("a hora falada, só quando é uma só", () => {
+  it.each([
+    ["pras nove e dez da manhã", "09:10"],
+    ["pras oito da noite", "20:00"],
+    ["às sete e meia da manhã", "07:30"],
+    ["às 9:10 da manhã", "09:10"],
+    ["às 7h30 da noite", "19:30"],
+    ["às 20h", "20:00"],
+    ["pras nove e dez", null],
+    ["às 9h10", null],
+    ["às doze da noite", null],
+    ["por duzentos e dez reais", null],
+    ["pras nove e quarenta e cinco da manhã", null],
+  ])("%s → %s", (frase, hora) => expect(horaClara(frase)).toBe(hora));
 });
