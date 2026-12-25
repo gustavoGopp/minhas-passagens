@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -37,13 +37,22 @@ function semRaciocinio(corpo: unknown): Gravada {
   return { content: content.filter((b) => b.type !== "thinking"), stop_reason };
 }
 
+/** O gasto das rodadas anteriores; só a falta do arquivo vale zero, um arquivo ruim para tudo. */
+function gastoAnterior(): number {
+  let texto: string;
+  try {
+    texto = readFileSync(ARQUIVO, "utf8");
+  } catch (e) {
+    if (e instanceof Error && "code" in e && e.code === "ENOENT") return 0;
+    throw e;
+  }
+  return resultadoSchema.parse(JSON.parse(texto)).gasto_total_usd;
+}
+
 it("prova da conversa com a IA de verdade", async () => {
   const chave = process.env.ANTHROPIC_API_KEY_AVALIACAO;
   if (!chave) throw new Error("Falta ANTHROPIC_API_KEY_AVALIACAO (ambiente avaliacao-ia).");
-  const anterior = existsSync(ARQUIVO)
-    ? resultadoSchema.parse(JSON.parse(readFileSync(ARQUIVO, "utf8")))
-    : null;
-  const jaGasto = anterior?.gasto_total_usd ?? 0;
+  const jaGasto = gastoAnterior();
   const teto = Math.min(TETO_DA_RODADA_USD, TETO_DO_TESTE_USD - jaGasto);
   if (teto <= 0) throw new Error("O dinheiro aprovado para o teste acabou.");
 
