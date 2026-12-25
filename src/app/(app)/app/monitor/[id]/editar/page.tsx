@@ -38,7 +38,7 @@ async function Edit({ params }: { params: Promise<{ id: string }> }) {
       <Voltar solto href={`/app/monitor/${id}`}>
         Monitor
       </Voltar>
-      <h1 className="text-2xl font-semibold tracking-tight">Editar monitor</h1>
+      <h1 className="font-placa text-3xl font-bold">Editar monitor</h1>
       <MonitorForm
         id={id}
         configuredProviders={providers}

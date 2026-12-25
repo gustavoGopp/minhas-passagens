@@ -1,5 +1,5 @@
 import { PendingButton } from "@/components/pending-button";
-import { acaoDeLinha, acaoDePerigo, button, SectionTitle } from "@/components/ui";
+import { lista, acaoDeLinha, acaoDePerigo, button, SectionTitle } from "@/components/ui";
 import { gmailLink } from "@/lib/mail/gmail";
 import type { VoucherAchado } from "@/lib/mail/voucher";
 import { formatBRL } from "@/lib/trips/summary";
@@ -16,7 +16,7 @@ export function VouchersDoEmail({ vouchers }: { vouchers: VoucherAchado[] }) {
       <p className="text-texto-medio">
         Confira no e-mail e guarde os que valem. Eles só entram no saldo depois disso.
       </p>
-      <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+      <ul className={lista}>
         {vouchers.map(({ id, messageId, voucher: v }) => (
           <li key={id} className="flex flex-col gap-2 pt-3 pb-1">
             <div className="flex items-start justify-between gap-3">

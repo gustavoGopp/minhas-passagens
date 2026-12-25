@@ -4,13 +4,13 @@ import { ListaDeOnibusForm } from "./lista-form";
 
 export const metadata = { title: "Lista de ônibus" };
 
-/** Lista de ônibus (visual A3, docs/DESIGN.md): o exemplo, o campo e um botão cheio. */
+/** Lista de ônibus (docs/DESIGN.md): o exemplo, o campo e um botão cheio. */
 export default function ListaDeOnibusPage() {
   return (
     <main className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <Voltar href="/app/passagens/nova">Nova passagem</Voltar>
-        <h1 className="text-2xl font-semibold tracking-tight">Lista de ônibus</h1>
+        <h1 className="font-placa text-3xl font-bold">Lista de ônibus</h1>
       </div>
       <div className="text-texto-medio flex flex-col gap-2">
         <p>

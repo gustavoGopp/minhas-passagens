@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PendingButton } from "@/components/pending-button";
-import { acaoDeLinha, acaoDeResposta, SectionTitle } from "@/components/ui";
+import { lista, acaoDeLinha, acaoDeResposta, SectionTitle } from "@/components/ui";
 import { gmailLink } from "@/lib/mail/gmail";
 import type { NaoLidosDoGmail } from "@/lib/mail/nao-lidos";
 import { jaConferiEmailAction } from "../actions";
@@ -29,7 +29,7 @@ export function NaoLidos({ emails, total }: NaoLidosDoGmail) {
       <Link href="/app/passagens/nova" className={acaoDeLinha}>
         Cadastrar uma passagem <span aria-hidden>›</span>
       </Link>
-      <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+      <ul className={lista}>
         {emails.map((e) => (
           <li key={e.id} className="flex flex-col gap-1 pt-3 pb-1">
             <span className="text-texto-forte font-semibold break-words">

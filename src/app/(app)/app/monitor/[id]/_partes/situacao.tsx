@@ -17,7 +17,7 @@ export function Situacao({ linha }: { linha: LinhaDoMonitor }) {
         {linha.apoio ? <p className="text-apagado text-sm">{linha.apoio}</p> : null}
       </div>
       {linha.preco ? (
-        <p className="font-placa text-texto-forte shrink-0 text-3xl font-semibold tabular-nums">
+        <p className="font-placa text-texto-forte shrink-0 text-5xl leading-none font-bold tabular-nums">
           {linha.preco}
         </p>
       ) : null}

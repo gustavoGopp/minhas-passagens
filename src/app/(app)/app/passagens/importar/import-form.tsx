@@ -1,7 +1,7 @@
 "use client";
 import { useActionState } from "react";
 import { semApagar } from "@/components/sem-apagar";
-import { Abridor, acaoDeLinha, button, Estado } from "@/components/ui";
+import { lista, Abridor, acaoDeLinha, button, Estado } from "@/components/ui";
 import { resultadoDaImportacao } from "@/lib/mail/revisao";
 import { importCandidatesAction, type ImportState } from "./actions";
 
@@ -40,7 +40,7 @@ const KIND: Record<CandidateView["kind"], string> = {
 };
 
 /**
- * Revisão em lote (visual A3): uma passagem por linha, com a caixa de importar, a
+ * Revisão em lote: uma passagem por linha, com a caixa de importar, a
  * rota e o dia; o ano suspeito vira "confira" com ícone. Novas, remarcações e
  * cancelamentos vêm marcados; as já cadastradas, os e-mails juntados a outra linha e as
  * novas que já chegam canceladas, não.
@@ -97,7 +97,7 @@ export function ImportForm({
 
 function Linhas({ items }: { items: CandidateView[] }) {
   return (
-    <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+    <ul className={lista}>
       {items.map((c) => (
         <li key={c.id} className="flex flex-col py-2">
           <label

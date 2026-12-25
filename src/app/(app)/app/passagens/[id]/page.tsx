@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { Ceu } from "@/components/ceu";
 import { Checkin } from "@/components/checkin";
 import { CopiarLocalizador } from "@/components/copiar-localizador";
 import { PendingButton } from "@/components/pending-button";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
 import {
+  lista,
   Esperando,
   LinkButton,
   SectionTitle,
@@ -15,6 +17,8 @@ import {
 } from "@/components/ui";
 import { airportTimeZone } from "@/lib/airports";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { ceuDe } from "@/lib/dia-do-voo/ceu";
+import { cidadeCurta } from "@/lib/dia-do-voo/janela";
 import { airlineName, isBus } from "@/lib/trips/airlines";
 import { listCreditUses, listCredits } from "@/lib/trips/credits-repo";
 import { creditosParaUsar, valorSugerido } from "@/lib/trips/uso-de-credito";
@@ -39,7 +43,7 @@ export const metadata = { title: "Passagem" };
 
 type Params = Promise<{ id: string }>;
 
-/** A passagem para olhar (visual A3). O formulário fica em "Editar". */
+/** A passagem para olhar. O formulário fica em "Editar". */
 export default function PassagemPage({
   params,
   searchParams,
@@ -60,6 +64,9 @@ export default function PassagemPage({
   );
 }
 
+const horaDe = (f: FlightRow) =>
+  utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ).slice(11, 16);
+
 function Trecho({ f, nome, now }: { f: FlightRow; nome: string; now: string }) {
   const chega = chegada(f);
   const pontos = [f.origin_place, f.destination_place].filter(Boolean).join(" → ");
@@ -74,17 +81,22 @@ function Trecho({ f, nome, now }: { f: FlightRow; nome: string; now: string }) {
       <h3 id={`trecho-${f.id}`} className="text-apagado">
         {nome}, <span className="text-texto-forte">{diaDoTrecho(f, now)}</span>
       </h3>
-      <div className="flex flex-wrap items-baseline gap-x-5">
-        <span className="font-placa text-5xl font-semibold tabular-nums">
-          {utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ).slice(11, 16)}
+      <div className="flex flex-wrap items-center gap-x-4">
+        <span className="font-placa -ml-0.5 text-6xl leading-none font-bold tracking-tight tabular-nums">
+          {horaDe(f)}
         </span>
         <span className="flex flex-col">
-          <span className="font-placa text-2xl font-semibold">
+          <span className="font-placa text-2xl leading-tight font-semibold">
+            {cidadeCurta(f.origin)} → {cidadeCurta(f.destination)}
+          </span>{" "}
+          <span className="text-apagado">
             {f.origin} → {f.destination}
           </span>
-          <span className="text-apagado text-sm">{extra.filter(Boolean).join(", ")}</span>
         </span>
       </div>
+      {extra.some(Boolean) ? (
+        <p className="text-texto-medio">{extra.filter(Boolean).join(", ")}</p>
+      ) : null}
     </section>
   );
 }
@@ -113,55 +125,59 @@ async function Passagem({ params }: { params: Params }) {
   const now = new Date().toISOString();
   const proximo = trechos.findIndex((f) => f.departs_at > now);
   const onibus = isBus(b.airline);
+  // O céu é o do próximo trecho; na passagem que já passou, o do último.
+  const capa = trechos[proximo] ?? trechos.at(-1);
 
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Passagem</h1>
+        <h1 className="font-placa text-3xl font-bold">Passagem</h1>
         <LinkButton href={`/app/passagens/${b.id}/editar`} variant="secondary">
           Editar
         </LinkButton>
       </div>
 
-      <section
-        aria-labelledby="resumo"
-        className="border-linha bg-superficie flex flex-col gap-2 rounded-lg border p-4 sm:p-5"
-      >
-        <h2 id="resumo" className="font-placa text-apagado text-lg font-semibold">
-          {resumoDaPassagem(b.airline, trechos)}
-        </h2>
-        {b.status !== "active" ? (
-          <p className={b.status === "cancelled" ? "text-erro font-semibold" : "text-texto-medio"}>
-            <span aria-hidden>{b.status === "cancelled" ? "✕ " : "↻ "}</span>
-            {b.status === "cancelled" ? "Cancelada" : "Remarcada"}
-          </p>
-        ) : null}
-        <div className="divide-linha flex flex-col divide-y">
-          {trechos.map((f, i) => (
-            <Trecho key={f.id} f={f} nome={nomes[i]} now={now} />
-          ))}
-        </div>
-        <div className="border-linha flex flex-col gap-2 border-t pt-3">
-          {proximo >= 0 && b.status === "active" ? (
-            <Checkin
-              f={trechos[proximo]}
-              tz={airportTimeZone(trechos[proximo].origin) ?? DEFAULT_TZ}
-              now={now}
-              de={dePara(nomes[proximo], trechos.length)}
-            />
-          ) : null}
-          {b.locator ? (
-            <p className="text-apagado flex items-center gap-2 text-sm">
-              {onibus ? "Reserva" : "Localizador"}
-              <b
-                id={`localizador-${b.id}`}
-                className="font-placa text-texto-forte text-lg font-semibold tracking-[0.12em]"
-              >
-                {b.locator}
-              </b>
-              <CopiarLocalizador codigo={b.locator} alvoId={`localizador-${b.id}`} />
+      <section aria-labelledby="resumo" className="bg-superficie overflow-hidden rounded-3xl">
+        {capa ? <Ceu ceu={ceuDe(capa.origin, horaDe(capa))} className="h-36 sm:h-44" /> : null}
+        <div className="flex flex-col gap-2 p-4 sm:p-5">
+          <h2 id="resumo" className="font-placa text-apagado text-lg font-semibold">
+            {resumoDaPassagem(b.airline, trechos)}
+          </h2>
+          {b.status !== "active" ? (
+            <p
+              className={b.status === "cancelled" ? "text-erro font-semibold" : "text-texto-medio"}
+            >
+              <span aria-hidden>{b.status === "cancelled" ? "✕ " : "↻ "}</span>
+              {b.status === "cancelled" ? "Cancelada" : "Remarcada"}
             </p>
           ) : null}
+          <div className="divide-linha flex flex-col divide-y">
+            {trechos.map((f, i) => (
+              <Trecho key={f.id} f={f} nome={nomes[i]} now={now} />
+            ))}
+          </div>
+          <div className="border-linha flex flex-col gap-2 border-t pt-3">
+            {proximo >= 0 && b.status === "active" ? (
+              <Checkin
+                f={trechos[proximo]}
+                tz={airportTimeZone(trechos[proximo].origin) ?? DEFAULT_TZ}
+                now={now}
+                de={dePara(nomes[proximo], trechos.length)}
+              />
+            ) : null}
+            {b.locator ? (
+              <p className="text-apagado flex items-center gap-2 text-sm">
+                {onibus ? "Reserva" : "Localizador"}
+                <b
+                  id={`localizador-${b.id}`}
+                  className="font-placa text-texto-forte text-lg font-semibold tracking-[0.12em]"
+                >
+                  {b.locator}
+                </b>
+                <CopiarLocalizador codigo={b.locator} alvoId={`localizador-${b.id}`} />
+              </p>
+            ) : null}
+          </div>
         </div>
       </section>
 
@@ -220,7 +236,7 @@ function Compra({ b }: { b: Reserva }) {
   return (
     <section aria-labelledby="compra" className="flex flex-col gap-2">
       <SectionTitle id="compra">Compra</SectionTitle>
-      <dl className="divide-linha border-linha flex flex-col divide-y border-y">
+      <dl className={lista}>
         {[
           [
             "Valor pago",

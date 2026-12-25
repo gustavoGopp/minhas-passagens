@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PriceChart } from "@/components/price-chart";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
-import { Esperando, SectionTitle, Voltar } from "@/components/ui";
+import { Abridor, bloco, Esperando, Estado, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
@@ -165,14 +165,20 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
     <>
       <header className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{linha.titulo}</h1>
+          <h1 className="font-placa text-3xl font-bold">{linha.titulo}</h1>
           <p className="text-apagado text-sm">{topo.subtitulo}</p>
         </div>
-        <Situacao linha={{ ...linha, apoio: topo.apoio }} />
-        <div className="text-texto-medio flex flex-col gap-1 text-sm">
-          <p>{alvoEmPalavras(m)}</p>
-          <p>{frequenciaEmPalavras(m, tz)}</p>
-          <p>{datas.texto}</p>
+        <div className={`${bloco} flex flex-col gap-1`}>
+          <Situacao linha={{ ...linha, apoio: topo.apoio }} />
+          <p className="text-texto-medio pt-1 text-sm">{alvoEmPalavras(m)}</p>
+          {datas.problema ? <Estado tom="confira">{datas.texto}</Estado> : null}
+          <details className="group">
+            <Abridor>Quando este monitor checa</Abridor>
+            <div className="text-texto-medio flex flex-col gap-1 text-sm">
+              <p>{frequenciaEmPalavras(m, tz)}</p>
+              {datas.problema ? null : <p>{datas.texto}</p>}
+            </div>
+          </details>
         </div>
       </header>
       <Acoes id={id} ativo={m.active} vencido={vencido} />

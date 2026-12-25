@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { lista } from "@/components/ui";
 import type { ReactNode } from "react";
 
 /** Desenhos dos ícones de Mais (traço de 24 × 24). */
@@ -34,15 +35,26 @@ export function Icone({ d, className = "text-apagado" }: { d: string; className?
   );
 }
 
+/** O fundo redondo do ícone de uma linha. */
+export function Redondo({ children }: { children: ReactNode }) {
+  return (
+    <span className="bg-ceu-fundo flex h-9 w-9 items-center justify-center rounded-full">
+      {children}
+    </span>
+  );
+}
+
 /** Classe de uma linha de Mais: a linha inteira é o toque, com 48 px de altura ou mais. */
 export const linha =
-  "hover:bg-fundo-sutil grid min-h-12 w-full grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-3 py-3 text-left";
+  "hover:bg-fundo-sutil -mx-2 grid min-h-12 w-[calc(100%+1rem)] rounded-lg px-2 grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 py-3 text-left";
 
 /** Ícone, nome, dica (só quando o nome sozinho não diz o que tem dentro) e a setinha. */
 export function Conteudo({ icone, nome, dica }: { icone: string; nome: string; dica?: string }) {
   return (
     <>
-      <Icone d={icone} />
+      <Redondo>
+        <Icone d={icone} className="text-ceu" />
+      </Redondo>
       <span className="flex flex-col">
         <span className="text-texto-forte">{nome}</span>
         {dica ? <span className="text-apagado text-sm">{dica}</span> : null}
@@ -66,10 +78,10 @@ export function Grupo({
 }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="font-placa text-texto-forte text-lg font-semibold">
+      <h2 id={id} className="font-placa text-texto-forte text-xl font-bold">
         {titulo}
       </h2>
-      <ul className="divide-linha border-linha flex flex-col divide-y border-y">{children}</ul>
+      <ul className={lista}>{children}</ul>
     </section>
   );
 }

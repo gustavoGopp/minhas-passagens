@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { Checkin } from "@/components/checkin";
 import { CopiarLocalizador } from "@/components/copiar-localizador";
-import { acaoDeLinha, Estado } from "@/components/ui";
+import { lista, acaoDeLinha, Estado } from "@/components/ui";
 import { airportTimeZone } from "@/lib/airports";
 import type { Capa, OutroVoo, VooDoDia } from "@/lib/dia-do-voo/capa";
 import { TELA_DE_IMPORTAR } from "@/lib/mail/mudancas";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
-import { Ceu } from "./ceu";
+import { Ceu } from "@/components/ceu";
 import { SemInternet } from "./virada";
 
 /**
@@ -75,7 +75,7 @@ export function CapaDoDia({ capa, f, now }: { capa: Capa; f: FlightRow; now: str
         </div>
       </div>
       {capa.depois.length ? (
-        <ul aria-label="Também neste dia" className="border-linha divide-linha divide-y border-y">
+        <ul aria-label="Também neste dia" className={lista}>
           {capa.depois.map((v) => (
             <Depois key={v.id} v={v} mesmaHora={v.sai === voo.sai} />
           ))}
@@ -153,7 +153,7 @@ function Depois({ v, mesmaHora }: { v: OutroVoo; mesmaHora: boolean }) {
     <li>
       <Link
         href={`/app/passagens/${v.bookingId}`}
-        className="hover:bg-fundo-sutil flex min-h-12 flex-wrap items-baseline gap-x-3 py-2.5"
+        className="hover:bg-fundo-sutil -mx-2 flex min-h-12 flex-wrap items-baseline gap-x-3 rounded-lg px-2 py-2.5"
       >
         <span className="text-apagado">{v.outroDia ?? (mesmaHora ? "Também" : "Depois")}</span>
         <span className="font-placa text-texto-forte text-xl font-semibold tabular-nums">

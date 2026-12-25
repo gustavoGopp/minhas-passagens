@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { button } from "@/components/ui";
+import { Abridor, button } from "@/components/ui";
 import { MONTH_NAMES } from "@/lib/calendar/grid";
 import { hrefMes, passo } from "./caminhos";
 
@@ -39,7 +39,7 @@ export function BarraDoMes({ ano, mes }: { ano: number; mes: number }) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="mes-titulo" className="font-placa text-2xl font-semibold">
+        <h2 id="mes-titulo" className="font-placa text-2xl font-bold">
           {MONTH_NAMES[mes - 1]} de {ano}
         </h2>
         <div className="flex items-center">
@@ -47,31 +47,34 @@ export function BarraDoMes({ ano, mes }: { ano: number; mes: number }) {
           <Seta ano={ano} mes={mes} delta={1} />
         </div>
       </div>
-      <form method="get" action="/app/calendario" className="flex flex-wrap items-center gap-2">
-        <label className="sr-only" htmlFor="salto-mes">
-          Mês
-        </label>
-        <select id="salto-mes" name="mes" defaultValue={mes} className={campo}>
-          {MONTH_NAMES.map((nome, i) => (
-            <option key={nome} value={i + 1}>
-              {nome}
-            </option>
-          ))}
-        </select>
-        <label className="sr-only" htmlFor="salto-ano">
-          Ano
-        </label>
-        <select id="salto-ano" name="ano" defaultValue={ano} className={campo}>
-          {anos.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
-        <button type="submit" className={`${button.secondary} min-w-11`}>
-          Ir
-        </button>
-      </form>
+      <details className="group -mt-2">
+        <Abridor>Ir para outro mês</Abridor>
+        <form method="get" action="/app/calendario" className="flex flex-wrap items-center gap-2">
+          <label className="sr-only" htmlFor="salto-mes">
+            Mês
+          </label>
+          <select id="salto-mes" name="mes" defaultValue={mes} className={campo}>
+            {MONTH_NAMES.map((nome, i) => (
+              <option key={nome} value={i + 1}>
+                {nome}
+              </option>
+            ))}
+          </select>
+          <label className="sr-only" htmlFor="salto-ano">
+            Ano
+          </label>
+          <select id="salto-ano" name="ano" defaultValue={ano} className={campo}>
+            {anos.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+          <button type="submit" className={`${button.secondary} min-w-11`}>
+            Ir
+          </button>
+        </form>
+      </details>
     </div>
   );
 }

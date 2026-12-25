@@ -1,4 +1,4 @@
-import { button, SectionTitle } from "@/components/ui";
+import { lista, button, SectionTitle } from "@/components/ui";
 import { diaEHora, notasDoPreco } from "@/lib/prices/detalhe";
 import { normalizeAirline } from "@/lib/prices/filter";
 import { reaisCurtos } from "@/lib/prices/lista";
@@ -16,7 +16,7 @@ const voo = (o: ObservationView) => diaEHora(o.flight_date, o.departs_local.slic
 /** O voo mais barato da última checagem: o bloco principal, com o único botão cheio. */
 export function MaisBarato({ p }: { p: PrecoDoDia }) {
   return (
-    <div className="border-linha bg-superficie flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
+    <div className="bg-superficie flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
       <div className="flex flex-col">
         <span className="text-apagado text-sm">Mais barato</span>
         <span className="text-texto-forte">
@@ -39,7 +39,7 @@ export function PrecosPorData({ precos, alvo }: { precos: PrecoDoDia[]; alvo: nu
   return (
     <section aria-labelledby="por-data" className="flex flex-col gap-2">
       <SectionTitle id="por-data">Preço por data</SectionTitle>
-      <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+      <ul className={lista}>
         {precos.map(({ o, url, onibus }) => {
           const noAlvo = o.price_cents <= alvo;
           const notas = notasDoPreco({ feriadoPerto: o.near_holiday, onibus, noAlvo });
@@ -50,7 +50,7 @@ export function PrecosPorData({ precos, alvo }: { precos: PrecoDoDia[]; alvo: nu
                 href={url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:bg-fundo-sutil flex min-h-12 items-start justify-between gap-3 py-3"
+                className="hover:bg-fundo-sutil -mx-2 flex min-h-12 items-start justify-between gap-3 rounded-lg px-2 py-3"
               >
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-texto-forte">{voo(o)}</span>

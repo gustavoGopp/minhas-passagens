@@ -22,7 +22,7 @@ export default function NovaPassagemPage({ searchParams }: { searchParams: Busca
         Passagens
       </Voltar>
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Nova passagem</h1>
+        <h1 className="font-placa text-3xl font-bold">Nova passagem</h1>
         <Link href="/app/passagens/importar" className={acaoDeLinha}>
           <svg
             viewBox="0 0 24 24"

@@ -32,7 +32,7 @@ async function Editar({ params }: { params: Params }) {
       <Voltar solto href={`/app/passagens/${id}`}>
         Passagem
       </Voltar>
-      <h1 className="text-2xl font-semibold tracking-tight">Editar passagem</h1>
+      <h1 className="font-placa text-3xl font-bold">Editar passagem</h1>
       <BookingForm initial={draftFromRows(trip.booking, trip.flights)} />
     </>
   );

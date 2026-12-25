@@ -20,7 +20,7 @@ export default function CalendarioNoCelularPage() {
         Calendário
       </Voltar>
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Calendário no celular</h1>
+        <h1 className="font-placa text-3xl font-bold">Calendário no celular</h1>
         <p className="text-texto-medio">
           Seus voos aparecem no Google Agenda ou no calendário do iPhone e se atualizam sozinhos.
           Você adiciona o link uma vez.

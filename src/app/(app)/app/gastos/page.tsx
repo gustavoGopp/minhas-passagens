@@ -26,20 +26,21 @@ import {
 } from "@/lib/trips/reports";
 import { listTrips } from "@/lib/trips/repo";
 import { formatBRL } from "@/lib/trips/summary";
-import { barras } from "@/lib/trips/visual";
+import { barras, mesesDoGrafico } from "@/lib/trips/visual";
 import { utcToLocal } from "@/lib/trips/time";
+import { Colunas } from "./_partes/colunas";
 import { Grupo, Linha } from "./_partes/linhas";
 
 export const metadata = { title: "Gastos" };
 
 /**
- * Gastos (visual A3, docs/DESIGN.md): o total do ano em destaque, o único bloco com
+ * Gastos (docs/DESIGN.md): o total do ano em destaque, o único bloco com
  * fundo próprio; depois os meses, as companhias, os canais e as rotas em linhas.
  */
 export default function GastosPage() {
   return (
     <main className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Gastos</h1>
+      <h1 className="font-placa text-3xl font-bold">Gastos</h1>
       <Suspense fallback={<Esperando />}>
         <Reports />
       </Suspense>
@@ -80,14 +81,14 @@ function DoAno({ ano, resumo }: { ano: string; resumo: ReturnType<typeof resumoD
   return (
     <section
       aria-labelledby="do-ano"
-      className="border-linha bg-superficie flex flex-col gap-1 rounded-lg border p-4 sm:p-5"
+      className="bg-superficie flex flex-col gap-1 rounded-2xl p-4 sm:p-5"
     >
       <h2 id="do-ano" className="font-placa text-apagado text-base font-semibold">
         Em {ano}
       </h2>
       {resumo ? (
         <>
-          <p className="font-placa text-texto-forte text-5xl font-semibold tabular-nums">
+          <p className="font-placa text-texto-forte text-6xl leading-none font-bold tracking-tight tabular-nums">
             {formatBRL(resumo.liquidoCents)}
           </p>
           <p className="text-texto-medio">{resumo.apoio}</p>
@@ -155,6 +156,7 @@ async function Reports() {
       </div>
     );
   const months = spendByMonth(bookings, credits, usos).slice(0, 12);
+  const grafico = mesesDoGrafico(months);
   const dosMeses = barras(months.map((m) => m.netCents));
   const routes = averageByRoute(bookings, flights);
   const fora = foraDaSoma(otherCurrencyTotals(bookings));
@@ -166,6 +168,7 @@ async function Reports() {
       <Grupo
         id="por-mes"
         titulo="Por mês da compra"
+        desenho={grafico.length ? <Colunas meses={grafico} /> : null}
         nota="Inclui passagens canceladas (o dinheiro saiu); reembolsos entram no mês em que foram recebidos; crédito usado sai do mês da compra que ele pagou."
       >
         {months.map((m, i) => (

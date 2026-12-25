@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { LinhaDeViagem } from "@/components/linha-de-viagem";
 import { PendingButton } from "@/components/pending-button";
 import {
+  lista,
   Esperando,
   acaoDeLinha,
   button,
@@ -32,7 +33,7 @@ const apagar = acaoDePerigo;
 const br = (iso: string) => iso.split("-").reverse().join("/");
 
 /**
- * Conferir passagens (visual A3, docs/DESIGN.md): um assunto por item, com a
+ * Conferir passagens (docs/DESIGN.md): um assunto por item, com a
  * sugestão em palavras, as viagens em linha de viagem e as ações de contorno;
  * apagar é discreto e pergunta antes.
  */
@@ -41,7 +42,7 @@ export default function ConferirPage() {
     <main className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <Voltar href="/app">Início</Voltar>
-        <h1 className="text-2xl font-semibold tracking-tight">Conferir passagens</h1>
+        <h1 className="font-placa text-3xl font-bold">Conferir passagens</h1>
         <p className="text-texto-medio">
           Só o que parece errado depois da importação. Cada item tem a sugestão e um botão: um toque
           e pronto.
@@ -60,7 +61,7 @@ export default function ConferirPage() {
 /** As viagens da reserva em linha de viagem; a nota diz o que a distingue. */
 function Summary({ b, flights }: { b: BookingRow; flights: FlightRow[] }) {
   return (
-    <ul className="divide-linha border-linha flex w-full flex-col divide-y border-y">
+    <ul className="divide-linha flex w-full flex-col divide-y">
       {flights.map((f) => (
         <li key={f.id}>
           <LinhaDeViagem f={f} nota={resumoDaReserva(b)} />
@@ -87,7 +88,7 @@ async function Items() {
   }
 
   return (
-    <ol className="divide-linha border-linha flex flex-col divide-y border-y">
+    <ol className={lista}>
       {items.map((item, i) => {
         if (item.kind === "date") {
           const b = byId.get(item.bookingId)!;
@@ -206,7 +207,7 @@ async function Deleted() {
       <p className="text-texto-medio">
         Passagens importadas do Gmail que foram apagadas. Restaure as que eram suas.
       </p>
-      <ul className="divide-linha border-linha flex w-full flex-col divide-y border-y">
+      <ul className="divide-linha bg-superficie flex w-full flex-col divide-y rounded-2xl px-4 sm:px-5">
         {data.map((c) => {
           const v = vistaDoCandidato(rascunhoGuardado(c.draft));
           return (

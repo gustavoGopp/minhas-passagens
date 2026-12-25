@@ -22,7 +22,7 @@ export const metadata = { title: "Calendário" };
 type Params = Promise<{ ano?: string; mes?: string; dia?: string }>;
 
 /**
- * Calendário (visual A3, docs/DESIGN.md): o mês com a hora de cada viagem dentro do
+ * Calendário (docs/DESIGN.md): o mês com a hora de cada viagem dentro do
  * dia; tocar num dia abre o que há nele (`?dia=`). Embaixo, a agenda do mês, os
  * feriados e os próximos feriadões.
  */
@@ -111,7 +111,7 @@ async function Calendario({ searchParams }: { searchParams: Params }) {
   return (
     <>
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Calendário</h1>
+        <h1 className="font-placa text-3xl font-bold">Calendário</h1>
         {ym !== hoje.slice(0, 7) || dia ? (
           <LinkButton href="/app/calendario" variant="secondary">
             Hoje
@@ -124,12 +124,13 @@ async function Calendario({ searchParams }: { searchParams: Params }) {
         </p>
       ) : null}
       <section aria-labelledby="mes-titulo" className="flex flex-col gap-3">
-        <BarraDoMes ano={ano} mes={mes} />
-        <Grade ano={ano} mes={mes} hoje={hoje} aberto={dia} marcas={marcas} />
-        <Legenda />
+        <div className="bg-superficie flex flex-col gap-3 rounded-3xl p-3 sm:p-5">
+          <BarraDoMes ano={ano} mes={mes} />
+          <Grade ano={ano} mes={mes} hoje={hoje} aberto={dia} marcas={marcas} />
+          <Legenda />
+        </div>
         {dia ? null : (
           <>
-            <p className="text-apagado text-sm">Escolha um dia para ver o que há nele.</p>
             <AdicionarFeriado data={`${ym}-01`} />
           </>
         )}

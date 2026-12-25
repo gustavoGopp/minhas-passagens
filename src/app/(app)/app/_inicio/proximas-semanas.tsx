@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { partesDaPartida } from "@/components/linha-de-viagem";
-import { acaoDeLinha, Estado, SectionTitle } from "@/components/ui";
+import { Janela } from "@/components/ceu";
+import { acaoDeLinha, lista, SectionTitle } from "@/components/ui";
 import { diaEHora } from "@/lib/prices/detalhe";
 import { reaisCurtos } from "@/lib/prices/lista";
 import type { Perna, Semana } from "@/lib/semanas/semanas";
@@ -28,7 +29,10 @@ export function ProximasSemanas(props: { semanas: Semana[]; now: string; timeZon
   );
 }
 
-/** Uma semana por item: o período, os feriados, a ida, a volta e as outras viagens. */
+/**
+ * Uma semana por item: o período, os feriados e, lado a lado, a ida e a volta. A comprada é
+ * uma janela com o céu da saída; a que falta é um lugar vazio, tracejado, com o menor preço.
+ */
 export function ListaDeSemanas({
   semanas,
   now,
@@ -42,36 +46,35 @@ export function ListaDeSemanas({
   marcar?: boolean;
 }) {
   return (
-    <ol className="divide-linha border-linha flex flex-col divide-y border-y">
+    <ol className={lista}>
       {semanas.map((s) => (
-        <li key={s.inicio} className="flex flex-col py-2.5">
+        <li key={s.inicio} className="flex flex-col gap-2 py-3.5">
           <h3 className="text-apagado text-sm">
-            {ddmm(s.inicio)} a {ddmm(s.fim)}
+            <span className="text-texto-medio font-medium">
+              {ddmm(s.inicio)} a {ddmm(s.fim)}
+            </span>
             {s.feriados.length ? ` · ${s.feriados.join(", ")}` : null}
           </h3>
-          {(["Ida", "Volta"] as const).map((nome) => {
-            const perna = nome === "Ida" ? s.ida : s.volta;
-            return perna?.tipo === "sem-viagem" ? (
-              <Linha
-                key={nome}
-                nome={nome}
-                texto="Não viajo"
-                lado={
-                  marcar ? (
+          <div className="grid grid-cols-2 gap-2">
+            {(["Ida", "Volta"] as const).map((nome) => {
+              const perna = nome === "Ida" ? s.ida : s.volta;
+              return perna?.tipo === "sem-viagem" ? (
+                <Vazia key={nome} nome={nome} texto="Não viajo">
+                  {marcar ? (
                     <Desfazer
                       marcas={perna.marcas}
                       rotulo={`a ${nome.toLowerCase()} da semana de ${ddmm(s.inicio)}`}
                     />
-                  ) : null
-                }
-              />
-            ) : (
-              <LinhaDaPerna key={nome} nome={nome} perna={perna} now={now} timeZone={timeZone} />
-            );
-          })}
-          {s.outras.map((f) => (
-            <LinhaDaViagem key={f.id} nome="Outra" f={f} nota={`${f.origin} → ${f.destination}`} />
-          ))}
+                  ) : null}
+                </Vazia>
+              ) : (
+                <LadoDaSemana key={nome} nome={nome} perna={perna} now={now} timeZone={timeZone} />
+              );
+            })}
+            {s.outras.map((f) => (
+              <Viagem key={f.id} nome="Outra" f={f} nota={`${f.origin} → ${f.destination}`} />
+            ))}
+          </div>
           {marcar ? <NaoViajo semana={s} /> : null}
         </li>
       ))}
@@ -85,7 +88,7 @@ const SEM_COMPRA = {
   passou: "Já passou",
 } as const;
 
-function LinhaDaPerna({
+function LadoDaSemana({
   nome,
   perna,
   now,
@@ -97,105 +100,117 @@ function LinhaDaPerna({
   timeZone: string;
 }) {
   if (!perna) return null;
-  if (perna.tipo === "comprada") {
+  if (perna.tipo === "comprada")
     return (
-      <LinhaDaViagem
+      <Viagem
         nome={nome}
         f={perna.voo}
         nota={isBus(perna.voo.airline) ? "Ônibus" : null}
-        lado={<Estado tom="ok">{perna.passou ? "Feita" : "Comprada"}</Estado>}
+        situacao={perna.passou ? "Feita" : "Comprada"}
       />
     );
-  }
-  if (perna.tipo === "falta") {
-    const { preco } = perna;
-    return (
-      <Linha
-        nome={nome}
-        href={`/app/monitor/${perna.monitorId}`}
-        texto={`Falta, ${datasOu(perna.datas)}`}
-        nota={
-          preco
-            ? [diaEHora(preco.date, preco.time), quandoFoiVisto(preco.vistoEm, now, timeZone)]
-                .filter(Boolean)
-                .join(", ")
-            : "Sem preço ainda"
-        }
-        lado={
-          preco ? (
-            <span className="font-placa text-texto-forte text-lg font-semibold">
-              <span className="sr-only">Menor preço: </span>
-              {reaisCurtos(preco.cents)}
-            </span>
-          ) : null
-        }
-      />
-    );
-  }
-  return <Linha nome={nome} texto={SEM_COMPRA[perna.tipo]} />;
+  if (perna.tipo === "falta") return <Falta {...{ nome, perna, now, timeZone }} />;
+  return <Vazia nome={nome} texto={SEM_COMPRA[perna.tipo]} />;
 }
 
-/** Uma viagem já comprada: o dia e a hora, com o caminho para a passagem. */
-function LinhaDaViagem({
+const LUGAR = "flex min-h-24 min-w-0 rounded-xl p-2.5 text-sm";
+
+/** O trecho que falta comprar: abre o monitor, que mostra os preços de cada dia. */
+function Falta({
+  nome,
+  perna,
+  now,
+  timeZone,
+}: {
+  nome: string;
+  perna: Extract<Perna, { tipo: "falta" }>;
+  now: string;
+  timeZone: string;
+}) {
+  const { preco } = perna;
+  return (
+    <Link
+      href={`/app/monitor/${perna.monitorId}`}
+      className={`${LUGAR} border-linha-forte hover:border-ceu hover:bg-fundo-sutil flex-col border-[1.5px] border-dashed`}
+    >
+      <span className="text-apagado">{nome}</span>{" "}
+      <span className="text-texto-forte font-semibold">Falta, {datasOu(perna.datas)}</span>{" "}
+      {preco ? (
+        <>
+          <span className="text-apagado">
+            {[diaEHora(preco.date, preco.time), quandoFoiVisto(preco.vistoEm, now, timeZone)]
+              .filter(Boolean)
+              .join(", ")}
+          </span>{" "}
+          <span className="font-placa text-texto-forte mt-auto text-2xl leading-tight font-bold">
+            <span className="sr-only">Menor preço: </span>
+            {reaisCurtos(preco.cents)}
+          </span>
+        </>
+      ) : (
+        <span className="text-apagado">Sem preço ainda</span>
+      )}
+    </Link>
+  );
+}
+
+/** Uma viagem já comprada: a janela, o dia e a hora, com o caminho para a passagem. */
+function Viagem({
   nome,
   f,
   nota,
-  lado,
+  situacao,
 }: {
   nome: string;
   f: FlightRow;
   nota: string | null;
-  lado?: ReactNode;
+  situacao?: "Feita" | "Comprada";
 }) {
   const { semana, data, hora } = partesDaPartida(f);
   return (
-    <Linha
-      nome={nome}
+    <Link
       href={`/app/passagens/${f.booking_id}`}
-      texto={`${semana} ${data} às ${hora}`}
-      nota={nota}
-      lado={lado}
-    />
-  );
-}
-
-const GRADE =
-  "grid min-h-11 grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 py-1.5 text-texto-forte";
-
-function Linha({
-  nome,
-  href,
-  texto,
-  nota,
-  lado,
-}: {
-  nome: string;
-  href?: string;
-  texto: string;
-  nota?: string | null;
-  lado?: ReactNode;
-}) {
-  const dentro = (
-    <>
-      <span className="text-apagado text-sm">{nome}</span>{" "}
-      <span className="flex flex-col">
-        <span className={href ? "font-placa font-semibold" : "text-apagado"}>{texto}</span>{" "}
-        {nota ? <span className="text-apagado text-sm">{nota}</span> : null}
-      </span>{" "}
-      <span className="flex items-center gap-1.5 text-sm whitespace-nowrap">
-        {lado}
-        {href ? (
-          <span aria-hidden className="text-apagado">
-            ›
+      className={`${LUGAR} bg-ceu-fundo hover:ring-ceu items-center gap-2.5 hover:ring-2`}
+    >
+      <Janela origem={f.origin} hora={hora} />
+      <span className="flex min-w-0 flex-col">
+        <span className="text-apagado">{nome}</span>{" "}
+        <span className="text-texto-forte font-semibold">
+          {semana} {data}
+          <span className="sr-only"> às</span>
+        </span>{" "}
+        <span className="font-placa text-texto-forte text-2xl leading-tight font-bold tabular-nums">
+          {hora}
+        </span>{" "}
+        {nota ? <span className="text-apagado">{nota}</span> : null}{" "}
+        {situacao ? (
+          <span className="text-sucesso flex items-center gap-1 font-medium">
+            <svg
+              viewBox="0 0 24 24"
+              className="h-4 w-4 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden
+            >
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+            {situacao}
           </span>
         ) : null}
       </span>
-    </>
-  );
-  if (!href) return <div className={GRADE}>{dentro}</div>;
-  return (
-    <Link href={href} className={`${GRADE} hover:bg-fundo-sutil`}>
-      {dentro}
     </Link>
+  );
+}
+
+/** Nada a comprar neste sentido: já passou, feriado, outro meio ou "Não viajo". */
+function Vazia({ nome, texto, children }: { nome: string; texto: string; children?: ReactNode }) {
+  return (
+    <div className={`${LUGAR} text-apagado flex-col`}>
+      <span>{nome}</span> <span>{texto}</span>
+      {children}
+    </div>
   );
 }
