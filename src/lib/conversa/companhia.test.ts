@@ -128,6 +128,16 @@ describe("linha 14: atraso contado ao app", () => {
       ajudaDe("hoje", "atrasado&minutos=270"),
     );
   });
+  it("mostra o que entendeu", () => {
+    for (const [dito, lido] of [
+      ["mais de 4 horas", "Entendi: mais de 4 horas de atraso."],
+      ["quase 4 horas", "Entendi: quase 4 horas de atraso."],
+      ["1 hora e meia", "Entendi: 1 hora e 30 minutos de atraso."],
+    ])
+      expect(decidir(`Meu voo atrasou ${dito}`, e("voo_atrasou", "v1"), contexto())).toMatchObject({
+        texto: expect.stringContaining(lido),
+      });
+  });
   it("até 4 horas: só a comida, sem oferecer outro voo", () => {
     const texto = JSON.stringify(
       decidir("Meu voo atrasou 3 horas", e("voo_atrasou", "v1"), contexto()),
@@ -231,6 +241,7 @@ describe("quanto atrasou, lido sem IA", () => {
     ["já atrasou 3 horas e agora mais 3 horas", null],
     ["atrasou mais 3 horas", null],
     ["meu voo de 1 hora atrasou", null],
+    ["minha viagem de 1 hora atrasou", null],
     ["meu voo de 50 minutos atrasou", null],
     ["atrasou 2 horas, vai sair às 2330", null],
     ["meu voo vai atrasar 5 horas", 300],

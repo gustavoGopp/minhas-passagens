@@ -121,7 +121,7 @@ export function lerAtraso(frase: string, saida: string): number | null | undefin
     const ajuste = /\bmais de $/.test(antes) ? 1 : /\bquase $/.test(antes) ? -1 : 0;
     // "Meu voo de 1 hora": a duração do voo.
     if (
-      /\b(?:voo|onibus) de $/.test(antes) &&
+      /\b(?:voo|onibus|viagem|passagem) de $/.test(antes) &&
       (soMinutos || (!comH && !minDoisPontos && Number(h) <= 12))
     )
       return null;

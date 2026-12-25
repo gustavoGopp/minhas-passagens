@@ -190,13 +190,14 @@ export function companhiaMudou(
 /** O que o app entendeu, à vista: se leu errado, a pessoa percebe. */
 function entendi(caso: Caso): string {
   if (caso.tipo !== "atrasado") return "";
-  // "Mais de 4 horas" é guardado como 4 horas e 1 minuto.
-  const redondo = caso.minutos > 60 && caso.minutos % 60 === 1;
-  const total = redondo ? caso.minutos - 1 : caso.minutos;
+  // "Mais de 4 horas" é guardado como 4 horas e 1 minuto; "quase", como 3 horas e 59.
+  const sobra = caso.minutos > 60 ? caso.minutos % 60 : 0;
+  const total = sobra === 1 ? caso.minutos - 1 : sobra === 59 ? caso.minutos + 1 : caso.minutos;
+  const perto = sobra === 1 ? "mais de " : sobra === 59 ? "quase " : "";
   const [h, min] = [Math.floor(total / 60), total % 60];
   const horas = h ? `${h} ${h === 1 ? "hora" : "horas"}` : "";
   const minutos = min ? `${min} ${min === 1 ? "minuto" : "minutos"}` : "";
-  return `Entendi: ${redondo ? "mais de " : ""}${[horas, minutos].filter(Boolean).join(" e ")} de atraso. `;
+  return `Entendi: ${perto}${[horas, minutos].filter(Boolean).join(" e ")} de atraso. `;
 }
 
 function responder(voo: FlightRow, caso: Caso, c: Contexto): Decisao {
