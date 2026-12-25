@@ -16,6 +16,9 @@ export function escolherVoos(
   const tz = airportTimeZone(perdido.origin) ?? DEFAULT_TZ;
   const cancelado = utcToLocal(perdido.departs_at, tz).slice(0, 16);
   const local = (o: Offer) => `${o.date}T${o.time}`;
+  // Os mais perto do horário perdido: quem ia às 19h não quer saber do voo das 6h.
+  const distancia = (o: Offer) =>
+    Math.abs(Date.parse(localToUtc(local(o), tz)) - Date.parse(perdido.departs_at));
   const vistos = new Set<string>();
   return ofertas
     .filter((o) => {
@@ -24,6 +27,7 @@ export function escolherVoos(
       const chave = `${o.airline} ${local(o)}`;
       return !vistos.has(chave) && vistos.add(chave);
     })
-    .sort((a, b) => local(a).localeCompare(local(b)))
-    .slice(0, MAX_VOOS);
+    .sort((a, b) => distancia(a) - distancia(b))
+    .slice(0, MAX_VOOS)
+    .sort((a, b) => local(a).localeCompare(local(b)));
 }

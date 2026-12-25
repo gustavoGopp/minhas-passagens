@@ -13,66 +13,34 @@ import {
 } from "@/lib/protecao/direitos";
 import { isBus } from "@/lib/trips/airlines";
 import type { FlightRow } from "@/lib/trips/draft";
+import { atrasoDito } from "./atraso";
 import { nota, viagem, type Bloco } from "./blocos";
 import { partidaLocal, type Contexto } from "./contexto";
-import { disseAlgo, simples, type Dito } from "./datas-da-frase";
+import { disseAlgo, oQueDisse, simples, type Dito } from "./datas-da-frase";
 import type { Decisao } from "./decidir";
 import { apontadas, combina } from "./qual-viagem";
 import type { Entendido } from "./schema";
 
-/** Quem cancelou, pelo verbo da frase; null quando ela não diz. */
+/** Quem cancelou, pelo que a frase diz; null quando ela não diz. */
 export function cancelouQuem(frase: string): "pessoa" | "companhia" | null {
   const t = simples(frase);
-  const pessoa = /\b(cancelei|desmarquei)\b/.test(t);
-  const companhia = /\b(cancelaram|cancelou|(foi|foram|esta|ta) cancelad[oa]s?)\b/.test(t);
+  const negaPessoa = /\bnao (?:fui eu(?: (?:que|quem) cancel[a-z]+)?|cancelei)\b/g;
+  const daPessoa =
+    /\b(?:cancelei|desmarquei|fui eu(?: (?:que|quem) cancel[a-z]+)?|(?:tinha|tenho|havia) cancelado|cancelad[oa] por mim)\b/g;
+  const semNegacao = t.replace(negaPessoa, "");
+  const pessoa = semNegacao.search(daPessoa) >= 0;
+  const companhia =
+    semNegacao !== t || /\b(?:cancelaram|cancelou|cancelad[oa]s?)\b/.test(t.replace(daPessoa, ""));
   return pessoa === companhia ? null : pessoa ? "pessoa" : "companhia";
 }
 
-const NUMEROS =
-  "zero uma duas tres quatro cinco seis sete oito nove dez onze doze treze quatorze quinze".split(
-    " ",
+/** "E se cancelarem?", "não atrasou": a frase fala do que não aconteceu. */
+function naoAconteceu(frase: string, verbo: "cancel" | "atras"): boolean {
+  const t = simples(frase);
+  return (
+    new RegExp(`\\bse\\b[^.,?!]{0,40}\\b${verbo}`).test(t) ||
+    new RegExp(`\\bnao (?:(?:foi|esta|ta|me|nos|vai) ){0,2}${verbo}(?!ei\\b)`).test(t)
   );
-const DIA_MIN = 1440;
-
-/** Quantos minutos de atraso a frase diz; null quando não diz ou deixa dúvida. */
-export function atrasoDito(frase: string, saida: string): number | null {
-  const t = simples(frase)
-    .replace(/\bmeia hora\b/g, "30 minutos")
-    .replace(new RegExp(`\\b(${NUMEROS.join("|")})(?= (?:horas?|minutos?)\\b)`, "g"), (n) =>
-      String(NUMEROS.indexOf(n)),
-    );
-  const nova =
-    /\b(?:para|pra|pro|pras|(?:sai|saindo|saida|sair|vai sair|parte)(?: \w+)?)(?: (amanha))?(?: (?:as|a))? (\d{1,2})(?:(?::|h)(\d{2})?h?| horas?)?\b(?! ?min)(?: da (manha|tarde|noite|madrugada))?/.exec(
-      t,
-    );
-  if (nova) return ateANovaHora(nova, saida);
-
-  const horas =
-    /(?<!\b(?:as|das) )\b(\d{1,2})(?:h(\d{2})?| horas?)\b(?:(?: e)? (\d{1,2}) ?min|( e meia))?/.exec(
-      t,
-    );
-  const minutos = /\b(\d{1,3}) ?min(?:utos?)?\b/.exec(t);
-  if (!horas && !minutos) return null;
-  const total = horas
-    ? Number(horas[1]) * 60 + Number(horas[2] ?? horas[3] ?? 0) + (horas[4] ? 30 : 0)
-    : Number(minutos![1]);
-  if (!total) return null;
-  // "Mais de 4 horas" já passou do limite de 4 horas.
-  return total + (/\bmais de \d/.test(t) ? 1 : /\bquase \d/.test(t) ? -1 : 0);
-}
-
-function ateANovaHora(m: RegExpExecArray, saida: string): number | null {
-  const [, amanha, h, min, turno] = m;
-  let hora = Number(h);
-  if (hora > 23 || Number(min ?? 0) > 59) return null;
-  if ((turno === "tarde" || turno === "noite") && hora < 12) hora += 12;
-  const antes = Number(saida.slice(11, 13)) * 60 + Number(saida.slice(14, 16));
-  const nova = hora * 60 + Number(min ?? 0);
-  // "Para as 9h" de um voo das 19h: 21h de hoje ou 9h de amanhã?
-  const ambigua = !turno && !amanha && !min && hora < 12 && nova < antes && nova + 720 > antes;
-  if (ambigua) return null;
-  const diferenca = nova - antes + (amanha || nova <= antes ? DIA_MIN : 0);
-  return diferenca > 0 ? diferenca : null;
 }
 
 /** O voo de que ela fala: o do dia, se não disse outro. */
@@ -89,6 +57,14 @@ function qualVoo(tudo: string, dito: Dito, e: Entendido, c: Contexto): FlightRow
   return deHoje.length === 1 ? deHoje[0] : "duvida";
 }
 
+/** "O voo das 19h atrasou": só a hora colada ao voo é a da saída. */
+const horaDaSaida = (frase: string, hoje: string) => {
+  const m = /\b(?:voo|onibus) (?:das|de) (\d{1,2}(?:h\d{0,2}|:\d{2}))(?! (?:para|pra|pras)\b)/.exec(
+    simples(frase),
+  );
+  return m ? oQueDisse(`às ${m[1]}`, "", hoje).horas : [];
+};
+
 const pergunta = (texto: string): Decisao => ({ tipo: "pergunta", texto });
 
 export function companhiaMudou(
@@ -100,8 +76,10 @@ export function companhiaMudou(
 ): Decisao {
   const tudo = `${antes} ${frase}`;
   const atraso = e.acao === "voo_atrasou";
+  if (naoAconteceu(frase, atraso ? "atras" : "cancel"))
+    return pergunta("A companhia já cancelou ou atrasou o voo? Se já, me diga o que aconteceu.");
   // "Atrasou 5 horas", "para 23h30": a hora dita não é a da saída.
-  const sobreOVoo = atraso ? { ...dito, horas: [] } : dito;
+  const sobreOVoo = atraso ? { ...dito, horas: horaDaSaida(tudo, c.hoje) } : dito;
   const voo = qualVoo(tudo, sobreOVoo, e, c);
   if (!voo)
     return {
@@ -127,7 +105,9 @@ export function companhiaMudou(
   const saida = partidaLocal(voo);
   const minutos = atrasoDito(frase, saida) ?? atrasoDito(antes, saida);
   if (minutos === null)
-    return pergunta("Quanto atrasou? Diga o tempo, como “5 horas”, ou a nova hora com os minutos.");
+    return pergunta(
+      "Quanto atrasou? Diga o tempo, como “5 horas”, ou a nova hora, como “sai às 23h30”.",
+    );
   if (noDiaDoVoo(voo, c.now)) return responder(voo, { tipo: "atrasado", minutos }, c);
 
   // Avisado antes do dia: vale a regra da mudança de horário.

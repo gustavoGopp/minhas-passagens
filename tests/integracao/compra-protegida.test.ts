@@ -11,6 +11,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }
 vi.mock("web-push", () => ({ default: { sendNotification: vi.fn() } }));
 
 const { runTick } = await import("@/lib/jobs/tick");
+const { comprasNoPrazo } = await import("@/lib/mail/mudancas-repo");
 
 const pessoas: PessoaTeste[] = [];
 let chat = 9700;
@@ -63,7 +64,7 @@ const COMPROU = "2027-03-08T12:00:00Z";
 let msg = 0;
 
 /** O e-mail de confirmação de uma compra, já lido pelo app. */
-async function compra(userId: string, partida: string, locator: string) {
+async function compra(userId: string, partida: string, locator: string, recebido = COMPROU) {
   const db = admin();
   const scan = await db
     .from("mail_scans")
@@ -86,7 +87,7 @@ async function compra(userId: string, partida: string, locator: string) {
     .insert({
       user_id: userId,
       message_id: m.data!.id,
-      received_at: COMPROU,
+      received_at: recebido,
       created_at: AGORA,
       draft: {
         ...emptyDraft(),
@@ -173,6 +174,39 @@ describe("24 horas para desistir da compra", () => {
     await ciclo(AGORA);
     const [aviso] = p.recebidos().filter((t) => t.startsWith("Confira a compra"));
     expect(aviso).toContain(`/app/passagens/${b.data!.id}`);
+  });
+
+  it("dois e-mails da mesma compra: importada, o prazo continua o do primeiro", async () => {
+    const p = await pessoa();
+    const primeiro = await compra(p.id, "2027-04-07T10:00", "TESTE5");
+    const segundo = await compra(p.id, "2027-04-07T10:00", "TESTE5", "2027-03-08T12:40:00Z");
+    await ciclo(AGORA);
+    const db = admin();
+    const b = await db
+      .from("bookings")
+      .insert({ user_id: p.id, locator: "TESTE5", airline: "G3", purchased_on: "2027-03-08" })
+      .select("id")
+      .single();
+    await db.from("flights").insert({
+      booking_id: b.data!.id,
+      user_id: p.id,
+      airline: "G3",
+      origin: "SDU",
+      destination: "CGH",
+      departs_at: "2027-04-07T13:00:00Z",
+    });
+    // Como a tela de Importar grava: só o mais novo fica "imported".
+    for (const [id, status] of [
+      [segundo, "imported"],
+      [primeiro, "dismissed"],
+    ])
+      await db.from("import_candidates").update({ status, booking_id: b.data!.id }).eq("id", id);
+    await ciclo("2027-03-08T13:05:00Z");
+    const avisos = p.recebidos().filter((t) => t.startsWith("Confira a compra"));
+    expect(avisos).toHaveLength(1);
+    expect(avisos[0]).toContain("até terça, 9h.");
+    const [compraNoPrazo] = await comprasNoPrazo(db, p.id, AGORA);
+    expect(Date.parse(compraNoPrazo.recebidoEm)).toBe(Date.parse(COMPROU));
   });
 
   it("compra de sempre: nenhum aviso do prazo", async () => {

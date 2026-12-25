@@ -1,7 +1,7 @@
 /**
  * Pergunta ao Google Flights os próximos voos à venda de quem perdeu o seu (linhas 12 e 13
  * da tabela aprovada em 24/12/2026). Cada dia consultado gasta uma busca do plano grátis:
- * no máximo duas por toque, e nenhuma sem saldo.
+ * no máximo duas por toque, e nenhuma quando a SerpApi diz que o saldo acabou.
  */
 import { airportTimeZone } from "@/lib/airports";
 import { addDays } from "@/lib/holidays/dates";

@@ -39,25 +39,30 @@ async function pendentes(client: SupabaseClient, userId: string): Promise<Achado
   return passagensDe(data ?? []);
 }
 
-/** Os e-mails que a pessoa já importou, para um aviso mais velho não voltar atrás. */
+/**
+ * Os e-mails já resolvidos de cada passagem. Numa compra com vários, só o mais novo fica
+ * "imported"; os outros são "dismissed" com a passagem, e o primeiro deles é que tem a
+ * hora da compra.
+ */
 async function jaImportados(
   client: SupabaseClient,
   userId: string,
-): Promise<(EmailImportado & EmailDaPassagem)[]> {
+): Promise<(EmailImportado & EmailDaPassagem & { importado: boolean })[]> {
   const { data, error } = await client
     .from("import_candidates")
-    .select("id, booking_id, received_at, draft, mail_messages(class)")
+    .select("id, status, booking_id, received_at, draft, mail_messages(class)")
     .eq("user_id", userId)
-    .eq("status", "imported")
+    .in("status", ["imported", "dismissed"])
     .not("booking_id", "is", null)
     .not("received_at", "is", null)
     .order("received_at", { ascending: false })
     .limit(1000);
   if (error) throw new Error(`import_candidates: ${error.message}`);
-  const passagem = new Map((data ?? []).map((c) => [String(c.id), String(c.booking_id)]));
+  const linha = new Map((data ?? []).map((c) => [String(c.id), c]));
   return passagensDe(data ?? []).map((c) => ({
     id: c.id,
-    bookingId: passagem.get(c.id) ?? "",
+    bookingId: String(linha.get(c.id)?.booking_id ?? ""),
+    importado: linha.get(c.id)?.status === "imported",
     receivedAt: c.receivedAt,
     classe: c.classe,
     compradaEm: c.draft.purchased_on,
@@ -73,20 +78,31 @@ async function decidir(
   viagens: Viagens,
   now: string,
 ) {
-  const [alteradaEm, importados] = await Promise.all([
+  const [alteradaEm, resolvidos] = await Promise.all([
     ultimasMudancas(userId, client),
     jaImportados(client, userId),
   ]);
   const decisions = decideCandidates({ candidates, ...viagens, alteradaEm });
-  const compras = comprasDoGmail({ decisions, candidates, importados, ...viagens }).filter((c) =>
-    prazoParaDesistir(c, now),
-  );
+  const compras = comprasDoGmail({
+    decisions,
+    candidates,
+    importados: resolvidos,
+    ...viagens,
+  }).filter((c) => prazoParaDesistir(c, now));
   const dois = doisBilhetes({ decisions, candidates, ...viagens, now });
   return {
     decisions,
     compras,
     mudancas: [
-      ...mudancasDeVoo({ decisions, candidates, ...viagens, alteradaEm, importados, now }),
+      ...mudancasDeVoo({
+        decisions,
+        candidates,
+        ...viagens,
+        alteradaEm,
+        // Para um aviso mais velho não voltar atrás, só conta o que a pessoa importou.
+        importados: resolvidos.filter((r) => r.importado),
+        now,
+      }),
       ...dois.map((m) => comPrazo(m, compras, now)),
       ...(await comprasAConferir(client, userId, compras, viagens, now)),
     ],
@@ -95,8 +111,14 @@ async function decidir(
 
 /** Dois bilhetes para o mesmo voo: se um deles ainda dá para desistir, diz até quando. */
 function comPrazo(m: MudancaDeVoo, compras: Compra[], now: string): MudancaDeVoo {
+  const partidas = (c: Compra) =>
+    c.draft.legs.map((l) => `${l.origin} ${l.destination} ${l.departure_local.slice(0, 16)}`);
+  const doAviso = new Set(
+    compras.filter((c) => c.emails.some((id) => m.emails.includes(id))).flatMap(partidas),
+  );
+  // A outra compra do mesmo voo pode já estar no app, sem e-mail por conferir.
   const ultima = compras
-    .filter((c) => c.emails.some((id) => m.emails.includes(id)))
+    .filter((c) => partidas(c).some((p) => doAviso.has(p)))
     .sort((a, b) => Date.parse(b.recebidoEm) - Date.parse(a.recebidoEm))[0];
   const prazo = ultima && prazoParaDesistir(ultima, now);
   if (!prazo) return m;
@@ -138,7 +160,8 @@ async function importouAgora(client: SupabaseClient, userId: string, now: string
     .from("import_candidates")
     .select("id")
     .eq("user_id", userId)
-    .eq("status", "imported")
+    .in("status", ["imported", "dismissed"])
+    .not("booking_id", "is", null)
     .gte("received_at", desde(1, now))
     .limit(1);
   if (error) throw new Error(`import_candidates: ${error.message}`);

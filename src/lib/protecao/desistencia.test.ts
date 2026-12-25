@@ -158,7 +158,10 @@ describe("as 24 horas para desistir", () => {
     const pedido = {
       noApp: [
         cadastrada("b", [["CGH>SDU", "2027-03-18T19:00"]]),
-        cadastrada("c", [["CGH>SDU", "2027-03-18T19:30"]], { airline: "LA" }),
+        cadastrada("c", [["CGH>SDU", "2027-03-18T19:30"]], {
+          airline: "LA",
+          purchased_on: "2026-12-24",
+        }),
       ],
       importados: [
         {
@@ -307,6 +310,24 @@ describe("as 24 horas para desistir", () => {
     const e = email("a", [["CGH>SDU", "2027-01-14T07:00"]]);
     expect(avisos({ emails: [e], agora: "2026-12-25T14:06" })).toHaveLength(1);
     expect(avisos({ emails: [e], agora: "2026-12-25T14:07" })).toEqual([]);
+  });
+
+  it("linha 10: passagem antiga que recebe outra confirmação não ganha prazo", () => {
+    const antiga = cadastrada("c", [["CGH>SDU", "2027-01-14T07:00"]], {
+      purchased_on: "2026-10-10",
+    });
+    const reconfirma = {
+      id: "a",
+      bookingId: "c",
+      receivedAt: em(COMPRA),
+      classe: "confirmation",
+      compradaEm: COMPRA.slice(0, 10),
+    };
+    expect(avisos({ noApp: [antiga], importados: [reconfirma] })).toEqual([]);
+    const nova = cadastrada("c", [["CGH>SDU", "2027-01-14T07:00"]], {
+      purchased_on: COMPRA.slice(0, 10),
+    });
+    expect(avisos({ noApp: [nova], importados: [reconfirma] })).toHaveLength(1);
   });
 
   it("linha 11: de madrugada espera, a não ser que o prazo acabe antes da manhã", () => {

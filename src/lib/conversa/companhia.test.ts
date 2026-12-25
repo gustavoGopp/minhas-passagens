@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
-import { atrasoDito } from "./companhia";
+import { atrasoDito } from "./atraso";
+import { cancelouQuem } from "./companhia";
 import { montarContexto } from "./contexto";
 import { antesQueVale, decidir } from "./decidir";
 import { entendidoSchema, type Entendido } from "./schema";
@@ -171,8 +172,70 @@ describe("quanto atrasou, lido sem IA", () => {
     // 9h pode ser 21h de hoje ou 9h de amanhã.
     ["atrasou para as 9h", null],
     ["atrasou para as 9h da noite", 120],
+    // Auditoria de 25/12: a hora do relógio não é o tamanho do atraso.
+    ["20h30", 90],
+    ["20:30", 90],
+    ["às 20h30", 90],
+    ["o voo que sai às 19h atrasou 1 hora", 60],
+    ["era para sair às 19h e atrasou 1 hora", 60],
+    ["meu voo de 19h atrasou 40 minutos", 40],
+    ["meu voo das 7 da noite atrasou 5 horas", 300],
+    ["novo horário 20h", 60],
+    ["nova saída 20h30", 90],
+    ["vai sair 2 horas mais tarde", 120],
+    ["o voo vai sair 5 horas atrasado", 300],
+    ["está com 5h de atraso", 300],
+    ["atrasou 5h", 300],
+    ["atrasou umas 5h", 300],
+    ["atraso previsto de 4h30", 270],
+    ["era pra sair 19h, vai sair 23h40", 280],
+    ["de 19h para 23h30", 270],
+    ["atrasou quatro horas e quarenta minutos", 280],
+    ["atrasou 4 horas e 40", 280],
+    ["atrasou quatro horas e quarenta e cinco minutos", 285],
+    ["atrasou 1 hora, vai sair às 20h", 60],
+    ["atrasou para meia-noite", 300],
+    // Contas que não fecham, ou contadas a partir de agora: pergunta.
+    ["sai daqui a 2 horas", null],
+    ["atrasou 1 hora, vai sair às 23h", null],
+    ["era às 18h e vai sair às 23h", null],
   ])("%s", (frase, minutos) => {
     expect(atrasoDito(frase, "2027-01-14T19:00")).toBe(minutos);
+  });
+});
+
+describe("auditoria de 25/12: quem cancelou e se cancelou mesmo", () => {
+  it.each([
+    ["não fui eu que cancelei, foi a Azul, voo do dia 21", "companhia"],
+    ["voo do dia 21 cancelado", "companhia"],
+    ["não foi a Azul, fui eu que cancelei", "pessoa"],
+    ["já tinha cancelado o voo do dia 21", "pessoa"],
+    ["o voo foi cancelado por mim", "pessoa"],
+    ["foi a companhia", null],
+  ])("%s", (frase, quem) => {
+    expect(cancelouQuem(frase)).toBe(quem);
+  });
+  it.each([
+    "e se cancelarem meu voo?",
+    "não cancelaram meu voo",
+    "não sei se cancelaram meu voo",
+    "meu voo não foi cancelado",
+    "se o voo atrasar 5 horas",
+    "meu voo não atrasou",
+  ])("não aconteceu: %s", (frase) => {
+    const acao = /atras/.test(frase) ? "voo_atrasou" : "cancelaram_voo";
+    expect(decidir(frase, e(acao, "v1"), contexto()).tipo).toBe("pergunta");
+  });
+  it("pergunta sobre o que já aconteceu continua valendo", () => {
+    expect(
+      decidir("Cancelaram meu voo, o que eu faço?", e("cancelaram_voo", "v1"), contexto()),
+    ).toMatchObject(ajudaDe("hoje", "cancelado"));
+  });
+  it("dois voos hoje: a hora da saída, dita junto do atraso, escolhe o voo", () => {
+    const c = contexto([voo("cedo", "2027-01-14T18:40"), HOJE]);
+    expect(decidir("O voo das 19h atrasou 5 horas", e("voo_atrasou", "v2"), c)).toMatchObject(
+      ajudaDe("hoje", "atrasado&minutos=300"),
+    );
   });
 });
 

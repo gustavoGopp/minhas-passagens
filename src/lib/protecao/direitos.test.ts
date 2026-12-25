@@ -44,7 +44,7 @@ describe("linha 12: cancelado no dia", () => {
       "Outro transporte, por conta da companhia",
     ]);
     expect(a.pedido).toBe(
-      "Meu voo de hoje, 19h, de Congonhas para Santos Dumont, foi cancelado. Reserva ABC123. Peço lugar no próximo voo disponível, seu ou de outra companhia, sem custo, como dizem os artigos 21 e 28 da Resolução 400 da ANAC.",
+      "Meu voo de hoje, 19h, de Congonhas para o Santos Dumont, foi cancelado. Reserva ABC123. Peço lugar no próximo voo disponível, seu ou de outra companhia, sem custo, como dizem os artigos 21 e 28 da Resolução 400 da ANAC.",
     );
   });
 
@@ -160,7 +160,7 @@ describe("linhas 15 e 16: mudança avisada por e-mail", () => {
     const a = ajuda({ tipo: "mudou", para: em("2027-01-14T19:40") }, "2027-01-04T12:00");
     expect(a.saidas).toEqual(["Outro voo, sem pagar nada", "Todo o dinheiro de volta"]);
     expect(a.pedido).toBe(
-      "Meu voo de 14/01, 19h, de Congonhas para Santos Dumont, mudou para 14/01, 19h40. Reserva ABC123. O novo horário não me serve. Peço outro voo, sem custo, ou a devolução de tudo o que paguei, como diz o artigo 12 da Resolução 400 da ANAC.",
+      "Meu voo de 14/01, 19h, de Congonhas para o Santos Dumont, mudou para 14/01, 19h40. Reserva ABC123. O novo horário não me serve. Peço outro voo, sem custo, ou a devolução de tudo o que paguei, como diz o artigo 12 da Resolução 400 da ANAC.",
     );
   });
   it("linha 15: cancelado dias antes: a escolha depende do voo que derem no lugar", () => {
@@ -185,4 +185,42 @@ it("linha 17: ônibus: só falar com quem vendeu", () => {
   expect(a.notas).toEqual([
     "Fale com quem vendeu (Buser). As regras de voo cancelado são só para avião.",
   ]);
+});
+
+describe("achados da auditoria de 25/12", () => {
+  it("voo de 0h30 cancelado às 22h da véspera tem as três saídas, comida e hotel", () => {
+    const voo = { ...VOO, departs_at: em("2027-01-15T00:30") };
+    const a = ajudaDoVoo({
+      caso: { tipo: "cancelado" },
+      voo,
+      passagem: { locator: null, channel: "airline", seller: null },
+      now: em("2027-01-14T22:00"),
+    });
+    expect(a.saidas).toHaveLength(3);
+    expect(a.espera).toHaveLength(2);
+    expect(a.pedido).toContain("artigos 21 e 28");
+  });
+  it("cancelado dias antes: os voos mais perto do horário perdido, em ordem", () => {
+    const o = (time: string) => ({
+      date: "2027-01-14",
+      time,
+      origin: "CGH",
+      destination: "SDU",
+      airline: "G3",
+      flightNumber: null,
+      priceCents: 1,
+      currency: "BRL",
+      transfers: 0,
+      durationMin: 60,
+      foundAt: null,
+    });
+    const ofertas = ["06:00", "07:00", "08:00", "17:30", "20:40", "21:30"].map(o);
+    expect(
+      escolherVoos(
+        ofertas,
+        { ...VOO, departs_at: em("2027-01-14T19:00") },
+        em("2027-01-04T10:00"),
+      ).map((x) => x.time),
+    ).toEqual(["17:30", "20:40", "21:30"]);
+  });
 });

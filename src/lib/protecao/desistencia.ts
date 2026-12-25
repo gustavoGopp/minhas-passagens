@@ -53,6 +53,10 @@ interface EmailLido {
 
 const diaNoBrasil = (iso: string) => utcToLocal(iso, DEFAULT_TZ).slice(0, 10);
 
+/** Um dia de folga: sem a data no texto, o app guarda a do e-mail, em UTC. */
+const mesmoDia = (compradaEm: string, recebidoEm: string) =>
+  Math.abs(diffDays(compradaEm, diaNoBrasil(recebidoEm))) <= 1;
+
 /**
  * O e-mail que abriu a compra: o mais antigo de todos. Se o mais antigo que o app viu é um
  * lembrete, uma mudança ou fala de uma compra de outro dia, a hora do comprovante não é
@@ -64,12 +68,7 @@ function comprovante(emails: EmailLido[]): EmailLido | null {
   );
   if (!primeiro || primeiro.classe !== "confirmation") return null;
   if (Number.isNaN(Date.parse(primeiro.recebidoEm))) return null;
-  // Um dia de folga: sem a data no texto, o app guarda a do e-mail, em UTC.
-  if (
-    primeiro.compradaEm &&
-    Math.abs(diffDays(primeiro.compradaEm, diaNoBrasil(primeiro.recebidoEm))) > 1
-  )
-    return null;
+  if (primeiro.compradaEm && !mesmoDia(primeiro.compradaEm, primeiro.recebidoEm)) return null;
   return primeiro;
 }
 
@@ -127,7 +126,8 @@ export function comprasDoGmail(input: {
           })),
         ...pendentes.flatMap(lido),
       ]);
-      if (!primeiro) return [];
+      // Outra confirmação de uma compra antiga não abre prazo novo: vale a data da passagem.
+      if (!primeiro || !b.purchased_on || !mesmoDia(b.purchased_on, primeiro.recebidoEm)) return [];
       const trechos = input.flights.filter((f) => f.booking_id === b.id);
       return [
         {

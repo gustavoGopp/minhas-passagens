@@ -88,14 +88,26 @@ const COMIDA = "Mais de 2 horas de espera: comida.";
 const HOTEL =
   "Mais de 4 horas, tendo de passar a noite: hotel e transporte. Se você mora na cidade, pode ser só o transporte para casa.";
 
-/** O cancelamento é "no dia" desde a meia-noite do dia da saída, no aeroporto. */
+/**
+ * O cancelamento é "no dia" desde a meia-noite do dia da saída, no aeroporto, e também nas
+ * 12 horas antes dela: o voo de 0h30 cancelado às 22h é a mesma noite.
+ */
 export function noDiaDoVoo(f: Pick<FlightRow, "origin" | "departs_at">, now: string): boolean {
   const tz = airportTimeZone(f.origin) ?? DEFAULT_TZ;
-  return utcToLocal(now, tz).slice(0, 10) >= utcToLocal(f.departs_at, tz).slice(0, 10);
+  return (
+    utcToLocal(now, tz).slice(0, 10) >= utcToLocal(f.departs_at, tz).slice(0, 10) ||
+    Date.parse(f.departs_at) - Date.parse(now) <= 12 * 60 * MINUTO
+  );
 }
 
 export const avisadoEmCima = (f: Pick<FlightRow, "departs_at">, now: string) =>
   Date.parse(f.departs_at) - Date.parse(now) < HORAS_72;
+
+/** "O Santos Dumont", "o Galeão"; os outros, sem artigo. */
+const COM_ARTIGO = ["SDU", "GIG"];
+const comArtigo = (iata: string) => `${COM_ARTIGO.includes(iata) ? "o " : ""}${nomeCurto(iata)}`;
+const doAeroporto = (iata: string) =>
+  `${COM_ARTIGO.includes(iata) ? "do" : "de"} ${nomeCurto(iata)}`;
 
 export function ajudaDoVoo(input: {
   caso: Caso;
@@ -123,7 +135,7 @@ export function ajudaDoVoo(input: {
     const dia = local.slice(0, 10) === hoje ? "hoje" : ddmm(local);
     return `${dia}, ${horaCurta(local.slice(11, 16))}`;
   };
-  const meuVoo = `Meu voo de ${quando(voo.departs_at)}, de ${nomeCurto(voo.origin)} para ${nomeCurto(voo.destination)},`;
+  const meuVoo = `Meu voo de ${quando(voo.departs_at)}, ${doAeroporto(voo.origin)} para ${comArtigo(voo.destination)},`;
   const reserva = passagem.locator?.trim() ? ` Reserva ${passagem.locator.trim()}.` : "";
   const agencia =
     passagem.channel === "airline" ? [] : [`O dinheiro de volta você pede a ${vendeu}.`];
