@@ -149,7 +149,7 @@ describe("quando falta algo", () => {
     });
   });
 
-  it("com o número do voo, \"Ver esse voo\" abre a compra dele (regra 11 da compra)", () => {
+  it('com o número do voo, "Ver esse voo" abre a compra dele (regra 11 da compra)', () => {
     const comprar = "/app/comprar?de=CGH&para=SDU&dia=2027-01-14&hora=19%3A00&voo=G31001";
     const volta = falta(["2027-01-14", "2027-01-15"], 31000);
     if (volta.tipo === "falta" && volta.preco) volta.preco.comprar = comprar;
