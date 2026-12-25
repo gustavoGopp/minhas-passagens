@@ -18,6 +18,7 @@ const DO_MONITOR = {
   target_cents: 25000,
   margin_cents: null,
   margin_pct: null,
+  frequency: "daily" as const,
   last_checked_at: DOMINGO_9H,
   last_error: null,
 };

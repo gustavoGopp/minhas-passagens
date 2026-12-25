@@ -36,7 +36,9 @@ const CHECAGEM_VALE_MS = 25 * 3_600_000;
 type Qual = "ida" | "volta";
 
 export interface MonitorComTeto
-  extends MonitorDaRotina, Pick<MonitorConfig, "target_cents" | "margin_cents" | "margin_pct"> {
+  extends
+    MonitorDaRotina,
+    Pick<MonitorConfig, "target_cents" | "margin_cents" | "margin_pct" | "frequency"> {
   last_checked_at: string | null;
   last_error: string | null;
 }
@@ -136,12 +138,19 @@ export function comprasDaSemana(
     });
   const mostradas = noTeto.slice(0, MAXIMO);
 
-  // Um monitor que falhou pode ser o que tinha o preço bom: todos têm de ter visto.
-  const viu = (qual: Qual) =>
-    rotina[qual]?.monitores.every(({ id }) => {
-      const m = doId.get(id);
-      return m?.last_checked_at && !m.last_error && idade(m.last_checked_at) <= CHECAGEM_VALE_MS;
-    });
+  const deHoje = (m: MonitorComTeto) =>
+    m.last_checked_at !== null && idade(m.last_checked_at) <= CHECAGEM_VALE_MS;
+  // Um monitor que falhou pode ser o que tinha o preço bom: nenhum pode ter falhado. O que
+  // só checa às segundas não tem checagem no domingo, e isso não é falha.
+  const viu = (qual: Qual) => {
+    const doSentido = (rotina[qual]?.monitores ?? []).flatMap(({ id }) => doId.get(id) ?? []);
+    return (
+      doSentido.some(deHoje) &&
+      doSentido.every(
+        (m) => !m.last_error && (deHoje(m) || (m.frequency === "weekly" && m.last_checked_at)),
+      )
+    );
+  };
   const naoVi = (["ida", "volta"] as const).filter(
     (qual) => trechos.some((t) => t.qual === qual && t.olhado) && !viu(qual),
   );

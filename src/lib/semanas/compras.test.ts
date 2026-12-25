@@ -26,6 +26,7 @@ const monitor = (id: string, over: Partial<MonitorComTeto> = {}): MonitorComTeto
   target_cents: 25000,
   margin_cents: 1000,
   margin_pct: null,
+  frequency: "daily",
   last_checked_at: HOJE_CEDO,
   last_error: null,
   ...over,
@@ -276,6 +277,19 @@ describe("quando não há nada bom", () => {
   it("exemplo 11: com dois monitores no sentido, basta um falhar para não dizer 'nada'", () => {
     const monitores = [...MONITORES, monitor("volta-2", { last_error: "falhou" })];
     expect(resumo(compras([], { monitores }))[1]).toBe("Hoje não consegui ver os preços da volta.");
+  });
+
+  it("exemplo 11: monitor que só checa às segundas não vira falha no domingo se outro viu hoje", () => {
+    const semanal = { frequency: "weekly", last_checked_at: "2027-01-04T10:05:00Z" } as const;
+    const comUm = (over: Partial<MonitorComTeto>) =>
+      compras([], { monitores: [...MONITORES, monitor("volta-2", over)] }).tipo;
+    expect(comUm(semanal)).toBe("nada");
+    expect(comUm({ ...semanal, last_error: "falhou" })).toBe("nao-vi");
+    expect(comUm({ last_checked_at: semanal.last_checked_at })).toBe("nao-vi");
+    // Sozinho, ele não viu os preços de hoje.
+    expect(compras([], { monitores: [monitor("ida"), monitor("volta", semanal)] }).tipo).toBe(
+      "nao-vi",
+    );
   });
 
   it("exemplo 11: preço visto há mais de 3 dias não vale", () => {
