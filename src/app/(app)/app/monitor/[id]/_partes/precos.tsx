@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { lista, button, SectionTitle } from "@/components/ui";
 import { diaEHora, notasDoPreco } from "@/lib/prices/detalhe";
 import { normalizeAirline } from "@/lib/prices/filter";
@@ -9,8 +8,6 @@ import { airlineName } from "@/lib/trips/airlines";
 export interface PrecoDoDia {
   o: ObservationView;
   url: string;
-  /** A tela que abre a compra deste voo; null se a fonte não disse o número dele. */
-  comprar: string | null;
   onibus: boolean;
 }
 
@@ -29,16 +26,10 @@ export function MaisBarato({ p }: { p: PrecoDoDia }) {
           {reaisCurtos(p.o.price_cents)}
         </span>
       </div>
-      {p.comprar ? (
-        <Link href={p.comprar} className={button.primary}>
-          Ver onde comprar
-        </Link>
-      ) : (
-        <a href={p.url} target="_blank" rel="noopener noreferrer" className={button.primary}>
-          Ver onde comprar <span aria-hidden="true">↗</span>
-          <span className="sr-only"> (abre em nova aba)</span>
-        </a>
-      )}
+      <a href={p.url} target="_blank" rel="noopener noreferrer" className={button.primary}>
+        Ver onde comprar <span aria-hidden="true">↗</span>
+        <span className="sr-only"> (abre em nova aba)</span>
+      </a>
     </div>
   );
 }
