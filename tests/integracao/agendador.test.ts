@@ -27,6 +27,7 @@ const { enviarPush } = vi.hoisted(() => ({ enviarPush: vi.fn(async () => ({ stat
 vi.mock("web-push", () => ({ default: { sendNotification: enviarPush } }));
 
 const { runTick } = await import("@/lib/jobs/tick");
+const { lerDadosDoCiclo } = await import("@/lib/jobs/dados-do-ciclo");
 
 // Meio-dia em São Paulo (fora da janela silenciosa).
 const AGORA = "2027-03-01T15:00:00Z";
@@ -191,4 +192,24 @@ describe("C8 — Aviso uma vez só", () => {
       expect((await registroDoCheckin(bia.id))[0]).toMatchObject({ status: "sent", attempts: 2 });
     });
   });
+});
+
+it("crédito que vence hoje ainda é lido depois das 21h de Brasília; o de ontem, não", async () => {
+  const p = await novaPessoa("agenda-credito");
+  pessoas.push(p);
+  const credito = (provider: string, expires_on: string) => ({
+    user_id: p.id,
+    kind: "credit",
+    provider,
+    amount_cents: 10000,
+    issued_on: "2027-01-10",
+    expires_on,
+  });
+  const { error } = await admin()
+    .from("refunds_credits")
+    .insert([credito("Hoje", "2027-03-01"), credito("Ontem", "2027-02-28")]);
+  expect(error).toBeNull();
+  // 01/03 às 22h em Brasília já é 02/03 no horário do servidor.
+  const dados = await lerDadosDoCiclo(admin(), "2027-03-02T01:00:00Z");
+  expect(dados.creditosDe(p.id).map((c) => c.provider)).toEqual(["Hoje"]);
 });

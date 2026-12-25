@@ -7,7 +7,7 @@ import type { Recipient } from "@/lib/notify/dispatch";
 import type { HolidayMonitor } from "@/lib/notify/holiday-events";
 import { lerRegraGravada } from "@/lib/prices/linha";
 import type { Profile } from "@/lib/profiles/repo";
-import type { BookingRow, FlightRow } from "@/lib/trips/draft";
+import { todayInBrazil, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import type { CreditRow } from "@/lib/trips/rules";
 
 /** O que o ciclo lê do banco de uma vez, separado por pessoa. */
@@ -40,7 +40,7 @@ export function porPessoa<T extends { user_id: string }>(linhas: T[] | null): Po
 
 /** Lança se alguma leitura falhar: com dado pela metade, o ciclo avisaria errado. */
 export async function lerDadosDoCiclo(admin: SupabaseClient, now: string): Promise<DadosDoCiclo> {
-  const today = now.slice(0, 10);
+  const today = todayInBrazil(now);
   const since = new Date(Date.parse(now) - 2 * 86_400_000).toISOString();
 
   const [profiles, links, subs, flights, credits, monitors, overrides, mail] = await Promise.all([
