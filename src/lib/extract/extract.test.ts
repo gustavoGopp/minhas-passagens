@@ -218,3 +218,66 @@ describe("coerência e reforço", () => {
     expect(r).toMatchObject({ ok: false, error: expect.stringMatching(/cortada/) });
   });
 });
+
+// Issue 135: o corte era silencioso, e os links de rastreio gastavam o espaço do e-mail.
+describe("e-mail longo e links", () => {
+  const corpoEnviado = (corpo: string) => {
+    const e = { assunto: "Sua reserva", remetente: "Azul <a@example.com>", corpo };
+    const [dado] = montarPedido("m", entradaDoEmail(e)).messages[0].content as { text: string }[];
+    return JSON.parse(dado.text).corpo as string;
+  };
+  const link = `https://click.example.com/?qs=${"A1b2-SDU-".repeat(40)}`;
+  const voo = "Localizador QWE7RT. Voo AD 4512 SDU-CGH.";
+  const ler = async (corpo: string) => {
+    respostas = [{ parsed_output: valida, stop_reason: "end_turn", usage: uso(1, 1) }];
+    const e = { assunto: "Sua reserva", remetente: "Azul <a@example.com>", corpo };
+    const r = await extractBookings("k", entradaDoEmail(e), {}, deps);
+    return r.ok ? r.avisos : r.error;
+  };
+
+  it("os links não vão ao modelo; o texto em volta continua", () => {
+    const lido = corpoEnviado(`Fazer check-in (${link})\n${voo}\n<${link}>Fim`);
+    expect(lido).not.toMatch(/https?:/);
+    expect(lido).toContain(voo);
+    expect(lido).toContain("Fazer check-in");
+    expect(lido).toContain("Fim");
+  });
+
+  it.each(["|", "*", ",Localizador: ", "\u200c", "&zwnj;", "&#8203;"])(
+    "texto colado ao link por %j não some",
+    (cola) => {
+      expect(corpoEnviado(`https://click.example.com/?qs=A1b2${cola}ABC123 fim`)).toContain(
+        "ABC123",
+      );
+    },
+  );
+
+  it("corpo que já chegou cortado em 60 mil letras avisa, mesmo com o corte num espaço", async () => {
+    const corpo = `${voo} ${`${link} `.repeat(400)}`.slice(0, 59_999);
+    expect(await ler(corpo)).toEqual([expect.stringMatching(/longo/)]);
+  });
+
+  it("os voos depois de 100 links de rastreio são lidos, sem aviso de corte", async () => {
+    const corpo = `${`${link}\n`.repeat(100)}${voo}`;
+    expect(corpo.length).toBeGreaterThan(MAX_CHARS_EMAIL);
+    expect(corpoEnviado(corpo)).toContain(voo);
+    expect(await ler(corpo)).toEqual([]);
+  });
+
+  it("número que só existe dentro de um link não conta como número do voo", async () => {
+    respostas = [
+      { parsed_output: valida, stop_reason: "end_turn", usage: uso(1, 1) },
+      { parsed_output: valida, stop_reason: "end_turn", usage: uso(1, 1) },
+    ];
+    const corpo = "Localizador QWE7RT. SDU-CGH https://click.example.com/?id=4512";
+    const e = { assunto: "Sua reserva", remetente: "Azul <a@example.com>", corpo };
+    const r = await extractBookings("k", entradaDoEmail(e), {}, deps);
+    expect(r.ok && r.avisos).toEqual(["Conferir: número do voo não aparece no texto."]);
+  });
+
+  it("e-mail que passa do limite traz aviso para conferir; no limite exato, não", async () => {
+    const enche = (n: number) => voo + "x".repeat(n - voo.length);
+    expect(await ler(enche(MAX_CHARS_EMAIL))).toEqual([]);
+    expect(await ler(enche(MAX_CHARS_EMAIL + 1))).toEqual([expect.stringMatching(/longo/)]);
+  });
+});

@@ -93,6 +93,8 @@ Nesta ordem (peças em `src/app/(app)/app/_inicio/`):
 
 **A frase** (`tudo-certo.tsx`; regras em `src/lib/semanas/tudo-certo.ts`, aprovadas pelo dono em 24/12) vem logo depois do próximo voo, para quem tem monitor semanal e cidade de casa: "Tudo certo até 23/01." em letra de placa grande, o que falta ou a dúvida em uma ou duas linhas, até dois botões azul-claros ou discretos ("Ver esse voo", que abre a compra dele ou, sem o número do voo, o monitor; "Não viajo", "Conferir", "Reconectar o Gmail") e a prova apagada ("E-mails lidos hoje às 6h10."). Em cima, uma janela pequena para cada trecho das próximas semanas, com o dia embaixo: a que falta é tracejada; quando o app não tem certeza, elas perdem a cor. Com a frase, "Precisa de você" só aparece se tiver algo que ela não disse, e "Próximas semanas" fica recolhida em "Ver as próximas semanas". No dia do voo, fica em "Ver o resto do Início".
 
+**Compras da semana** (`_inicio/linha-das-compras.tsx`), só no domingo e na segunda: um bloco de uma linha depois da frase, "Compras da semana: 3 dentro do teto" e "Ver ›".
+
 **Fale com o app** fica logo depois da frase (`conversa.tsx`, `conversa-blocos.tsx`, `ditado.ts`): o campo com o microfone de 44 px dentro, à direita, e "Enviar". Ouvindo, o microfone fica cheio, pulsa (menos com movimento reduzido) e a dica vira "Ouvindo…". A resposta é um cartão: "Você: “…”" apagado, o título em letra de placa (com o sinal de feito quando o app gravou) e, entre fios, as peças de `src/lib/conversa/blocos.ts`: **viagem** (hora grande e rota; menor quando são várias; dia, "Daqui a 10 dias", companhia e código), **valor** (gasto em número grande), **campo** (nome à esquerda, valor à direita, "de R$ 300 para R$ 250") e **nota**. "Confirmar" e "Salvar" são de contorno; "Não era isso" e "Desfazer", discretos.
 
 1. **Próximo voo** (ou ônibus), o primeiro bloco: o céu da hora em cima, "Amanhã, quarta 02/12" ou "segunda 07/12, daqui a 6 dias", a hora grande e as cidades ao lado; embaixo, uma linha só com a chegada, o voo ("Gol G3 1234", `numeroDoVoo`) e o aeroporto. Check-in aberto é o único botão cheio da tela, em amarelo ("Fazer check-in na Gol"); "Já fiz o check-in" e "Desfazer" são discretos. Ônibus: embarque, desembarque, chegada e "Sem check-in", sem botão. Localizador com botão de copiar.
@@ -104,6 +106,10 @@ Por último, "Configuração: 2 de 5 passos", com a barra de passos, enquanto fa
 ## Comprar
 
 `/app/comprar` (`comprar/page.tsx`, `comprar/abrir.tsx`; endereço em `src/lib/comprar/link.ts`): o voo num bloco com a janela e a hora; embaixo, o preço de agora em número grande, "Subiu: era R$ 240 quando o app viu." e um botão cheio, "Abrir a compra na Gol ↗". Quando o voo não abre direto, diz por quê antes e oferece "Ver os voos do dia ↗". Embaixo, só quando uma agência custa pelo menos R$ 30 a menos que a companhia, o bloco "Mais barato em agência": nome, preço, "R$ 108 a menos que na Azul", o aviso do Pix e do reembolso e um botão azul-claro; a 123 Milhas e a MaxMilhas levam "Risco: em recuperação judicial" (ícone e palavra). A conferência gasta uma busca, por isso só sai com a tela aberta, nunca no carregamento adiantado. O app nunca compra.
+
+## Compras da semana
+
+`/app/compras` (`compras/page.tsx`; regras em `src/lib/semanas/compras.ts`): a resposta em letra de placa ("2 dentro do teto", "Hoje, nada para comprar" ou "Hoje não consegui ver os preços da volta") e uma linha com o teto e a soma. Cada passagem é uma linha com a janela, as cidades, o dia, a companhia, o preço grande e "Comprar ›"; embaixo, a troca entre quinta e sexta e "Preço visto ontem.", só quando existem. Sem nada no teto, "O mais perto do teto" mostra uma passagem com "Ver ›". Por último, "Ainda faltam": os trechos das próximas 4 semanas.
 
 ## Dia do voo
 

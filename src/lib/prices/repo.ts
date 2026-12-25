@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { exigir } from "@/lib/supabase/exigir";
@@ -202,11 +203,19 @@ export async function saveMonitor(
     active: input.active,
   };
   if (id) {
+    const antes = await getMonitor(userId, id);
+    const outraBusca =
+      antes &&
+      (antes.origin !== input.origin ||
+        antes.destination !== input.destination ||
+        !isDeepStrictEqual(antes.rule, input.rule));
     const { error } = await supabase
       .from("price_monitors")
       .update({
         ...row,
         ...extra,
+        // O que a última checagem viu era de outra busca: a nova ainda não aconteceu.
+        ...(outraBusca ? { last_checked_at: null } : {}),
         next_check_at: nextCheckAt(input.frequency, new Date().toISOString(), timeZone, id),
       })
       .eq("user_id", userId)

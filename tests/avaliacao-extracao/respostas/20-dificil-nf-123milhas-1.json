@@ -7,19 +7,19 @@
         "parsed_output": {
           "bookings": [],
           "warnings": [
-            "E-mail é apenas nota fiscal/nota de débito do pedido QWE-1RT-Y-26 da 123Milhas, sem dados de voo, trechos ou localizador de companhia aérea."
+            "E-mail é apenas nota fiscal e nota de débito do pedido QWE-1RT-Y-26, sem trechos de voo nem localizador de companhia aérea."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 3712,
+          "input_tokens": 4148,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 87,
+          "output_tokens": 76,
           "output_tokens_details": {
             "thinking_tokens": 0
           },

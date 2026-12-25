@@ -9,7 +9,7 @@
             {
               "locator": "TBQWNE",
               "airline_code": "G3",
-              "seller": "GOL (site oficial)",
+              "seller": "GOL (site GOL Smiles)",
               "channel": "airline",
               "total_amount": null,
               "currency": null,
@@ -31,24 +31,24 @@
             }
           ],
           "warnings": [
-            "Ano do voo deduzido como 2026 pelo contexto: e-mail recebido em 2026-05-07 e voo em 16 de julho.",
-            "Data da compra não informada no e-mail; purchased_on nulo.",
-            "Valor total e moeda não informados no e-mail; campos nulos.",
-            "Assento não confirmado no e-mail."
+            "Ano não informado no e-mail; deduzido 2026 pela data de recebimento (2026-05-07) e pelo voo mais próximo.",
+            "Valor total da compra não encontrado no e-mail.",
+            "Assento não confirmado.",
+            "Data da compra não informada no e-mail."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 4769,
+          "input_tokens": 5227,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 640,
+          "output_tokens": 302,
           "output_tokens_details": {
-            "thinking_tokens": 322
+            "thinking_tokens": 0
           },
           "service_tier": "standard",
           "inference_geo": "global",

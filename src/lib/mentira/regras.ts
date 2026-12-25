@@ -5,14 +5,13 @@
 import { diffDays } from "@/lib/holidays/dates";
 import { nearThreshold } from "@/lib/prices/alerts";
 import type { MonitorConfig, Offer } from "@/lib/prices/types";
+import { escolherODia } from "@/lib/semanas/tempo-em-casa";
 
 /** Menos que isto é em cima da hora: a decisão é sempre da pessoa. */
 const DIAS_MINIMOS = 8;
 const PRAZO_CURTO_ATE = 14;
 const PRAZO_CHEGANDO_ATE = 21;
 const TETO_DO_PRAZO_CURTO = 40_000;
-/** Até esta diferença, vale o voo que dá mais tempo em casa. */
-const DIFERENCA_PEQUENA = 3_000;
 
 /**
  * O que os monitores podem gastar por dia (2 de calendário, 3 de datas distantes e 2 da
@@ -61,13 +60,7 @@ export function escolherNaSemana<M extends Alvo>(input: {
       ? [{ ...p, tetoCents }]
       : [];
   });
-  const menor = Math.min(...cabem.map((c) => c.cents));
-  const maisCasa = (a: Escolha<M>, b: Escolha<M>) =>
-    qual === "ida" ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date);
-  const [escolhida = null] = cabem
-    .filter((c) => c.cents - menor <= DIFERENCA_PEQUENA)
-    .sort((a, b) => maisCasa(a, b) || a.cents - b.cents);
-  return escolhida;
+  return escolherODia(cabem, qual);
 }
 
 /** Conexão, outro aeroporto, outra moeda ou voo sem número: nunca. */

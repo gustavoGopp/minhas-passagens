@@ -36,7 +36,7 @@ export interface Sentido {
   destination: string;
   dias: number[];
   slots: WeeklySlot[];
-  monitores: { id: string; origin: string; destination: string }[];
+  monitores: { id: string; origin: string; destination: string; slots: WeeklySlot[] }[];
 }
 
 export interface Rotina {
@@ -53,6 +53,8 @@ export interface PrecoVisto {
   time: string;
   cents: number;
   vistoEm: string;
+  /** Como veio da fonte ("G3"). */
+  airline?: string;
   /** O caminho que abre a compra deste voo; null ou ausente se a fonte não disse o número. */
   comprar?: string | null;
 }
@@ -89,8 +91,10 @@ export interface Semana {
   feriados: string[];
 }
 
+/** Quantas semanas o painel do Início e o resumo olham à frente. */
+export const SEMANAS_A_FRENTE = 4;
 /** Preço visto há mais do que isto não aparece. */
-const PRECO_VALE_MS = 3 * 86_400_000;
+export const PRECO_VALE_MS = 3 * 86_400_000;
 
 function sentido(
   monitores: MonitorDaRotina[],
@@ -105,7 +109,12 @@ function sentido(
     destination: rota.destination,
     dias: [...new Set(slots.map((s) => s.weekday))],
     slots,
-    monitores: doTrecho.map(({ id, origin, destination }) => ({ id, origin, destination })),
+    monitores: doTrecho.map(({ id, origin, destination, rule }) => ({
+      id,
+      origin,
+      destination,
+      slots: rule.kind === "weekly" ? rule.slots : [],
+    })),
   };
 }
 

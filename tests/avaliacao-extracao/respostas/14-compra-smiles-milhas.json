@@ -12,7 +12,7 @@
               "seller": "Smiles",
               "channel": "miles",
               "total_amount": null,
-              "currency": "BRL",
+              "currency": null,
               "miles": 16290,
               "taxes_amount": 0,
               "purchased_on": null,
@@ -31,22 +31,22 @@
             }
           ],
           "warnings": [
-            "Data da compra não informada no e-mail; purchased_on deixado nulo.",
-            "Passagem emitida com milhas Smiles (16.290 milhas, R$ 0,00 em dinheiro); total_amount deixado nulo."
+            "Data da compra não aparece no texto; o e-mail foi recebido em 2025-11-03.",
+            "Pagamento com milhas: taxas em dinheiro informadas como R$ 0,00; taxes_amount preenchido com 0."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 5177,
+          "input_tokens": 5635,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 846,
+          "output_tokens": 279,
           "output_tokens_details": {
-            "thinking_tokens": 566
+            "thinking_tokens": 0
           },
           "service_tier": "standard",
           "inference_geo": "global",

@@ -7,20 +7,20 @@
         "parsed_output": {
           "bookings": [],
           "warnings": [
-            "Nenhuma passagem aérea encontrada: o e-mail descreve uma hospedagem (Hotel Exemplo Praia) e promoções, sem voos.",
-            "O número 900000223300 é de reserva da agência Decolar, não localizador de companhia aérea."
+            "E-mail da Decolar é confirmação de hospedagem com voucher, sem trecho aéreo com data e horário de partida; nenhuma passagem extraída.",
+            "Reserva 900000223300 é número de pedido da agência, não localizador de companhia aérea."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 5060,
+          "input_tokens": 5518,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 108,
+          "output_tokens": 106,
           "output_tokens_details": {
             "thinking_tokens": 0
           },

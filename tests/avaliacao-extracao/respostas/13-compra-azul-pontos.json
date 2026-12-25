@@ -31,23 +31,22 @@
             }
           ],
           "warnings": [
-            "O layout do e-mail misturou os dados de origem e destino dos horários; o trecho foi interpretado como CGH para SDU, saindo às 08:30 e chegando às 09:30 em 13/02/2026.",
-            "Data da compra não aparece no texto; purchased_on ficou nulo.",
-            "Valor total em dinheiro não consta: a compra foi feita com 15.360 pontos mais R$ 102,04 em taxas, por isso total_amount ficou nulo."
+            "O e-mail não informa a data da compra; purchased_on ficou nulo.",
+            "O layout do e-mail deixa a ordem dos aeroportos pouco clara; a rota CGH-SDU foi confirmada pela linha 'Assento CGH-SDU'."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 5165,
+          "input_tokens": 5116,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 1100,
+          "output_tokens": 782,
           "output_tokens_details": {
-            "thinking_tokens": 739
+            "thinking_tokens": 490
           },
           "service_tier": "standard",
           "inference_geo": "global",

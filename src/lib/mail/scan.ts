@@ -9,10 +9,10 @@ import {
   reservarLeitura,
   type OrigemDaExtracao,
 } from "@/lib/extract/consumo";
-import { entradaDoEmail, extractBookings } from "@/lib/extract/extract";
+import { AVISO_EMAIL_CORTADO, entradaDoEmail, extractBookings } from "@/lib/extract/extract";
 import { MAX_TENTATIVAS_POR_EMAIL } from "@/lib/extract/limites";
 import { getDecryptedKeyWith } from "@/lib/integrations/repo";
-import { draftFromExtraction } from "@/lib/trips/draft";
+import { draftFromExtraction, todayInBrazil } from "@/lib/trips/draft";
 import { googleClient } from "./accounts";
 import {
   getBody,
@@ -544,7 +544,8 @@ async function processMessage(
       await done({ status: "not_booking" });
       return "ok";
     }
-    const receivedOn = (meta.receivedAt || m.received_at || "").slice(0, 10) || undefined;
+    // O dia de Brasília: às 22h daqui, em UTC, já é o dia seguinte.
+    const receivedOn = recebidoEm ? todayInBrazil(recebidoEm) : undefined;
     // A leitura é reservada antes da chamada (B4): duas ao mesmo tempo não passam do
     // teto. Sem vaga, o e-mail volta para a fila sem gastar tentativa.
     const naFila = { status: "candidate", attempts: Number(m.attempts ?? 0) };
@@ -581,6 +582,12 @@ async function processMessage(
     }
     const bookings = r.data.bookings.filter((b) => b.flights.length > 0);
     if (!bookings.length) {
+      // Lido pela metade e sem voo no começo: não dá para dizer que não é passagem.
+      if (r.avisos.includes(AVISO_EMAIL_CORTADO)) {
+        await guardar(dosVouchers);
+        await done({ status: "error", error: AVISO_EMAIL_CORTADO });
+        return "ok";
+      }
       if (vouchers.length) return await soVoucher();
       await done({ status: "not_booking", class: classify(meta.subject, text) });
       return "ok";

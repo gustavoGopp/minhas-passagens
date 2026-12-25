@@ -36,12 +36,14 @@ export interface Esperado {
 
 export const CAMPOS = [
   "localizador",
+  "companhia",
   "status",
   "valor",
   "moeda",
   "aeroportos",
   "partida",
   "chegada",
+  "voo",
   "estrutura",
 ] as const;
 export type Campo = (typeof CAMPOS)[number];
@@ -79,6 +81,39 @@ function taxasCertas(e: ReservaEsperada, o: ExtractedBooking): boolean {
   return e.milhas !== null || mesmoNumero(taxas, 0);
 }
 
+/** "AD 6406", "AD-6406" e "6406" → "6406". */
+const numeroDoVoo = (s: string | null | undefined) => /\d+/.exec(s ?? "")?.[0].replace(/^0+/, "");
+
+/** O número e a companhia do trecho ("G3 1046" é da Gol; fora das três, vale OTHER). */
+function vooCerto(voo: string, f: ExtractedBooking["flights"][number]): boolean {
+  const codigo = voo.slice(0, 2).toUpperCase();
+  const companhia = ["AD", "G3", "LA"].includes(codigo) ? codigo : "OTHER";
+  const semCodigo = voo.replace(/^[A-Z0-9]{2}[ -]/i, "");
+  const devolvido = (f.flight_number ?? "").trim().replace(/^(?=.?[A-Z])[A-Z0-9]{2}[ -]*/i, "");
+  return numeroDoVoo(devolvido) === numeroDoVoo(semCodigo) && f.airline_code === companhia;
+}
+
+/**
+ * O mesmo voo listado uma vez para cada pessoa é um trecho só, como no app. Repetido sem
+ * nome, ou para a mesma pessoa, continua contando como trecho a mais.
+ */
+function umPorVoo(flights: ExtractedBooking["flights"]): ExtractedBooking["flights"] {
+  const nome = (f: ExtractedBooking["flights"][number]) => (f.passenger ?? "").trim().toUpperCase();
+  const pessoas = new Map<string, Set<string>>();
+  return flights.filter((f) => {
+    const { passenger: _, ...voo } = f;
+    const chave = JSON.stringify(Object.entries(voo).sort());
+    const vistas = pessoas.get(chave);
+    if (!vistas) {
+      pessoas.set(chave, new Set([nome(f)]));
+      return true;
+    }
+    const outraPessoa = nome(f) !== "" && !vistas.has("") && !vistas.has(nome(f));
+    vistas.add(nome(f));
+    return !outraPessoa;
+  });
+}
+
 /** Casa as reservas: primeiro pelo localizador, depois pela ordem de partida. */
 function casarReservas(esperadas: ReservaEsperada[], obtidas: ExtractedBooking[]) {
   const livres = [...obtidas].sort((a, b) => primeiraPartida(a).localeCompare(primeiraPartida(b)));
@@ -107,6 +142,7 @@ export function corrigirCaso(esperado: Esperado, devolvidas: ExtractedBooking[])
     const add = (campo: Campo, certo: boolean, detalhe = onde) =>
       itens.push({ campo, certo, detalhe });
     add("localizador", !!o && loc(o.locator) === loc(e.localizador));
+    add("companhia", !!o && o.airline_code === e.companhia);
     add("status", !!o && o.status === e.status);
     const valorOk =
       !!o &&
@@ -116,7 +152,7 @@ export function corrigirCaso(esperado: Esperado, devolvidas: ExtractedBooking[])
     add("valor", valorOk);
     add("moeda", !!o && currencyCode(o.currency) === currencyCode(e.moeda));
 
-    const trechos = [...(o?.flights ?? [])].sort((a, b) =>
+    const trechos = umPorVoo(o?.flights ?? []).sort((a, b) =>
       a.departure_local.localeCompare(b.departure_local),
     );
     const esperados = [...e.trechos].sort((a, b) => a.partida.localeCompare(b.partida));
@@ -133,6 +169,7 @@ export function corrigirCaso(esperado: Esperado, devolvidas: ExtractedBooking[])
       );
       add("partida", !!f && hora(f.departure_local) === hora(t.partida), aqui);
       add("chegada", !!f && hora(f.arrival_local) === hora(t.chegada), aqui);
+      if (t.voo) add("voo", !!f && vooCerto(t.voo, f), aqui);
     });
   });
 
