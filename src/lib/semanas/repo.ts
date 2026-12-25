@@ -4,17 +4,24 @@ import { z } from "zod";
 import { caminhoDaCompra } from "@/lib/comprar/link";
 import { registrarFalha } from "@/lib/falhas";
 import { holidaysAround, overridesFromRows, type HolidayEvent } from "@/lib/holidays";
-import { addDays } from "@/lib/holidays/dates";
+import { addDays, weekday } from "@/lib/holidays/dates";
 import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import { placarDoDomingo } from "@/lib/mentira/repo";
 import type { NotifyEvent } from "@/lib/notify/events";
-import { lerRegraGravada } from "@/lib/prices/linha";
+import { lerLinhaDoMonitor, MONITOR_COLS } from "@/lib/prices/linha";
+import { inWindows } from "@/lib/prices/rule";
 import {
   COLUNAS_DOS_FERIADOS,
   holidayPreferences,
   type PerfilDosFeriados,
 } from "@/lib/profiles/repo";
 import type { Trajeto } from "@/lib/prices/resolvidas";
+import {
+  comprasDaSemana,
+  DIAS_A_FRENTE,
+  type ComprasDaSemana,
+  type MonitorComTeto,
+} from "./compras";
 import { datasSemViagem } from "./sem-aviso";
 import { lerMarcas } from "./sem-viagem-repo";
 import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
@@ -26,12 +33,15 @@ import {
   type PrecoVisto,
   type Rotina,
   type Semana,
+  type Sentido,
 } from "./semanas";
 import { voltaAtrasada, type VoltaAtrasada } from "./volta-atrasada";
 
 const DIA_MS = 86_400_000;
 /** Teto de linhas por leitura (o mesmo da API do Supabase). */
 const LIMITE = 1000;
+/** Mais páginas do que isto é sinal de defeito: vira falha, nunca preço cortado calado. */
+const PAGINAS = 20;
 
 const observacaoSchema = z.object({
   monitor_id: z.string(),
@@ -42,6 +52,15 @@ const observacaoSchema = z.object({
   transfers: z.number(),
   price_cents: z.coerce.number(),
   observed_at: z.string(),
+  origin: z.string().nullable(),
+  destination: z.string().nullable(),
+});
+type Observacao = z.infer<typeof observacaoSchema>;
+
+const checagemSchema = z.object({
+  monitor_id: z.string(),
+  requests: z.number(),
+  failed: z.number(),
 });
 
 const vooSchema = z.object({
@@ -62,7 +81,8 @@ const vooSchema = z.object({
 
 /**
  * O menor preço de cada data, na última vez em que cada monitor a viu (até 3 dias atrás).
- * Funciona com o cliente da pessoa ou com o do servidor (agendador).
+ * Funciona com o cliente da pessoa ou com o do servidor (agendador). `paraComprar`: só
+ * voo direto, na rota e no horário que o monitor tem hoje, e a leitura vai até a última linha.
  */
 export async function precosVistos(
   client: SupabaseClient,
@@ -70,38 +90,50 @@ export async function precosVistos(
   rotina: Rotina | null,
   now: string,
   ate: string,
+  { paraComprar = false }: { paraComprar?: boolean } = {},
 ): Promise<PrecoVisto[]> {
   const monitores = new Map(
     [rotina?.ida, rotina?.volta].flatMap((s) => s?.monitores.map((m) => [m.id, m] as const) ?? []),
   );
   if (!monitores.size) return [];
-  const { data, error } = await client
-    .from("price_observations")
-    .select(
-      "monitor_id, flight_date, departs_local, airline, flight_number, transfers, price_cents, observed_at",
-    )
-    .eq("user_id", userId)
-    .in("monitor_id", [...monitores.keys()])
-    .gte("observed_at", new Date(Date.parse(now) - 3 * DIA_MS).toISOString())
-    .gte("flight_date", addDays(now.slice(0, 10), -1))
-    .lte("flight_date", ate)
-    .order("observed_at", { ascending: false })
-    .order("price_cents")
-    .limit(LIMITE);
-  if (error) throw new Error(`Falha ao ler os preços das semanas: ${error.message}`);
+  const linhas: Observacao[] = [];
+  for (let pagina = 0; ; pagina++) {
+    if (pagina === PAGINAS) throw new Error("Preços demais para as compras da semana.");
+    let busca = client
+      .from("price_observations")
+      .select(
+        "monitor_id, flight_date, departs_local, airline, flight_number, transfers, price_cents, observed_at, origin, destination",
+      )
+      .eq("user_id", userId)
+      .in("monitor_id", [...monitores.keys()])
+      .gte("observed_at", new Date(Date.parse(now) - 3 * DIA_MS).toISOString())
+      .gte("flight_date", addDays(now.slice(0, 10), -1))
+      .lte("flight_date", ate);
+    if (paraComprar) busca = busca.eq("transfers", 0);
+    const { data, error } = await busca
+      .order("observed_at", { ascending: false })
+      .order("price_cents")
+      .order("id")
+      .range(pagina * LIMITE, (pagina + 1) * LIMITE - 1);
+    if (error) throw new Error(`Falha ao ler os preços das semanas: ${error.message}`);
+    linhas.push(...z.array(observacaoSchema).parse(data ?? []));
+    if (!paraComprar || (data ?? []).length < LIMITE) break;
+  }
   // A primeira linha de cada data é a da última checagem, com o menor preço.
   const primeira = new Map<string, PrecoVisto>();
-  for (const o of z.array(observacaoSchema).parse(data ?? [])) {
+  for (const o of linhas) {
     const chave = `${o.monitor_id}|${o.flight_date}`;
     if (primeira.has(chave)) continue;
     const time = o.departs_local.slice(11, 16);
     const rota = monitores.get(o.monitor_id);
+    if (paraComprar && !(rota && cabeNoMonitor(rota, o, time))) continue;
     primeira.set(chave, {
       monitorId: o.monitor_id,
       date: o.flight_date,
       time,
       cents: o.price_cents,
       vistoEm: o.observed_at,
+      airline: o.airline,
       // Com conexão, um número de voo só não diz a viagem inteira.
       comprar:
         rota && o.transfers === 0
@@ -119,6 +151,17 @@ export async function precosVistos(
     });
   }
   return [...primeira.values()];
+}
+
+/** O monitor pode ter mudado depois da busca. Linha antiga não diz a rota: vale a de hoje. */
+function cabeNoMonitor(m: Sentido["monitores"][number], o: Observacao, time: string): boolean {
+  if ((o.origin ?? m.origin) !== m.origin) return false;
+  if ((o.destination ?? m.destination) !== m.destination) return false;
+  const dia = weekday(o.flight_date);
+  return inWindows(
+    time,
+    m.slots.filter((s) => s.weekday === dia),
+  );
 }
 
 interface DaPessoa {
@@ -159,6 +202,69 @@ export async function semanasDaPessoa(
   return (await semanasEVolta(client, p))?.semanas ?? null;
 }
 
+/** As compras da semana, para a tela e a linha do Início; null se não há rotina. */
+export async function comprasDaPessoa(
+  client: SupabaseClient,
+  p: {
+    userId: string;
+    monitores: MonitorComTeto[];
+    bookings: BookingRow[];
+    flights: FlightRow[];
+    holidays: HolidayEvent[];
+    homeCity: string | null;
+    timeZone: string;
+    now: string;
+  },
+): Promise<ComprasDaSemana | null> {
+  const rotina = rotinaDe(p.monitores, p.homeCity);
+  if (!rotina) return null;
+  const [precos, monitores, marcas] = await Promise.all([
+    precosDasCompras(client, p.userId, rotina, p.now),
+    comFalhaParcial(client, p.userId, p.monitores, p.now),
+    lerMarcas(client, p.userId),
+  ]);
+  return comprasDaSemana({ ...p, rotina, precos, monitores, marcas });
+}
+
+/** Os preços que valem para as sugestões: voo direto, até o último dia olhado. */
+const precosDasCompras = (
+  client: SupabaseClient,
+  userId: string,
+  rotina: Rotina | null,
+  now: string,
+) =>
+  precosVistos(client, userId, rotina, now, addDays(now.slice(0, 10), DIAS_A_FRENTE), {
+    paraComprar: true,
+  });
+
+/**
+ * O monitor só guarda erro quando todas as consultas falham. Para dizer "nada para comprar",
+ * metade perdida na última checagem já é falha.
+ */
+async function comFalhaParcial(
+  client: SupabaseClient,
+  userId: string,
+  monitores: MonitorComTeto[],
+  now: string,
+): Promise<MonitorComTeto[]> {
+  if (!monitores.length) return monitores;
+  const { data, error } = await client
+    .from("price_checks")
+    .select("monitor_id, requests, failed")
+    .eq("user_id", userId)
+    .gte("checked_at", new Date(Date.parse(now) - 2 * DIA_MS).toISOString())
+    .order("checked_at", { ascending: false })
+    .limit(LIMITE);
+  if (error) throw new Error(`Falha ao ler as checagens das compras: ${error.message}`);
+  const checagens = z.array(checagemSchema).parse(data ?? []);
+  return monitores.map((m) => {
+    const ultima = checagens.find((c) => c.monitor_id === m.id);
+    return !m.last_error && ultima && ultima.failed > 0 && ultima.failed * 2 >= ultima.requests
+      ? { ...m, last_error: `${ultima.failed} de ${ultima.requests} consultas falharam.` }
+      : m;
+  });
+}
+
 /**
  * Os dias em que a pessoa disse "Não viajo" nesta rota, para a checagem de preço.
  * `voos`: os trechos dela em passagens ativas.
@@ -181,21 +287,22 @@ export async function diasSemAviso(
 }
 
 /** Monitores ligados, com a regra conferida; o que está fora do formato fica de fora. */
-export async function monitoresDaRotina(admin: SupabaseClient, userId: string) {
+export async function monitoresDaRotina(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<MonitorComTeto[]> {
   const { data, error } = await admin
     .from("price_monitors")
-    .select("id, active, origin, destination, rule")
+    .select(MONITOR_COLS)
     .eq("user_id", userId)
     .eq("active", true)
     .eq("kind", "weekly")
     .order("created_at");
   if (error) throw new Error(`Falha ao ler os monitores: ${error.message}`);
-  const lidos: MonitorDaRotina[] = [];
+  const lidos: MonitorComTeto[] = [];
   for (const m of data ?? []) {
     try {
-      const [origin, destination] = [String(m.origin).trim(), String(m.destination).trim()];
-      const rule = lerRegraGravada(m.rule, String(m.id));
-      lidos.push({ id: String(m.id), active: true, origin, destination, rule });
+      lidos.push(lerLinhaDoMonitor(m));
     } catch (e) {
       await registrarFalha("agendador:regra-do-monitor", e);
     }
@@ -254,7 +361,8 @@ async function resumoDe(
     rotina,
     bookings: flights.map((f) => f.bookings),
     flights,
-    precos: await precosVistos(admin, p.id, rotina, now, addDays(dia, 42)),
+    monitores: await comFalhaParcial(admin, p.id, monitores, now),
+    precos: await precosDasCompras(admin, p.id, rotina, now),
     holidays: holidaysAround(
       dia,
       holidayPreferences(p, lugaresDaRotina(monitores)),

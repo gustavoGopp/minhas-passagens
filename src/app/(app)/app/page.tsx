@@ -20,9 +20,9 @@ import { listCredits } from "@/lib/trips/credits-repo";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { noInicio } from "@/lib/trips/pendencias";
 import { listTrips } from "@/lib/trips/repo";
-import { semanasEVolta } from "@/lib/semanas/repo";
-import { SEMANAS_A_FRENTE } from "@/lib/semanas/resumo";
-import type { Semana } from "@/lib/semanas/semanas";
+import { diaDaLinhaNoInicio, linhaDoInicio } from "@/lib/semanas/compras";
+import { comprasDaPessoa, semanasEVolta } from "@/lib/semanas/repo";
+import { SEMANAS_A_FRENTE, type Semana } from "@/lib/semanas/semanas";
 import type { VoltaAtrasada } from "@/lib/semanas/volta-atrasada";
 import { semRepetir } from "@/lib/semanas/tudo-certo-dados";
 import { fraseDaPessoa } from "@/lib/semanas/tudo-certo-repo";
@@ -35,6 +35,7 @@ import { Conversa } from "./_inicio/conversa";
 import { ContaNova, LinhaConfiguracao } from "./_inicio/configuracao";
 import { Depois } from "./_inicio/depois";
 import { PrecisaDeVoce } from "./_inicio/precisa-de-voce";
+import { LinhaDasCompras } from "./_inicio/linha-das-compras";
 import { ProximaViagem } from "./_inicio/proxima-viagem";
 import { ProximasSemanas } from "./_inicio/proximas-semanas";
 import { TudoCerto } from "./_inicio/tudo-certo";
@@ -278,6 +279,18 @@ async function fraseOuNada(
   });
 }
 
+/** A linha das compras da semana, no domingo e na segunda. Se falhar, o Início segue sem ela. */
+async function comprasOuNada(p: Parameters<typeof comprasDaPessoa>[1]): Promise<string | null> {
+  if (!diaDaLinhaNoInicio(p.now, p.timeZone)) return null;
+  try {
+    const compras = await comprasDaPessoa(await createSupabaseServerClient(), p);
+    return compras && linhaDoInicio(compras);
+  } catch (e) {
+    await registrarFalha("inicio:compras-da-semana", e);
+    return null;
+  }
+}
+
 /** A frase, "Precisa de você", as próximas semanas (ou viagens) e a configuração. */
 async function blocos(
   { userId, bookings, flights, mudancas, leuMudancas, resto, now }: DoInicio,
@@ -288,7 +301,7 @@ async function blocos(
   const { profile, holidays } = feriados;
   const homeCity = profile?.home_city ?? null;
   const timeZone = profile?.timezone || DEFAULT_TZ;
-  const [todos, rotina] = await Promise.all([
+  const [todos, rotina, compras] = await Promise.all([
     avisos({
       userId,
       bookings,
@@ -312,6 +325,16 @@ async function blocos(
       now,
       quantas: SEMANAS_A_FRENTE,
     }),
+    comprasOuNada({
+      userId,
+      monitores,
+      bookings,
+      flights,
+      holidays,
+      homeCity,
+      timeZone,
+      now,
+    }),
   ]);
   const semanas = rotina?.semanas ?? null;
   const alerts = alertasDoInicio({ bookings, flights, credits, monitores, homeCity, now });
@@ -327,7 +350,13 @@ async function blocos(
     .slice(0, 4);
   const precisa = <PrecisaDeVoce linhas={linhas} verTodos={verTodos} />;
   return {
-    frase: frase ? <TudoCerto frase={frase} /> : null,
+    frase:
+      frase || compras ? (
+        <>
+          {frase ? <TudoCerto frase={frase} /> : null}
+          {compras ? <LinhaDasCompras texto={compras} /> : null}
+        </>
+      ) : null,
     resto: (
       <>
         {semanas && frase ? (

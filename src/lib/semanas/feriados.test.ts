@@ -113,7 +113,7 @@ describe("semana com 2 dias úteis ou menos não é cobrada", () => {
   });
 
   it("o resumo de domingo não cobra o Carnaval", () => {
-    const e = resumoDeDomingo(entrada("2027-02-07T09:00", {}))!;
+    const e = resumoDeDomingo({ ...entrada("2027-02-07T09:00", {}), monitores: [] })!;
     expect(e.title).toBe("Sua semana: nenhuma viagem, faltam 6 trechos");
     expect(e.body).not.toContain("07 ou 08/02");
     expect(e.body).not.toContain("11 ou 12/02");
