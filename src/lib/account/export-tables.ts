@@ -33,4 +33,5 @@ export const EXTRA_EXPORT_COLUMNS = {
   import_candidates: "id, received_at, draft, status, booking_id, decided_at, created_at",
   extracoes: "*",
   trechos_sem_viagem: "*",
+  precos_do_dia: "*",
 } as const;

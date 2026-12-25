@@ -355,12 +355,14 @@ export type Database = {
       mail_accounts: {
         Row: {
           auto_sync: boolean;
+          conferida_em: string | null;
           connected_at: string;
           email: string | null;
           history_id: string | null;
           last_error: string | null;
           last_refresh_ok_at: string | null;
           last_sync_at: string | null;
+          last_sync_ok_at: string | null;
           provider: string;
           status: string;
           updated_at: string;
@@ -369,12 +371,14 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           auto_sync?: boolean;
+          conferida_em?: string | null;
           connected_at?: string;
           email?: string | null;
           history_id?: string | null;
           last_error?: string | null;
           last_refresh_ok_at?: string | null;
           last_sync_at?: string | null;
+          last_sync_ok_at?: string | null;
           provider?: string;
           status?: string;
           updated_at?: string;
@@ -382,12 +386,14 @@ export type Database = {
         };
         Update: {
           auto_sync?: boolean;
+          conferida_em?: string | null;
           connected_at?: string;
           email?: string | null;
           history_id?: string | null;
           last_error?: string | null;
           last_refresh_ok_at?: string | null;
           last_sync_at?: string | null;
+          last_sync_ok_at?: string | null;
           provider?: string;
           status?: string;
           updated_at?: string;
@@ -529,6 +535,46 @@ export type Database = {
           status?: string;
           title?: string;
           user_id?: string;
+        };
+        Relationships: [];
+      };
+      precos_do_dia: {
+        Row: {
+          airline: string;
+          departs_local: string;
+          destination: string;
+          flight_date: string;
+          id: string;
+          near_holiday: boolean;
+          origin: string;
+          price_cents: number;
+          user_id: string;
+          visto_em: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          airline: string;
+          departs_local: string;
+          destination: string;
+          flight_date: string;
+          id?: string;
+          near_holiday?: boolean;
+          origin: string;
+          price_cents: number;
+          user_id: string;
+          visto_em: string;
+        };
+        Update: {
+          airline?: string;
+          departs_local?: string;
+          destination?: string;
+          flight_date?: string;
+          id?: string;
+          near_holiday?: boolean;
+          origin?: string;
+          price_cents?: number;
+          user_id?: string;
+          visto_em?: string;
         };
         Relationships: [];
       };
@@ -861,6 +907,7 @@ export type Database = {
           check_id: string | null;
           currency: string;
           departs_local: string;
+          destination: string | null;
           duration_min: number | null;
           flight_date: string;
           flight_number: string | null;
@@ -869,6 +916,7 @@ export type Database = {
           monitor_id: string;
           near_holiday: boolean;
           observed_at: string;
+          origin: string | null;
           price_cents: number;
           provider: string;
           transfers: number;
@@ -881,6 +929,7 @@ export type Database = {
           check_id?: string | null;
           currency?: string;
           departs_local: string;
+          destination?: string | null;
           duration_min?: number | null;
           flight_date: string;
           flight_number?: string | null;
@@ -889,6 +938,7 @@ export type Database = {
           monitor_id: string;
           near_holiday?: boolean;
           observed_at?: string;
+          origin?: string | null;
           price_cents: number;
           provider: string;
           transfers?: number;
@@ -900,6 +950,7 @@ export type Database = {
           check_id?: string | null;
           currency?: string;
           departs_local?: string;
+          destination?: string | null;
           duration_min?: number | null;
           flight_date?: string;
           flight_number?: string | null;
@@ -908,6 +959,7 @@ export type Database = {
           monitor_id?: string;
           near_holiday?: boolean;
           observed_at?: string;
+          origin?: string | null;
           price_cents?: number;
           provider?: string;
           transfers?: number;
@@ -1211,6 +1263,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      guardar_precos_do_dia: { Args: { p_desde?: string }; Returns: number };
       is_valid_timezone: { Args: { tz: string }; Returns: boolean };
       reservar_leitura: {
         Args: {

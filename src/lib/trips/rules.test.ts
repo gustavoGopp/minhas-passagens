@@ -365,4 +365,24 @@ describe("data a conferir", () => {
     const a = computeAlerts({ bookings: [b], flights: f, now: "2026-11-03T12:00:00.000Z" });
     expect(a.find((x) => x.type === "check_date")?.detail).toContain("20/02/2026");
   });
+
+  // Tabela aprovada pelo dono em 24/12: https://claude.ai/artifact/1nCCyB139tPQpEx1MHrqzo
+  const pede = (voo: string, compra: string, agora: string) => {
+    const b = booking({ source: "email", purchased_on: compra });
+    const f = [flight(b, "SDU", "CGH", `${voo}T10:00:00.000Z`, null)];
+    return computeAlerts({ bookings: [b], flights: f, now: `${agora}T12:00:00.000Z` }).some(
+      (x) => x.type === "check_date",
+    );
+  };
+  it("voo já feito, com a compra até 180 dias depois: não pergunta mais", () => {
+    expect(pede("2026-12-10", "2026-12-12", "2027-01-08")).toBe(false);
+    expect(pede("2026-06-15", "2026-12-12", "2027-01-08")).toBe(false); // 180 dias
+  });
+  it("mais de 180 dias: continua perguntando, porque o ano pode estar errado", () => {
+    expect(pede("2026-01-14", "2026-12-20", "2027-01-08")).toBe(true);
+    expect(pede("2026-06-14", "2026-12-12", "2027-01-08")).toBe(true); // 181 dias
+  });
+  it("voo que ainda vai sair: pergunta, qualquer que seja a diferença", () => {
+    expect(pede("2027-01-10", "2027-01-12", "2027-01-08")).toBe(true);
+  });
 });

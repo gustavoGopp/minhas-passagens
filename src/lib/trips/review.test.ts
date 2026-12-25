@@ -52,10 +52,11 @@ describe("tela Conferir", () => {
     ]);
   });
 
-  it("voo poucos dias antes da compra: pede para conferir, sem sugerir ano", () => {
+  // Voo já feito, até 180 dias antes da compra, deixou de pedir conferência (24/12).
+  it("voo que ainda vai sair, antes da compra: pede para conferir, sem sugerir ano", () => {
     const items = reviewItems({
-      bookings: [b("b1")],
-      flights: [f("f1", "b1", "2026-10-28T10:00:00.000Z")],
+      bookings: [b("b1", { purchased_on: "2026-11-08" })],
+      flights: [f("f1", "b1", "2026-11-05T10:00:00.000Z")],
       now,
     });
     expect(items[0]).toMatchObject({ kind: "date", suggestedYear: null });

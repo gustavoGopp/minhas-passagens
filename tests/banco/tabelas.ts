@@ -218,6 +218,24 @@ export const TABELAS: Tabela[] = [
     dono: soLer,
   },
   {
+    // Décima primeira entrega: resumo do histórico de preço, sem prazo para apagar.
+    nome: "precos_do_dia",
+    pk: "id",
+    linha: (c, n) => ({
+      user_id: c.user,
+      origin: "SDU",
+      destination: "CGH",
+      // Um dia diferente a cada chamada: a chave é a rota, o voo e o dia em que foi visto.
+      flight_date: `2027-06-${String(1 + ((Number.parseInt(n.slice(0, 4), 16) || 0) % 28)).padStart(2, "0")}`,
+      visto_em: "2027-01-08",
+      price_cents: 30000,
+      departs_local: "2027-06-01T08:00",
+      airline: "G3",
+    }),
+    alterar: { coluna: "price_cents", valor: 1 },
+    dono: soLer,
+  },
+  {
     nome: "price_alerts",
     pk: "id",
     linha: (c) => ({

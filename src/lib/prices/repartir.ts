@@ -40,6 +40,9 @@ export async function gravarPrecos(
           monitor_id: monitor.id,
           check_id: checkId,
           user_id: monitor.user_id,
+          // A rota de agora: a pessoa pode trocar a do monitor depois.
+          origin: monitor.origin,
+          destination: monitor.destination,
           observed_at: now,
         })),
       ),
