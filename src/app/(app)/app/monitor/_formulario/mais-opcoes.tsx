@@ -31,7 +31,7 @@ export function MaisOpcoes({
   const marcar = (code: string, sim: boolean) =>
     mudar("airlines", sim ? [...r.airlines, code] : r.airlines.filter((x) => x !== code));
   return (
-    <details className="group border-linha border-t pt-1">
+    <details className="group border-linha mt-4 border-t pt-1">
       <summary className="text-texto-forte flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 py-2 text-sm font-medium">
         <span aria-hidden className="text-apagado transition-transform group-open:rotate-90">
           ›

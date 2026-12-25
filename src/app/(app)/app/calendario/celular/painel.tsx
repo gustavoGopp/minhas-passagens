@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { PendingButton } from "@/components/pending-button";
-import { button, acaoDePerigo } from "@/components/ui";
+import { acaoDePerigo, bloco, button } from "@/components/ui";
 import { desligarLinkAction, gerarLinkAction, type EstadoDoLink } from "./actions";
 
 /**
@@ -12,7 +12,7 @@ export function Painel({ situacao }: { situacao: { desde: string; leitura: strin
   const [estado, gerar] = useActionState<EstadoDoLink>(gerarLinkAction, {});
   const link = situacao && estado.link && estado.webcal ? estado : null;
   return (
-    <section aria-labelledby="seu-link" className="flex flex-col gap-3">
+    <section aria-labelledby="seu-link" className={`${bloco} flex flex-col gap-3`}>
       <h2 id="seu-link" className="font-placa text-texto-forte text-lg font-semibold">
         Link
       </h2>
@@ -68,7 +68,7 @@ function LinkNovo({ link, webcal }: { link: string; webcal: string }) {
     }
   }
   return (
-    <div className="bg-superficie flex flex-col gap-3 rounded-2xl p-4">
+    <div className="bg-fundo-sutil flex flex-col gap-3 rounded-xl p-3">
       <label className="flex flex-col gap-1 text-sm font-medium">
         Seu link
         <input

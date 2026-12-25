@@ -223,6 +223,40 @@ export function Marcar({
   );
 }
 
+/**
+ * Chave de ligar e desligar: a mesma caixa de marcar (o leitor de tela e o formulário a
+ * tratam igual), com o botão que desliza à direita. Para o que fica ligado; para escolher
+ * itens de uma lista, `Marcar`.
+ */
+export function Chave({
+  name,
+  defaultChecked,
+  disabled,
+  form,
+  children,
+}: {
+  name: string;
+  defaultChecked?: boolean;
+  disabled?: boolean;
+  /** Id do formulário, quando a chave fica fora dele. */
+  form?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="text-texto-forte flex min-h-11 w-full items-center justify-between gap-4 py-1">
+      <span>{children}</span>
+      <input
+        type="checkbox"
+        name={name}
+        defaultChecked={defaultChecked}
+        disabled={disabled}
+        form={form}
+        className="chave"
+      />
+    </label>
+  );
+}
+
 /** O lugar do conteúdo enquanto ele chega: linhas com fio, sem o texto pular na tela. */
 export function Esperando() {
   return (

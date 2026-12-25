@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { Esperando, SectionTitle, Voltar, acaoDeLinha } from "@/components/ui";
+import { bloco, Esperando, SectionTitle, Voltar, acaoDeLinha } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { dataParaMonitor } from "@/lib/calendar/dia";
 import { loadHolidayContext } from "@/lib/holidays/context";
@@ -98,7 +98,7 @@ async function Form({ searchParams }: { searchParams: Params }) {
  */
 function Atalhos({ jaTemPonte }: { jaTemPonte: boolean }) {
   return (
-    <section className="border-linha flex flex-col gap-3 border-t pt-4" aria-labelledby="ponte">
+    <section className={`${bloco} flex flex-col gap-3`} aria-labelledby="ponte">
       <SectionTitle id="ponte">Ponte aérea semanal, de uma vez</SectionTitle>
       {jaTemPonte ? (
         <Link href="/app/monitor" className={`${acaoDeLinha} self-start`}>
