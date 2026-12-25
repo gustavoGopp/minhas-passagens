@@ -14,6 +14,12 @@ const horaDe = (iso: string) =>
     minute: "2-digit",
     timeZone: "America/Sao_Paulo",
   });
+/** "sexta 25/12", como a tela escreve o dia. */
+const diaDe = (iso: string) => {
+  const parte = (o: Intl.DateTimeFormatOptions) =>
+    new Date(iso).toLocaleDateString("pt-BR", { ...o, timeZone: "America/Sao_Paulo" });
+  return `${parte({ weekday: "long" }).replace("-feira", "")} ${parte({ day: "2-digit", month: "2-digit" })}`;
+};
 
 test("Dia do voo: só o voo, check-in, aeroporto diferente e sem internet", async ({
   page,
@@ -136,8 +142,10 @@ test("Dia do voo: saiu, a volta numa linha e a cancelada fora", async ({
     const voo = page.getByRole("region", { name: "Voo do dia: SDU para CGH" });
     await expect(voo).toContainText(`Saída prevista ${horaDe(sai)}, chegada prevista`);
     await expect(voo).not.toContainText(/no hor[áa]rio/i);
+    // Rodando depois das 19h, a volta cai no dia seguinte, e a linha diz o dia dela.
+    const quando = diaDe(volta) === diaDe(sai) ? "Depois" : diaDe(volta);
     await expect(voo.getByRole("list", { name: "Também neste dia" })).toContainText(
-      `Depois${horaDe(volta)}CGH → SDU`,
+      `${quando}${horaDe(volta)}CGH → SDU`,
     );
     await expect(voo.getByRole("list", { name: "Também neste dia" })).toContainText(
       "Check-in aberto",

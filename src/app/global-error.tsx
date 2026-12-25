@@ -2,10 +2,10 @@
 
 /**
  * Erro no layout raiz: substitui o documento inteiro, então leva o próprio estilo,
- * com as cores da A3 repetidas aqui (src/app/globals.css) nos dois temas.
+ * com as cores do app repetidas aqui (src/app/globals.css) nos dois temas.
  */
 const ESTILO = `
-  :root { color-scheme: light; --bg:#f4f6f8; --fg:#101b28; --muted:#2f3c4c; --botao:#101b28; --sobre:#ffffff; --foco:#101b28; }
+  :root { color-scheme: light; --bg:#edf2f7; --fg:#101b28; --muted:#2f3c4c; --botao:#101b28; --sobre:#ffffff; --foco:#101b28; }
   @media (prefers-color-scheme: dark) {
     :root { color-scheme: dark; --bg:#0e141b; --fg:#eaf0f5; --muted:#c9d3dd; --botao:#eaf0f5; --sobre:#0e141b; --foco:#ffcb1f; }
   }

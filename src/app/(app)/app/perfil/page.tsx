@@ -8,13 +8,13 @@ import { ProfileForm } from "./profile-form";
 
 export const metadata = { title: "Perfil e preferências" };
 
-/** Perfil e preferências (visual A3, docs/DESIGN.md): grupos de campos e um botão cheio. */
+/** Perfil e preferências (docs/DESIGN.md): grupos de campos e um botão cheio. */
 export default function PerfilPage() {
   return (
     <main className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
         <Voltar href="/app/conta">Mais</Voltar>
-        <h1 className="text-2xl font-semibold tracking-tight">Perfil e preferências</h1>
+        <h1 className="font-placa text-3xl font-bold">Perfil e preferências</h1>
       </div>
       <Suspense fallback={<Esperando />}>
         <ProfileLoader />

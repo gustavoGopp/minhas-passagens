@@ -2,7 +2,7 @@
 import { useActionState, useState, type ReactNode } from "react";
 import { AvisoSalvo } from "@/components/aviso-salvo";
 import { semApagar } from "@/components/sem-apagar";
-import { button, campo, Marcar, rotulo, Abridor } from "@/components/ui";
+import { lista, button, campo, Marcar, rotulo, Abridor } from "@/components/ui";
 import type { Profile } from "@/lib/profiles/repo";
 import { saveProfileAction, type ProfileFormState } from "./actions";
 
@@ -27,7 +27,7 @@ function Grupo({ id, titulo, children }: { id: string; titulo: string; children:
 }
 
 /**
- * Perfil e preferências (visual A3): você, onde mora, feriados e silêncio dos
+ * Perfil e preferências: você, onde mora, feriados e silêncio dos
  * avisos, com "Salvar" como único botão cheio. O fuso fica em "Mais opções".
  */
 export function ProfileForm({
@@ -180,7 +180,7 @@ function Feriados({
       <p className={ajuda}>
         Sua cidade não está na lista? Cadastre os feriados dela no Calendário.
       </p>
-      <div className="divide-linha border-linha flex flex-col divide-y border-y">
+      <div className={lista}>
         <Marcar name="show_optional_holidays" defaultChecked={profile.show_optional_holidays}>
           Pontos facultativos (Carnaval, Corpus Christi)
         </Marcar>

@@ -1,23 +1,23 @@
 import Link from "next/link";
-import { acaoDeLinha, SectionTitle, acaoDeResposta } from "@/components/ui";
+import { bloco, lista, acaoDeLinha, SectionTitle, acaoDeResposta } from "@/components/ui";
 import type { LinhaPendencia } from "@/lib/trips/pendencias";
 import { ignoreMissingLegAction, ignoreMissingReturnAction } from "../passagens/actions";
 
 const ICONE: Record<LinhaPendencia["tipo"], { d: string; cor: string; leitor: string }> = {
   problema: {
     d: "M12 4 2.5 20h19zM12 10v4.5M12 17.2v.1",
-    cor: "text-erro",
+    cor: "bg-erro-fundo text-erro",
     leitor: "Problema: ",
   },
   prazo: {
     d: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
-    cor: "text-apagado",
+    cor: "bg-ceu-fundo text-ceu",
     leitor: "Prazo: ",
   },
-  boa: { d: "M5 12.5l4.5 4.5L19 7.5", cor: "text-sucesso", leitor: "Boa notícia: " },
+  boa: { d: "M5 12.5l4.5 4.5L19 7.5", cor: "bg-ceu-fundo text-sucesso", leitor: "Boa notícia: " },
   completar: {
     d: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
-    cor: "text-apagado",
+    cor: "bg-ceu-fundo text-ceu",
     leitor: "Para completar: ",
   },
 };
@@ -41,32 +41,36 @@ export function PrecisaDeVoce({
     <section aria-labelledby={titulo ? "precisa" : undefined} className="flex flex-col gap-2">
       {titulo ? <SectionTitle id="precisa">Precisa de você</SectionTitle> : null}
       {linhas.length ? (
-        <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+        <ul className={lista}>
           {linhas.map((l) => (
             <li key={l.key} className="flex flex-col">
               <Link
                 href={l.href}
-                className="hover:bg-fundo-sutil grid min-h-12 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5"
+                className="hover:bg-fundo-sutil -mx-2 grid min-h-12 grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-2 py-2.5"
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  className={`h-5 w-5 ${ICONE[l.tipo].cor}`}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-full ${ICONE[l.tipo].cor}`}
                 >
-                  <path d={ICONE[l.tipo].d} />
-                </svg>
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                  >
+                    <path d={ICONE[l.tipo].d} />
+                  </svg>
+                </span>
                 <span className="text-texto-forte">
                   <span className="sr-only">{ICONE[l.tipo].leitor}</span>
                   {l.texto}
                 </span>{" "}
                 <span
                   className={`font-placa whitespace-nowrap ${
-                    l.tipo === "boa" ? "text-sucesso font-semibold" : "text-apagado font-medium"
+                    l.tipo === "boa" ? "text-sucesso font-semibold" : "text-ceu font-medium"
                   }`}
                 >
                   {l.acao} <span aria-hidden>›</span>
@@ -82,12 +86,7 @@ export function PrecisaDeVoce({
           {verTodos} <span aria-hidden>›</span>
         </Link>
       ) : null}
-      {linhas.length ? null : (
-        <div className="border-linha border-y py-3">
-          <p className="text-texto-forte">Nada agora.</p>
-          <p className="text-apagado text-sm">Quando algo pedir sua atenção, aparece aqui.</p>
-        </div>
-      )}
+      {linhas.length ? null : <p className={`${bloco} text-texto-forte`}>Nada agora.</p>}
     </section>
   );
 }
@@ -96,7 +95,7 @@ function OutroMeio({ qual, flightId, rotulo }: NonNullable<LinhaPendencia["outro
   return (
     <form
       action={qual === "trecho" ? ignoreMissingLegAction : ignoreMissingReturnAction}
-      className="-mt-2 pl-8"
+      className="-mt-2 pl-12"
     >
       <input type="hidden" name="flight_id" value={flightId} />
       <button type="submit" className={acaoDeResposta}>

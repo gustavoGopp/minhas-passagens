@@ -7,12 +7,12 @@ export const input =
 export const rotulo = "flex flex-col gap-1 text-sm font-medium";
 /** Botão pequeno de contorno, ainda com 44 px de toque. */
 export const botaoLeve =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-linha-forte px-3 text-sm text-texto-forte hover:border-texto-forte";
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl bg-ceu-fundo px-3 text-sm font-medium text-ceu hover:ring-2 hover:ring-ceu";
 
 /** Aviso neutro com ícone: nada de âmbar (amarelo é só do que tem prazo). */
 export function Aviso({ children }: { children: ReactNode }) {
   return (
-    <p className="border-linha-forte bg-fundo-sutil text-texto-forte flex gap-2 rounded-lg border p-3 text-sm">
+    <p className="bg-superficie text-texto-forte flex gap-2 rounded-xl p-3 text-sm">
       <span aria-hidden className="font-semibold">
         ⚠
       </span>

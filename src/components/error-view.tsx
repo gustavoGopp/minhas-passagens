@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { acaoDeLinha, button, Estado } from "@/components/ui";
 
 /**
- * Tela de erro em pt-BR (error.tsx), no visual A3: o que houve com ícone e palavra,
+ * Tela de erro em pt-BR (error.tsx): o que houve com ícone e palavra,
  * "Tentar de novo" e o caminho para o Início. Mostra o código do erro (digest) para
  * cruzar com o registro do servidor, sem expor a mensagem técnica.
  */
@@ -19,7 +19,7 @@ export function ErrorView({ error, retry }: { error: unknown; retry: () => void 
   return (
     <main className="flex flex-col items-start gap-3 py-8" role="alert">
       <Estado tom="problema">Algo deu errado</Estado>
-      <h1 className="text-2xl font-semibold tracking-tight">Não conseguimos carregar esta tela</h1>
+      <h1 className="font-placa text-3xl font-bold">Não conseguimos carregar esta tela</h1>
       <p className="text-texto-medio">
         Isso costuma passar em alguns segundos. Seus dados estão salvos.
       </p>

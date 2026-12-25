@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { PendingButton } from "@/components/pending-button";
-import { acaoDeLinha, Abridor, acaoDePerigo } from "@/components/ui";
+import { lista, acaoDeLinha, Abridor, acaoDePerigo } from "@/components/ui";
 import { descricaoDoCredito, situacaoDoCredito, type TomDoCredito } from "@/lib/trips/creditos";
 import type { CreditRow, CreditUseRow } from "@/lib/trips/rules";
 import { confirmacaoAoApagar } from "@/lib/trips/uso-de-credito";
@@ -20,7 +20,7 @@ const campo =
   "border-linha-forte bg-superficie text-texto-forte min-h-11 w-32 rounded-lg border px-3 text-base";
 
 /**
- * Registros de crédito e reembolso (visual A3): uma linha por registro, com o
+ * Registros de crédito e reembolso: uma linha por registro, com o
  * fornecedor, a situação em palavra e o valor à direita; as ações ficam discretas
  * embaixo. Usada em Créditos e dentro da passagem.
  */
@@ -38,7 +38,7 @@ export function CreditList({
 }) {
   if (!credits.length) return <p className="text-apagado">Nada registrado.</p>;
   return (
-    <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+    <ul className={lista}>
       {credits.map((c) => {
         const s = situacaoDoCredito(c, today);
         const tom = TOM[s.tom];
@@ -65,6 +65,14 @@ export function CreditList({
                 {formatMoney(valor, c.currency)}
               </span>
             </div>
+            {c.kind === "credit" && s.tom !== "fim" && valor < c.amount_cents ? (
+              <span aria-hidden className="bg-fundo-sutil mt-1 block h-2 w-full rounded-full">
+                <span
+                  className="bg-ceu-medio block h-full rounded-full"
+                  style={{ width: `${Math.round((valor / c.amount_cents) * 100)}%` }}
+                />
+              </span>
+            ) : null}
             <div className="flex flex-wrap items-start gap-x-5">
               {showBookingLink && c.booking_id ? (
                 <Link className={acaoDeLinha} href={`/app/passagens/${c.booking_id}`}>
@@ -104,7 +112,7 @@ function AtualizarSaldo({ c }: { c: CreditRow }) {
           <input name="remaining" inputMode="decimal" defaultValue={saldo} className={campo} />
         </label>
         <PendingButton
-          className="border-linha-forte text-texto-forte hover:border-texto-forte font-placa inline-flex min-h-11 items-center rounded-lg border px-4 text-base font-semibold"
+          className="bg-ceu-fundo text-ceu hover:ring-ceu font-placa inline-flex min-h-11 items-center rounded-xl px-4 text-base font-semibold hover:ring-2"
           pendingLabel="Salvando…"
         >
           Salvar saldo

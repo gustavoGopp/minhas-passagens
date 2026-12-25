@@ -1,17 +1,17 @@
 # Design
 
-Leia antes de criar ou mudar uma tela. Visual **"Painel de embarque"** (direção A3, aprovada pelo dono em 01/12/2026, substitui o "cartão de embarque" de 30/11): o app lido como o painel de partidas do aeroporto. A hora é o maior elemento, a rota vem em códigos, a situação fica ao lado. Protótipos aprovados e o relatório da repaginação: https://claude.ai/artifact/5hS1n98zZxbuakdGcZ2D3j
+Leia antes de criar ou mudar uma tela. Visual **"Janela"** (24/12/2026, pedido do dono): o equilíbrio entre a tela do dia do voo e o "Painel de embarque" (A3, de 01/12). Cada viagem é uma janela de avião com o céu da hora da saída e a cidade de onde se sai. O que se via em texto vira desenho, número grande ou gráfico; a explicação longa fica recolhida.
 
-## Regras da A3
+## Regras
 
-1. **A hora é o herói.** Hora grande na letra de placa; rota com o caractere "→" escrito no texto (`SDU → CGH`), nunca trocado por ícone: testes procuram o caractere.
-2. **Linha, não caixa.** Listas com um fio fino entre itens. Fundo próprio (`superficie`) só para o bloco principal da tela e para o que flutua. Sem sombra, sem cartões iguais, sem faixas cinzas.
-3. **Uma coisa por linha.** Cada linha tem uma coisa principal em `texto-forte`; o resto, se existir, em `apagado`. Nota extra só quando muda o que a pessoa faz (ônibus, compra repetida, véspera de feriado).
-4. **Um botão cheio por tela.** Em tinta (`button.primary`), ou em amarelo (`button.sinal`) quando há prazo: "Fazer check-in". O amarelo não aparece em mais nada, além do dia escolhido no calendário.
-5. **Ação discreta.** A linha inteira é o toque; a palavra da ação fica à direita, na letra de placa, em `apagado`, sem sublinhado, com uma setinha quando leva a outra tela (`acaoDeLinha`; `acaoDePerigo`, em vermelho, para apagar ou desligar). Vale também para a ação solta embaixo de uma lista. Sublinhado é só para link no meio de uma frase e para a resposta que a pessoa dá ao app ("Já fiz o check-in", "Cheguei por outro meio": `acaoDeResposta`), que sem ele parece uma nota. O que abre um bloco na própria tela usa `Abridor`, com a setinha que gira.
-6. **Estado nunca só por cor:** ícone e palavra. Verde (`sucesso`) só para aberto, feito, no alvo. Vermelho (`erro`) só para problema de verdade.
+1. **A hora é o herói, a viagem é a janela.** Hora grande na letra de placa; as cidades por extenso ("Rio → São Paulo") e os códigos pequenos embaixo (`SDU → CGH`), sempre com o caractere "→" escrito no texto: testes procuram o caractere. `Janela` (`src/components/ceu.tsx`) mostra a cena; é enfeite para o leitor de tela, que lê a rota e a hora.
+2. **Blocos claros sobre o piso azulado.** Listas dentro de um bloco branco de canto redondo, sem borda e sem sombra (`bloco` e `lista` em `ui.tsx`), com um fio fino entre itens. Bloco dentro de bloco não. Tracejado é só para o que falta comprar.
+3. **Uma coisa por linha.** Cada linha tem uma coisa principal em `texto-forte`; o resto, se existir, em `apagado`. Nota extra só quando muda o que a pessoa faz (ônibus, compra repetida, véspera de feriado). Antes de escrever um rótulo, veja se o lugar e o tamanho já dizem.
+4. **Um botão cheio por tela.** Em tinta (`button.primary`), ou em amarelo (`button.sinal`) quando há prazo: "Fazer check-in". O amarelo não aparece em mais nada, além do dia escolhido no calendário. Os outros botões são azul-claro (`button.secondary`); onde este texto diz "de contorno", é esse.
+5. **Ação discreta.** A linha inteira é o toque; a palavra da ação fica à direita, na letra de placa, em azul (`ceu`), sem sublinhado, com uma setinha quando leva a outra tela (`acaoDeLinha`; `acaoDePerigo`, em vermelho, para apagar ou desligar). Vale também para a ação solta embaixo de uma lista. Sublinhado é só para link no meio de uma frase e para a resposta que a pessoa dá ao app ("Já fiz o check-in", "Cheguei por outro meio": `acaoDeResposta`), que sem ele parece uma nota. O que abre um bloco na própria tela usa `Abridor`, com a setinha que gira.
+6. **Azul tem sentido:** ação, item ativo, gráfico e o que está comprado. Estado nunca só por cor: ícone e palavra. Verde (`sucesso`) só para aberto, feito, no alvo. Vermelho (`erro`) só para problema de verdade.
 7. **Caminho de volta** (`Voltar` de `src/components/ui.tsx`) em toda tela de segundo nível, antes do título.
-8. **Texto curto e direto, em português, sem jargão;** datas e horas no horário local do aeroporto. Erro diz o que houve e como resolver; tela vazia convida a agir.
+8. **Texto curto e direto, em português, sem jargão;** datas e horas no horário local do aeroporto. Erro diz o que houve e como resolver; tela vazia convida a agir. Explicação de método (como conta, quando checa) fica recolhida.
 9. **Movimento:** nenhum, ou um só em resposta a uma ação, desligado em `prefers-reduced-motion`.
 
 ## Cores com nome
@@ -20,19 +20,22 @@ Definidas em `src/app/globals.css`, em hexadecimal, com um valor para cada tema 
 
 | Nome                       | Para quê                                      | Claro                | Escuro               |
 | -------------------------- | --------------------------------------------- | -------------------- | -------------------- |
-| `background`               | piso da página                                | `#f4f6f8`            | `#0e141b`            |
+| `background`               | piso da página                                | `#edf2f7`            | `#0e141b`            |
 | `superficie`               | bloco principal, campo, menu, o que flutua    | `#ffffff`            | `#172029`            |
 | `fundo-sutil`              | faixa de apoio, passar o mouse                | `#e8ecf1`            | `#1d2833`            |
 | `marcado`                  | item ativo do menu                            | `#e1e6ec`            | `#2b3744`            |
-| `linha`                    | fio entre itens                               | `#d4dae1`            | `#2c3945`            |
+| `linha`                    | fio entre itens                               | `#dbe2ea`            | `#2c3945`            |
 | `linha-forte`              | borda de campo e de botão de contorno (3:1)   | `#7e8b99`            | `#6b7a8a`            |
 | `texto-forte`              | tinta: texto principal, horas, códigos        | `#101b28`            | `#eaf0f5`            |
 | `texto-medio`              | texto de apoio com mais peso                  | `#2f3c4c`            | `#c9d3dd`            |
-| `apagado`                  | texto de apoio, legenda, ação de linha        | `#4b596a`            | `#a7b4c1`            |
+| `apagado`                  | texto de apoio, legenda                       | `#4b596a`            | `#a7b4c1`            |
 | `marca`                    | botão principal e link (é a tinta)            | `#101b28`            | `#eaf0f5`            |
 | `marca-forte`              | botão principal ao passar o mouse             | `#2a3747`            | `#c9d3dd`            |
 | `sobre-marca`              | texto sobre `marca`                           | `#ffffff`            | `#0e141b`            |
 | `sobre-marca-apagado`      | texto de apoio sobre a tinta                  | `#b6c2ce`            | `#c3ccd6`            |
+| `ceu`                      | ação discreta, item ativo, ponto do gráfico   | `#1b5f92`            | `#8ec7ee`            |
+| `ceu-medio`                | coluna, barra e linha de gráfico              | `#4a90c2`            | `#5a9fce`            |
+| `ceu-fundo`                | botão azul-claro, menu ativo, trecho comprado | `#dbe9f5`            | `#1b3247`            |
 | `sinal`                    | amarelo de placa: só o que tem prazo          | `#ffc800`            | `#ffcb1f`            |
 | `sobre-sinal`              | texto sobre o amarelo                         | `#17130a`            | `#17130a`            |
 | `foco`                     | contorno do foco                              | `#101b28`            | `#ffcb1f`            |
@@ -41,7 +44,7 @@ Definidas em `src/app/globals.css`, em hexadecimal, com um valor para cada tema 
 | `sucesso`                  | aberto, feito, no alvo                        | `#0b6b3f`            | `#6dd49a`            |
 | `sucesso-fundo`            | fundo verde com texto claro (check-in aberto) | `#0a5232`            | `#0b4428`            |
 
-Não há âmbar: na A3 o amarelo é só o `sinal` do que tem prazo. O que pede conferência usa `Estado` com o tom `confira` (triângulo em tinta). A família `alerta` saiu em 02/12; `scripts/cores.test.mjs` recusa classe âmbar nova.
+Não há âmbar: o amarelo é só o `sinal` do que tem prazo. O que pede conferência usa `Estado` com o tom `confira` (triângulo em tinta). A família `alerta` saiu em 02/12; `scripts/cores.test.mjs` recusa classe âmbar nova.
 
 Os nomes crus do azul antigo (`brand`, `brand-strong`, `brand-soft`) ainda aparecem nas telas e agora seguem a tinta e o tema; não use em código novo. A escala `zinc` continua redefinida com neutros frios para os usos crus que restam.
 
@@ -58,7 +61,7 @@ Cor nova: primeiro tente um nome da tabela. Se nenhum servir, acrescente o nome 
 ## Espaço, cantos e toque
 
 - Espaço em múltiplos de 4 px (4, 8, 12, 16, 24, 32, 48). Margem lateral de 16 px no celular.
-- Cantos quase retos, pela escala do Tailwind redefinida: `rounded-sm`/`rounded-md` 3 px; `rounded-lg`, `rounded-xl` e `rounded-2xl` 6 px; `rounded-3xl` 14 px (só a borda de cima da folha inferior). O canto de dentro nunca é maior que o de fora.
+- Cantos redondos, pela escala do Tailwind redefinida: `rounded-sm` 4 px, `rounded-md` 8, `rounded-lg` 12, `rounded-xl` 14 (botão e campo), `rounded-2xl` 20 (bloco) e `rounded-3xl` 24 (folha inferior). O canto de dentro nunca é maior que o de fora.
 - Todo controle com 44 × 44 px ou mais no celular (os botões de `ui.tsx` já têm `min-h-11`).
 - **Topo igual em toda tela de segundo nível:** `Voltar` colado ao título (com `solto`, quando é item direto de uma tela com `gap-6`).
 - Caixa de marcar na tinta (`accent-color` em `globals.css`), nunca no azul do navegador.
@@ -67,18 +70,18 @@ Cor nova: primeiro tente um nome da tabela. Se nenhum servir, acrescente o nome 
 
 ## Peças
 
-Use as de `src/components/ui.tsx` antes de criar outra: `button` (`primary`, `sinal`, `secondary`, `danger`, `link`), `Voltar`, `colunaLeitura` (largura de leitura de lista e formulário no computador), `SectionTitle`, `campo` e `rotulo` (campo de 16 px e 44 px de altura, com o rótulo em cima), `Marcar` (caixa de marcar numa linha de 44 px), `acaoDeLinha` (ação discreta com 44 px de toque), `Estado` (ícone e palavra: `ok`, `neutro`, `pendente`, `problema` e `confira`, o triângulo em tinta para o que pede conferência, sem vermelho nem âmbar), `Marca` (avião e nome, nas páginas fora do app), `Badge`, `Card` (só quando o bloco precisa mesmo de fundo próprio). As demais peças da A3 (linha de viagem, linha de pendência, grade do mês, painel do dia, campo, pergunta de confirmação) entram em `ui.tsx` no pull request da tela que primeiro as usa.
+Use as de `src/components/ui.tsx` antes de criar outra: `button` (`primary`, `sinal`, `secondary`, `danger`, `link`), `Voltar`, `colunaLeitura` (largura de leitura de lista e formulário no computador), `SectionTitle`, `campo` e `rotulo` (campo de 16 px e 44 px de altura, com o rótulo em cima), `Marcar` (caixa de marcar numa linha de 44 px), `acaoDeLinha` (ação discreta com 44 px de toque), `Estado` (ícone e palavra: `ok`, `neutro`, `pendente`, `problema` e `confira`, o triângulo em tinta para o que pede conferência, sem vermelho nem âmbar), `Marca` (avião e nome, nas páginas fora do app), `Badge`, `Card`, `bloco` e `lista` (classes do bloco branco e da lista dentro dele). Fora de `ui.tsx`: `Ceu` e `Janela` (`ceu.tsx`; que desenho e que nome curto de cidade usar, em `src/lib/dia-do-voo/janela.ts`), `LinhaDeViagem`, `MiniHistorico` (os últimos preços e o alvo, sem eixo) e `.bilhete` em `globals.css` (o recorte de bilhete, só em Créditos).
 
 ## Menu e moldura
 
 O menu mora só em `src/components/app-nav.tsx`; a moldura, em `src/app/(app)/app/layout.tsx`.
 
 - **Celular (até 1023 px):** barra fixa embaixo, com 5 itens: Início, Preços, Calendário, Gastos, Mais. Créditos fica dentro de "Mais".
-- **Computador (1024 px ou mais):** menu lateral fixo de 224 px, com o nome do app, "Nova passagem", "Importar do Gmail" e os itens Início, Passagens, Preços, Calendário, Gastos, Créditos e Mais. O conteúdo fica à direita, com até 768 px.
-- **Item atual:** `aria-current="page"`, fundo `marcado` e letra mais forte. Nunca amarelo nem cor de marca.
+- **Computador (1024 px ou mais):** menu lateral fixo de 224 px, com o nome do app, "Nova passagem", "Importar do Gmail" e os itens Início, Passagens, Preços, Calendário, Gastos, Créditos e Mais. O conteúdo fica à direita, com até 896 px.
+- **Item atual:** `aria-current="page"`, pílula `ceu-fundo` com `ceu`. Nunca amarelo.
 - **A primeira tela se chama "Início".** "Passagens" é a lista de todas as viagens (`/app/passagens`): no menu do computador e como primeira linha de "Mais" no celular. Ela e as telas de uma passagem acendem "Passagens" no computador e "Início" no celular.
 - **Busca na lista** (`?q=`, formulário comum, sem JavaScript): localizador, aeroporto (código ou cidade), companhia ou ponto do ônibus, sem ligar para acentos (`src/lib/trips/busca.ts`). Sem resultado: "Nada encontrado para “…”" e "Limpar busca"; o grupo sem resultado some.
-- **Linha de viagem** (`src/components/linha-de-viagem.tsx`): data, hora e rota, a companhia quando a tela é de procurar, e uma nota embaixo só na exceção (ônibus com os pontos, cancelada). Na lista de Passagens, as próximas viagens ganham, com ícone e palavra, "Compra repetida" (vermelho) e "Check-in aberto" (verde), as duas que pedem ação (`src/lib/trips/notas-da-lista.ts`; decisão do dono em 02/12). A cancelada ou remarcada antes da data continua em Próximas, com "✕ Cancelada" ou "↻ Remarcada" no lugar dessas notas. Sem filtros: a busca basta.
+- **Linha de viagem** (`src/components/linha-de-viagem.tsx`): a janela, as cidades, a data com os códigos e a companhia (quando a tela é de procurar), a hora grande à direita, e uma nota embaixo só na exceção (ônibus com os pontos, cancelada). As anteriores usam a forma `compacta`, numa linha só e sem janela, para caber muita coisa. Na lista de Passagens, as próximas viagens ganham, com ícone e palavra, "Compra repetida" (vermelho) e "Check-in aberto" (verde), as duas que pedem ação (`src/lib/trips/notas-da-lista.ts`; decisão do dono em 02/12). A cancelada ou remarcada antes da data continua em Próximas, com "✕ Cancelada" ou "↻ Remarcada" no lugar dessas notas. Sem filtros: a busca basta.
 
 ## Layout
 
@@ -88,19 +91,19 @@ Celular primeiro: coluna única. O próximo voo aparece primeiro; o que precisa 
 
 Três blocos, nesta ordem (peças em `src/app/(app)/app/_inicio/`):
 
-**Fale com o app** fica no topo, antes dos três (`conversa.tsx`, `conversa-blocos.tsx`, `ditado.ts`): o campo com o microfone de 44 px dentro, à direita, e "Enviar". Ouvindo, o microfone fica cheio, pulsa (menos com movimento reduzido) e a dica vira "Ouvindo…". A resposta é um cartão: "Você: “…”" apagado, o título em letra de placa (com o sinal de feito quando o app gravou) e, entre fios, as peças de `src/lib/conversa/blocos.ts`: **viagem** (hora grande e rota; menor quando são várias; dia, "Daqui a 10 dias", companhia e código), **valor** (gasto em número grande), **campo** (nome à esquerda, valor à direita, "de R$ 300 para R$ 250") e **nota**. "Confirmar" e "Salvar" são de contorno; "Não era isso" e "Desfazer", discretos.
+**Fale com o app** fica logo depois do próximo voo (`conversa.tsx`, `conversa-blocos.tsx`, `ditado.ts`): o campo com o microfone de 44 px dentro, à direita, e "Enviar". Ouvindo, o microfone fica cheio, pulsa (menos com movimento reduzido) e a dica vira "Ouvindo…". A resposta é um cartão: "Você: “…”" apagado, o título em letra de placa (com o sinal de feito quando o app gravou) e, entre fios, as peças de `src/lib/conversa/blocos.ts`: **viagem** (hora grande e rota; menor quando são várias; dia, "Daqui a 10 dias", companhia e código), **valor** (gasto em número grande), **campo** (nome à esquerda, valor à direita, "de R$ 300 para R$ 250") e **nota**. "Confirmar" e "Salvar" são de contorno; "Não era isso" e "Desfazer", discretos.
 
-1. **Próximo voo** (ou ônibus), o único bloco com fundo próprio: hora grande, rota, "Amanhã, quarta 02/12" ou "segunda 07/12, daqui a 6 dias" na mesma linha; embaixo, uma linha só com a chegada, o voo ("Gol G3 1234", `numeroDoVoo`) e o aeroporto. Check-in aberto é o único botão cheio da tela, em amarelo ("Fazer check-in na Gol"); "Já fiz o check-in" e "Desfazer" são discretos. Ônibus: embarque, desembarque, chegada e "Sem check-in", sem botão. Localizador com botão de copiar.
+1. **Próximo voo** (ou ônibus), o primeiro bloco: o céu da hora em cima, "Amanhã, quarta 02/12" ou "segunda 07/12, daqui a 6 dias", a hora grande e as cidades ao lado; embaixo, uma linha só com a chegada, o voo ("Gol G3 1234", `numeroDoVoo`) e o aeroporto. Check-in aberto é o único botão cheio da tela, em amarelo ("Fazer check-in na Gol"); "Já fiz o check-in" e "Desfazer" são discretos. Ônibus: embarque, desembarque, chegada e "Sem check-in", sem botão. Localizador com botão de copiar.
 2. **Precisa de você:** uma linha por assunto, com ícone, texto e a ação à direita, **no máximo 3** (decisão do dono em 02/12: o Início estava tomado por avisos). Os outros ficam em "Ver os outros 4 avisos ›", que abre `/app/avisos` com a lista inteira e o segundo caminho de cada aviso ("Cheguei por outro meio", "Voltei por outro meio"), que não aparece no Início. Voo que um e-mail diz que mudou vem primeiro, com antes e depois. O texto vem de `src/lib/trips/pendencias.ts` (`noInicio` corta a lista), que junta os avisos do mesmo dia (compra repetida, conflito, data a conferir) e não repete o check-in do próximo voo. Sem nada: "Nada agora."
-3. **Próximas semanas** (`_inicio/proximas-semanas.tsx`; contas em `src/lib/semanas/`): 4 semanas da rotina, um fio entre elas. Em cima, o período e os feriados; depois "Ida", "Volta" e "Outra" em linhas: a comprada com o dia, a hora e "Comprada" (ícone e palavra), e abre a passagem; a que falta com os dias possíveis, o dia e a hora do menor preço embaixo ("visto ontem" se não for de hoje) e o preço à direita, e abre o monitor. "Ver 8 semanas" leva a `/app/semanas`, onde cada semana com trecho faltando tem "Não viajo" (`Abridor` com "Nos dois trechos", "Só na ida" e "Só na volta") e o trecho marcado tem "Desfazer"; no Início ele só aparece como "Não viajo". **Quem não tem monitor semanal ligado, ou cidade de casa no perfil, vê "Depois":** as próximas 4 viagens em linha de viagem, com o feriado perto em nota.
+3. **Próximas semanas** (`_inicio/proximas-semanas.tsx`; contas em `src/lib/semanas/`): 4 semanas da rotina, um fio entre elas. Em cima, o período e os feriados; depois "Ida" e "Volta" lado a lado: a comprada em azul-claro, com a janela, o dia, a hora e "Comprada" (ícone e palavra), e abre a passagem; a que falta tracejada, com os dias possíveis, o dia e a hora do menor preço ("visto ontem" se não for de hoje) e o preço grande, e abre o monitor. "Ver 8 semanas" leva a `/app/semanas`, onde cada semana com trecho faltando tem "Não viajo" (`Abridor` com "Nos dois trechos", "Só na ida" e "Só na volta") e o trecho marcado tem "Desfazer"; no Início ele só aparece como "Não viajo". **Quem não tem monitor semanal ligado, ou cidade de casa no perfil, vê "Depois":** as próximas 4 viagens em linha de viagem, com o feriado perto em nota.
 
-Por último, "Configuração: 2 de 5 passos", em uma linha, enquanto faltar passo. Conta sem passagem vê o convite e "Comece por aqui". Feriadões ficam no Calendário; números do mês, em Gastos.
+Por último, "Configuração: 2 de 5 passos", com a barra de passos, enquanto faltar passo. Conta sem passagem vê o convite e "Comece por aqui". Feriadões ficam no Calendário; números do mês, em Gastos.
 
 ## Dia do voo
 
 No dia do voo, o Início dá lugar a uma tela só com ele (`_inicio/capa-do-dia.tsx`; regras em `src/lib/dia-do-voo/capa.ts`, aprovadas pelo dono em 24/12). É a tela mais desenhada do app, e o desenho é o céu.
 
-- **O céu** (`src/lib/dia-do-voo/ceu.ts`, `_inicio/ceu.tsx`): SVG próprio, de borda a borda no celular. A cena é a da cidade de onde se sai: Pão de Açúcar com o bondinho, Ponte Estaiada ou, nas outras, morros e torre de controle. A luz é a da hora da saída: amanhecer (5h), manhã (6h30), dia (10h), pôr do sol (17h) e noite (20h). As cores são variáveis de CSS só do desenho, fora da tabela de cores com nome. Nunca leva texto em cima, não muda com o tema do aparelho e não é previsão do tempo. Sem movimento.
+- **O céu** (`src/lib/dia-do-voo/ceu.ts`, `src/components/ceu.tsx`): SVG próprio, de borda a borda no celular. A cena é a da cidade de onde se sai: Pão de Açúcar com o bondinho, Ponte Estaiada ou, nas outras, morros e torre de controle. A luz é a da hora da saída: amanhecer (5h), manhã (6h30), dia (10h), pôr do sol (17h) e noite (20h). As cores são variáveis de CSS só do desenho, fora da tabela de cores com nome. Nunca leva texto em cima, não muda com o tema do aparelho e não é previsão do tempo. Sem movimento.
 - **Ordem:** o dia; o e-mail por conferir ("Este horário pode ter mudado. Conferir"); o aeroporto fora do costume, em letra de placa grande; a hora, o maior elemento do app; a rota e a companhia; o localizador grande com copiar; o check-in (o único botão cheio); "Mesmos aeroportos das suas outras idas". Com aviso, o céu encolhe; com aeroporto diferente, a hora também.
 - **Depois de sair:** "Saída prevista 07:00, chegada prevista 08:05". Nunca "no horário": o app não sabe.
 - **Embaixo:** os outros voos do dia em linhas, com "Check-in aberto" quando for o caso, "Fale com o app" e "Ver o resto do Início" (`Abridor`), com tudo o que o Início normal mostra.
@@ -110,8 +113,8 @@ No dia do voo, o Início dá lugar a uma tela só com ele (`_inicio/capa-do-dia.
 
 Peças em `src/app/(app)/app/calendario/_partes/`; o que marcar em cada dia vem de `src/lib/calendar/dia.ts`.
 
-- **Uma navegação de mês:** o título ("Dezembro de 2026"), as setas e um salto direto por mês e ano (formulário comum, sem JavaScript). "Hoje" no topo quando o mês ou o dia aberto não é o de hoje.
-- **O dia:** cada dia é um link para `?dia=AAAA-MM-DD`. No celular, mostra sinais (avião, ônibus, problema, data sua), com legenda embaixo da grade; a partir de 640 px, a hora da primeira viagem e a rota. Feriado é fundo cinza com o nome ("Natal"), nunca vermelho; vermelho só para problema. O dia aberto é o único amarelo da tela.
+- **Uma navegação de mês:** o título ("Dezembro de 2026"), as setas e, recolhido em "Ir para outro mês", o salto por mês e ano (formulário comum, sem JavaScript). "Hoje" no topo quando o mês ou o dia aberto não é o de hoje.
+- **O dia:** cada dia é um link para `?dia=AAAA-MM-DD`. No celular, mostra a janela do voo e sinais (ônibus, problema, feriado, data sua), com legenda embaixo da grade; a partir de 640 px, a hora da primeira viagem e o destino ("→ CGH" ou "ônibus"). Feriado é fundo cinza com o nome ("Natal"), nunca vermelho; vermelho só para problema. O dia aberto é o único amarelo da tela.
 - **Dia aberto:** no celular, uma folha presa acima do menu, sem escurecer o resto nem bloquear a grade; no computador, um bloco ao lado da agenda. Mostra feriados (com "Ocultar" ou "Remover"), o problema do dia, as viagens com "Ver passagem", "Adicionar passagem nesta data" (abre Nova passagem em "Manual" com a data na partida do trecho 1 e a hora em 00:00; "Salvar passagem" só funciona depois de "Conferi a hora da partida", decisão do dono), "Monitorar preço nesta data" (de amanhã até 52 semanas, o máximo do monitor; abre o formulário em "Datas fixas" com o dia preenchido) e "Adicionar feriado ou data". Fechar e trocar de dia são links; o voltar do navegador fecha. Data que não existe no endereço: "Essa data não existe".
 - **Embaixo:** viagens do mês, feriados do mês (cada um abre o dia), próximos feriadões, ocultados e a fonte dos feriados.
 - **Teclado:** só um dia da grade entra na ordem do Tab (o aberto, senão hoje, senão o dia 1). As setas andam um dia para os lados e uma semana para cima e para baixo; Início e Fim vão ao domingo e ao sábado. Ninguém sai do mês pelas setas: para trocar de mês, as setas do título. Enter abre o dia. Conta em `src/lib/calendar/teclado.ts`; peça `_partes/teclado-da-grade.tsx`.
@@ -129,7 +132,7 @@ Peças em `src/app/(app)/app/calendario/_partes/`; o que marcar em cada dia vem 
 
 A passagem abre para olhar (`/app/passagens/{id}`); o formulário fica em "Editar" (`/app/passagens/{id}/editar`), que volta para a passagem ao salvar. Textos de `src/lib/trips/passagem.ts`.
 
-- **Bloco principal** (o único com fundo próprio): o resumo ("Gol, ida e volta", "Ônibus, só ida"), cada trecho com "Ida, amanhã, quarta 02/12", a hora grande, a rota e "chega 08:05, voo G3 1020" (ônibus: os pontos), o check-in do próximo trecho (a mesma peça do Início, `src/components/checkin.tsx`) e o localizador com botão de copiar.
+- **Bloco principal:** o céu do próximo trecho (ou do último, se já passou), o resumo ("Gol, ida e volta", "Ônibus, só ida"), cada trecho com "Ida, amanhã, quarta 02/12", a hora grande, a rota e "chega 08:05, voo G3 1020" (ônibus: os pontos), o check-in do próximo trecho (a mesma peça do Início, `src/components/checkin.tsx`) e o localizador com botão de copiar.
 - **Compra:** valor, quando e onde foi comprada, etiqueta, observações. Cancelada ou remarcada com ícone e palavra.
 - **Reembolsos e créditos** da passagem, com "Registrar reembolso ou crédito" recolhido.
 - **No fim, discretos:** "Marcar como cancelada" (ou "Reativar") e "Apagar", que pergunta antes.
@@ -156,17 +159,17 @@ A passagem abre para olhar (`/app/passagens/{id}`); o formulário fica em "Edita
 Peças em `monitor/_lista/`; textos de `src/lib/prices/lista.ts` e `src/lib/prices/feriadoes.ts`.
 
 - **Topo:** "Preços" e "+ Novo monitor" em contorno. Botão cheio só na tela vazia ("Criar o primeiro monitor").
-- **Sugestão** (some quando não há nada): "Falta a chave da fonte de preços" (leva a Integrações) e "Feriadões sem monitor", com "Monitorar todos ›" e os dois próximos feriadões. A linha inteira é o toque.
+- **Sugestão** (some quando não há nada; com monitores e chave, fica embaixo da lista): "Falta a chave da fonte de preços" (leva a Integrações) e "Feriadões sem monitor", com "Monitorar todos ›" e os dois próximos feriadões. A linha inteira é o toque.
 - **Monitorar todos:** cria "Feriadões: ida SP → RJ" e "Feriadões: volta RJ → SP" (tipo feriado prolongado, 52 semanas, horários da ponte aérea), com alvo e companhias do monitor semanal da mesma rota, se houver. Nunca gera custo: com fonte de cota grátis passa a checar toda segunda; se nem assim couber, ou se a fonte cobra, usa a fonte grátis. Depois, uma confirmação com "Desfazer". A sugestão some enquanto existir monitor de feriadão, mesmo pausado; no Calendário, os feriadões cobertos dizem "Monitorando".
-- **Cada monitor:** nome; situação com ícone e palavra ("No alvo de R$ 250" em verde, "Perto do alvo", "Acima do alvo", "Sem checagem ainda", "Pausado", "Sem datas para checar", "Falta a chave da fonte de preços", "A última checagem falhou" em vermelho); o preço grande à direita quando há; uma linha de apoio ("seg 07/12 às 06:10, Gol. Caiu de R$ 264."; sem preço, a rota e o alvo; no feriadão, os próximos feriadões).
+- **Cada monitor:** nome; situação com ícone e palavra ("No alvo de R$ 250" em verde, "Perto do alvo", "Acima do alvo", "Sem checagem ainda", "Pausado", "Sem datas para checar", "Falta a chave da fonte de preços", "A última checagem falhou" em vermelho); o preço grande à direita quando há; o mini histórico, com o alvo tracejado; uma linha de apoio ("seg 07/12 às 06:10, Gol. Caiu de R$ 264."; sem preço, a rota e o alvo; no feriadão, os próximos feriadões).
 
 ### Monitor por dentro
 
 `monitor/[id]/page.tsx`, com peças em `monitor/[id]/_partes/`; textos de `src/lib/prices/detalhe.ts`.
 
-- **Topo:** "‹ Preços", o nome, a rota com os dias, a situação (a mesma peça da lista, com o preço grande) e três linhas em palavras: o alvo e até onde avisa "perto do alvo"; quando checa e a próxima checagem; quantas datas e consultas por mês.
+- **Topo:** "‹ Preços", o nome, a rota com os dias, a situação (a mesma peça da lista, com o preço grande) e o alvo em palavras, com até onde avisa "perto do alvo". Em "Quando este monitor checa", recolhido: a próxima checagem e quantas datas e consultas por mês. Sem data para checar, ou se vai custar, a frase fica à vista.
 - **Ações de contorno:** "Verificar agora", "Editar", "Pausar" (ou "Retomar").
-- **Preços agora:** quando foi a última checagem e o bloco "Mais barato" (o único com fundo próprio), com o único botão cheio, "Ver onde comprar". Embaixo, "Preço por data" em linhas: a linha inteira abre a compra numa aba nova; "Feriado perto" e o ônibus do dia viram notas em palavras, sem âmbar nem azul.
+- **Preços agora:** quando foi a última checagem e o bloco "Mais barato", com o único botão cheio, "Ver onde comprar". Embaixo, "Preço por data" em linhas: a linha inteira abre a compra numa aba nova; "Feriado perto" e o ônibus do dia viram notas em palavras, sem âmbar nem azul.
 - **Depois:** o gráfico do menor preço a cada checagem, os avisos em linhas e, no fim, "Apagar" discreto, que pergunta antes.
 
 ### Formulário de monitor
@@ -183,16 +186,17 @@ Peças em `monitor/_lista/`; textos de `src/lib/prices/lista.ts` e `src/lib/pric
 
 `gastos/page.tsx`, com peças em `gastos/_partes/`; textos de `src/lib/trips/gastos.ts`.
 
-- **Em 2026** (o único bloco com fundo próprio): o total líquido do ano, grande, e "Pago R$ 900,00, menos R$ 200,00 de reembolso." (milhas, quando há).
-- **Em linhas, sem tabela:** por mês da compra ("Novembro de 2026", com o pago e o reembolso embaixo só quando há reembolso ou milhas), por companhia, por canal, pessoal e trabalho, e preço médio por trecho (`SDU → CGH`, na letra de placa). O valor fica à direita, na letra de placa.
-- **Barra fina** embaixo de cada linha de mês, companhia, canal e etiqueta, na proporção do maior valor do grupo (`barras` em `src/lib/trips/visual.ts`); com uma linha só, sem barra. É apoio para o olho: o número diz tudo, e o leitor de tela a ignora. No computador, os grupos depois dos meses ficam em duas colunas.
+- **Em 2026:** o total líquido do ano, grande, e "Pago R$ 900,00, menos R$ 200,00 de reembolso." (milhas, quando há).
+- **Por mês da compra, em colunas** (`_partes/colunas.tsx`): até 12 meses seguidos, o maior e o último com o número em cima. "Ver mês a mês", recolhido, tem as linhas ("Novembro de 2026", com o pago e o reembolso embaixo só quando há reembolso ou milhas). O leitor de tela ouve o mês e o valor de cada coluna.
+- **Em linhas, sem tabela:** por companhia, por canal, pessoal e trabalho, e preço médio por trecho (`SDU → CGH`, na letra de placa). O valor fica à direita, na letra de placa.
+- **Barra fina** embaixo de cada linha de companhia, canal e etiqueta, na proporção do maior valor do grupo (`barras` em `src/lib/trips/visual.ts`); com uma linha só, sem barra. É apoio para o olho: o número diz tudo, e o leitor de tela a ignora. No computador, os grupos depois dos meses ficam em duas colunas.
 - **Outra moeda:** uma frase antes das listas, dizendo o que ficou fora da soma. Conta sem passagem: o convite e "Nova passagem".
 
 ## Créditos e reembolsos
 
 `creditos/page.tsx` (no celular, com "‹ Mais"); a lista e o formulário são os mesmos dentro da passagem. Textos de `src/lib/trips/creditos.ts`.
 
-- **Para usar** (o único bloco com fundo próprio): o saldo dos créditos válidos em reais, grande, quantos são e "O próximo vence em 10 dias: Azul, R$ 300,00."; por fornecedor só quando há mais de um.
+- **Para usar**, em forma de bilhete: o saldo dos créditos válidos em reais, grande, quantos são e "O próximo vence em 10 dias: Azul, R$ 300,00."; por fornecedor só quando há mais de um.
 - **Registros:** o fornecedor, a situação com ícone e palavra ("Recebido" e "Vale até…" em verde; "Vence em 10 dias" com relógio; "Vencido" e "Usado" apagados), a descrição em uma linha e o valor à direita. Ações discretas embaixo: "Ver passagem ›", "Atualizar saldo" (recolhido) e "Apagar", que pergunta antes.
 - **Registrar crédito ou reembolso:** campos de 44 px, e "Registrar" é o botão cheio da tela. Dentro da passagem, o mesmo formulário com o botão de contorno.
 
@@ -214,19 +218,19 @@ Textos de `src/lib/mail/revisao.ts` e `src/lib/trips/conferir.ts`.
 
 ## Páginas soltas
 
-- **Página inicial** (`src/app/page.tsx`): o nome grande, um exemplo do próximo voo (hora em destaque, rota, "Check-in aberto"), "O que o app faz" em linhas e "Entrar com Google", o único botão cheio. Embaixo, "Código no GitHub ›" e "Política de Privacidade ›".
+- **Página inicial** (`src/app/page.tsx`): o nome grande, um exemplo do próximo voo (o céu, a hora em destaque, as cidades, "Check-in aberto"), "O que o app faz" em linhas e "Entrar com Google", o único botão cheio. Embaixo, "Código no GitHub ›" e "Política de Privacidade ›".
 - **Entrada** (`login/`): a marca, "Entrar", o que o app usa da conta Google e "Entrar com Google", o único botão (cenário C1). Erro em bloco de problema. "‹ Página inicial" discreto.
 - **Privacidade:** o texto aprovado, com títulos na letra de placa e os links de fora em linhas próprias.
 - **Não encontrada** (fora e dentro do app): o que houve, "Ir para o Início" e um caminho discreto. Dentro do app, o texto continua com "pode ter sido apagado" (cenário C7).
 - **Carregando** (`app/loading.tsx`): esqueleto com o título, o bloco principal e linhas com fio, nas cores com nome; o pulso só sem `prefers-reduced-motion`.
 - **Erro** (`components/error-view.tsx` e `global-error.tsx`): "Algo deu errado" com ícone, "Tentar de novo" e "Ir para o Início ›"; o código do erro em `apagado`.
-- **Sem conexão** (`offline/route.ts`, sem React; no dia do voo, ver "Dia do voo"): as cores da A3 repetidas na página; o próximo voo com a hora grande ao lado da rota, o dia e a chegada, o localizador; "Depois" em linhas com data, hora e rota (cenário C6).
+- **Sem conexão** (`offline/route.ts`, sem React; no dia do voo, ver "Dia do voo"): as cores e os cantos do app repetidos na página; o próximo voo com a hora grande ao lado da rota, o dia e a chegada, o localizador; "Depois" em linhas com data, hora e rota (cenário C6).
 
 ## Peças restantes
 
-- **Gráfico de preço** (`components/price-chart.tsx`): a linha do menor preço em tinta; a faixa "no alvo ou abaixo" em `sucesso` bem claro, com a linha tracejada e "alvo R$ 250,00" em `sucesso`. O ponto perto de feriado é vazado e maior (forma, não cor), com a legenda em palavras.
+- **Gráfico de preço** (`components/price-chart.tsx`): a linha do menor preço em `ceu-medio`; a faixa "no alvo ou abaixo" em `sucesso` bem claro, com a linha tracejada e "alvo R$ 250,00" em `sucesso`. O ponto perto de feriado é vazado e maior (forma, não cor), com a legenda em palavras.
 - **Piloto do monitor** (`monitor/piloto/`): "‹ Preços", seções com título na letra de placa, tabelas de números com fio, o resultado com `Estado` ("Cobertura suficiente" ou "insuficiente", tom `confira`) e "Rodar piloto" como único botão cheio.
-- **`Card` com `tone="warn"`** vira bloco neutro (`fundo-sutil`, borda `linha-forte`); **`Badge`** "warn" fica neutro e "ok" usa `sucesso` com texto `superficie`.
+- **`Card` com `tone="warn"`** vira bloco neutro (`fundo-sutil`); **`Badge`** "warn" fica neutro e "ok" usa `sucesso` com texto `superficie`.
 
 ## Aviso de "salvo"
 

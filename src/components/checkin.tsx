@@ -7,7 +7,7 @@ import type { FlightRow } from "@/lib/trips/draft";
 import { quandoCurto } from "./quando-curto";
 
 /**
- * Check-in de um trecho (visual A3), no Início e na tela da passagem. Aberto: o único
+ * Check-in de um trecho, no Início e na tela da passagem. Aberto: o único
  * botão cheio da tela, em amarelo, e "Já fiz o check-in" discreto. Feito: "Desfazer".
  * Ônibus: "Sem check-in", sem botão.
  */

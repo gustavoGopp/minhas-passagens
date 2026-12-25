@@ -115,7 +115,7 @@ export function Conversa() {
   );
 }
 
-const cartao = "border-linha bg-superficie flex flex-col gap-3 rounded-lg border p-4 sm:p-5";
+const cartao = "bg-superficie flex flex-col gap-3 rounded-2xl p-4 sm:p-5";
 
 /** Azulejo de 44 px dentro do campo: toca para falar, toca de novo para terminar. */
 function Microfone({

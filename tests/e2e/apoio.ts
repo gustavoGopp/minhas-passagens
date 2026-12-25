@@ -87,7 +87,8 @@ export async function semearVoo(
       locator: v.localizador,
       airline: "G3",
       amount_cents: 45000,
-      purchased_on: new Date().toISOString().slice(0, 10),
+      // Hoje em Brasília: em UTC, das 21h à meia-noite, a compra seria "amanhã".
+      purchased_on: new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10),
     })
     .select("id")
     .single();

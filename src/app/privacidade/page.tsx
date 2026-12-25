@@ -10,7 +10,7 @@ const h2 = "font-placa text-texto-forte pt-2 text-xl font-semibold";
 const p = "leading-7 text-texto-medio";
 
 /**
- * Página pública exigida pelo Google para o acesso ao Gmail (OAuth). Visual A3: texto
+ * Página pública exigida pelo Google para o acesso ao Gmail (OAuth). Só texto
  * de leitura, títulos na letra de placa e os links de fora em linhas próprias.
  */
 export default function PrivacidadePage() {
