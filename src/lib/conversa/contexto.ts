@@ -191,6 +191,7 @@ export function viagemParaAIA(f: FlightRow) {
     rota: rotaPara(f),
     dia: diaComAno(local.slice(0, 10)),
     hora: local.slice(11, 16),
+    ...(f.sem_uso ? { nao_vai_usar: true } : {}),
   };
 }
 

@@ -12,7 +12,7 @@ import { antesQueVale, decidir, lerSemana, type Decisao } from "./decidir";
 import { falaDeTodos, juntar, parteDe, type Parte, type Pedido } from "./partes";
 import { MAX_ITENS, type ItemDoPlano } from "./plano-tipos";
 import { abrir, type PedidoDaIA } from "./schema";
-import { diasTirados } from "./vigiar";
+import { diasDe } from "./vigiar";
 
 const MENOS = /\b(?:menos|exceto|fora|tirando|so nao|com excecao d[aeo])\b/;
 /** Só onde "menos" tira uma data: em "250 a menos" ele fala de dinheiro. */
@@ -39,7 +39,7 @@ function prepararPedido(
     frase: principal,
     antes: vale,
     dito: oQueDisse(principal, vale, c.hoje),
-    tirado: diasTirados(menos, oQueDisse(menos, "", c.hoje), c),
+    tirado: diasDe(menos, oQueDisse(menos, "", c.hoje), c),
   };
 }
 
@@ -180,10 +180,7 @@ export function decidirPedidos(
           preparados.map((pedido, i) => ({ pedido, parte: partes[i] })),
           c,
         ),
-        ...partes.flatMap((x) => [
-          ...(x.texto && !x.itens?.length ? [nota(x.texto)] : []),
-          ...(x.blocos ?? []),
-        ]),
+        ...partes.flatMap((x) => [...(x.texto ? [nota(x.texto)] : []), ...(x.blocos ?? [])]),
       ],
       link: partes.find((x) => x.link && !x.itens?.length)?.link,
     },

@@ -142,6 +142,19 @@ function lerHoras(t: string): Hora[] {
   });
 }
 
+const SOLTA_ANTES = new RegExp(
+  `\\bdia (\\d{1,2})\\b(?!/| de | do )\\D*\\b(\\d{1,2}) de (${MESES.join("|")})\\b`,
+);
+/**
+ * "A semana do dia 17 nem a do dia 7 de fevereiro": o 17 vem antes do 7, então fevereiro é só
+ * da segunda data. Em "dia 10 e dia 17 de fevereiro" o mês vale para as duas.
+ */
+function mesSoDaSegunda(t: string): number | null {
+  const [, solta, comMes, mes] = SOLTA_ANTES.exec(t) ?? [];
+  const umaVez = t.split(mes).length === 2;
+  return mes && umaVez && Number(solta) > Number(comMes) ? MESES.indexOf(mes) + 1 : null;
+}
+
 /** Lê uma frase só. */
 function ler(frase: string, hoje: string): Dito {
   // "A segunda semana", "minha segunda viagem": aí não é o dia da semana.
@@ -152,7 +165,8 @@ function ler(frase: string, hoje: string): Dito {
   const tem = (r: RegExp) => r.test(t);
   const palavra = (p: string) => new RegExp(`\\b${p}\\b`).test(t);
   const { datas, anos } = lerDatas(t, hoje);
-  const meses = MESES.flatMap((m, i) => (palavra(m) ? [i + 1] : []));
+  const foraDaLista = mesSoDaSegunda(t);
+  const meses = MESES.flatMap((m, i) => (palavra(m) && i + 1 !== foraDaLista ? [i + 1] : []));
   const [ano, mes] = [Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7))];
   const mesRelativo = (n: number) => {
     const total = ano * 12 + mes - 1 + n;

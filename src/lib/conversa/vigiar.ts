@@ -94,13 +94,13 @@ function vigiar(
 
 const diaDa = (f: FlightRow) => partidaLocal(f).slice(0, 10);
 
-/** Dias que ela tirou do pedido ("menos o fim de semana do dia 14"). */
-export function diasTirados(menos: string, dito: Dito, c: Contexto): (dia: string) => boolean {
-  if (!menos) return () => false;
+/** Os dias de que um pedaço da frase fala ("menos o fim de semana do dia 14"). */
+export function diasDe(pedaco: string, dito: Dito, c: Contexto): (dia: string) => boolean {
+  if (!pedaco) return () => false;
   const doDia = (dia: string) =>
     (dito.datas.length > 0 || dito.meses.length > 0) && combinaComODia(dito, [dia], [], "algum");
   // O fim de semana em casa: a volta antes dele e a ida depois.
-  const fins = /\bfi(m|ns) de semana\b/.test(simples(menos))
+  const fins = /\bfi(m|ns) de semana\b/.test(simples(pedaco))
     ? finsDeSemana(c).filter((x) => doDia(x.sabado) || doDia(x.domingo))
     : [];
   return (dia) =>
@@ -117,8 +117,13 @@ export function datasParaVigiar(
   c: Contexto,
 ): { itens: ItemDoPlano[]; fora: Fora[] } {
   const saida = { itens: [] as ItemDoPlano[], fora: [] as Fora[] };
-  const serve = (datas: string[]) =>
-    combinaComODia(p.dito, datas, [], "algum") && !datas.some(tirado);
+  const noFimDeSemana = diasDe(p.frase, p.dito, c);
+  const daSemana = /(?<!fi[mn]s? de )\bsemana\b/.test(simples(p.frase));
+  // "A semana do dia 21" é a ida e a volta dela; "o fim de semana do dia 9", o que fica em volta.
+  const serve = (datas: string[], semana: string[] = []) =>
+    (combinaComODia(p.dito, daSemana ? [...datas, ...semana] : datas, [], "algum") ||
+      datas.some(noFimDeSemana)) &&
+    !datas.some(tirado);
   const por = (r: ReturnType<typeof vigiar>) => {
     if (r && "item" in r) saida.itens.push(r.item);
     if (r && "fora" in r) saida.fora.push(r.fora);
@@ -138,8 +143,9 @@ export function datasParaVigiar(
   }
   if (deOnibus) return saida;
   const perna = (inicio: string, qual: Qual, x: Perna | null) => {
-    if (x?.tipo === "falta" && serve(x.datas)) return por(vigiar(qual, x.datas, false, c));
-    if (x?.tipo === "comprada" && serve([diaDa(x.voo)])) {
+    const semana = Array.from({ length: 7 }, (_, i) => addDays(inicio, i));
+    if (x?.tipo === "falta" && serve(x.datas, semana)) return por(vigiar(qual, x.datas, false, c));
+    if (x?.tipo === "comprada" && serve([diaDa(x.voo)], semana)) {
       const dia = diaDa(x.voo);
       if (isBus(x.voo.airline)) return por(vigiar(qual, [dia], true, c));
       saida.fora.push({

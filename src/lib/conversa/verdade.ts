@@ -7,6 +7,7 @@ import { addDays, diffDays, weekday } from "@/lib/holidays/dates";
 import type { Perna } from "@/lib/semanas/semanas";
 import { isBus } from "@/lib/trips/airlines";
 import type { FlightRow } from "@/lib/trips/draft";
+import { emUso } from "@/lib/trips/sem-uso";
 import { emTexto } from "./blocos";
 import { finsDeSemana, partidaLocal, sentidoDe, type Contexto } from "./contexto";
 import {
@@ -348,7 +349,9 @@ export function conferirPedido(frase: string, texto: string, m: Mostrado, c: Con
   if (proximo && !/\b(ida|volta|onibus|buser|azul|gol|latam)\b/.test(t)) {
     const primeira = c.viagens.find(
       (f) =>
-        Date.parse(f.departs_at) > Date.parse(c.now) && (proximo[1] !== "voo" || !isBus(f.airline)),
+        emUso(f) &&
+        Date.parse(f.departs_at) > Date.parse(c.now) &&
+        (proximo[1] !== "voo" || !isBus(f.airline)),
     );
     if (primeira && !m.passagens.includes(primeira.booking_id))
       problemas.push(`A próxima é v${c.viagens.indexOf(primeira) + 1}.`);

@@ -75,6 +75,13 @@ function pareceSoPergunta(frase: string, e: PedidoDaIA): boolean {
   // "Quanto gastei?" nunca conta algo que aconteceu.
   if (/^(e |ai |ei |oi |entao )*(quanto|quando|quais|qual|que horas|o que)\b/.test(simples(frase)))
     return true;
+  // "E se eu não viajar?", "vale a pena ligar?": supor não é pedir.
+  if (
+    /^(e |ai |ei |oi |entao |mas )*(e? ?se (eu|a gente|nao)|vale a pena|sera que|compensa)\b/.test(
+      simples(frase),
+    )
+  )
+    return true;
   if (e.acao !== "comprei" || e.valor !== null || e.localizador) return false;
   const t = simples(frase);
   if (/\?\s*$/.test(t)) return true;

@@ -2,6 +2,7 @@
 import { emTexto } from "../blocos";
 import { simples } from "../datas-da-frase";
 import type { Decisao } from "../decidir";
+import { planoEmLinhas } from "../plano-tipos";
 import { soRelato } from "../verdade";
 import type { Frase } from "./frases";
 
@@ -30,7 +31,11 @@ export function corrigir(
 ): Resposta {
   if (!r.ok) return { frase: f.id, vez, erros: [r.error], tipo: "erro", texto: "", cartoes: [] };
   const d = r.decisao;
-  const cartoes = (("blocos" in d && d.blocos) || []).map((b) => semEspacoDuro(emTexto(b)));
+  const cartoes = (
+    d.tipo === "plano"
+      ? planoEmLinhas(d)
+      : (("blocos" in d && d.blocos) || []).map((b) => emTexto(b))
+  ).map(semEspacoDuro);
   const tudo = cartoes.join("\n");
   const {
     tipos = ["resposta"],

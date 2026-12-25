@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { PONTE_AEREA } from "@/lib/prices/rule";
 import { cenario, codigoDa, monitor, MONITORES, semanaDo } from "./avaliacao/cenario";
 import { pedido, type PedidoCurto } from "./avaliacao/ia-ensaiada";
-import type { Contexto } from "./contexto";
+import { paraOModelo, type Contexto } from "./contexto";
+import { mostrar } from "./mostrar";
 import { decidirPedidos } from "./plano";
 import { planoEmLinhas } from "./plano-tipos";
 
@@ -152,6 +153,14 @@ describe("exemplo 3: ligar monitor em datas", () => {
     expect(r.texto).toContain("Vigiar a volta de 18 ou 19/02");
     expect(r.texto).not.toMatch(/1[1-5](,| ou)? ?1?\d?\/03/);
   });
+  it.each([
+    ["liga monitor pra semana do dia 21", ["2027-01-17"]],
+    ["vigia as passagens do fim de semana do dia 23 de janeiro", ["2027-01-17"]],
+  ])("%s: vale para os trechos em volta do dia dito", (frase, dias) => {
+    const c = cenario();
+    const r = pedir(c, frase, { acao: "ligar_monitor", semanas: dias.map((d) => s(c, d)) });
+    expect(r.texto).toContain("Vigiar a volta de 21 ou 22/01");
+  });
   it("trecho que já tem voo não ganha monitor", () => {
     const c = cenario();
     const r = pedir(c, "liga monitor na semana do dia 4 de janeiro", {
@@ -159,6 +168,37 @@ describe("exemplo 3: ligar monitor em datas", () => {
       semanas: [s(c, "2027-01-04")],
     });
     expect(r.d.tipo).toBe("resposta");
+  });
+});
+
+describe("o mês dito numa data só", () => {
+  it("“dia 17 nem dia 7 de fevereiro”: o 17 é antes; a semana de feriado diz que não há o que marcar", () => {
+    const c = cenario();
+    const r = pedir(c, "não viajo na semana do dia 17 nem na do dia 7 de fevereiro", {
+      acao: "nao_viajo",
+      semanas: [s(c, "2027-01-17"), s(c, "2027-02-07")],
+    });
+    expect(plano(r).itens.map((i) => i.titulo)).toEqual(["Não viajo, 17 a 23/01"]);
+    expect(r.texto).toContain("Nada a marcar na semana de 07/02 a 13/02.");
+  });
+  it("“dia 14 e dia 21 de fevereiro”: os dois são de fevereiro", () => {
+    const c = cenario();
+    const r = pedir(c, "não viajo na semana do dia 14 nem na do dia 21 de fevereiro", {
+      acao: "nao_viajo",
+      semanas: [s(c, "2027-01-14"), s(c, "2027-02-21")],
+    });
+    expect(r.texto).not.toContain("16/01");
+  });
+});
+
+describe("a passagem que ela não vai usar, para a IA e na resposta", () => {
+  it("vai marcada para a IA, e o cartão diz", () => {
+    const c = cenario({ semUso: { "ida-15-03": "nao_viajo" } });
+    const i = c.viagens.findIndex((f) => f.id === "ida-15-03");
+    expect(paraOModelo(c).viagens[i]).toMatchObject({ nao_vai_usar: true });
+    expect(paraOModelo(c).viagens[0]).not.toHaveProperty("nao_vai_usar");
+    const { blocos } = mostrar([`v${i + 1}`], c, [], "tenho passagem dia 15 de março?");
+    expect(JSON.stringify(blocos)).toContain("Você não vai usar");
   });
 });
 
