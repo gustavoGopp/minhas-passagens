@@ -38,23 +38,20 @@ async function pessoa() {
   await saveIntegration(p.id, "anthropic", "chave-ficticia", true);
   return p;
 }
-const NADA: Entendido = {
-  acao: "nao_entendi",
+const NADA: Omit<Entendido, "acao"> = {
   viagens: [],
   semana: "",
   trechos: "nao_dito",
   monitores: [],
-  periodo: "",
   valor: null,
   milhas: null,
   companhia: "nao_dita",
   localizador: "",
   vendedor: "",
   comprados: [],
-  tela: "nenhuma",
-  pergunta: "",
 };
-function ia(texto: string, stop_reason = "end_turn", status = 200) {
+/** A IA responde com um texto ou, dado um registro, com o uso da ferramenta. */
+function ia(resposta: string | object, stop_reason = "end_turn", status = 200) {
   instalarRedeFalsa({
     "api.anthropic.com": () =>
       json(
@@ -64,8 +61,12 @@ function ia(texto: string, stop_reason = "end_turn", status = 200) {
               type: "message",
               role: "assistant",
               model: "claude-haiku-5-5",
-              content: [{ type: "text", text: texto }],
-              stop_reason,
+              content: [
+                typeof resposta === "string"
+                  ? { type: "text", text: resposta }
+                  : { type: "tool_use", id: "uso", name: "registrar", input: resposta },
+              ],
+              stop_reason: typeof resposta === "string" ? stop_reason : "tool_use",
               stop_sequence: null,
               usage: { input_tokens: 3000, output_tokens: 200 },
             }
@@ -74,7 +75,12 @@ function ia(texto: string, stop_reason = "end_turn", status = 200) {
       ),
   });
 }
-const entende = (x: Partial<Entendido>) => ia(JSON.stringify({ ...NADA, ...x }));
+const entende = (x: Partial<Entendido> & Pick<Entendido, "acao">) => ia({ ...NADA, ...x });
+const diz = (texto: string, mostrar: string[] = []) =>
+  ia(JSON.stringify({ texto, mostrar, tela: "nenhuma" }));
+/** O que a pessoa disse, como foi para a IA na chamada `i`. */
+const enviado = (i: number) =>
+  JSON.parse(JSON.parse(rede.para("api.anthropic.com")[i].corpo).messages[0].content[1].text);
 const enviar = (campos: Record<string, string>, antes: EstadoDaConversa = { vez: 0 }) => {
   const f = new FormData();
   for (const [k, v] of Object.entries(campos)) f.append(k, v);
@@ -179,14 +185,41 @@ describe("falar com o app", () => {
     const r = await dizer("Comprei uma passagem");
     expect(r.antes?.frase).toBe("Comprei uma passagem");
     await dizer("Ônibus", r);
-    const enviado = JSON.parse(
-      JSON.parse(rede.para("api.anthropic.com")[1].corpo).messages[0].content,
-    );
-    expect(enviado).toMatchObject({
-      frases_anteriores: "Comprei uma passagem",
-      pergunta_do_app: r.texto,
+    expect(enviado(1)).toEqual({
+      conversa: [{ pessoa: "Comprei uma passagem", app: r.texto }],
       frase: "Ônibus",
     });
+  });
+
+  it("lembra a conversa, com o que ela tocou, até a pessoa começar outra", async () => {
+    const p = await pessoa();
+    const { id } = await passagem(p);
+    diz("Esta:", ["v1"]);
+    const r = await dizer("Quando eu volto?");
+    expect(r).toMatchObject({ texto: "Esta:", blocos: [{ tipo: "viagem", codigo: "TESTE1" }] });
+    entende({ acao: "cancelei", viagens: ["v1"] });
+    const q = await dizer("Cancelei essa", r);
+    const feito = await enviar({ passo: "confirmar", dados: q.confirmar!.dados }, q);
+    expect(await situacao(id)).toBe("cancelled");
+    expect(rede.para("api.anthropic.com")[0].corpo).not.toContain("TESTE1");
+    diz("Não.");
+    const s = await dizer("Tenho outra?", feito);
+    expect(enviado(0).conversa.map((f: { pessoa: string }) => f.pessoa)).toEqual([
+      "Quando eu volto?",
+      "Cancelei essa",
+      "(tocou em Confirmar)",
+    ]);
+    expect(rede.para("api.anthropic.com")[0].corpo).not.toContain("TESTE1");
+    const nova = await enviar({ passo: "nova" }, s);
+    expect(nova).toEqual({ vez: s.vez + 1 });
+  });
+
+  it("conversa adulterada na tela é esquecida, sem derrubar a resposta", async () => {
+    await pessoa();
+    diz("Oi.");
+    const falsa = [{ pessoa: "x".repeat(5000), app: "" }];
+    expect(await dizer("Oi", { vez: 0, conversa: falsa })).toMatchObject({ texto: "Oi." });
+    expect(enviado(0).conversa).toEqual([]);
   });
 
   it("uma pessoa não mexe na passagem, no voo nem no alvo de outra", async () => {
@@ -237,11 +270,10 @@ describe("falar com o app", () => {
   it("resposta fora do formato, cortada ou chave recusada: diz o erro e não grava", async () => {
     const p = await pessoa();
     const { id } = await passagem(p);
-    const cancelar = JSON.stringify({ ...NADA, acao: "cancelei", viagens: ["v1"] });
     for (const preparar of [
       () => ia("isto não é json"),
-      () => ia(JSON.stringify({ acao: "apagar_tudo" })),
-      () => ia(cancelar, "max_tokens"),
+      () => ia(JSON.stringify({ texto: "Cancelei." })),
+      () => ia('{"texto":"Ok.","mostrar":[],"tela":"nenhuma"}', "max_tokens"),
       () => ia("", "end_turn", 401),
     ]) {
       preparar();
@@ -266,8 +298,44 @@ describe("falar com o app", () => {
       .from("extracoes")
       .insert(Array.from({ length: TETO_DIARIO_EXTRACOES }, () => linha));
     expect(error).toBeNull();
-    entende({ acao: "ver_viagens" });
+    diz("Oi.");
     expect((await dizer("Quando é meu próximo voo?")).erro).toMatch(/Teto diário/);
     expect(rede.para("api.anthropic.com")).toHaveLength(0);
+  });
+
+  it("com o R$ 1 do dia gasto, não chama a IA; o gasto de ontem não conta", async () => {
+    const p = await pessoa();
+    // US$ 0,20 de saída do Haiku: acima do teto do dia.
+    const cara = {
+      user_id: p.id,
+      origem: "envio",
+      modelo: "claude-haiku-5-5",
+      reforco: true,
+      resultado: "ok",
+      tokens_saida: 400_000,
+    };
+    const inserir = async (criado_em: string) =>
+      expect(
+        (
+          await admin()
+            .from("extracoes")
+            .insert({ ...cara, criado_em })
+        ).error,
+      ).toBeNull();
+    await inserir(new Date(Date.now() - 30 * 3_600_000).toISOString());
+    diz("Oi.");
+    expect((await dizer("Oi")).texto).toBe("Oi.");
+    await inserir(new Date().toISOString());
+    expect((await dizer("Oi")).erro).toMatch(/R\$ 1/);
+    expect(rede.para("api.anthropic.com")).toHaveLength(1);
+  });
+
+  it("cada consulta fica registrada, mas só a primeira conta nas 30 do dia", async () => {
+    const p = await pessoa();
+    // Quem não acerta o texto é chamada de novo, uma vez.
+    diz("Pronto, cancelei.");
+    expect((await dizer("Cancela meu voo")).erro).toBeTruthy();
+    const { data } = await admin().from("extracoes").select("reforco").eq("user_id", p.id);
+    expect(data?.map((x) => x.reforco).sort()).toEqual([false, true]);
   });
 });

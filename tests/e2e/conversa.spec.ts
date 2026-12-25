@@ -101,6 +101,24 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
     await expect(fale.getByText(/código TESTE9/)).toBeVisible();
     await conferirTela(page, info, "conversa-5-resposta");
 
+    // O que falta comprar vem como lugar vazio, e a frase seguinte continua a conversa.
+    await dizer("O que falta comprar em janeiro?");
+    await expect(fale.getByRole("link", { name: /^Ida: falta comprar/ })).toBeVisible();
+    await expect(fale.getByRole("link", { name: /^Volta: falta comprar/ })).toHaveAttribute(
+      "href",
+      /^\/app\/monitor\//,
+    );
+    await conferirTela(page, info, "conversa-7-falta");
+    await dizer("E a outra?");
+    await expect(fale.getByText("Também faltam as duas.")).toBeVisible();
+    await fale.getByText("Ver o que já conversamos").click();
+    await expect(fale.getByText("Você: “O que falta comprar em janeiro?”")).toBeVisible();
+    await conferirTela(page, info, "conversa-8-antes");
+    await fale.getByRole("button", { name: "Começar outra conversa" }).click();
+    await expect(fale.getByText("Também faltam as duas.")).toBeHidden();
+    await expect(fale.getByText("Ver o que já conversamos")).toBeHidden();
+    await dizer("Quando é meu próximo voo?");
+
     // Falado: o texto aparece enquanto ouve e vai sozinho quando a pessoa para.
     const microfone = fale.getByRole("button", { name: "Falar" });
     const ouvir = (evento: { frase?: string; erro?: string; provisorio?: boolean }) =>
