@@ -10,7 +10,8 @@ import {
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export type CompraAberta =
-  | { tipo: "achou"; opcao: OpcaoDeCompra }
+  /** `agencias`: as que custam bem menos que a companhia, para mostrar embaixo dela. */
+  | { tipo: "achou"; opcao: OpcaoDeCompra; agencias: OpcaoDeCompra[] }
   /** O Google não mostra onde comprar este voo. */
   | { tipo: "sem-opcao" }
   | { tipo: "sem-chave" }
@@ -39,10 +40,10 @@ export async function abrirCompra(
     if (cota.cabem < 1) return { tipo: "sem-busca" };
     const { origin, destination, date } = voo;
     await contarBusca(admin, userId, { motivo: "abrir", origin, destination, date }, now);
-    const { opcao, recebidas } = await buscarCompra(voo, key);
+    const { opcao, agencias, recebidas } = await buscarCompra(voo, key);
     if (!opcao && recebidas)
       await registrarFalha("comprar:abrir-voo", `nenhuma de ${recebidas} opções de compra serviu`);
-    return opcao ? { tipo: "achou", opcao } : { tipo: "sem-opcao" };
+    return opcao ? { tipo: "achou", opcao, agencias } : { tipo: "sem-opcao" };
   } catch (e) {
     await registrarFalha("comprar:abrir-voo", e);
     return { tipo: "falhou" };
