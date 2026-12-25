@@ -2,6 +2,7 @@
  * O que o app sabe na hora em que a pessoa fala: as viagens pela frente, as próximas
  * semanas da rotina, os monitores e os gastos. Lógica pura; quem lê do banco é carregar.ts.
  */
+import { mesmasCidades } from "@/lib/prices/resolvidas";
 import { airportTimeZone } from "@/lib/airports";
 import { nomeDoFeriado } from "@/lib/holidays/nome";
 import { addDays, weekday } from "@/lib/holidays/dates";
@@ -139,6 +140,13 @@ export function doCodigo<T>(
 ): T | undefined {
   const m = /^([vhsmfa])([1-9]\d{0,2})$/.exec(codigo.trim());
   return m && m[1] === letra ? lista[Number(m[2]) - 1] : undefined;
+}
+
+/** Ida ou volta da rotina; null se a viagem é de outra rota. */
+export function sentidoDe(f: Pick<FlightRow, "origin" | "destination">, c: Contexto) {
+  const { ida, volta } = c.rotina ?? {};
+  if (ida && mesmasCidades(ida, f)) return "ida";
+  return volta && mesmasCidades(volta, f) ? "volta" : null;
 }
 
 /** Partida no horário do aeroporto, "YYYY-MM-DDTHH:mm". */

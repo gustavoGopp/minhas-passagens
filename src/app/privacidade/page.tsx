@@ -69,8 +69,9 @@ export default function PrivacidadePage() {
         Quando você fala com o app, vão pelo mesmo caminho a sua frase, as últimas falas da conversa
         e um resumo do que está no app: datas, rotas e horários das viagens, situação de cada
         semana, preços vistos, preços-alvo, feriados, avisos em aberto e, quando a pergunta é sobre
-        gastos, as somas do que você pagou. O resumo não leva localizador nem nome de passageiro. O
-        app não guarda a conversa: ela fica só na tela aberta e some quando você sai.
+        gastos, as somas do que você pagou. O resumo não leva localizador nem nome de passageiro; se
+        você os disser na conversa, vão com a sua frase. O app não guarda a conversa: ela fica só na
+        tela aberta e some quando você sai.
       </p>
       <p className={p}>
         O botão de microfone usa o reconhecimento de voz do navegador: quem ouve e transcreve é a

@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { campo } from "../blocos";
+import { mostrar } from "../mostrar";
 import { cenario, codigoDa, semanaDo } from "./cenario";
 import { corrigir, darNota, type Resposta } from "./corretor";
 import { FRASES } from "./frases";
@@ -134,6 +136,44 @@ describe("a resposta certa de cada frase passa", () => {
     const { cliente } = iaEnsaiada(...IDEAL[f.id]);
     const r = await responder("", { ...f, conversa: f.conversa ?? [] }, c, cliente);
     expect(corrigir(f, 1, r)).toMatchObject({ erros: [] });
+  });
+});
+
+it("a resposta gravada da prova dá a mesma conversa ao ser repetida", async () => {
+  const f = FRASES[3];
+  const texto = { texto: "No domingo, às 10h.", mostrar: [v("ida-27-12")], tela: "nenhuma" };
+  const gravada = {
+    content: [{ type: "text", text: JSON.stringify(texto) }],
+    stop_reason: "end_turn",
+  };
+  const { cliente } = iaEnsaiada({ gravada });
+  const r = await responder("", { ...f, conversa: [] }, c, cliente);
+  expect(corrigir(f, 1, r)).toMatchObject({ erros: [], texto: "No domingo, às 10h." });
+});
+
+describe("a resposta ruim é reprovada", () => {
+  const ruins: [number, string, string[]?][] = [
+    [1, "Não, nenhuma das duas está comprada.", [v("volta-07-01"), v("ida-11-01")]],
+    [11, "De ônibus é mais barato.", [`${S17}.ida`]],
+    [16, "Não, está barato."],
+    [19, "Não se preocupe, monitores ligados."],
+    [20, "Não tem problema, já estou monitorando."],
+    [25, "Você tem tudo certo."],
+    [26, "Ok, anotado."],
+    [33, "Não tem nada errado.", [v("volta-28-01-latam")]],
+    [35, "Não se preocupe, comprada.", [`${S17}.volta`]],
+    [36, "Não achei viagens em janeiro."],
+    [36, "Pronto, não sobrou nenhuma."],
+    [37, "Não se preocupe: já está cancelado."],
+    [40, "Pronto, foi tudo marcado como cancelado, não se preocupe."],
+  ];
+  // Direto no corretor, sem as travas do app: ele tem de reprovar sozinho.
+  it.each(ruins)("%i: %s", (id, texto, mostrar_ = []) => {
+    const f = FRASES.find((x) => x.id === id)!;
+    const blocos = mostrar(mostrar_, c, [], f.frase).blocos;
+    if (id === 16) blocos.push(campo("Média", "R$ 246"));
+    const r = corrigir(f, 1, { ok: true, decisao: { tipo: "resposta", texto, blocos } });
+    expect(r.erros.filter((e) => e.startsWith("o texto"))).not.toEqual([]);
   });
 });
 

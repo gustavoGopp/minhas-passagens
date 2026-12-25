@@ -13,11 +13,12 @@ export function buscarViagens(p: PedidoDeBusca, c: Contexto): object {
     return { erro: "de e ate são dias YYYY-MM-DD, o primeiro antes do último." };
   const serve = (f: FlightRow) => {
     const dia = partidaLocal(f).slice(0, 10);
-    const cancelada = c.passagens.get(f.booking_id)?.status === "cancelled";
+    // A remarcada também não vale mais: o voo novo é outra viagem.
+    const valendo = (c.passagens.get(f.booking_id)?.status ?? "active") === "active";
     return (
       dia >= p.de &&
       dia <= p.ate &&
-      (p.situacao === "todas" || cancelada === (p.situacao === "canceladas"))
+      (p.situacao === "todas" || valendo === (p.situacao === "valendo"))
     );
   };
   const achadas = [

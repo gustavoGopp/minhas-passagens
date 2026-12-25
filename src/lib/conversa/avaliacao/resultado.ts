@@ -30,6 +30,10 @@ export const resultadoSchema = z.object({
       tipo: z.string(),
       texto: z.string(),
       cartoes: z.array(z.string()),
+      /** O que a IA respondeu em cada passo: prova.test.ts repete a conversa com isto. */
+      gravadas: z.array(
+        z.object({ content: z.array(z.unknown()), stop_reason: z.string().nullable() }),
+      ),
     }),
   ),
 });

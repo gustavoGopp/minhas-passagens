@@ -11,6 +11,9 @@ export const falaSchema = z.object({
 export type Fala = z.infer<typeof falaSchema>;
 export const conversaSchema = z.array(falaSchema).max(FALAS_LEMBRADAS);
 
+/** O cartão de confirmar uma compra traz o localizador num campo. */
+const ehCodigo = (b: Bloco) => b.tipo === "campo" && b.nome === "Código";
+
 export function lembrar(
   conversa: Fala[],
   pessoa: string,
@@ -18,7 +21,7 @@ export function lembrar(
 ): Fala[] {
   const app = [
     r.erro ?? r.texto ?? "",
-    ...(r.blocos ?? []).map((b) => emTexto(b, false)),
+    ...(r.blocos ?? []).filter((b) => !ehCodigo(b)).map((b) => emTexto(b, false)),
     r.confirmar ? "(à espera do toque em Confirmar)" : "",
   ]
     .filter(Boolean)

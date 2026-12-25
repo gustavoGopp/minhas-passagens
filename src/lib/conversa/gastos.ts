@@ -25,6 +25,7 @@ const MAX_ROTAS = 4;
 export interface ContaDeGastos {
   /** g1, g2…, na ordem em que a IA pediu. */
   codigo: string;
+  pedido: PedidoDeGastos;
   paraAIA: object;
   /** O que cada código mostra: g1, g1.cara e g1.media. */
   blocos: Map<string, Bloco[]>;
@@ -113,6 +114,7 @@ export function somarGastos(
     );
   return {
     codigo,
+    pedido: p,
     blocos,
     paraAIA: {
       codigo,

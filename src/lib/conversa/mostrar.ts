@@ -16,9 +16,10 @@ import { valorDa } from "@/lib/trips/reports";
 import { formatBRL } from "@/lib/trips/summary";
 import { formatInZone } from "@/lib/trips/time";
 import { campo, nota, rota, viagem, type Bloco } from "./blocos";
-import { doCodigo, partidaLocal, SITUACAO, type Contexto } from "./contexto";
+import { doCodigo, partidaLocal, sentidoDe, SITUACAO, type Contexto } from "./contexto";
 import { falaDePreco, falaEmChegar } from "./datas-da-frase";
 import type { ContaDeGastos } from "./gastos";
+import type { PedidoDeGastos } from "./schema";
 
 /** Quantas peças cabem na resposta. */
 const MAX_PECAS = 14;
@@ -29,6 +30,10 @@ export interface Mostrado {
   dias: string[];
   compradas: number;
   faltam: number;
+  /** Ida ou volta de cada comprada à mostra; null fora da rotina. */
+  sentidos: ("ida" | "volta" | null)[];
+  /** Os totais de gasto à mostra. */
+  gastos: PedidoDeGastos[];
   /** Passagens mostradas, para o atalho "Abrir passagem". */
   passagens: string[];
   /** Códigos que não existem. */
@@ -46,6 +51,8 @@ export function mostrar(
     dias: [],
     compradas: 0,
     faltam: 0,
+    sentidos: [],
+    gastos: [],
     passagens: [],
     desconhecidos: [],
   };
@@ -61,8 +68,10 @@ export function mostrar(
   const trecho = (f: FlightRow) => {
     if (feitos.has(f.id)) return;
     const passagem = c.passagens.get(f.booking_id);
-    const valendo = passagem?.status !== "cancelled";
-    if (valendo) m.compradas += 1;
+    if ((passagem?.status ?? "active") === "active") {
+      m.compradas += 1;
+      m.sentidos.push(sentidoDe(f, c));
+    }
     m.dias.push(partidaLocal(f).slice(0, 10));
     m.passagens.push(f.booking_id);
     por(f.id, viagemDaResposta(f, c, frase));
@@ -111,6 +120,7 @@ export function mostrar(
     const feriado = doCodigo("f", codigo, c.feriados);
     const monitor = doCodigo("m", codigo, c.monitores);
     const aviso = doCodigo("a", codigo, c.avisos);
+    if (conta?.codigo === codigo) m.gastos.push(conta.pedido);
     if (conta) por(codigo, ...(conta.blocos.get(codigo) ?? []));
     else if (f) trecho(f);
     else if (s && (qual === undefined || qual === "ida" || qual === "volta")) {
@@ -146,6 +156,7 @@ function viagemDaResposta(f: FlightRow, c: Contexto, frase: string): Bloco {
   const futura = c.viagens.includes(f);
   const notas = [
     passagem?.status === "cancelled" ? "Cancelada" : "",
+    passagem?.status === "rebooked" ? "Remarcada" : "",
     falaEmChegar(frase)
       ? f.arrives_at
         ? `Chega ${formatInZone(f.arrives_at, airportTimeZone(f.destination) ?? DEFAULT_TZ, c.now)}`

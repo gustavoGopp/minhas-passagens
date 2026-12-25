@@ -74,7 +74,10 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
 function pareceSoPergunta(frase: string, e: Entendido): boolean {
   if (e.acao !== "comprei" || e.valor !== null || e.localizador) return false;
   const t = simples(frase);
-  return /\?\s*$/.test(t) || /^(e |ai |ei |oi |entao )*(eu )?(ja|sera que|tenho|to com)\b/.test(t);
+  if (/\?\s*$/.test(t)) return true;
+  // "Já comprei a volta do dia 21, Azul às 19h": quem pergunta não dá a companhia e a hora.
+  if (e.companhia !== "nao_dita" && e.comprados.some((x) => x.partida.includes("T"))) return false;
+  return /^(e |ai |ei |oi |entao )*(eu )?(ja|sera que|tenho|to com)\b/.test(t);
 }
 
 /**
@@ -110,7 +113,7 @@ export async function responder(
     },
   ];
   let corrigiu = false;
-  let reprovada: RespostaDaIA | null = null;
+  let reprovada: { lida: RespostaDaIA; outraCoisa: boolean } | null = null;
 
   try {
     for (let passo = 0; passo < MAX_PASSOS; passo++) {
@@ -162,14 +165,12 @@ export async function responder(
       }
       chamada.resultado = "ok";
       const mostrado = mostrar(lida.mostrar, c, contas, falado.frase);
-      const problemas = [
-        ...conferirTexto(lida.texto, mostrado, ditas, c.hoje),
-        ...conferirPedido(falado.frase, lida.texto, mostrado, c),
-      ];
+      const doPedido = conferirPedido(falado.frase, lida.texto, mostrado, c);
+      const problemas = [...conferirTexto(lida.texto, mostrado, ditas, c.hoje), ...doPedido];
       if (!problemas.length)
         return { ok: true, acao: "perguntar", decisao: emDecisao(lida, mostrado), chamadas };
       if (corrigiu) {
-        reprovada = lida;
+        reprovada = { lida, outraCoisa: doPedido.length > 0 };
         break;
       }
       corrigiu = true;
@@ -180,16 +181,24 @@ export async function responder(
     }
   } catch (error) {
     const semResposta = error instanceof Anthropic.APIConnectionError;
+    const ultima = chamadas.at(-1);
+    if (semResposta && ultima) estimarConsumo(ultima, mensagens);
     return { ok: false, error: semResposta ? DEMOROU : mensagemDeErro(error), chamadas };
   }
 
   // O texto não passou duas vezes: os cartões, que são do app, ainda valem.
-  const mostrado = reprovada && mostrar(reprovada.mostrar, c, contas, falado.frase);
+  const mostrado = reprovada && mostrar(reprovada.lida.mostrar, c, contas, falado.frase);
   if (!reprovada || !mostrado?.blocos.length) return { ok: false, error: NAO_DEU, chamadas };
   return {
     ok: true,
     acao: "perguntar",
-    decisao: emDecisao({ ...reprovada, texto: "Veja o que achei:" }, mostrado),
+    decisao: emDecisao(
+      {
+        ...reprovada.lida,
+        texto: reprovada.outraCoisa ? "Não achei bem assim. Veja se é isto:" : "Veja o que achei:",
+      },
+      mostrado,
+    ),
     chamadas,
   };
 }
@@ -211,6 +220,16 @@ function anotarConsumo(chamada: Chamada, r: Anthropic.Message) {
   chamada.tokensSaida = r.usage.output_tokens;
   chamada.tokensCacheLeitura = r.usage.cache_read_input_tokens ?? 0;
   chamada.tokensCacheEscrita = r.usage.cache_creation_input_tokens ?? 0;
+}
+
+/**
+ * A API pode cobrar uma chamada que o app desistiu de esperar: conta para o teto do dia um
+ * valor por cima (uns 3 caracteres por token e uma resposta longa), nunca zero.
+ */
+function estimarConsumo(chamada: Chamada, mensagens: Anthropic.MessageParam[]) {
+  const enviado = JSON.stringify([INSTRUCOES, FERRAMENTAS, mensagens]).length;
+  chamada.tokensEntrada = Math.ceil(enviado / 3);
+  chamada.tokensSaida = 4000;
 }
 
 function lerResposta(r: Anthropic.Message): RespostaDaIA | undefined {

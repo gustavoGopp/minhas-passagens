@@ -5,7 +5,17 @@ import type { Entendido, RespostaDaIA } from "../schema";
 export type Lance =
   | { usa: { nome: string; pedido: object }[] }
   | { diz: string; mostrar?: string[]; tela?: RespostaDaIA["tela"] }
-  | { cru: string; parada?: Anthropic.StopReason };
+  | { cru: string; parada?: Anthropic.StopReason }
+  /** A resposta que a IA de verdade deu na prova. */
+  | { gravada: Gravada }
+  /** A rede caiu antes da resposta. */
+  | { caiu: true };
+
+/** O que se guarda de cada resposta da IA de verdade: o bastante para repetir a conversa. */
+export interface Gravada {
+  content: unknown[];
+  stop_reason: string | null;
+}
 
 const VAZIO: Omit<Entendido, "acao"> = {
   viagens: [],
@@ -24,6 +34,15 @@ export const registrar = (x: Partial<Entendido> & Pick<Entendido, "acao">) => ({
   pedido: { ...VAZIO, ...x },
 });
 
+const MENSAGEM = {
+  id: "msg_teste",
+  type: "message",
+  role: "assistant",
+  model: "claude-haiku-5-5",
+  stop_sequence: null,
+  usage: { input_tokens: 1000, output_tokens: 100 },
+};
+
 export function iaEnsaiada(...lances: Lance[]) {
   const pedidos: Anthropic.MessageCreateParamsNonStreaming[] = [];
   // O cliente é o de verdade; só a rede é de papel.
@@ -34,13 +53,16 @@ export function iaEnsaiada(...lances: Lance[]) {
       pedidos.push(JSON.parse(String(init?.body)));
       const lance = lances[pedidos.length - 1];
       if (!lance) return Response.json({ type: "error" }, { status: 500 });
+      if ("caiu" in lance) throw new TypeError("rede");
       return Response.json(resposta(lance, pedidos.length));
     },
   });
   return { cliente, pedidos };
 }
 
-function resposta(lance: Lance, passo: number) {
+function resposta(lance: Exclude<Lance, { caiu: true }>, passo: number) {
+  if ("gravada" in lance)
+    return { ...MENSAGEM, content: lance.gravada.content, stop_reason: lance.gravada.stop_reason };
   const usa = "usa" in lance ? lance.usa : null;
   const texto =
     "cru" in lance
@@ -53,10 +75,7 @@ function resposta(lance: Lance, passo: number) {
           })
         : "";
   return {
-    id: "msg_teste",
-    type: "message",
-    role: "assistant",
-    model: "claude-haiku-5-5",
+    ...MENSAGEM,
     content: usa
       ? usa.map((u, i) => ({
           type: "tool_use",
@@ -66,7 +85,5 @@ function resposta(lance: Lance, passo: number) {
         }))
       : [{ type: "text", text: texto }],
     stop_reason: usa ? "tool_use" : (("parada" in lance ? lance.parada : undefined) ?? "end_turn"),
-    stop_sequence: null,
-    usage: { input_tokens: 1000, output_tokens: 100 },
   };
 }

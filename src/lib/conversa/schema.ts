@@ -45,7 +45,7 @@ export type Entendido = z.infer<typeof entendidoSchema>;
 export const buscaSchema = z.object({
   de: z.string().describe("Primeiro dia da viagem, YYYY-MM-DD"),
   ate: z.string().describe("Último dia da viagem, YYYY-MM-DD"),
-  situacao: z.enum(["todas", "valendo", "canceladas"]),
+  situacao: z.enum(["todas", "valendo", "canceladas"]).describe("canceladas inclui as remarcadas"),
 });
 export type PedidoDeBusca = z.infer<typeof buscaSchema>;
 

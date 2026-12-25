@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cenario, codigoDa, semanaDo } from "./avaliacao/cenario";
 import { iaEnsaiada, registrar, type Lance } from "./avaliacao/ia-ensaiada";
+import { campo } from "./blocos";
 import { MAX_PASSOS } from "./limites";
 import { conversaSchema, lembrar, type Fala } from "./memoria";
 
@@ -94,6 +95,11 @@ describe("a resposta que os cartões não provam", () => {
       decisao: { texto: "Veja o que achei:", blocos: [{ tipo: "falta", datas: "21 ou 22/01" }] },
     });
   });
+  it("os cartões também não eram os pedidos: diz que não achou bem assim", async () => {
+    const outroDia: Lance = { diz: "É este:", mostrar: ["v3"] };
+    const { r } = await falar("que horas é meu voo do dia 11 de janeiro?", [outroDia, outroDia]);
+    expect(r).toMatchObject({ decisao: { texto: "Não achei bem assim. Veja se é isto:" } });
+  });
   it("errou de novo e não mostrou nada: não responde", async () => {
     const { r } = await falar("cancela meu voo", [
       { diz: "Pronto, cancelei." },
@@ -116,6 +122,23 @@ describe("registrar", () => {
       expect(pedidos).toHaveLength(2);
       expect(r).toMatchObject({ decisao: { tipo: "resposta", texto: "Sim." } });
     }
+  });
+  it("“já comprei” com a companhia e a hora conta uma compra", async () => {
+    const compra = registrar({
+      acao: "comprei",
+      companhia: "AD",
+      comprados: [
+        { origem: "CGH", destino: "SDU", partida: "2027-01-21T19:00", chegada: "", numero: "" },
+      ],
+    });
+    const frase = "já comprei a volta do dia 21 de janeiro, azul às 19h";
+    const { r } = await falar(frase, [{ usa: [compra] }]);
+    expect(r).toMatchObject({ decisao: { tipo: "confirmar-compra" } });
+    const pergunta = await falar(`${frase}?`, [
+      { usa: [compra] },
+      { diz: "Não. Falta a volta.", mostrar: [`${S17}.volta`] },
+    ]);
+    expect(pergunta.r).toMatchObject({ decisao: { tipo: "resposta" } });
   });
   it("comprar de verdade segue as regras de sempre", async () => {
     const { r } = await falar("comprei a passagem de quinta", [
@@ -160,6 +183,13 @@ describe("o que pode dar errado na API", () => {
       expect(r).toMatchObject({ ok: false, chamadas: [{ resultado: "invalido" }] });
     }
   });
+  it("a chamada sem resposta conta um gasto estimado, nunca zero", async () => {
+    const { cliente } = iaEnsaiada({ caiu: true });
+    const r = await responder("", { frase: "oi", conversa: [] }, c, cliente);
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("demorou") });
+    expect(r.chamadas[0].tokensEntrada).toBeGreaterThan(1000);
+    expect(r.chamadas[0].tokensSaida).toBeGreaterThan(0);
+  });
   it("chave recusada diz o que fazer, e a chamada fica registrada", async () => {
     const cliente = {
       messages: {
@@ -194,6 +224,14 @@ describe("a conversa lembrada", () => {
     expect(enviado).toContain("No domingo, às 10h.");
     expect(enviado).toContain("27/12 às 10:00");
     expect(enviado).not.toContain("FICT01");
+  });
+  it("o cartão de confirmar a compra é lembrado sem o código", () => {
+    const [fala] = lembrar([], "comprei", {
+      texto: "Salvar esta passagem?",
+      blocos: [campo("Código", "ABC123"), campo("Valor", "R$ 120")],
+    });
+    expect(fala.app).toContain("R$ 120");
+    expect(fala.app).not.toContain("ABC123");
   });
   it("guarda só as últimas falas, no tamanho aceito de volta", () => {
     let conversa: Fala[] = [];

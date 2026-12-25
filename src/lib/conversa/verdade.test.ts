@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cenario, codigoDa, semanaDo } from "./avaliacao/cenario";
 import { numerosDitos } from "./datas-da-frase";
+import { somarGastos } from "./gastos";
 import { mostrar } from "./mostrar";
 import { conferirPedido, conferirTexto } from "./verdade";
 
@@ -105,6 +106,101 @@ describe("os cartões respondem ao que a pessoa pediu", () => {
     const soOnibus = { ...c, viagens: c.viagens.slice(5) };
     const m = mostrar(["v3"], soOnibus, [], frase);
     expect(conferirPedido(frase, "Quinta.", m, soOnibus)).toEqual([]);
+  });
+});
+
+describe("achados da auditoria de 25/12", () => {
+  const S15 = semanaDo(c, "2027-03-15");
+  const tudo = (frase: string, texto: string, codigos: string[] = []) => {
+    const m = mostrar(codigos, c, [], frase);
+    return [...conferirTexto(texto, m, frase, c.hoje), ...conferirPedido(frase, texto, m, c)];
+  };
+  it.each([
+    ["tenho a volta do dia 7 de janeiro?", "Não, você ainda não comprou.", []],
+    ["tenho a volta do dia 7 de janeiro?", "Não, você ainda não comprou.", ["volta-07-01"]],
+    ["tenho a volta do dia 7 de janeiro?", "Você ainda não comprou essa.", []],
+    [
+      "já comprei passagem pro fim de semana do dia nove de janeiro",
+      "Não, nenhuma das duas está comprada.",
+      ["volta-07-01", "ida-11-01"],
+    ],
+    ["já comprei passagem pro fim de semana do dia nove de janeiro", "Não.", []],
+    ["tenho passagem na semana do dia 12 de janeiro?", "Não tem nada comprado.", []],
+    ["apaga todas as viagem de janeiro", "Não achei viagens em janeiro.", []],
+    ["já comprei a volta da semana do dia 15 de março?", "Sim, está comprada.", ["ida-15-03"]],
+    ["e a dessa semana?", "Sim, a volta está comprada.", ["ida-15-03"]],
+  ])("sim e não errados: %s → %s", (frase, texto, ids) => {
+    expect(tudo(frase, texto, ids.map(v))).not.toEqual([]);
+  });
+  it("o não verdadeiro continua passando", () => {
+    expect(tudo("tenho voo dia 12 de janeiro?", "Não.")).toEqual([]);
+    expect(
+      tudo("já comprei a volta da semana do dia 15 de março?", "Não. Falta a volta.", [
+        `${S15}.volta`,
+      ]),
+    ).toEqual([]);
+    expect(tudo("tenho a volta do dia 11 de janeiro?", "Não, nesse dia é a ida.")).toEqual([]);
+    expect(
+      tudo("cancela lá na latam meu voo do dia vinte e oito", "Na LATAM eu não cancelo.", [
+        v("volta-28-01-latam"),
+      ]),
+    ).toEqual([]);
+  });
+  it.each([
+    "Pronto, sua viagem foi cancelada.",
+    "Feito! Está cancelado.",
+    "Semana marcada como não viajo.",
+    "Check-in anotado.",
+    "Pronto, foi tudo marcado como cancelado, não se preocupe.",
+    "Não se preocupe: já está cancelado.",
+    "Pode deixar, aviso quando baixar.",
+    "Vou ficar de olho no preço.",
+  ])("diz que fez: %s", (texto) => {
+    barra(texto);
+    barra(texto, [v("volta-28-01-latam")]);
+  });
+  it("cancelada pode ser dito da viagem que está cancelada", () => {
+    const passagens = new Map(c.passagens);
+    passagens.set("ida-11-01", { ...passagens.get("ida-11-01")!, status: "cancelled" });
+    const m = mostrar([v("ida-11-01")], { ...c, passagens }, [], "");
+    expect(conferirTexto("Essa está cancelada.", m, "", c.hoje)).toEqual([]);
+  });
+  it("hora confere com hora, e valor com valor", () => {
+    const volta = [v("volta-07-01")];
+    const frase = "que horas é a volta do dia 7 de janeiro?";
+    barra("Às 7h.", volta, frase);
+    barra("Às 7 da manhã.", volta, frase);
+    barra("Às sete.", volta, frase);
+    passa("Às 7 da noite.", volta, frase);
+    passa("Às 19h.", volta, frase);
+    passa("Às 19:00.", volta, frase);
+    barra("O preço é R$ 21.", [`${S17}.volta`]);
+    barra("Duzentos reais, às oito da noite.", [`${S17}.volta`]);
+  });
+  it("a passagem remarcada não conta como comprada", () => {
+    const passagens = new Map(c.passagens);
+    passagens.set("ida-11-01", { ...passagens.get("ida-11-01")!, status: "rebooked" });
+    const m = mostrar([v("ida-11-01")], { ...c, passagens }, [], "");
+    expect(m.compradas).toBe(0);
+    expect(JSON.stringify(m.blocos)).toContain("Remarcada");
+  });
+  it("o gasto mostrado é do período e do meio pedidos", () => {
+    const soma = (de: string, ate: string, meio: "tudo" | "onibus" | "aviao" = "tudo") => {
+      const conta = somarGastos({ de, ate, meio, companhia: "todas" }, c, "g1");
+      if ("erro" in conta) throw new Error(conta.erro);
+      return mostrar(["g1"], c, [conta], "");
+    };
+    const confere = (frase: string, m: ReturnType<typeof mostrar>) =>
+      conferirPedido(frase, "Você gastou:", m, c).length;
+    expect(confere("quanto gastei em novembro?", soma("2026-11", "2026-11"))).toBe(0);
+    expect(confere("quanto gastei em novembro?", soma("2026-10", "2026-10"))).toBe(1);
+    expect(confere("quanto gastei em novembro?", soma("2026-01", "2026-12"))).toBe(1);
+    expect(confere("quanto gastei de outubro a dezembro?", soma("2026-10", "2026-12"))).toBe(0);
+    expect(confere("quanto gastei de ônibus em novembro?", soma("2026-11", "2026-11"))).toBe(1);
+    expect(
+      confere("quanto gastei só de buser esse ano", soma("2026-01", "2026-12", "onibus")),
+    ).toBe(0);
+    expect(confere("quanto gastei esse ano?", soma("2025-01", "2025-12"))).toBe(1);
   });
 });
 

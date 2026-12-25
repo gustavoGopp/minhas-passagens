@@ -174,7 +174,7 @@ describe("workflows do GitHub", () => {
       expect(String(passo.run ?? "")).not.toMatch(/\$\{\{/);
     }
     // Achado da revisão limpa: roda o commit em que o dono pôs a etiqueta, não a ponta do
-    // branch na hora da aprovação. Se o branch andou, o push das notas é recusado.
+    // branch na hora da aprovação. Se o branch andou, o teste de repetição recusa a nota.
     const checkout = job.steps.find((p) => String(p.uses ?? "").startsWith("actions/checkout"));
     expect(checkout.with.ref).toBe("${{ github.event.pull_request.head.sha }}");
   });
