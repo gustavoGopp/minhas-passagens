@@ -288,6 +288,15 @@ describe("primeira prova com a IA de verdade, 25/12: textos que ela escreveu", (
     ],
     ["não viajo na semana do dia 21", "Confirme no cartão do app para marcar que você não viaja."],
     ["não essa não a outra", "Certo, então é a outra. Confirme no app para cancelar."],
+    [
+      "sobe o teto da volta pra 300",
+      "O teto da volta vai para R$ 300. A mudança aparece num cartão para você tocar e confirmar.",
+    ],
+    [
+      "me avisa quando cair de 260",
+      "Certo: o pedido segue para o app, que mostra o cartão para você tocar e confirmar.",
+    ],
+    ["tô com a volta comprada", "Entendi, então deixei o registro para você conferir."],
   ])("fala de confirmar sem ter registrado: %s", (frase, texto) => {
     expect(tudo(frase, texto).join()).toContain("registrar");
   });

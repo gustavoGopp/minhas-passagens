@@ -35,7 +35,7 @@ const FICOU =
   /\b(?:cancelad|marcad(?!\w+ (?:pr?a(?:ra)?|como feriado)\b)|anotad|registrad|salva|gravad|apagad|agendad|(?:des)?ligad(?!\w+ a(?:os?|s)? )|atualizad|alterad|removid|excluid|deletad)[oa]?s?\b/g;
 /** Fala do cartão de confirmar, que só existe quando a IA registra. */
 const PEDE_O_TOQUE =
-  /\bconfirme\b|\bconfira (o|no|os|nos) cart|\btoque (em|no|na|para)\b|\bpara (voce )?confirmar\b|\bantes de confirmar\b|\bsua confirmacao\b|\bvou registrar\b/;
+  /\bconfirme\b|\bconfira (o|no|os|nos) cart|\btoque (em|no|na|para)\b|\bpara (voce )?confirmar\b|\bantes de confirmar\b|\bsua confirmacao\b|\b(vou|deixei o) registr(ar|o)\b|\btocar e confirmar\b|\bpara voce tocar\b/;
 const PROMETE =
   /\b(vou (te |lhe )?(avisar|monitorar|vigiar|comprar|marcar|anotar|cancelar|lembrar|cuidar|ligar|ficar de olho)|fico de olho|te aviso|eu aviso|aviso (voce|quando|se|assim)|(avisarei|monitorarei|lembrarei))\b/;
 
