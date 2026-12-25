@@ -34,10 +34,16 @@ export const extractedBookingSchema = z.object({
     .nullable()
     .describe("Quem vendeu: site da companhia, 123milhas, Zupper, Decolar, Smiles..."),
   channel: z.enum(["airline", "agency", "miles", "corporate"]),
-  total_amount: z.number().nullable().describe("Valor total pago em dinheiro, sem milhas"),
+  total_amount: z
+    .number()
+    .nullable()
+    .describe("Valor final da compra em dinheiro, já com taxas; nulo em emissão com milhas"),
   currency: z.string().nullable().describe("Código ISO da moeda, ex.: BRL"),
   miles: z.number().nullable().describe("Milhas/pontos usados, se houver"),
-  taxes_amount: z.number().nullable().describe("Taxas pagas em dinheiro numa emissão com milhas"),
+  taxes_amount: z
+    .number()
+    .nullable()
+    .describe("Só em emissão com milhas: taxas pagas em dinheiro; em compra em dinheiro, nulo"),
   purchased_on: z.string().nullable().describe("Data da compra YYYY-MM-DD, se aparecer"),
   status: z
     .enum(["active", "cancelled"])
