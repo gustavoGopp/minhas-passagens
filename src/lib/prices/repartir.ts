@@ -5,7 +5,7 @@ import { exigir } from "@/lib/supabase/exigir";
 import type { HolidayEvent } from "@/lib/holidays";
 import { utcToLocal } from "@/lib/trips/time";
 import type { PriceAlertItem } from "./alerts";
-import { alvosDe } from "./calendario-piloto";
+import { alvosBuscaveis } from "./calendario-piloto";
 import {
   avaliarOfertas,
   type BuscasDoGoogle,
@@ -142,7 +142,7 @@ export async function repartirBusca(
 
     async function levarPara(linha: unknown) {
       const m = lerLinhaDoMonitor(linha);
-      const alvos = alvosDe(m, ctx).filter((t) => respondidas.has(t.date));
+      const alvos = alvosBuscaveis(m, ctx).filter((t) => respondidas.has(t.date));
       if (!alvos.length) return;
       const conhecido = await contextoDoMonitor(client, m, ctx.now, ctx.today);
       const r = avaliarOfertas(

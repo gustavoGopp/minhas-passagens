@@ -10,7 +10,7 @@ import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { utcToLocal } from "@/lib/trips/time";
 import {
-  alvosDe,
+  alvosBuscaveis,
   anotarBuscasPorData,
   ESPERA_DA_BUSCA_POR_DATA_MS,
   rodarGoogleDoDia,
@@ -353,7 +353,7 @@ export async function performCheck(
 
   // Datas que outro monitor da pessoa já buscou hoje no Google: entram sem gastar busca.
   const repartidas = await ofertasRepartidas(client, monitor, today, tz);
-  const alvos = alvosDe(monitor, { today, holidays });
+  const alvos = alvosBuscaveis(monitor, { today, holidays });
 
   let result: CheckResult;
   try {
@@ -434,7 +434,8 @@ export async function performCheck(
 }
 
 /**
- * Busca do Google de 2 a 5 meses à frente (regra de 04/12): o calendário da rota, uma vez
+ * Busca do Google de 2 a 5 meses à frente (regra de 04/12) e de uma viagem próxima por dia
+ * (regra de 25/12): o calendário da rota, uma vez
  * por dia, e as datas que este monitor busca agora. Só com chave da SerpApi do próprio
  * usuário, monitor no Travelpayouts e cota grátis do mês sobrando. Na dúvida (erro ao
  * contar), não busca: nunca passa do plano grátis.
