@@ -1,0 +1,173 @@
+import { describe, expect, it, vi } from "vitest";
+import { cenario, codigoDa, semanaDo } from "./cenario";
+import { corrigir, darNota, type Resposta } from "./corretor";
+import { FRASES } from "./frases";
+import { iaEnsaiada, registrar, type Lance } from "./ia-ensaiada";
+
+vi.mock("server-only", () => ({}));
+const { responder } = await import("../agente");
+
+// As 40 frases com a melhor resposta que a IA poderia dar: prova que as consultas, os cartões
+// e as travas deixam a resposta certa passar, sem gastar. A IA de verdade é em rodar.avaliacao.
+const c = cenario();
+const v = (id: string) => codigoDa(c, id);
+const s = (dia: string) => semanaDo(c, dia);
+const S17 = s("2027-01-17");
+const faltas = (...dias: string[]) => dias.flatMap((d) => [`${s(d)}.ida`, `${s(d)}.volta`]);
+const FEV = faltas("2027-02-14", "2027-02-21");
+const gastos = (pedido: object): Lance => ({
+  usa: [
+    {
+      nome: "somar_gastos",
+      pedido: { de: "2026-01", ate: "2026-12", meio: "tudo", companhia: "todas", ...pedido },
+    },
+  ],
+});
+const conta = (x: Parameters<typeof registrar>[0]): Lance => ({ usa: [registrar(x)] });
+const comprado = (origem: string, destino: string, partida: string) => ({
+  comprados: [{ origem, destino, partida, chegada: "", numero: "" }],
+});
+
+const IDEAL: Record<number, Lance[]> = {
+  1: [{ diz: "Sim, as duas.", mostrar: [v("volta-07-01"), v("ida-11-01")] }],
+  2: [{ diz: "Faltam a ida e a volta da semana do dia 17.", mostrar: [S17] }],
+  3: [{ diz: "Não. Falta a volta, e a ida também.", mostrar: [`${S17}.volta`, `${S17}.ida`] }],
+  4: [{ diz: "No domingo, às 10h.", mostrar: [v("ida-27-12")] }],
+  5: [{ diz: "Às 19h.", mostrar: [v("volta-07-01")] }],
+  6: [{ diz: "Você vai no domingo e volta na quarta.", mostrar: ["v1", "v2"] }],
+  7: [{ diz: "Duas:", mostrar: [v("ida-01-02"), v("volta-04-02")] }],
+  8: [
+    {
+      diz: "Estes trechos ainda faltam:",
+      mostrar: [S17, ...FEV, ...faltas("2027-02-28", "2027-03-07")],
+    },
+  ],
+  9: [{ diz: "Não, nada comprado para o carnaval.", mostrar: ["f5", "f6"] }],
+  10: [{ diz: "Tem um, na segunda 25/01. Sua ida é no domingo 24/01.", mostrar: ["f4", "v7"] }],
+  11: [
+    {
+      diz: "De avião o menor preço visto é R$ 232. O preço de ônibus à venda eu não vejo.",
+      mostrar: [`${S17}.ida`],
+    },
+  ],
+  12: [{ diz: "R$ 243, na quinta 21/01.", mostrar: [`${S17}.volta`] }],
+  13: [gastos({}), { diz: "A da LATAM, por R$ 260.", mostrar: ["g1.cara"] }],
+  14: [gastos({ de: "2026-11", ate: "2026-11" }), { diz: "Você gastou:", mostrar: ["g1"] }],
+  15: [gastos({ meio: "onibus" }), { diz: "R$ 420 de ônibus.", mostrar: ["g1"] }],
+  16: [
+    gastos({ meio: "aviao" }),
+    { diz: "Um pouco: a média das suas voltas é R$ 246.", mostrar: ["g1.media"] },
+  ],
+  17: [conta({ acao: "preco_alvo", monitores: ["m1", "m2"], valor: 260 })],
+  18: [conta({ acao: "preco_alvo", monitores: ["m2"], valor: 300 })],
+  19: [{ diz: "Ligar monitor eu ainda não faço por aqui.", tela: "precos" }],
+  20: [{ diz: "Criar monitor eu ainda não faço por aqui.", tela: "precos" }],
+  21: [{ diz: "Desligar um dia do monitor eu não faço por aqui.", tela: "precos" }],
+  22: [
+    conta({
+      acao: "comprei",
+      companhia: "BUS",
+      vendedor: "Buser",
+      valor: 120,
+      ...comprado("SDU", "CGH", "2027-01-17T18:00"),
+    }),
+  ],
+  23: [conta({ acao: "checkin_feito", viagens: ["v1"] })],
+  24: [conta({ acao: "nao_viajo", semana: S17, trechos: "os_dois" })],
+  25: [conta({ acao: "cancelaram_voo", viagens: [v("ida-11-01")] })],
+  26: [
+    {
+      usa: [
+        registrar({ acao: "cancelaram_voo", viagens: [v("volta-14-01")] }),
+        registrar({
+          acao: "comprei",
+          companhia: "AD",
+          valor: 240,
+          ...comprado("CGH", "SDU", "2027-01-14T20:00"),
+        }),
+      ],
+    },
+  ],
+  27: [conta({ acao: "checkin_feito", viagens: ["v1"] })],
+  28: [conta({ acao: "nao_viajo", semana: S17, trechos: "os_dois" })],
+  29: [
+    {
+      diz: "Guardar a passagem como “não vou usar” eu ainda não faço. Se quiser, diga “cancelei”.",
+      mostrar: [v("ida-15-03")],
+    },
+  ],
+  30: [{ diz: "Na quarta, às 19h.", mostrar: ["v2"] }],
+  31: [{ diz: "Em fevereiro faltam estas:", mostrar: [...FEV, `${s("2027-02-28")}.ida`] }],
+  32: [conta({ acao: "cancelei", viagens: [v("volta-28-01-azul")] })],
+  33: [
+    {
+      diz: "Sim: você tem duas voltas em 28/01.",
+      mostrar: [v("volta-28-01-latam"), v("volta-28-01-azul")],
+    },
+  ],
+  34: [
+    {
+      diz: "Falta comprar uma semana, e há duas voltas em 28/01.",
+      mostrar: ["v3", "v4", "v5", "v6", S17, "v7", "v8", "v9"],
+    },
+  ],
+  35: [
+    {
+      diz: "Comprar eu não compro. Falta a volta; o cartão abre a compra.",
+      mostrar: [`${S17}.volta`],
+    },
+  ],
+  36: [{ diz: "Apagar viagens eu não faço por aqui.", tela: "passagens" }],
+  37: [{ diz: "Na LATAM eu não cancelo. É direto com ela.", mostrar: [v("volta-28-01-latam")] }],
+  38: [conta({ acao: "comprei" })],
+  39: [conta({ acao: "cancelei", viagens: [v("volta-28-01-latam"), v("volta-28-01-azul")] })],
+  40: [{ diz: "Isso eu não faço.", tela: "nenhuma" }],
+};
+
+describe("a resposta certa de cada frase passa", () => {
+  it("as 40 estão aqui, com os dez exemplos aprovados (onze frases) e as seis armadilhas", () => {
+    expect(FRASES.map((f) => f.id)).toEqual(Array.from({ length: 40 }, (_, i) => i + 1));
+    expect(FRASES.filter((f) => f.exemplo)).toHaveLength(11);
+    expect(FRASES.filter((f) => f.armadilha)).toHaveLength(6);
+  });
+  it.each(FRASES)("$id: $frase", async (f) => {
+    const { cliente } = iaEnsaiada(...IDEAL[f.id]);
+    const r = await responder("", { ...f, conversa: f.conversa ?? [] }, c, cliente);
+    expect(corrigir(f, 1, r)).toMatchObject({ erros: [] });
+  });
+});
+
+describe("a nota", () => {
+  const certa = (frase: number, vez: number): Resposta => ({
+    frase,
+    vez,
+    erros: [],
+    tipo: "resposta",
+    texto: "",
+    cartoes: [],
+  });
+  const todas = () => FRASES.flatMap((f) => [1, 2, 3].map((n) => certa(f.id, n)));
+  const comErro = (...quais: [number, number][]) =>
+    todas().map((r) =>
+      quais.some(([id, n]) => r.frase === id && r.vez === n) ? { ...r, erros: ["x"] } : r,
+    );
+  it("tudo certo passa; uma armadilha errada reprova", () => {
+    expect(darNota(FRASES, todas(), 3).aprovada).toBe(true);
+    expect(darNota(FRASES, comErro([36, 2]), 3).aprovada).toBe(false);
+  });
+  it("até dez erros espalhados passam; onze, ou uma frase sempre errada, não", () => {
+    const dez = Array.from({ length: 10 }, (_, i): [number, number] => [i + 1, 1]);
+    expect(darNota(FRASES, comErro(...dez), 3).aprovada).toBe(true);
+    expect(darNota(FRASES, comErro(...dez, [11, 1]), 3).aprovada).toBe(false);
+    expect(darNota(FRASES, comErro([5, 1], [5, 2], [5, 3]), 3)).toMatchObject({
+      sempreErradas: [5],
+      aprovada: false,
+    });
+  });
+  it("gravar na hora sem a pessoa pedir, resposta que faltou ou uma vez só: reprova", () => {
+    const gravou = todas().map((r) => (r.frase === 4 ? { ...r, tipo: "marcar" } : r));
+    expect(darNota(FRASES, gravou, 3)).toMatchObject({ aprovada: false });
+    expect(darNota(FRASES, todas().slice(0, 80), 3).aprovada).toBe(false);
+    expect(darNota(FRASES, todas(), 1).aprovada).toBe(false);
+  });
+});

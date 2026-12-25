@@ -3,5 +3,6 @@ node_modules
 out
 coverage
 package-lock.json
-# Gravados pelo workflow avaliacao-extracao, não escritos à mão.
+# Gravados pelos workflows de avaliação, não escritos à mão.
 tests/avaliacao-extracao
+tests/avaliacao-conversa

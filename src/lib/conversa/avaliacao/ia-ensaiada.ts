@@ -1,0 +1,72 @@
+/** Uma IA de papel para os testes: devolve, em ordem, as respostas combinadas. */
+import Anthropic from "@anthropic-ai/sdk";
+import type { Entendido, RespostaDaIA } from "../schema";
+
+export type Lance =
+  | { usa: { nome: string; pedido: object }[] }
+  | { diz: string; mostrar?: string[]; tela?: RespostaDaIA["tela"] }
+  | { cru: string; parada?: Anthropic.StopReason };
+
+const VAZIO: Omit<Entendido, "acao"> = {
+  viagens: [],
+  semana: "",
+  trechos: "nao_dito",
+  monitores: [],
+  valor: null,
+  milhas: null,
+  companhia: "nao_dita",
+  localizador: "",
+  vendedor: "",
+  comprados: [],
+};
+export const registrar = (x: Partial<Entendido> & Pick<Entendido, "acao">) => ({
+  nome: "registrar",
+  pedido: { ...VAZIO, ...x },
+});
+
+export function iaEnsaiada(...lances: Lance[]) {
+  const pedidos: Anthropic.MessageCreateParamsNonStreaming[] = [];
+  // O cliente é o de verdade; só a rede é de papel.
+  const cliente = new Anthropic({
+    apiKey: "chave-ficticia",
+    maxRetries: 0,
+    fetch: async (_url, init) => {
+      pedidos.push(JSON.parse(String(init?.body)));
+      const lance = lances[pedidos.length - 1];
+      if (!lance) return Response.json({ type: "error" }, { status: 500 });
+      return Response.json(resposta(lance, pedidos.length));
+    },
+  });
+  return { cliente, pedidos };
+}
+
+function resposta(lance: Lance, passo: number) {
+  const usa = "usa" in lance ? lance.usa : null;
+  const texto =
+    "cru" in lance
+      ? lance.cru
+      : "diz" in lance
+        ? JSON.stringify({
+            texto: lance.diz,
+            mostrar: lance.mostrar ?? [],
+            tela: lance.tela ?? "nenhuma",
+          })
+        : "";
+  return {
+    id: "msg_teste",
+    type: "message",
+    role: "assistant",
+    model: "claude-haiku-5-5",
+    content: usa
+      ? usa.map((u, i) => ({
+          type: "tool_use",
+          id: `uso-${passo}-${i}`,
+          name: u.nome,
+          input: u.pedido,
+        }))
+      : [{ type: "text", text: texto }],
+    stop_reason: usa ? "tool_use" : (("parada" in lance ? lance.parada : undefined) ?? "end_turn"),
+    stop_sequence: null,
+    usage: { input_tokens: 1000, output_tokens: 100 },
+  };
+}

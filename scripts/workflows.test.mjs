@@ -154,16 +154,19 @@ describe("workflows do GitHub", () => {
     expect(fora).toEqual([]);
   });
 
-  it("a avaliação da extração roda só pela etiqueta, num PR deste repositório", () => {
-    const w = workflows.find((x) => x.arquivo === "avaliacao-extracao.yml");
-    expect(w, "falta .github/workflows/avaliacao-extracao.yml").toBeTruthy();
+  it.each([
+    ["avaliacao-extracao.yml", "avaliar-extracao"],
+    ["avaliacao-conversa.yml", "avaliar-conversa"],
+  ])("%s roda só pela etiqueta, num PR deste repositório", (arquivo, etiqueta) => {
+    const w = workflows.find((x) => x.arquivo === arquivo);
+    expect(w, `falta .github/workflows/${arquivo}`).toBeTruthy();
     expect(w.yaml.on).toEqual({ pull_request: { types: ["labeled"] } });
     expect(w.yaml.permissions).toEqual({});
     const jobs = Object.values(w.yaml.jobs);
     expect(jobs).toHaveLength(1);
     const [job] = jobs;
     expect(job.environment).toBe("avaliacao-ia");
-    expect(job.if).toContain("github.event.label.name == 'avaliar-extracao'");
+    expect(job.if).toContain(`github.event.label.name == '${etiqueta}'`);
     expect(job.if).toContain("github.event.pull_request.head.repo.full_name == github.repository");
     expect(job.permissions).toEqual({ contents: "write", "pull-requests": "write" });
     // Entradas vindas do PR só por variável de ambiente, nunca coladas no comando.
