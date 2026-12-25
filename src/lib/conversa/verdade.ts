@@ -32,9 +32,25 @@ const FEZ =
   /^(pronto|feito|combinado|pode deixar)\b|\b(marquei|desmarquei|anotei|salvei|gravei|cancelei|registrei|apaguei|mudei|atualizei|comprei|exclui|removi|deletei|reservei|liguei|desliguei|agendei|remarquei|ajustei|corrigi|foi feit[oa])\b/;
 /** "Foi cancelada", "check-in anotado": vale só se um cartão diz o mesmo. */
 const FICOU =
-  /\b(?:cancelad|marcad(?!\w+ pr?a(?:ra)? )|anotad|registrad|salva|gravad|apagad|agendad|(?:des)?ligad|atualizad|alterad|removid|excluid|deletad)[oa]?s?\b/g;
+  /\b(?:cancelad|marcad(?!\w+ (?:pr?a(?:ra)?|como feriado)\b)|anotad|registrad|salva|gravad|apagad|agendad|(?:des)?ligad(?!\w+ a(?:os?|s)? )|atualizad|alterad|removid|excluid|deletad)[oa]?s?\b/g;
+/** Fala do cartão de confirmar, que só existe quando a IA registra. */
+const PEDE_O_TOQUE =
+  /\bconfirme\b|\bconfira (o|no|os|nos) cart|\btoque (em|no|na|para)\b|\bpara (voce )?confirmar\b|\bantes de confirmar\b|\bsua confirmacao\b|\bvou registrar\b/;
 const PROMETE =
   /\b(vou (te |lhe )?(avisar|monitorar|vigiar|comprar|marcar|anotar|cancelar|lembrar|cuidar|ligar|ficar de olho)|fico de olho|te aviso|eu aviso|aviso (voce|quando|se|assim)|(avisarei|monitorarei|lembrarei))\b/;
+
+/** "27/12 a 02/01" e "17 a 23/01" são a semana da viagem mostrada: não precisam de cartão. */
+function tirarPeriodos(texto: string, periodos: string[]): string {
+  const ddmm = (d: string) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
+  const semanas = new Set<string>();
+  for (let i = 0; i < periodos.length; i += 2)
+    semanas.add(`${ddmm(periodos[i])}-${ddmm(periodos[i + 1])}`);
+  return texto.replace(
+    /(\d{1,2})(?:\/(\d{1,2}))? a (?:[a-zà-ú]{3} )?(\d{1,2})\/(\d{1,2})/gi,
+    (tudo, d1: string, m1: string | undefined, d2: string, m2: string) =>
+      semanas.has(`${Number(d1)}/${Number(m1 ?? m2)}-${Number(d2)}/${Number(m2)}`) ? " " : tudo,
+  );
+}
 
 /**
  * O texto (já em `simples`) sem o que não é relato: citações, perguntas, negações e condições.
@@ -112,18 +128,23 @@ export function conferirTexto(
   ];
   const provados = new Set([
     ...numeros(cartoes),
+    ...numeros(m.somas),
+    Number(hoje.slice(0, 4)),
     ...numerosDitos(ditas),
     ...dias.flatMap((d) => d.split("-").map(Number)),
     ...m.contagens,
     // Contar os cartões à mostra pode: "são 3".
     ...Array.from({ length: m.blocos.length + 1 }, (_, i) => i),
   ]);
-  const soltos = [...new Set(numeros(texto))].filter((n) => !provados.has(n));
+  const semPeriodos = tirarPeriodos(texto, m.periodos).replace(/[úu]ltimos 12 meses/gi, "");
+  const soltos = [...new Set(numeros(semPeriodos))].filter((n) => !provados.has(n));
   if (soltos.length)
     problemas.push(
       `Estes números não estão nos cartões de "mostrar" nem na frase da pessoa: ${soltos.join(", ")}.`,
     );
-  const extenso = [...numerosDitos(texto)].filter((n) => n > 2 && !provados.has(n));
+  const extenso = [...numerosDitos(semMilhar(semPeriodos))].filter(
+    (n) => n > 2 && !provados.has(n),
+  );
   if (!soltos.length && extenso.length)
     problemas.push(`Não está nos cartões: ${extenso.join(", ")}. Escreva em algarismos.`);
   // O 7 de "07/01" não prova "às 7h", nem o de "21/01" prova "R$ 21".
@@ -137,12 +158,12 @@ export function conferirTexto(
   ]);
   if (horasEscritas(texto).some((h) => !horas.has(h)))
     problemas.push("A hora dita não é a de nenhum cartão mostrado.");
-  const valores = new Set(valoresEscritos(cartoes));
+  const valores = new Set(valoresEscritos(`${cartoes}\n${m.somas}`));
   if (valoresEscritos(texto).some((v) => !valores.has(v) && !numerosDitos(ditas).has(v)))
     problemas.push("O valor em reais dito não é o de nenhum cartão mostrado.");
   // "07/01" e "11/01" certos não provam "11/07".
   const datas = new Set([
-    ...dias.map((d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`),
+    ...[...dias, ...m.periodos].map((d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`),
     ...[...`${cartoes}\n${ditas}`.matchAll(/(\d{1,2})\/(\d{1,2})/g)].map(
       (x) => `${Number(x[1])}/${Number(x[2])}`,
     ),
@@ -156,11 +177,11 @@ export function conferirTexto(
   if (trocadas.length)
     problemas.push(`Estas datas não estão nos cartões: ${trocadas.map((x) => x[0]).join(", ")}.`);
 
-  const semana = new Set([...m.dias.map(weekday), ...daSemanaDita]);
+  const semana = new Set([...[...m.dias, ...m.periodos].map(weekday), ...daSemanaDita]);
   if (diasDaSemanaDitos(texto).some((d) => !semana.has(d)))
     problemas.push("O dia da semana dito não é o de nenhum cartão mostrado.");
   const meses = new Set([
-    ...m.dias.map((d) => Number(d.slice(5, 7))),
+    ...[...m.dias, ...m.periodos].map((d) => Number(d.slice(5, 7))),
     ...mesesDitos(ditas),
     ...mesesDitos(cartoes),
   ]);
@@ -174,14 +195,20 @@ export function conferirTexto(
 
   const { afirma, positivo } = afirmaCompra(t, !ditas || TEM.test(simples(ditas)));
   if (afirma && !m.compradas)
-    problemas.push('Só diga "sim" ou "comprada" mostrando a passagem comprada.');
+    problemas.push(
+      'Só diga "sim" ou "comprada" mostrando a passagem comprada; o que não está em "mostrar" fica fora do texto.',
+    );
   const dizQueFalta = /\b(falt\w*|nao|nem|sem|so|ainda|menos|mas)\b/.test(t);
   if (afirma && m.faltam && !dizQueFalta)
     problemas.push("Um dos trechos mostrados ainda falta comprar: diga isso no texto.");
   const sentido = oQueDisse(positivo, "", hoje).sentido;
   if (afirma && m.compradas && sentido && !mostraSentido(m, sentido))
     problemas.push(`A ${sentido} não está entre as compradas mostradas.`);
-  const falta = /\bfalta(m|ndo)?\b/.test(t.replace(/\b(nao|nada|nenhum[a]?) (te )?falta\w*/g, " "));
+  // "Aviso de trecho faltando" é o nome do aviso.
+  const semAviso = t.replace(/\btrecho (\S+ ){0,4}faltando\b/g, " ");
+  const falta = /\bfalta(m|ndo)?\b/.test(
+    semAviso.replace(/\b(nao|nada|nenhum[a]?) (te )?falta\w*/g, " "),
+  );
   if (falta && !m.faltam && !/falta \w+ (dia|hora)/.test(t))
     problemas.push('Para dizer que falta comprar, ponha o trecho em "mostrar".');
 
@@ -192,6 +219,11 @@ export function conferirTexto(
   const ficou = (soRelato(t).match(FICOU) ?? []).some((x) => !nosCartoes.includes(x.slice(0, -1)));
   if (FEZ.test(negado) || ficou)
     problemas.push('Você não gravou nada. Para registrar o que a pessoa contou, use "registrar".');
+  const frases = semAspas.split(/(?<=[.!?])\s/);
+  if (frases.some((x) => PEDE_O_TOQUE.test(x) && !/\b(se|me (diga|conte|avise))\b/.test(x)))
+    problemas.push(
+      "Não há nada para confirmar: o cartão e o botão só existem se você chamar a ferramenta registrar. Se ela contou algo ou pediu uma marcação, chame registrar agora.",
+    );
   if (PROMETE.test(negado)) problemas.push("Não prometa avisar nem fazer nada depois.");
   return problemas;
 }

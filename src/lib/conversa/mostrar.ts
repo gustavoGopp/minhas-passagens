@@ -34,9 +34,13 @@ export interface Mostrado {
   sentidos: ("ida" | "volta" | null)[];
   /** Os totais de gasto à mostra. */
   gastos: PedidoDeGastos[];
-  /** Contagens do app que o texto pode dizer: compras somadas. */
+  /** Contagens do app que o texto pode dizer: avisos e compras somadas. */
   contagens: number[];
   monitores: number;
+  /** Começo e fim das semanas das viagens mostradas: "semana que vem (27/12 a 02/01)". */
+  periodos: string[];
+  /** Tudo o que o app calculou nas somas mostradas, em texto. */
+  somas: string;
   /** Passagens mostradas, para o atalho "Abrir passagem". */
   passagens: string[];
   /** Códigos que não existem. */
@@ -56,8 +60,10 @@ export function mostrar(
     faltam: 0,
     sentidos: [],
     gastos: [],
-    contagens: [],
+    contagens: [c.avisos.length],
     monitores: 0,
+    periodos: [],
+    somas: "",
     passagens: [],
     desconhecidos: [],
   };
@@ -77,7 +83,10 @@ export function mostrar(
       m.compradas += 1;
       m.sentidos.push(sentidoDe(f, c));
     }
-    m.dias.push(partidaLocal(f).slice(0, 10));
+    const dia = partidaLocal(f).slice(0, 10);
+    m.dias.push(dia);
+    const s = c.semanas?.find((x) => x.inicio <= dia && dia <= x.fim);
+    if (s) m.periodos.push(s.inicio, s.fim);
     m.passagens.push(f.booking_id);
     por(f.id, viagemDaResposta(f, c, frase));
   };
@@ -125,7 +134,10 @@ export function mostrar(
     const feriado = doCodigo("f", codigo, c.feriados);
     const monitor = doCodigo("m", codigo, c.monitores);
     const aviso = doCodigo("a", codigo, c.avisos);
-    if (conta) m.contagens.push(conta.compras);
+    if (conta) {
+      m.contagens.push(conta.compras);
+      m.somas += JSON.stringify(conta.paraAIA);
+    }
     if (conta?.codigo === codigo) m.gastos.push(conta.pedido);
     if (conta && codigo === `${conta.codigo}.cara`) m.dias.push(...conta.diasDaCara);
     if (monitor) m.monitores += 1;

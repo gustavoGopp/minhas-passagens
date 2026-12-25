@@ -7,6 +7,8 @@ export const MENSAGEM_DO_TETO_DA_CONVERSA =
 
 /** Quantas vezes a IA pode ser chamada para responder uma frase. */
 export const MAX_PASSOS = 6;
+/** Quantas vezes a resposta que os cartões não provam volta para a IA. */
+export const MAX_CORRECOES = 2;
 /** A pessoa está esperando: passou disso, melhor dizer que não deu. */
 export const ESPERA_TOTAL_MS = 45_000;
 export const ESPERA_POR_PASSO_MS = 25_000;

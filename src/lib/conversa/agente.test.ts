@@ -81,7 +81,7 @@ describe("consultar antes de responder", () => {
 
 describe("a resposta que os cartões não provam", () => {
   const errada: Lance = { diz: "Sim, está comprada.", mostrar: [`${S17}.volta`] };
-  it("volta uma vez para a IA, com o motivo", async () => {
+  it("volta para a IA, com o motivo", async () => {
     const { r, pedidos } = await falar("tenho a volta do dia 21?", [
       errada,
       { diz: "Não. Falta a volta.", mostrar: [`${S17}.volta`] },
@@ -90,26 +90,47 @@ describe("a resposta que os cartões não provam", () => {
     expect(r).toMatchObject({ decisao: { texto: "Não. Falta a volta." } });
   });
   it("errou de novo: o app mostra os cartões, sem o texto dela", async () => {
-    const { r } = await falar("tenho a volta do dia 21?", [errada, errada]);
+    const { r } = await falar("tenho a volta do dia 21?", [errada, errada, errada]);
     expect(r).toMatchObject({
       decisao: { texto: "Veja o que achei:", blocos: [{ tipo: "falta", datas: "21 ou 22/01" }] },
     });
   });
   it("os cartões também não eram os pedidos: diz que não achou bem assim", async () => {
     const outroDia: Lance = { diz: "É este:", mostrar: ["v3"] };
-    const { r } = await falar("que horas é meu voo do dia 11 de janeiro?", [outroDia, outroDia]);
+    const { r } = await falar("que horas é meu voo do dia 11 de janeiro?", [
+      outroDia,
+      outroDia,
+      outroDia,
+    ]);
     expect(r).toMatchObject({ decisao: { texto: "Não achei bem assim. Veja se é isto:" } });
   });
   it("errou de novo e não mostrou nada: não responde", async () => {
     const { r } = await falar("cancela meu voo", [
       { diz: "Pronto, cancelei." },
       { diz: "Já cancelei seu voo." },
+      { diz: "Feito." },
     ]);
     expect(r).toMatchObject({ ok: false });
   });
 });
 
 describe("registrar", () => {
+  it("pergunta com “quanto” ou “quando” não vira registro nenhum", async () => {
+    const { r, pedidos } = await falar("quanto que eu gastei em novembro", [
+      SOMA,
+      { usa: [registrar({ acao: "nao_viajo" })] },
+      { diz: "Você gastou:", mostrar: ["g1"] },
+    ]);
+    expect(pedidos).toHaveLength(3);
+    expect(r).toMatchObject({ decisao: { tipo: "resposta", texto: "Você gastou:" } });
+  });
+  it("falou de confirmar sem registrar: volta, e o registro vale", async () => {
+    const { r } = await falar("não viajo na semana do dia 21", [
+      { diz: "Confirme no cartão do app para marcar." },
+      { usa: [registrar({ acao: "nao_viajo", semana: S17, trechos: "os_dois" })] },
+    ]);
+    expect(r).toMatchObject({ acao: "nao_viajo", decisao: { tipo: "marcar" } });
+  });
   it("pergunta não vira registro de compra", async () => {
     for (const frase of [
       "já comprei passagem pro fim de semana do dia nove",

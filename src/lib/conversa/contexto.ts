@@ -11,7 +11,7 @@ import { describeRule, WEEKDAYS_PT } from "@/lib/prices/rule";
 import type { MonitorConfig } from "@/lib/prices/types";
 import type { Perna, Rotina, Semana } from "@/lib/semanas/semanas";
 import { datasOu, precoEmPalavras } from "@/lib/semanas/textos";
-import { isBus } from "@/lib/trips/airlines";
+import { airlineName, isBus } from "@/lib/trips/airlines";
 import { checkinState } from "@/lib/trips/checkin";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import type { MonthLine } from "@/lib/trips/reports";
@@ -186,7 +186,7 @@ export function viagemParaAIA(f: FlightRow) {
   const local = partidaLocal(f);
   return {
     tipo: isBus(f.airline) ? "ônibus" : "voo",
-    companhia: f.airline,
+    companhia: airlineName(f.airline),
     rota: rotaPara(f),
     dia: diaComAno(local.slice(0, 10)),
     hora: local.slice(11, 16),

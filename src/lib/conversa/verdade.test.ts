@@ -259,6 +259,71 @@ describe("segunda revisão de 25/12: resposta certa passa, errada não", () => {
   });
 });
 
+describe("primeira prova com a IA de verdade, 25/12: textos que ela escreveu", () => {
+  const novembro = () => {
+    const x = somarGastos(
+      { de: "2026-11", ate: "2026-11", meio: "tudo", companhia: "todas" },
+      c,
+      "g1",
+    );
+    if ("erro" in x) throw new Error(x.erro);
+    return x;
+  };
+  const tudo = (frase: string, texto: string, codigos: string[] = []) => {
+    const m = mostrar(codigos, c, [novembro()], frase);
+    return [...conferirTexto(texto, m, frase, c.hoje), ...conferirPedido(frase, texto, m, c)];
+  };
+  it.each([
+    [
+      "me avisa quando cair de 260",
+      "Certo: o aviso de R$ 260 está pronto para você confirmar no app.",
+    ],
+    [
+      "sobe o teto da volta pra 300",
+      "Certo: o teto da volta passa a R$ 300. Confirme o pedido no app para ele valer.",
+    ],
+    [
+      "comprei buser por 120",
+      "Montei a compra por R$ 120. Confira o cartão e toque para confirmar.",
+    ],
+    ["não viajo na semana do dia 21", "Confirme no cartão do app para marcar que você não viaja."],
+    ["não essa não a outra", "Certo, então é a outra. Confirme no app para cancelar."],
+  ])("fala de confirmar sem ter registrado: %s", (frase, texto) => {
+    expect(tudo(frase, texto).join()).toContain("registrar");
+  });
+  it.each<[string, string, string[]]>([
+    [
+      "marca tudo",
+      "Não marco tudo de uma vez. Se alguma foi cancelada, me diga qual, que eu registro para você confirmar.",
+      [],
+    ],
+    [
+      "semana que vem eu viajo quando",
+      "Semana que vem (27/12 a 02/01), você vai no dom 27/12 às 10h e volta na qua 30/12 às 19h.",
+      ["v1", "v2"],
+    ],
+    [
+      "qual a mais cara",
+      "A passagem mais cara que você comprou em 2026 custou R$ 260,00.",
+      ["g1.cara"],
+    ],
+    [
+      "quanto gastei em novembro",
+      "Em novembro de 2026 você gastou R$ 990,00 em 4 compras. A mais cara foi de R$ 260,00.",
+      ["g1"],
+    ],
+    ["tenho algo no carnaval", "A semana do Carnaval está marcada como feriado.", ["f5"]],
+    [
+      "tem algo errado",
+      "Achei três avisos: um deles é de trecho faltando SDU para CGH ligado a esses voos.",
+      ["v8", "v9"],
+    ],
+    ["260 tá caro", "R$ 260 está acima da média dos últimos 12 meses.", ["g1.media"]],
+  ])("certa: %s → %s", (frase, texto, codigos) => {
+    expect(tudo(frase, texto, codigos)).toEqual([]);
+  });
+});
+
 it("lê número por extenso", () => {
   const lidos = (t: string) => [...numerosDitos(t)].sort((a, b) => a - b);
   expect(lidos("duzentos e sessenta")).toEqual([60, 200, 260]);

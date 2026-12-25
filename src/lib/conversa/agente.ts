@@ -10,7 +10,7 @@ import { simples } from "./datas-da-frase";
 import { antesQueVale, decidir, TELAS, type Decisao } from "./decidir";
 import { somarGastos, type ContaDeGastos } from "./gastos";
 import { INSTRUCOES } from "./instrucoes";
-import { ESPERA_POR_PASSO_MS, ESPERA_TOTAL_MS, MAX_PASSOS } from "./limites";
+import { ESPERA_POR_PASSO_MS, ESPERA_TOTAL_MS, MAX_CORRECOES, MAX_PASSOS } from "./limites";
 import type { Fala } from "./memoria";
 import { mostrar } from "./mostrar";
 import {
@@ -72,6 +72,9 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
 
 /** "Já comprei para o fim de semana?" pergunta; não conta uma compra. */
 function pareceSoPergunta(frase: string, e: Entendido): boolean {
+  // "Quanto gastei?" nunca conta algo que aconteceu.
+  if (/^(e |ai |ei |oi |entao )*(quanto|quando|quais|qual|que horas|o que)\b/.test(simples(frase)))
+    return true;
   if (e.acao !== "comprei" || e.valor !== null || e.localizador) return false;
   const t = simples(frase);
   if (/\?\s*$/.test(t)) return true;
@@ -112,7 +115,7 @@ export async function responder(
       ],
     },
   ];
-  let corrigiu = false;
+  let correcoes = 0;
   let reprovada: { lida: RespostaDaIA; outraCoisa: boolean } | null = null;
 
   try {
@@ -169,11 +172,11 @@ export async function responder(
       const problemas = [...conferirTexto(lida.texto, mostrado, ditas, c.hoje), ...doPedido];
       if (!problemas.length)
         return { ok: true, acao: "perguntar", decisao: emDecisao(lida, mostrado), chamadas };
-      if (corrigiu) {
+      if (correcoes === MAX_CORRECOES) {
         reprovada = { lida, outraCoisa: doPedido.length > 0 };
         break;
       }
-      corrigiu = true;
+      correcoes += 1;
       mensagens.push({
         role: "user",
         content: `O app não mostrou essa resposta à pessoa. ${problemas.join(" ")} Responda de novo.`,
@@ -186,7 +189,7 @@ export async function responder(
     return { ok: false, error: semResposta ? DEMOROU : mensagemDeErro(error), chamadas };
   }
 
-  // O texto não passou duas vezes: os cartões, que são do app, ainda valem.
+  // O texto não passou nem corrigido: os cartões, que são do app, ainda valem.
   const mostrado = reprovada && mostrar(reprovada.lida.mostrar, c, contas, falado.frase);
   if (!reprovada || !mostrado?.blocos.length) return { ok: false, error: NAO_DEU, chamadas };
   return {
