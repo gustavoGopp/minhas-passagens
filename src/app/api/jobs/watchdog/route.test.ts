@@ -41,7 +41,7 @@ it("banco fora do ar: manda o alerta só com o que está nas variáveis", async 
   const [para, assunto, texto] = sendEmailDetailed.mock.calls[0];
   expect(para).toBe("dono@exemplo.com");
   expect(assunto).toMatch(/banco/);
-  expect(texto).toMatch(/supabase\.com\/dashboard/);
+  expect(texto.split(" ")).toContain("https://supabase.com/dashboard");
 });
 
 it("banco que cai depois da primeira leitura: avisa também", async () => {
