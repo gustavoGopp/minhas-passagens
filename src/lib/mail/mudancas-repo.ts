@@ -24,7 +24,7 @@ import {
   type EmailImportado,
   type MudancaDeVoo,
 } from "./mudancas";
-import { syncFoundEvent } from "./scan";
+import { syncFoundEvent } from "./sincronizacao";
 
 type Viagens = { bookings: BookingRow[]; flights: FlightRow[] };
 

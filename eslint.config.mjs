@@ -18,13 +18,9 @@ export const TETO_DE_FUNCAO = 150;
  * P27: funções que já passavam do limite quando a trava entrou (30/11/2026). O teto
  * de cada arquivo é o tamanho da maior função de hoje: ela pode diminuir, não crescer.
  * Quando diminuir, baixe o número (o teste da catraca avisa). Saia da lista ao ficar
- * abaixo de TETO_DE_FUNCAO. Medidos de novo depois do merge do PR 66 (ônibus), que
- * entrou antes da trava e fez crescer o detalhe do monitor, o formulário e o agendador.
+ * abaixo de TETO_DE_FUNCAO. Vazia desde 25/12/2026: toda função cabe no limite.
  */
-export const TETOS_HERDADOS = {
-  "src/lib/holidays/hebrew.ts": 157,
-  "src/lib/jobs/tick.ts": 229,
-};
+export const TETOS_HERDADOS = {};
 
 const tamanhoDeFuncao = (max) => [
   "error",

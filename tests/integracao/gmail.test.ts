@@ -50,7 +50,7 @@ vi.mock("@/lib/extract/extract", async (original) => ({
 
 const { disconnectGmail, saveGmailConnection } = await import("@/lib/mail/accounts");
 const { saveIntegration } = await import("@/lib/integrations/repo");
-const { syncAccounts } = await import("@/lib/mail/scan");
+const { syncAccounts } = await import("@/lib/mail/sincronizacao");
 const { startScanAction, advanceScanAction, confirmScanAction, importCandidatesAction } =
   await import("@/app/(app)/app/passagens/importar/actions");
 
