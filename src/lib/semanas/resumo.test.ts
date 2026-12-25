@@ -54,7 +54,7 @@ const SEGUINTES = [
 const resumo = (
   flights: FlightRow[],
   precos: PrecoVisto[] = [],
-  over: { rotina?: typeof ROTINA; now?: string } = {},
+  over: { rotina?: typeof ROTINA; now?: string; placar?: string[] } = {},
 ) =>
   resumoDeDomingo({
     rotina: ROTINA,
@@ -101,6 +101,14 @@ describe("o que diz", () => {
 
   it("linha 4: nenhum voo e nada faltando: não sai nada", () => {
     expect(resumo([], [], { rotina: null })).toBeNull();
+  });
+
+  it("placar da compra de mentira: vai no fim do resumo, e sozinho não gera aviso", () => {
+    const placar = ["Compra de mentira (semana 1 de 4)", "O app compraria 1 trecho, por R$ 240."];
+    const e = resumo([voo("2027-01-13T12:00", "GIG>SSA")], [], { rotina: null, placar })!;
+    expect(e.title).toBe("Sua semana: 1 viagem");
+    expect(e.body.endsWith(`\n\n${placar.join("\n")}`)).toBe(true);
+    expect(resumo([], [], { rotina: null, placar })).toBeNull();
   });
 
   it("sem rotina, o resumo traz só as viagens", () => {

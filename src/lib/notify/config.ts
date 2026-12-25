@@ -13,6 +13,8 @@ export type ConfigKey =
   // Saúde do agendador (M8): horário do último tick, retenção diária e vigia.
   | "last_tick_at"
   | "retention_last_run"
+  // Última rodada diária da compra de mentira (src/lib/mentira/motor.ts).
+  | "mentira_last_run"
   | "watchdog_alert_at"
   | "watchdog_run_at"
   // Último e-mail de backup atrasado (um por intervalo de alerta).

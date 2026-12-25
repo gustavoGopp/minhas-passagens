@@ -21,6 +21,7 @@ import {
   type Candidata,
 } from "./calendario";
 import type { DataDoGoogle } from "./check";
+import { buscasDeCompraNoMes } from "./cota";
 import { COTA_DO_MES, CHAVE_RECUSADA } from "./google-parado";
 import { monthStart, serpapiAllowance } from "./hybrid";
 import { regraGravadaSchema } from "./linha";
@@ -170,13 +171,15 @@ async function cota(ctx: Contexto) {
     .array(z.object({ requests: z.number() }))
     .parse(data ?? [])
     .reduce((n, l) => n + l.requests, 0);
+  const deCompra = await buscasDeCompraNoMes(ctx.client, ctx.monitor.user_id, ctx.now);
   if (ctx.conta === undefined) {
     ctx.conta = await saldoDe(ctx);
     if (ctx.conta.saldo === null && !ctx.conta.chaveRecusada)
       await registrarFalha(ORIGEM_DA_FALHA, "a SerpApi não informou o saldo");
   }
   const { saldo, chaveRecusada } = ctx.conta;
-  const cabem = serpapiAllowance({ usedThisMonth: ctx.usadasAntes + noMes, searchesLeft: saldo });
+  const usedThisMonth = ctx.usadasAntes + noMes + deCompra;
+  const cabem = serpapiAllowance({ usedThisMonth, searchesLeft: saldo });
   const semSaldo = chaveRecusada ? CHAVE_RECUSADA : "saldo desconhecido";
   const motivo = saldo === null ? semSaldo : cabem < 1 ? COTA_DO_MES : null;
   return { saldo, cabem: motivo ? 0 : cabem, motivo };

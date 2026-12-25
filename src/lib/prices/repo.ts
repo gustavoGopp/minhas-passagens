@@ -18,6 +18,7 @@ import {
 } from "./calendario-piloto";
 import { erroDaChecagemInteira, runCheck, type BuscasDoGoogle, type CheckResult } from "./check";
 import { contextoDoMonitor } from "./contexto";
+import { buscasDeCompraNoMes } from "./cota";
 import { monthStart } from "./hybrid";
 import { getProvider, ProviderAuthError } from "./providers";
 import { lerLinhaDoMonitor, MONITOR_COLS } from "./linha";
@@ -487,7 +488,7 @@ export async function pilotComparison(
 ): Promise<{ rows: PilotComparisonRow[]; serpUsedThisMonth: number; skipped: string[] }> {
   const supabase = await createSupabaseServerClient();
   const since = new Date(Date.parse(now) - 7 * 86_400_000).toISOString();
-  const [recent, month, monitors, calendario] = await Promise.all([
+  const [recent, month, monitors, calendario, deCompra] = await Promise.all([
     supabase
       .from("price_checks")
       .select(
@@ -508,6 +509,7 @@ export async function pilotComparison(
       .select("requests")
       .eq("user_id", userId)
       .gte("checked_at", monthStart(now)),
+    buscasDeCompraNoMes(supabase, userId, now),
   ]);
   if (recent.error) throw new Error(`Falha ao ler o piloto: ${recent.error.message}`);
   const routeOf = new Map(
@@ -531,7 +533,8 @@ export async function pilotComparison(
   }
   const serpUsedThisMonth =
     (month.data ?? []).reduce((n, r) => n + Number(r.near_requests ?? 0), 0) +
-    (calendario.data ?? []).reduce((n, r) => n + Number(r.requests ?? 0), 0);
+    (calendario.data ?? []).reduce((n, r) => n + Number(r.requests ?? 0), 0) +
+    deCompra;
   return {
     rows: [...by.values()].sort((a, b) => a.route.localeCompare(b.route)),
     serpUsedThisMonth,

@@ -5,6 +5,7 @@ import { registrarFalha } from "@/lib/falhas";
 import { holidaysAround, overridesFromRows, type HolidayEvent } from "@/lib/holidays";
 import { addDays } from "@/lib/holidays/dates";
 import { lugaresDaRotina } from "@/lib/holidays/lugares";
+import { placarDoDomingo } from "@/lib/mentira/repo";
 import type { NotifyEvent } from "@/lib/notify/events";
 import { lerRegraGravada } from "@/lib/prices/linha";
 import {
@@ -164,6 +165,22 @@ async function monitoresDaRotina(admin: SupabaseClient, userId: string) {
   return lidos;
 }
 
+/** Os voos ativos da pessoa. A ida de ontem ainda é a ida desta semana: volta 7 dias. */
+export async function voosDaRotina(client: SupabaseClient, userId: string, now: string) {
+  const { data, error } = await client
+    .from("flights")
+    .select(
+      "id, booking_id, airline, flight_number, origin, destination, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return, bookings!inner(id, status)",
+    )
+    .eq("user_id", userId)
+    .eq("bookings.status", "active")
+    .gte("departs_at", new Date(Date.parse(now) - 7 * DIA_MS).toISOString())
+    .order("departs_at")
+    .limit(LIMITE);
+  if (error) throw new Error(`Falha ao ler os voos da rotina: ${error.message}`);
+  return z.array(vooSchema).parse(data ?? []);
+}
+
 async function resumoDe(
   admin: SupabaseClient,
   p: PerfilDosFeriados & { id: string; timezone: string | null; home_city: string | null },
@@ -183,18 +200,8 @@ async function resumoDe(
   if (saiu.error) throw new Error(`notification_log: ${saiu.error.message}`);
   if (saiu.data?.length) return null;
 
-  const [voos, monitores, ajustes, marcas] = await Promise.all([
-    admin
-      .from("flights")
-      .select(
-        "id, booking_id, airline, flight_number, origin, destination, departs_at, arrives_at, passenger, checkin_done, ignore_missing_leg, ignore_missing_return, bookings!inner(id, status)",
-      )
-      .eq("user_id", p.id)
-      .eq("bookings.status", "active")
-      // A ida de ontem ainda é a ida desta semana.
-      .gte("departs_at", new Date(Date.parse(now) - 7 * DIA_MS).toISOString())
-      .order("departs_at")
-      .limit(LIMITE),
+  const [flights, monitores, ajustes, marcas] = await Promise.all([
+    voosDaRotina(admin, p.id, now),
     monitoresDaRotina(admin, p.id),
     admin
       .from("holiday_overrides")
@@ -204,8 +211,6 @@ async function resumoDe(
   ]);
   if (ajustes.error)
     throw new Error(`Falha ao ler os feriados do resumo: ${ajustes.error.message}`);
-  if (voos.error) throw new Error(`Falha ao ler os voos do resumo: ${voos.error.message}`);
-  const flights = z.array(vooSchema).parse(voos.data ?? []);
   const rotina = rotinaDe(monitores, p.home_city);
   return resumoDeDomingo({
     rotina,
@@ -218,6 +223,7 @@ async function resumoDe(
       overridesFromRows(ajustes.data ?? []),
     ),
     marcas,
+    placar: await placarDoDomingo(admin, p.id, { rotina, domingo: dia, timeZone }),
     now,
     timeZone,
   });
