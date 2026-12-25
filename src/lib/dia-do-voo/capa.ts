@@ -44,6 +44,8 @@ export interface VooDoDia {
   igual: string | null;
   /** O que um e-mail por conferir diz deste voo. */
   mudanca: string | null;
+  /** O que pedir à companhia, quando um e-mail diz que ela cancelou. */
+  ajuda?: string;
   checkin: { feito: boolean; abre: number; fecha: number } | null;
   ceu: { cena: string; luz: string; x: number; y: number };
 }

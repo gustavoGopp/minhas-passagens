@@ -38,7 +38,7 @@ export function CapaDoDia({ capa, f, now }: { capa: Capa; f: FlightRow; now: str
               Detalhes <span aria-hidden>›</span>
             </Link>
           </div>
-          {voo.mudanca ? <PorConferir texto={voo.mudanca} /> : null}
+          {voo.mudanca ? <PorConferir texto={voo.mudanca} ajuda={voo.ajuda} /> : null}
           {capa.diferente.map((d) => (
             <p
               key={d}
@@ -85,15 +85,15 @@ export function CapaDoDia({ capa, f, now }: { capa: Capa; f: FlightRow; now: str
   );
 }
 
-function PorConferir({ texto }: { texto: string }) {
+function PorConferir({ texto, ajuda }: { texto: string; ajuda?: string }) {
   return (
     <Link
-      href={TELA_DE_IMPORTAR}
+      href={ajuda ?? TELA_DE_IMPORTAR}
       className="border-linha-forte bg-superficie mb-2 flex min-h-12 flex-wrap items-center justify-between gap-x-3 rounded-lg border px-3 py-2"
     >
       <Estado tom="confira">{texto}</Estado>{" "}
       <span className="font-placa text-texto-forte font-semibold underline underline-offset-4">
-        Conferir
+        {ajuda ? "Ver ajuda" : "Conferir"}
       </span>
     </Link>
   );

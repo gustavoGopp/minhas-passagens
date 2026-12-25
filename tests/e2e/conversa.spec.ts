@@ -123,6 +123,7 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
     const campo = fale.getByLabel("Fale com o app");
     await microfone.click();
     await ouvir({ frase: "Não viajo na semana do dia 4" });
+    await expect(campo).toHaveValue("Não viajo na semana do dia 4");
     await campo.fill("Não viajo na semana do dia 14");
     await expect(microfone).toHaveAttribute("aria-pressed", "false");
     await ouvir({});

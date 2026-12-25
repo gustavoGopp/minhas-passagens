@@ -9,6 +9,14 @@ import { diaEHora } from "@/lib/prices/detalhe";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { localToUtc, utcToLocal } from "@/lib/trips/time";
 import { mesmasCidades } from "@/lib/prices/resolvidas";
+import {
+  direitoNaMudanca,
+  ehInternacional,
+  telaDaAjuda,
+  textoDoCancelamento,
+  textoDoDireito,
+} from "@/lib/protecao/direitos";
+import { isBus } from "@/lib/trips/airlines";
 import { AVISO_CANCELA_OUTRO_TRECHO, type Candidate, type CandidateDecision } from "./dedupe";
 
 const DIA_MS = 86_400_000;
@@ -25,6 +33,19 @@ export interface MudancaDeVoo {
   emails: string[];
   /** Fim do aviso que sai por e-mail e no celular; sem ele, o da mudança de horário. */
   fecho?: string;
+  /** O que a pessoa pode pedir à companhia (src/lib/protecao/direitos.ts). */
+  direito?: string;
+  /**
+   * O pedido pronto de um voo que mudou. Só no Início: o aviso do celular continua abrindo
+   * Importar, porque o horário novo só vale depois de conferido.
+   */
+  ajuda?: string;
+  /** O que o aviso abre, quando não é Importar do Gmail. */
+  path?: string;
+  /** Quando o aviso perde a utilidade: sai de madrugada só se isto vier antes da manhã. */
+  expira?: string;
+  /** Avisos de sempre que este já diz, e por isso esperam (chaves de `TripAlert`). */
+  cobre?: string[];
 }
 
 const fuso = (f: FlightRow) => airportTimeZone(f.origin) ?? DEFAULT_TZ;
@@ -68,7 +89,50 @@ function trocas(d: CandidateDecision, voos: FlightRow[]): { f: FlightRow; troca:
   return [...horario, ...aeroporto];
 }
 
-function daDecisao(d: CandidateDecision, voos: FlightRow[], agora: number): MudancaDeVoo[] {
+/** O direito que a mudança dá, contado do primeiro e-mail que trouxe o horário novo. */
+function direitoDaTroca(
+  { f, troca }: { f: FlightRow; troca: Trechos },
+  avisos: EmailPendente[],
+): Pick<MudancaDeVoo, "direito" | "ajuda"> {
+  if (isBus(f.airline)) return {};
+  const [origin, destination] = troca.rota.split(" → ");
+  const novo = { origin, destination };
+  const doTrecho = (draft: EmailPendente["draft"]) =>
+    draft.legs.find(
+      (l) =>
+        `${l.origin} → ${l.destination}` === troca.rota &&
+        l.departure_local.slice(0, 16) === troca.depois,
+    );
+  const recebidos = avisos
+    .filter((e) => doTrecho(e.draft))
+    .map((e) => e.receivedAt)
+    .filter((r) => !Number.isNaN(Date.parse(r)))
+    .sort((a, b) => Date.parse(a) - Date.parse(b));
+  if (!recebidos.length) return {};
+  const chega = avisos.map((e) => doTrecho(e.draft)?.arrival_local).find(Boolean);
+  const saiDepois = localToUtc(troca.depois, airportTimeZone(origin) ?? DEFAULT_TZ);
+  const internacional = ehInternacional(novo);
+  const direito = direitoNaMudanca({
+    saiAntes: f.departs_at,
+    saiDepois,
+    chegaAntes: f.arrives_at,
+    chegaDepois: chega ? localToUtc(chega, airportTimeZone(destination) ?? DEFAULT_TZ) : null,
+    avisadoEm: recebidos[0],
+    internacional,
+  });
+  if (!direito) return {};
+  return {
+    direito: textoDoDireito(direito, internacional),
+    ajuda: telaDaAjuda(f, { tipo: "mudou", para: saiDepois }),
+  };
+}
+
+function daDecisao(
+  d: CandidateDecision,
+  voos: FlightRow[],
+  avisos: EmailPendente[],
+  agora: number,
+): MudancaDeVoo[] {
   const emails = d.junta?.de ?? [d.id];
   const trocados = trocas(d, voos);
   const mudou = trocados.flatMap(({ f, troca }): MudancaDeVoo[] => {
@@ -83,6 +147,7 @@ function daDecisao(d: CandidateDecision, voos: FlightRow[], agora: number): Muda
         texto: `Antes: ${emPalavras(troca.antes)}${de}. Depois: ${emPalavras(troca.depois)}${para}.`,
         urgente: saiEm24h(partidas, agora),
         emails,
+        ...direitoDaTroca({ f, troca }, avisos),
       },
     ];
   });
@@ -122,6 +187,10 @@ function daDecisao(d: CandidateDecision, voos: FlightRow[], agora: number): Muda
       texto: `Um e-mail fala do cancelamento de: ${pelaFrente
         .map((f) => emPalavras(utcToLocal(f.departs_at, fuso(f))))
         .join("; ")}.`,
+      direito: textoDoCancelamento(pelaFrente[0], new Date(agora).toISOString()),
+      ...(isBus(pelaFrente[0].airline)
+        ? {}
+        : { path: telaDaAjuda(pelaFrente[0], { tipo: "cancelado" }) }),
       urgente: saiEm24h(
         pelaFrente.map((f) => Date.parse(f.departs_at)),
         agora,
@@ -188,7 +257,7 @@ export function mudancasDeVoo(input: {
     const voos = input.flights
       .filter((f) => f.booking_id === d.bookingId)
       .sort((a, b) => a.departs_at.localeCompare(b.departs_at));
-    return daDecisao(d, voos, Date.parse(input.now));
+    return daDecisao(d, voos, emails, Date.parse(input.now));
   });
 }
 
@@ -229,7 +298,7 @@ export function mudancaDoVoo(
   if (
     partes.some(([tipo, ...ids]) => tipo === "voo-cancelado" && ids.some((i) => cancelados.has(i)))
   )
-    return "Este voo pode ter sido cancelado.";
+    return TALVEZ_CANCELADO;
   if (partes.some(([tipo, id]) => tipo === "voo-mudou" && mudaram.has(id)))
     return "Este horário pode ter mudado.";
   if (partes.some(([tipo, id]) => tipo === "cancelamento-a-conferir" && id === voo.booking_id))
@@ -237,12 +306,23 @@ export function mudancaDoVoo(
   return null;
 }
 
+export const TALVEZ_CANCELADO = "Este voo pode ter sido cancelado.";
+
 export function eventoDaMudanca(m: MudancaDeVoo): NotifyEvent {
   return {
     key: m.key,
     title: m.titulo,
-    body: `${m.texto} ${m.fecho ?? "Confira o e-mail e confirme no app: até lá, o app segue com o horário antigo."}`,
-    path: TELA_DE_IMPORTAR,
+    body: [
+      m.texto,
+      m.direito,
+      m.fecho ?? "Confira o e-mail e confirme no app: até lá, o app segue com o horário antigo.",
+      m.ajuda && "O pedido pronto está no Início.",
+    ]
+      .filter(Boolean)
+      .join(" "),
+    path: m.path ?? TELA_DE_IMPORTAR,
     urgent: m.urgente,
+    ...(m.expira ? { expira: m.expira } : {}),
+    ...(m.cobre?.length ? { cobre: m.cobre } : {}),
   };
 }

@@ -34,6 +34,16 @@ O workflow **Supabase — migrações e publicação** publica o app depois da C
 
 O vigia diário manda o resumo das falhas do servidor das últimas 24 horas. Se for algo que você nota no app, abra uma sessão e cole o e-mail. A sessão investiga com o diagnóstico do banco, que só lê.
 
+## O GitHub avisou que o "Vigia" falhou
+
+O workflow **Vigia** confere todo dia, às 7h23, se o site, o banco e o agendador respondem. Ele roda fora do app, então avisa mesmo quando tudo cai junto.
+
+1. Abra o app. Se ele abrir e mostrar suas passagens, foi passageiro: no GitHub, em Actions → Vigia, clique em "Run workflow" para conferir de novo.
+2. Se não abrir, entre em supabase.com/dashboard. Projeto pausado: clique em "Restore project" e espere alguns minutos.
+3. Se nada disso resolver, abra uma sessão e cole o texto do erro.
+
+O GitHub desliga este aviso quando o repositório fica 60 dias sem mudança, e avisa por e-mail. Para religar: Actions → Vigia → "Enable workflow".
+
 ## Suspeita de vazamento (alguém viu o que não devia)
 
 1. Na Vercel, troque `SUPABASE_SERVICE_ROLE_KEY` e `CRON_SECRET` (gere novas no Supabase e com `openssl rand -base64 32`) e publique de novo.

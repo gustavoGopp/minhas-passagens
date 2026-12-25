@@ -25,6 +25,7 @@ import {
   scanQueries,
 } from "./gmail";
 import { gmailProfile, OAuthError, refreshAccessToken } from "./google-oauth";
+import { conferenciaDevida, idsRecentes } from "./conferencia";
 import { lerVouchers } from "./voucher";
 import { bodyDecision, corpoFalaDoVoo, classify, headerDecision, senderDomain } from "./prefilter";
 
@@ -634,6 +635,9 @@ export async function advanceRunningScans(
   return { advanced };
 }
 
+/** A conferência da noite só começa cada página se sobrar isto para a leitura de sempre. */
+const FOLGA_DA_LEITURA_MS = 5_000;
+
 /** Intervalo da sincronização contínua. */
 export const SYNC_EVERY_MINUTES = 30;
 
@@ -654,10 +658,10 @@ export async function syncAccounts(
   const cutoff = new Date(Date.parse(now) - SYNC_EVERY_MINUTES * 60_000).toISOString();
   const { data, error } = await admin
     .from("mail_accounts")
-    .select("user_id, history_id, last_sync_at")
+    .select("user_id, history_id, last_sync_at, conferida_em")
     .eq("status", "active")
     .eq("auto_sync", true)
-    .order("last_sync_at", { ascending: true })
+    .order("last_sync_at", { ascending: true, nullsFirst: true })
     .limit(5);
   if (error) throw new Error(`mail_accounts: ${error.message}`);
   let synced = 0;
@@ -673,6 +677,22 @@ export async function syncAccounts(
     try {
       const token = await accessToken(admin, userId, f);
       const ids = new Set<string>();
+      // Antes do histórico: o que chegar durante a conferência vem nele, e não conta como esquecido.
+      const ultimaConferencia = acc.conferida_em as string | null;
+      const devida =
+        conferenciaDevida(ultimaConferencia, now) ||
+        (await buscaCompletaFalhouDepois(admin, userId, ultimaConferencia));
+      const conferidos = devida
+        ? await idsRecentes(
+            token,
+            f,
+            undefined,
+            () => clock() >= deadline - FOLGA_DA_LEITURA_MS,
+          ).catch(async (e) => {
+            await registrarFalha("agendador:conferencia-da-noite", e);
+            return null;
+          })
+        : null;
       let historyId = (acc.history_id as string | null) ?? null;
       try {
         if (!historyId) throw new GmailError(404, "sem history_id");
@@ -688,9 +708,19 @@ export async function syncAccounts(
         if (!(e instanceof GmailError) || e.status !== 404) throw e;
         // O marcador novo é lido antes da busca: o que chegar durante ela vem na próxima.
         historyId = (await gmailProfile(token, f)).historyId || null;
-        for (const q of recentQueries()) {
-          (await listMessageIds(token, q, null, f)).ids.forEach((id) => ids.add(id));
-        }
+        (await idsRecentes(token, f, 30, () => clock() >= deadline)).forEach((id) => ids.add(id));
+      }
+      const esquecidos = await unseen(
+        admin,
+        userId,
+        (conferidos ?? []).filter((id) => !ids.has(id)),
+      );
+      if (esquecidos.length) {
+        esquecidos.forEach((id) => ids.add(id));
+        await registrarFalha(
+          "agendador:conferencia-da-noite",
+          `${esquecidos.length} e-mail(s) tinham ficado sem leitura e entraram na fila`,
+        );
       }
       // Só o que ainda não foi visto (varreduras anteriores) entra na fila.
       const fresh = await unseen(admin, userId, [...ids]);
@@ -710,11 +740,14 @@ export async function syncAccounts(
         found += fresh.length;
       }
       found += await retomarParadas(admin, userId, now);
+      if (conferidos) found += await soltarPresos(admin, userId, conferidos);
       exigir(
         await admin
           .from("mail_accounts")
           .update({
             last_sync_at: now,
+            last_sync_ok_at: now,
+            ...(conferidos ? { conferida_em: now } : {}),
             ...(historyId ? { history_id: historyId } : {}),
             last_error: null,
           })
@@ -776,6 +809,79 @@ async function retomarParadas(admin: SupabaseClient, userId: string, now: string
   exigir(await (fora.size ? muda.not("scan_id", "in", deFora) : muda), "mail_messages");
   await mudarEtapa(admin, destino, "processing", { status: "filtering" });
   return count;
+}
+
+/**
+ * A busca completa leva junto a fila da leitura automática. Se falha, a conferência não
+ * espera a madrugada: os e-mails recentes ficariam presos com o app dizendo que leu tudo.
+ */
+async function buscaCompletaFalhouDepois(
+  admin: SupabaseClient,
+  userId: string,
+  ultima: string | null,
+): Promise<boolean> {
+  if (!ultima) return false;
+  const { data, error } = await admin
+    .from("mail_scans")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("kind", "full")
+    .eq("status", "error")
+    .gt("updated_at", ultima)
+    .limit(1);
+  if (error) throw new Error(`mail_scans: ${error.message}`);
+  return Boolean(data?.length);
+}
+
+/**
+ * E-mails da última semana que ficaram na fila de uma busca completa parada, ou de uma
+ * leitura cancelada, voltam para a leitura automática, que os leria de qualquer jeito. Os
+ * antigos ficam: a busca completa só anda com o custo confirmado. A leitura automática que
+ * parou com erro é de `retomarParadas`, que espera antes de tentar de novo.
+ */
+async function soltarPresos(
+  admin: SupabaseClient,
+  userId: string,
+  recentes: string[],
+): Promise<number> {
+  const { data, error } = await admin
+    .from("mail_scans")
+    .select("id, kind, status")
+    .eq("user_id", userId)
+    .in("status", ["error", "cancelled"]);
+  if (error) throw new Error(`mail_scans: ${error.message}`);
+  const paradas = (data ?? [])
+    .filter((s) => s.kind === "full" || s.status === "cancelled")
+    .map((s) => s.id as string);
+  if (!paradas.length) return 0;
+  const presos: string[] = [];
+  for (let i = 0; i < recentes.length; i += 200) {
+    const r = await admin
+      .from("mail_messages")
+      .select("id")
+      .eq("user_id", userId)
+      .in("status", NA_FILA)
+      .in("scan_id", paradas)
+      .in("provider_message_id", recentes.slice(i, i + 200));
+    if (r.error) throw new Error(`mail_messages: ${r.error.message}`);
+    presos.push(...(r.data ?? []).map((m) => m.id as string));
+  }
+  if (!presos.length) return 0;
+  const atual = await latestScan(admin, userId);
+  const andando = atual && ACTIVE_STATUSES.includes(atual.status) ? atual : null;
+  if (andando && andando.kind !== "sync") return 0;
+  const destino = andando?.id ?? (await novaSincronizacao(admin, userId));
+  for (let i = 0; i < presos.length; i += 200)
+    exigir(
+      await admin
+        .from("mail_messages")
+        .update({ scan_id: destino })
+        .eq("user_id", userId)
+        .in("id", presos.slice(i, i + 200)),
+      "mail_messages",
+    );
+  await mudarEtapa(admin, destino, "processing", { status: "filtering" });
+  return presos.length;
 }
 
 /**

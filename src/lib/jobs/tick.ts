@@ -8,7 +8,7 @@ import { listDecryptedKeys } from "@/lib/integrations/repo";
 import { gmailHealth } from "@/lib/mail/accounts";
 import { advanceRunningScans, syncAccounts } from "@/lib/mail/scan";
 import { avisosDoGmail } from "@/lib/mail/mudancas-repo";
-import { gmailExpiredEvent } from "@/lib/mail/status";
+import { gmailExpirado } from "@/lib/mail/status";
 import { getConfig, setConfig } from "@/lib/notify/config";
 import {
   alertasCobertos,
@@ -17,7 +17,7 @@ import {
   type Outcome,
 } from "@/lib/notify/delivery";
 import { loadChannelConfig, type Recipient } from "@/lib/notify/dispatch";
-import { dueEvents, isQuietHours, type NotifyEvent } from "@/lib/notify/events";
+import { dueEvents, isQuietHours, prontosParaEnviar, type NotifyEvent } from "@/lib/notify/events";
 import { holidayEvents, type HolidayMonitor } from "@/lib/notify/holiday-events";
 import { enviarUmaVez } from "@/lib/notify/registro";
 import {
@@ -31,6 +31,7 @@ import {
 import { rodarCompraDeMentira } from "@/lib/mentira/motor";
 import { avisosDoGoogleParado } from "@/lib/prices/google-situacao";
 import { lerRegraGravada } from "@/lib/prices/linha";
+import { guardarPrecosDoDia } from "@/lib/prices/precos-do-dia";
 import { vencidos } from "@/lib/prices/vencidos";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { rotinaDe } from "@/lib/semanas/semanas";
@@ -224,11 +225,11 @@ export async function runTick(
         // Feriados nunca derrubam os demais avisos.
         await registrarFalha("agendador:feriados", e);
       }
-      const expiredMail = expiredMailBy.get(userId);
-      if (expiredMail) events.push(gmailExpiredEvent(expiredMail, now));
+      events.push(...gmailExpirado(expiredMailBy.get(userId), now));
       events.push(...extrasDe(userId));
       if (!events.length) continue;
-      const r = await deliverNew(admin, userId, events, quietFor(p), recipientFor(p), cfg, now);
+      const prontos = prontosParaEnviar(events, now, tz, p.quiet_hours_end);
+      const r = await deliverNew(admin, userId, prontos, quietFor(p), recipientFor(p), cfg, now);
       sent += r.sent;
       deferred += r.deferred;
       failed += r.failed;
@@ -433,6 +434,9 @@ async function dailyRetention(
     if (!dailyDue(retention_last_run, now)) return null;
     await setConfig({ retention_last_run: now.slice(0, 10) });
     const cut = retentionCutoffs(now);
+    // Antes de apagar as observações velhas. Falha aqui não segura a limpeza: o resumo do
+    // que tem 180 dias já foi feito há muito tempo.
+    await guardarPrecosDoDia(admin, now).catch(falhou("agendador:precos-do-dia"));
     const obs = await admin
       .from("price_observations")
       .delete({ count: "exact" })

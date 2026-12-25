@@ -23,12 +23,16 @@ export type MonitorDaConversa = Pick<
 /** Semanas da rotina que a conversa alcança. */
 export const SEMANAS_DA_CONVERSA = 16;
 const MAX_VIAGENS = 40;
+/** Até quando depois da saída ainda faz sentido dizer "cancelaram meu voo". */
+const RECENTE_MS = 12 * 3_600_000;
 
 export interface Contexto {
   now: string;
   hoje: string;
   /** Trechos ativos pela frente, em ordem: v1, v2… */
   viagens: FlightRow[];
+  /** Trechos ativos que saíram há pouco e não estão em `viagens`; não vão para a IA. */
+  recentes: FlightRow[];
   passagens: Map<string, BookingRow>;
   /** Passagens com algum trecho que já partiu. */
   comTrechoUsado: Set<string>;
@@ -51,12 +55,21 @@ export function montarContexto(p: {
   meses: MonthLine[];
 }): Contexto {
   const passagens = new Map(p.bookings.map((b) => [b.id, b]));
+  const agora = Date.parse(p.now);
+  const viagens = upcomingFlights(p.flights, passagens, p.now);
   const passou = p.flights.filter((f) => Date.parse(f.departs_at) < Date.parse(p.now));
   return {
     now: p.now,
     comTrechoUsado: new Set(passou.map((f) => f.booking_id)),
     hoje: utcToLocal(p.now, p.timeZone).slice(0, 10),
-    viagens: upcomingFlights(p.flights, passagens, p.now).slice(0, MAX_VIAGENS),
+    viagens: viagens.slice(0, MAX_VIAGENS),
+    recentes: p.flights.filter(
+      (f) =>
+        passagens.get(f.booking_id)?.status === "active" &&
+        !viagens.includes(f) &&
+        Date.parse(f.departs_at) <= agora &&
+        agora - Date.parse(f.departs_at) < RECENTE_MS,
+    ),
     passagens,
     semanas: p.semanas,
     rotina: p.rotina,

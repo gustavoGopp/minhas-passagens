@@ -5,10 +5,10 @@
  * check-in valem na hora; compra, cancelamento e preço-alvo esperam a confirmação.
  * Lógica pura.
  */
-import { addDays, weekday } from "@/lib/holidays/dates";
+import { addDays } from "@/lib/holidays/dates";
 import { nearThreshold } from "@/lib/prices/alerts";
 import { reaisCurtos } from "@/lib/prices/lista";
-import { cidadeDe, mesmasCidades } from "@/lib/prices/resolvidas";
+import { cidadeDe } from "@/lib/prices/resolvidas";
 import { describeRule } from "@/lib/prices/rule";
 import type { TrechoDaSemana } from "@/lib/semanas/sem-viagem";
 import type { Perna, Semana } from "@/lib/semanas/semanas";
@@ -27,13 +27,11 @@ import { formatBRL, formatMoney } from "@/lib/trips/summary";
 import { otherCurrencyTotals } from "@/lib/trips/reports";
 import { formatInZone, localDateTimeProblem } from "@/lib/trips/time";
 import { campo, nota, quando, rota, viagem, type Bloco } from "./blocos";
-import { doCodigo, partidaLocal, type Contexto } from "./contexto";
+import { doCodigo, type Contexto } from "./contexto";
 import {
-  combinaComAHora,
   combinaComODia,
   combinaComODiaDaSemana,
   diasDesdeACompra,
-  companhiasDitas,
   falaDeCompanhia,
   falaDeIntervalo,
   falaDeOutraMoeda,
@@ -47,6 +45,8 @@ import {
   disseAlgo,
   type Dito,
 } from "./datas-da-frase";
+import { cancelouQuem, companhiaMudou } from "./companhia";
+import { apontadas, combina } from "./qual-viagem";
 import type { Entendido } from "./schema";
 
 export interface Link {
@@ -87,6 +87,7 @@ const TELAS: Record<Exclude<Entendido["tela"], "nenhuma">, Link> = {
   creditos: { href: "/app/creditos", nome: "Créditos" },
   passagens: { href: "/app/passagens", nome: "Passagens" },
 };
+const QUEM_CANCELOU = "Foi você que cancelou ou foi a companhia?";
 const NAO_ENTENDI = "Não entendi. Pode dizer de outro jeito?";
 /** Teto de um valor em reais: acima disso, quase sempre é erro de leitura. */
 const MAX_REAIS = 100_000;
@@ -104,10 +105,16 @@ export function antesQueVale(
   acao: Entendido["acao"],
 ): string {
   if (!antes) return "";
+  if (mesmoAssunto(antes.acao, acao)) return antes.frase;
   const naHora = ["nao_viajo", "vou_viajar", "checkin_feito"].includes(acao);
   const semPedido = ["perguntar", "nao_entendi"].includes(antes.acao);
-  return antes.acao === acao || (semPedido && !naHora) ? antes.frase : "";
+  return semPedido && !naHora ? antes.frase : "";
 }
+
+/** "Foi você ou foi a companhia?" troca a ação sem trocar de assunto. */
+const DO_VOO_PERDIDO = ["cancelei", "cancelaram_voo", "voo_atrasou"];
+export const mesmoAssunto = (a: string, b: string) =>
+  a === b || (DO_VOO_PERDIDO.includes(a) && DO_VOO_PERDIDO.includes(b));
 
 export function decidir(
   frase: string,
@@ -132,7 +139,15 @@ export function decidir(
     case "comprei":
       return compra(tudo, dito, e, c);
     case "cancelei":
-      return cancelamento(tudo, dito, e, c);
+      // "Meu voo foi cancelado" não é "cancelei": na dúvida, pergunta quem foi.
+      return ["companhia", "os dois"].includes(cancelouQuem(frase) ?? "")
+        ? pergunta(QUEM_CANCELOU)
+        : cancelamento(tudo, dito, e, c);
+    case "cancelaram_voo":
+      if (["pessoa", "os dois"].includes(cancelouQuem(frase) ?? "")) return pergunta(QUEM_CANCELOU);
+      return companhiaMudou(frase, antes, e, c);
+    case "voo_atrasou":
+      return companhiaMudou(frase, antes, e, c);
     case "preco_alvo":
       return alvo(frase, e, c);
     case "fora_do_alcance":
@@ -255,39 +270,6 @@ function semana(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
     blocos: [...blocos, nota("Não cobro nem aviso preço.")],
   };
 }
-
-/** Os trechos apontados pela IA, sem repetição; código que não existe é ignorado. */
-const apontadas = (e: Entendido, c: Contexto) => [
-  ...new Set(e.viagens.flatMap((v) => doCodigo("v", v, c.viagens) ?? [])),
-];
-const diaDa = (f: FlightRow) => partidaLocal(f).slice(0, 10);
-const sentidoDe = (f: FlightRow, c: Contexto) =>
-  c.rotina?.ida && mesmasCidades(c.rotina.ida, f)
-    ? "ida"
-    : c.rotina?.volta && mesmasCidades(c.rotina.volta, f)
-      ? "volta"
-      : null;
-/** O trecho combina com o dia, a hora, o sentido e a companhia que a pessoa disse? */
-function combina(frase: string, d: Dito, f: FlightRow, c: Contexto) {
-  const dia = diaDa(f);
-  const sentido = sentidoDe(f, c);
-  const companhias = companhiasDitas(frase);
-  // "O voo da semana do dia 14" é qualquer um daquela semana.
-  const daSemana = /semana/i.test(frase) && d.datas.length > 0;
-  const diasDe = (v: FlightRow) => (daSemana ? semanaDoDia(diaDa(v)) : [diaDa(v)]);
-  return (
-    combinaComODia(d, diasDe(f), c.viagens.map(diasDe), "algum") &&
-    (!companhias.length || companhias.includes(f.airline)) &&
-    combinaComODiaDaSemana(d, [dia]) &&
-    combinaComAHora(d, partidaLocal(f)) &&
-    (!d.sentido || !sentido || d.sentido === sentido) &&
-    (d.semana === null || naSemana(f, addDays(c.hoje, 7 * d.semana)))
-  );
-}
-const semanaDoDia = (dia: string) =>
-  Array.from({ length: 7 }, (_, i) => addDays(domingoDe(dia), i));
-const domingoDe = (dia: string) => addDays(dia, -weekday(dia));
-const naSemana = (f: FlightRow, dia: string) => domingoDe(diaDa(f)) === domingoDe(dia);
 
 /** Quantas viagens cabem na resposta. */
 const MAX_LINHAS = 12;

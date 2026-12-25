@@ -15,6 +15,8 @@ export const entendidoSchema = z.object({
     "checkin_feito",
     "comprei",
     "cancelei",
+    "cancelaram_voo",
+    "voo_atrasou",
     "preco_alvo",
     "perguntar",
     "fora_do_alcance",

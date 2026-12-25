@@ -81,6 +81,21 @@ export function staleTickEmail(lastTick: string | null, nowIso: string, appUrl: 
   };
 }
 
+/** Texto do e-mail quando o banco não responde ao vigia (sem dado pessoal). */
+export function bancoForaEmail() {
+  return {
+    subject: "Minhas Passagens: o banco não responde",
+    text: [
+      "O vigia diário não conseguiu falar com o banco de dados. Enquanto isso, o app não abre e nenhum aviso sai.",
+      "",
+      "O que fazer:",
+      "1. Abra o app. Se ele abrir normal, foi passageiro.",
+      "2. Se não abrir, entre em https://supabase.com/dashboard e veja se o projeto está pausado. Se estiver, clique em “Restore project”.",
+      "3. Se não estiver pausado, abra uma sessão do Claude Code e cole este e-mail.",
+    ].join("\n"),
+  };
+}
+
 /** Backup semanal: sem cópia nova por mais do que isto, o dono é avisado. */
 export const BACKUP_MAX_DAYS = 8;
 export const BACKUP_ARTIFACT = "supabase-backup";

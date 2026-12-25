@@ -220,12 +220,21 @@ function avisosDeVolta(flights: FlightRow[], now: number, homeCity?: string | nu
   });
 }
 
-/** Data a conferir: voo antes da data da compra (ano lido errado na importação, por exemplo). */
-function avisosDeData(flights: FlightRow[], bookings: Reservas): TripAlert[] {
+/** Voo já feito, com a compra até tantos dias depois dele: não há o que conferir. */
+const DIAS_SEM_PERGUNTA = 180;
+
+/**
+ * Data a conferir: voo antes da data da compra (ano lido errado na importação, por exemplo).
+ * Voo já feito só entra com mais de 180 dias de diferença: aí o ano pode estar errado e a
+ * viagem ainda está por vir (regra aprovada pelo dono em 24/12).
+ */
+function avisosDeData(flights: FlightRow[], bookings: Reservas, now: number): TripAlert[] {
   return flights.flatMap((f): TripAlert[] => {
     const b = bookings.get(f.booking_id);
     const day = localDay(f);
     if (!b?.purchased_on || day >= b.purchased_on) return [];
+    const dias = Math.round((Date.parse(b.purchased_on) - Date.parse(day)) / (24 * HOUR));
+    if (arrival(f) < now && dias <= DIAS_SEM_PERGUNTA) return [];
     return [
       {
         key: `checkdate:${f.id}:${f.departs_at}:${b.purchased_on}`,
@@ -330,7 +339,7 @@ export function computeAlerts(input: {
     ...avisosDeCheckin(flights, input.now),
     ...avisosDePares(trechos, now),
     ...avisosDeVolta(trechos, now, input.homeCity),
-    ...avisosDeData(flights, bookings),
+    ...avisosDeData(flights, bookings, now),
     ...avisosDeRepetida(flights, bookings, now),
     ...avisosDeCredito(input.credits ?? [], input.now),
   ];
