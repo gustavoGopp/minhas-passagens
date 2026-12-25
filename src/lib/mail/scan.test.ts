@@ -16,7 +16,8 @@ const registrarFalha = vi.fn();
 vi.mock("@/lib/falhas", () => ({ registrarFalha: (...a: unknown[]) => registrarFalha(...a) }));
 
 const { AVISO_EMAIL_CORTADO } = await import("@/lib/extract/extract");
-const { advanceRunningScans, advanceScan, startScan, syncAccounts } = await import("./scan");
+const { advanceRunningScans, advanceScan, startScan } = await import("./scan");
+const { syncAccounts } = await import("./sincronizacao");
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64url");
 const META: Record<string, { from: string; subject: string; unsub?: boolean }> = {

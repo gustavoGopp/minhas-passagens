@@ -1,7 +1,7 @@
 import { airportTimeZone, findAirport } from "@/lib/airports";
 import { DURACAO_DO_ONIBUS_MIN, isBus } from "./airlines";
 import { checkinState } from "./checkin";
-import type { BookingRow, FlightRow } from "./draft";
+import { todayInBrazil, type BookingRow, type FlightRow } from "./draft";
 import { emUso } from "./sem-uso";
 import { utcToLocal } from "./time";
 
@@ -345,9 +345,9 @@ function avisosDeCredito(credits: CreditRow[], nowIso: string): TripAlert[] {
   return credits.flatMap((c): TripAlert[] => {
     if (c.kind !== "credit" || !c.expires_on || (c.remaining_cents ?? c.amount_cents) <= 0)
       return [];
-    // Dias de calendário entre hoje e a validade.
+    // Dias de calendário entre hoje (em Brasília) e a validade.
     const days = Math.round(
-      (Date.parse(c.expires_on) - Date.parse(nowIso.slice(0, 10))) / (24 * HOUR),
+      (Date.parse(c.expires_on) - Date.parse(todayInBrazil(nowIso))) / (24 * HOUR),
     );
     if (days < 0 || days > 30) return [];
     return [

@@ -22,7 +22,7 @@ import { cidadeCurta } from "@/lib/dia-do-voo/janela";
 import { airlineName, isBus } from "@/lib/trips/airlines";
 import { listCreditUses, listCredits } from "@/lib/trips/credits-repo";
 import { creditosParaUsar, valorSugerido } from "@/lib/trips/uso-de-credito";
-import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
+import { DEFAULT_TZ, todayInBrazil, type FlightRow } from "@/lib/trips/draft";
 import {
   chegada,
   compradaEm,
@@ -211,7 +211,7 @@ async function Passagem({ params }: { params: Params }) {
 
       <PagoComCredito
         bookingId={b.id}
-        opcoes={creditosParaUsar(todos, b, utcToLocal(now, DEFAULT_TZ).slice(0, 10)).map((c) => ({
+        opcoes={creditosParaUsar(todos, b, todayInBrazil(now)).map((c) => ({
           id: c.id,
           nome: `${c.provider ?? "Sem fornecedor"} · saldo ${formatBRL(c.remaining_cents ?? c.amount_cents)}`,
           sugerido: (valorSugerido(b, c, usosTodos) / 100).toFixed(2).replace(".", ","),
@@ -229,7 +229,7 @@ async function Passagem({ params }: { params: Params }) {
         <SectionTitle id="creditos">Reembolsos e créditos desta passagem</SectionTitle>
         <CreditList
           credits={todos.filter((c) => c.booking_id === id)}
-          today={now.slice(0, 10)}
+          today={todayInBrazil(now)}
           usos={usosTodos}
           showBookingLink={false}
         />

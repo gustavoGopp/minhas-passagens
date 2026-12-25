@@ -158,6 +158,16 @@ describe("voo mudado por e-mail", () => {
     expect(Date.parse(data!.departs_at)).toBe(Date.parse("2027-03-18T22:00:00Z"));
   });
 
+  it("“não vou usar”: o agendador não lembra do check-in", async () => {
+    const [p, q] = [await pessoa(), await pessoa()];
+    const parado = await voo(p.id, "TESTE1", "SDU>CGH", "2027-03-09T12:00:00Z");
+    await admin().from("flights").update({ sem_uso: "nao_viajo" }).eq("id", parado);
+    await voo(q.id, "TESTE1", "SDU>CGH", "2027-03-09T12:00:00Z");
+    await ciclo(DE_MANHA);
+    expect(p.recebidos("Check-in")).toEqual([]);
+    expect(q.recebidos("Check-in")).toHaveLength(1);
+  });
+
   it("de madrugada, só o voo que sai nas próximas 24 horas", async () => {
     const p = await pessoa();
     await voo(p.id, "TESTE2", "SDU>CGH", "2027-03-08T21:00:00Z");

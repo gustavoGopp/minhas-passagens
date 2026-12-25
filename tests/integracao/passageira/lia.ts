@@ -10,6 +10,7 @@
 // (e não como o app faz por dentro), visto falhar no código da época.
 import { vi } from "vitest";
 import type { Extraction } from "@/lib/extract/schema";
+import { ambiente } from "../../banco/apoio";
 import { admin, instalarRedeFalsa, json, novaPessoa, rede, type PessoaTeste } from "../apoio";
 
 const CELULAR = 5151;
@@ -36,6 +37,8 @@ interface Dia {
   emails: Email[];
   /** Entre estas horas o Gmail recusa pedidos com 403: todos, ou só os de abrir o conteúdo. */
   gmailRecusa?: { de: string; ate: string; oQue: "tudo" | "conteudo" }[];
+  /** Entre estas horas o banco não responde a ninguém: nem ao app, nem ao vigia. */
+  bancoFora?: { de: string; ate: string };
 }
 
 const instante = (hora: string) => Date.parse(`${hora}:00-03:00`);
@@ -96,6 +99,18 @@ function gmailDeMentira({ emails, gmailRecusa: recusas = [] }: Dia) {
   };
 }
 
+/** Põe a queda do banco na frente da rede de mentira: o Supabase local para de responder. */
+function derrubarOBanco(fora: (agora: number) => boolean) {
+  const rede = globalThis.fetch;
+  const banco = new URL(ambiente.apiUrl).host;
+  vi.stubGlobal("fetch", async (entrada: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(entrada instanceof Request ? entrada.url : String(entrada));
+    // 540 é o que o Supabase responde pelo projeto pausado.
+    if (url.host === banco && fora(Date.now())) return json({ message: "Project paused" }, 540);
+    return rede(entrada, init);
+  });
+}
+
 /** Um e-mail de companhia ou agência com um voo, e o que a IA de mentira lê nele. */
 export function emailComVoo(c: {
   id: string;
@@ -153,7 +168,11 @@ export async function comecarODia(dia: Dia) {
     "oauth2.googleapis.com": () => json({ access_token: "acesso-ficticio", expires_in: 3600 }),
     "gmail.googleapis.com": gmailDeMentira(dia),
     "api.telegram.org": () => json({ ok: true, result: { message_id: 1 } }),
+    "api.resend.com": () => json({ id: "email-ficticio" }),
   });
+  const fora = (agora: number) =>
+    !!dia.bancoFora && agora >= instante(dia.bancoFora.de) && agora < instante(dia.bancoFora.ate);
+  if (dia.bancoFora) derrubarOBanco(fora);
   const db = admin();
   const certo = async (r: PromiseLike<{ error: { message: string } | null }>) => {
     const { error } = await r;
@@ -221,8 +240,49 @@ export async function comecarODia(dia: Dia) {
     async viverAte(hora: string) {
       while (Date.now() < instante(hora)) {
         vi.setSystemTime(Math.min(Date.now() + PASSO_MS, instante(hora)));
-        await runTick({ now: new Date().toISOString(), recordTick: false });
+        const ciclo = runTick({ now: new Date().toISOString(), recordTick: false });
+        // Com o banco fora o ciclo falha, e o próximo tenta de novo. Fora dessa hora, é defeito.
+        await (fora(Date.now()) ? ciclo.catch(() => undefined) : ciclo);
       }
+    },
+    /** O vigia diário passa agora, como a Vercel o chama. Só ele escreve para o e-mail do dono. */
+    async vigiaPassa() {
+      const { GET } = await import("@/app/api/jobs/watchdog/route");
+      const pedido = new Request("http://127.0.0.1/api/jobs/watchdog", {
+        headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+      });
+      const { status } = await GET(pedido as Parameters<typeof GET>[0]);
+      return status;
+    },
+    /** Assuntos dos e-mails que o vigia mandou, e para quem. */
+    alertasPorEmail: () =>
+      rede
+        .para("api.resend.com")
+        .map((c) => JSON.parse(c.corpo) as { to: string[]; subject: string })
+        .map((e) => `${e.to.join()}: ${e.subject}`),
+    /** Mora no Rio e vai a São Paulo toda semana: um monitor para cada sentido. */
+    async temRotina() {
+      const { PONTE_AEREA } = await import("@/lib/prices/rule");
+      await certo(
+        db.from("profiles").update({ home_city: "Rio de Janeiro", uf: "RJ" }).eq("id", pessoa.id),
+      );
+      for (const sentido of [PONTE_AEREA.rioSp, PONTE_AEREA.spRio])
+        await certo(
+          db.from("price_monitors").insert({
+            user_id: pessoa.id,
+            kind: "weekly",
+            origin: sentido.origin,
+            destination: sentido.destination,
+            rule: sentido.rule,
+            target_cents: 25000,
+            // Os preços não entram na história: nenhuma checagem até lá.
+            next_check_at: "2099-01-01T00:00:00Z",
+          }),
+        );
+    },
+    /** Ela toca em "Não viajo": o que o botão grava (a ação em si é de nao-viajo.test.ts). */
+    async naoViaja(de: string, para: string, dia: string) {
+      await certo(db.from("trechos_sem_viagem").insert({ user_id: pessoa.id, de, para, dia }));
     },
     /** Códigos das passagens que esperam por ela em Importar. */
     emImportar: async () =>

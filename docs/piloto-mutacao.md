@@ -37,3 +37,16 @@ Sobreviventes que mudariam o que o dono vê e ficaram para uma issue: período d
 Equivalentes ou sem efeito visível (não contam): as três comparações de `isRealDate` (uma cobre as outras), ordem alfabética de estados e cidades, texto de nota e de erro, `slug` dos nomes, âncoras de expressão que o passo seguinte já recusa, e a Páscoa em anos de 1900 a 1999.
 
 Custo: o Stryker trouxe 4 avisos de gravidade moderada em dependências de desenvolvimento (de 7 para 11). Não vão para o app.
+
+## Reforço de 25/12/2026 (issues 64 e 127)
+
+O alcance passou a incluir alertas (`rules.ts`), gastos (`reports.ts`), check-in (`checkin.ts`) e, na importação, passagens repetidas (`dedupe.ts`) e o filtro de e-mails (`prefilter.ts`).
+
+| Rodada                 | Tempo | Defeitos plantados | Pegos | Nota  |
+| ---------------------- | ----- | ------------------ | ----- | ----- |
+| Antes dos testes novos | 8m35s | 2.491              | 1.929 | 77,4% |
+| Depois                 | 3m40s | 2.491              | 2.244 | 90,1% |
+
+Por assunto: alertas de 71% para 96%, gastos de 72% para 98%, check-in de 86% para 100%, feriados perto do voo de 77% para 96%, filtro de e-mails de 64% para 93%, repetidas de 76% para 82%. O piso da rodada semanal subiu de 70% para 85%.
+
+O que sobra, conferido na lista: comparações com o mesmo instante até o milésimo, textos de notas judaicas (`hebrew.ts`), espaços que outro passo já tira, e, em `dedupe.ts`, condições em dobro (uma cobre a outra). Os testes de sorteio da importação não entram na rodada, porque demoram; eles rodam no `npm test` e pegam parte do que aparece aqui como sobrevivente.
