@@ -35,6 +35,8 @@ A e B são duas pessoas com conta. "Visitante" é quem usa só a chave pública,
 - `mail_accounts`, `mail_scans`, `mail_messages` e `import_candidates` (Gmail e importação).
 - `price_checks`, `price_observations` e `price_alerts` (histórico de preço). Impede forjar preço ou alerta; o "Verificar agora" grava pelo servidor.
 - `price_calendar_pilot` (piloto do calendário de preços, aprovado pelo dono em 03/12): só contagens das buscas de calendário. Impede apagar o registro para fugir do teto de buscas.
+- `compras_de_mentira` (o que o app compraria, sem comprar nada). Impede mudar o placar depois.
+- `buscas_de_compra` (buscas no Google para conferir um preço ou abrir a compra). Impede apagar o registro para fugir do teto de buscas.
 - `extracoes` (consumo da leitura com IA, etapa 3). Impede apagar o registro para fugir do teto diário ou esconder o gasto.
 
 ## Ninguém, nem logado
