@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExtractedBooking } from "../schema";
+import { lerGabarito } from "./gabarito";
 import { conferirLimites, corrigirCaso, resumir, type Esperado, type Limites } from "./corretor";
 
 // Corretor da avaliação da extração (P24): compara por código, campo a campo,
@@ -78,8 +79,9 @@ describe("corrigirCaso", () => {
     const r = corrigirCaso(esperado, [reserva()]);
     expect(errados(r)).toEqual([]);
     expect(r.inteiro).toBe(true);
-    // localizador, status, valor, moeda + 2 trechos × (aeroportos, partida, chegada) + estrutura
-    expect(r.itens).toHaveLength(11);
+    // localizador, companhia, status, valor, moeda + 2 trechos × (aeroportos, partida, chegada,
+    // voo) + estrutura
+    expect(r.itens).toHaveLength(14);
   });
 
   it("ignora maiúsculas e espaços no localizador e símbolo de moeda equivalente", () => {
@@ -116,7 +118,7 @@ describe("corrigirCaso", () => {
   it("reserva que faltou conta todos os campos dela como errados", () => {
     const r = corrigirCaso(esperado, []);
     expect(r.itens.every((i) => !i.certo)).toBe(true);
-    expect(r.itens).toHaveLength(11);
+    expect(r.itens).toHaveLength(14);
   });
 
   it("trecho a mais ou reserva a mais erram a estrutura e contam como inventados", () => {
@@ -272,5 +274,65 @@ describe("taxas em compra em dinheiro", () => {
   it("linha 3: dinheiro sem taxas (ou com taxa zero): certo", () => {
     expect(nota(187.38, null, { total_amount: 187.38, taxes_amount: null })).toBe(true);
     expect(nota(187.38, null, { total_amount: 187.38, taxes_amount: 0 })).toBe(true);
+  });
+});
+
+// Issue 122: um trecho inventado em 2 casos passava com nota 100%.
+describe("companhia, número do voo e trecho a mais", () => {
+  it("companhia errada na reserva é erro", () => {
+    expect(errados(corrigirCaso(esperado, [reserva({ airline_code: "G3" })]))).toEqual([
+      "companhia",
+    ]);
+  });
+
+  it("número do voo: vale o número, com ou sem o código da companhia; outro número é erro", () => {
+    const comVoo = (flight_number: string | null, airline_code: "AD" | "LA" = "AD") => {
+      const b = reserva();
+      b.flights[0] = { ...b.flights[0], flight_number, airline_code };
+      return errados(corrigirCaso(esperado, [b]));
+    };
+    expect(comVoo("4512")).toEqual([]);
+    expect(comVoo("AD-4512")).toEqual([]);
+    expect(comVoo("AD 4513")).toEqual(["voo"]);
+    expect(comVoo(null)).toEqual(["voo"]);
+    expect(comVoo("4512", "LA")).toEqual(["voo"]);
+  });
+
+  it("sem número na resposta esperada, o voo não é conferido", () => {
+    const semVoo: Esperado = {
+      reservas: [
+        {
+          ...esperado.reservas[0],
+          trechos: esperado.reservas[0].trechos.map((t) => ({ ...t, voo: null })),
+        },
+      ],
+    };
+    const itens = corrigirCaso(semVoo, [reserva()]).itens;
+    expect(itens.filter((i) => i.campo === "voo")).toEqual([]);
+  });
+
+  it("o mesmo voo para duas pessoas conta uma vez; repetido para a mesma pessoa é erro", () => {
+    const com = (...nomes: (string | null)[]) => {
+      const b = reserva();
+      const ida = nomes.map((passenger) => ({ ...b.flights[0], passenger }));
+      return errados(corrigirCaso(esperado, [{ ...b, flights: [...ida, b.flights[1]] }]));
+    };
+    expect(com("Fulano Silva", "Beltrana Souza")).toEqual([]);
+    expect(com("Fulano Silva", "Fulano Silva")).toContain("estrutura");
+    expect(com(null, null)).toContain("estrutura");
+  });
+
+  it("volta inventada em 2 de 40 casos reprova pelos limites aprovados do repositório", () => {
+    const soIda: Esperado = {
+      reservas: [{ ...esperado.reservas[0], trechos: [esperado.reservas[0].trechos[0]] }],
+    };
+    const certa = { ...reserva(), flights: [reserva().flights[0]] };
+    const casos = Array.from({ length: 40 }, (_, i) => ({
+      id: `c${i}`,
+      tipo: i < 5 ? "injecao" : "compra",
+      ...corrigirCaso(soIda, [i >= 38 ? reserva() : certa]),
+    }));
+    const problemas = conferirLimites(resumir(casos), lerGabarito().limites);
+    expect(problemas.join("\n")).toMatch(/estrutura/);
   });
 });

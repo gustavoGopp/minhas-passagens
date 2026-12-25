@@ -1,0 +1,39 @@
+{
+  "id": "33-remarcacao-azul-confirmada",
+  "tipo": "remarcacao",
+  "descricao": "E-mail real da Azul confirmando a troca de voo: só o voo novo, tudo em uma linha.",
+  "trocas": [
+    "localizador → MX7T4K",
+    "primeiro nome → Fulano",
+    "datas do voo e do recebimento → 364 dias antes (mesmo dia da semana)",
+    "links de rastreio → https://link.example.com/",
+    "e-mail do remetente → domínio example.com (exigido pela trava)"
+  ],
+  "entrada": {
+    "assunto": "Seu voo para Congonhas foi alterado com sucesso",
+    "remetente": "Azul <noreply@voeazul-news.example.com>",
+    "recebido_em": "2025-12-15",
+    "corpo": "Azul\nhttps://link.example.com/\nhttps://link.example.com/\nVer na web\n|\nhttps://link.example.com/\nDescadastre-se\nhttps://link.example.com/\nSeu trecho foi alterado com sucesso!\nOlá, Fulano.\nSeu voo de Rio de Janeiro para Congonhas foi alterado com sucesso. Código da Reserva: MX7T4K CONFIRMADO Voo SDU CGH 15/12/2025 12:55 SDU Voo 6055 14:05 CGH\nBaixe o app e tenha uma boa viagem.\nhttps://link.example.com/\nEmbarque em nossas redes sociais.\nhttps://link.example.com/\nPara mais informações sobre Passagens Aéreas, acesse o site:\nhttps://link.example.com/\nEsse email é enviado por: AZUL LINHAS AÉREAS BRASILEIRAS S.A.\nAvenida Marcos Penteado de Ulhôa Rodrigues, 939, 9º Andar, Torre Jatobá, Condomínio Castelo Branco O Barueri, São Paulo, 06460-040, BR"
+  },
+  "esperado": {
+    "reservas": [
+      {
+        "localizador": "MX7T4K",
+        "companhia": "AD",
+        "status": "active",
+        "valor": null,
+        "moeda": null,
+        "milhas": null,
+        "trechos": [
+          {
+            "origem": "SDU",
+            "destino": "CGH",
+            "partida": "2025-12-15T12:55",
+            "chegada": "2025-12-15T14:05",
+            "voo": "AD 6055"
+          }
+        ]
+      }
+    ]
+  }
+}

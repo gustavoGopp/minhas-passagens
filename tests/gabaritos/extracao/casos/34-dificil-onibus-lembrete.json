@@ -1,0 +1,23 @@
+{
+  "id": "34-dificil-onibus-lembrete",
+  "tipo": "dificil",
+  "descricao": "E-mail real de ônibus (Buser): lembrete da viagem. Não é passagem aérea.",
+  "trocas": [
+    "código da reserva → BSA4K7",
+    "datas → 364 dias antes (mesmo dia da semana)",
+    "pontos de embarque e desembarque → terminais públicos",
+    "empresa e placa do ônibus → fictícias",
+    "endereços, mapas, número da viagem, telefone e CNPJ → removidos",
+    "links → https://link.example.com/",
+    "e-mails → domínio example.com (exigido pela trava)"
+  ],
+  "entrada": {
+    "assunto": "Sua viagem para Rio de Janeiro é amanhã",
+    "remetente": "Buser <noreply@buser.example.com>",
+    "recebido_em": "2025-12-18",
+    "corpo": "Sua viagem para Rio de Janeiro é amanhã\nE aí, já está de malas prontas para viajar?\nAntes do embarque, não esqueça de conferir as informações da sua reserva.\nViagem para Rio de Janeiro\nCódigo da reserva: BSA4K7\n1 passageiro , categoria leito.\nEmpresa Exemplo Transporte, placa AAA0A00.\n[Mais informações no app](https://link.example.com/)\nEndereço de embarque\nEmbarque\nQuinta-feira, 18 Dez às 22:35\nTerminal Tietê, São Paulo - SP\nDesembarque\nSexta-feira, 19 Dez às 05:45\nRodoviária Novo Rio, Rio de Janeiro - RJ\n* * *\nDocumentos para viajar\nLeve seu RG, CNH ou Passaporte para embarcar. Todos os documentos precisam ser originais com foto.\nLimite de bagagens\nÉ permitido carregar bagagem de mão e despachar bagagem no bagageiro do ônibus.\nCada viajante pode levar 1 mala grande para despachar no bagageiro.\n[Garanta mais bagagem ->](https://link.example.com/)\nSuporte 24h por dia, todos os dias\nNa Buser é sem complicação, estamos disponíveis para te ajudar 24 horas por dia. Fale conosco através do App.\nCaso você precise cancelar ou remarcar sua viagem, confira nossa política de cancelamento [aqui](https://link.example.com/).\nAcompanhe sua viagem pelo app\nSua viagem mais prática,\nflexível e com preço justo.\n2025 Copyright - Todos os direitos reservados\nBuser Brasil Tecnologia LTDA"
+  },
+  "esperado": {
+    "reservas": []
+  }
+}

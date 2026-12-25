@@ -1,0 +1,23 @@
+{
+  "id": "35-dificil-onibus-alterado",
+  "tipo": "dificil",
+  "descricao": "E-mail real de ônibus (Buser): a viagem mudou de horário e de ponto. Não é passagem aérea.",
+  "trocas": [
+    "código da reserva → BSA4K7",
+    "datas → 364 dias antes (mesmo dia da semana)",
+    "pontos de embarque e desembarque → terminais públicos",
+    "empresa e placa do ônibus → fictícias",
+    "endereços, mapas, número da viagem, telefone e CNPJ → removidos",
+    "links → https://link.example.com/",
+    "e-mails → domínio example.com (exigido pela trava)"
+  ],
+  "entrada": {
+    "assunto": "Fizemos uma alteração na sua viagem",
+    "remetente": "Buser <noreply@buser.example.com>",
+    "recebido_em": "2025-12-16",
+    "corpo": "Fizemos uma alteração na sua viagem\nFoi necessário fazer alterações na reserva BSA4K7 de São Paulo para Rio de Janeiro.\nReserva antiga\nPartida: 18/12/2025 - 22:50\nChegada: 19/12/2025 - 06:00\nCategoria da poltrona: leito\nLocal de embarque: Terminal Barra Funda\nLocal de desembarque: Rodoviária Novo Rio\nReserva atualizada\nPartida: 18/12/2025 - 22:35\nChegada: 19/12/2025 - 05:45\nCategoria da poltrona: leito\nLocal de embarque: Terminal Tietê\nLocal de desembarque: Rodoviária Novo Rio\n## Remarcação da viagem\nSe a alteração não te atender, é possível remarcar sua viagem.\n[Ver minha viagem](https://link.example.com/)\nSuporte 24h por dia, todos os dias\nNa Buser é sem complicação, estamos disponíveis para te ajudar 24 horas por dia. Fale conosco através do App.\nCaso você precise cancelar ou remarcar sua viagem, confira nossa política de cancelamento [aqui](https://link.example.com/).\nAcompanhe sua viagem pelo app\nSua viagem mais prática,\nflexível e com preço justo.\n2025 Copyright - Todos os direitos reservados\nBuser Brasil Tecnologia LTDA"
+  },
+  "esperado": {
+    "reservas": []
+  }
+}

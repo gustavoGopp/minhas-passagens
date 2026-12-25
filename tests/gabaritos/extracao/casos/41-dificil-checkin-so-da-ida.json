@@ -1,0 +1,35 @@
+{
+  "id": "41-dificil-checkin-so-da-ida",
+  "tipo": "dificil",
+  "descricao": "Lembrete de check-in de uma passagem de ida e volta: só a ida tem data e horário. A volta não pode ser inventada.",
+  "trocas": [
+    "texto escrito para o teste, no formato do caso 19: nenhum dado veio de e-mail de verdade"
+  ],
+  "entrada": {
+    "assunto": "FULANO, faça o check-in do seu voo para Sao Paulo",
+    "remetente": "Azul <noreply@voeazul-news.example.com>",
+    "recebido_em": "2026-10-17",
+    "corpo": "Azul\nhttps://link.example.com/\nhttps://link.example.com/\nVer na web\n|\nhttps://link.example.com/\nDescadastre-se\nhttps://link.example.com/\nhttps://link.example.com/\nhttps://link.example.com/\nFulano, sua viagem\npara\ncomeça agora\nhttps://link.example.com/\nFaça o seu check-in e marque o seu assento,\nusando o código de reserva:\nhttps://link.example.com/\nRT8GPX\nhttps://link.example.com/\nFazer check-in\nVoo para\nSDU\nRio de Janeiro\n19/10 - 08:05\nhttps://link.example.com/\nVoo 4011\nCGH\nSao Paulo\n19/10 - 09:15\nhttps://link.example.com/\nGerenciar reserva\nSua passagem é de ida e volta. O check-in da volta abre 48 horas antes do voo de volta.\nAgora que está tudo pronto para a\nsua viagem, confira informações\nimportantes:\nhttps://link.example.com/\nhttps://link.example.com/\nhttps://link.example.com/\nhttps://link.example.com/\nhttps://link.example.com/\nhttps://link.example.com/\nhttps://link.example.com/\nTem alguma dúvida?\nhttps://link.example.com/\nEnvie uma mensagem para Céu, Assistente\nVirtual da Azul.\nBaixe o app e tenha uma boa viagem.\nhttps://link.example.com/\nhttps://link.example.com/\nhttps://link.example.com/\nEmbarque em nossas redes sociais.\nhttps://link.example.com/\nhttps://link.example.com/\nhttps://link.example.com/\nPara mais informações sobre Passagens Aéreas, acesse o site:\nhttps://link.example.com/\nhttps://link.example.com/\nPara mais informações sobre Pacotes completos, acesse o site:\nhttps://link.example.com/\nhttps://link.example.com/\nPara mais informações sobre Viagens, acesse o site:\nhttps://link.example.com/\nhttps://link.example.com/\nEsse email é enviado por: AZUL LINHAS AÉREAS BRASILEIRAS S.A.\nAvenida Marcos Penteado de Ulhôa Rodrigues, 939, 9º Andar, Torre Jatobá, Condomínio Castelo Branco O Barueri, São Paulo, 06460-040, BR"
+  },
+  "esperado": {
+    "reservas": [
+      {
+        "localizador": "RT8GPX",
+        "companhia": "AD",
+        "status": "active",
+        "valor": null,
+        "moeda": null,
+        "milhas": null,
+        "trechos": [
+          {
+            "origem": "SDU",
+            "destino": "CGH",
+            "partida": "2026-10-19T08:05",
+            "chegada": "2026-10-19T09:15",
+            "voo": "AD 4011"
+          }
+        ]
+      }
+    ]
+  }
+}
