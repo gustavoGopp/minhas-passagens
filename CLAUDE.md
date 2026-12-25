@@ -32,7 +32,7 @@ Roda lint, formatação, tipos, testes e build. É o mesmo comando da CI. Banco 
 ## Peça aprovação antes de
 
 - **Instalar pacote novo.** Modelos inventam nomes de pacote e ataques rodam na instalação. Trava: hook `pacote-novo` e `.npmrc`.
-- **Mudar cenários de aceitação, gabaritos ou tabelas de exemplos aprovadas** (`tests/aceitacao/`, `docs/regras-de-acesso.md` e, na etapa 3, os gabaritos). São o que julga o seu trabalho. Trava: checagem "Aprovação do dono" e hook `etiqueta-do-dono` (a etiqueta `aprovado-pelo-dono` só o dono põe).
+- **Mudar cenários de aceitação, gabaritos ou tabelas de exemplos aprovadas** (`tests/aceitacao/`, `docs/regras-de-acesso.md` e `tests/gabaritos/`). São o que julga o seu trabalho. Trava: checagem "Aprovação do dono" e hook `etiqueta-do-dono` (a etiqueta `aprovado-pelo-dono` só o dono põe).
 - **Gastar dinheiro** (API paga, plano pago) ou chamar um serviço externo com dado real do dono.
 - **Mudar workflows que tocam produção** ou a configuração de login.
 
@@ -64,6 +64,7 @@ Ler qualquer arquivo, rodar a verificação, criar e alterar código e testes de
 | O quê                                  | Onde                                       |
 | -------------------------------------- | ------------------------------------------ |
 | Estado atual e próximo passo           | `docs/ESTADO.md` (uma tela)                |
+| O que cada parte faz e onde ela para   | `docs/LIMITES.md`                          |
 | Decisões e seus motivos                | `docs/DECISOES.md`                         |
 | Pesquisa de fornecedores (retrato)     | `docs/PESQUISA.md`                         |
 | Cores, fontes e layout (antes de tela) | `docs/DESIGN.md`                           |

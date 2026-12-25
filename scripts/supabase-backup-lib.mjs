@@ -8,11 +8,19 @@ export const AUTH_TABLES = ["users", "identities"];
 export const ident = (s) => `"${String(s).replace(/"/g, '""')}"`;
 export const qualified = (schema, table) => `${ident(schema)}.${ident(table)}`;
 
-/** Mensagem de erro sem valores (DETAIL, trecho da SQL, e-mails), para log público. */
+/**
+ * Mensagem de erro sem valores (DETAIL, trecho da SQL, e-mails), para log público. Entre
+ * aspas só ficam nomes do banco (coluna, tabela, regra); o resto pode ser dado da pessoa e
+ * sai até a última aspa, porque o próprio valor pode ter aspas.
+ */
 export function safeError(e) {
   return String(e?.message ?? e)
     .replace(/DETAIL[\s\S]*/i, "")
     .replace(/LINE \d+:[\s\S]*/i, "")
+    .replace(
+      /((?:column|relation|table|constraint) "[^"]*")|"[\s\S]*("|$)/gi,
+      (_, nome) => nome ?? "…",
+    )
     .replace(/\(([^)]*)\)=\(([^)]*)\)/g, "(…)=(…)")
     .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "<e-mail>")
     .slice(0, 300)
