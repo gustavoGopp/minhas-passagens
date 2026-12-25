@@ -177,7 +177,10 @@ async function buscarNoGoogle(
       g.targets.map(async ({ date }) => {
         const r = await g.provider.search(query([date]), g.apiKey, g.fetchImpl ?? fetchImpl);
         const offers = r.offers.filter((o) => o.date === date);
-        return { date, offers, falhou: r.failedDates.includes(date) };
+        // Sem busca nova (requests 0), a data já foi respondida hoje, mesmo sem voo que sirva.
+        const jaRespondida = r.requests === 0 && r.datesWithData.includes(date);
+        const respondeu = offers.length > 0 || jaRespondida;
+        return { date, offers, respondeu, falhou: r.failedDates.includes(date) };
       }),
     );
     return {
@@ -185,7 +188,7 @@ async function buscarNoGoogle(
         offers: partes.flatMap((p) => p.offers),
         requests: partes.length,
         failedDates: partes.filter((p) => p.falhou).map((p) => p.date),
-        datesWithData: partes.filter((p) => p.offers.length).map((p) => p.date),
+        datesWithData: partes.filter((p) => p.respondeu).map((p) => p.date),
       },
       motivo: null,
     };

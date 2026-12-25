@@ -13,8 +13,11 @@ const PRAZO_CURTO_ATE = 14;
 const PRAZO_CHEGANDO_ATE = 21;
 const TETO_DO_PRAZO_CURTO = 40_000;
 
-/** O que a busca diária do calendário pode gastar por dia: a compra de mentira só usa a sobra. */
-const BUSCAS_DO_CALENDARIO_POR_DIA = 6;
+/**
+ * O que os monitores podem gastar por dia (2 de calendário, 3 de datas distantes e 2 da
+ * viagem próxima): a compra de mentira só usa a sobra.
+ */
+const BUSCAS_DO_CALENDARIO_POR_DIA = 7;
 
 type Alvo = Pick<MonitorConfig, "target_cents" | "margin_cents" | "margin_pct">;
 

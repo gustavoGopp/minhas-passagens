@@ -11,6 +11,11 @@ export const CAL_DE_DIAS = 60;
 export const CAL_ATE_DIAS = 150;
 /** Teto de buscas por data por pessoa por dia, somando todos os monitores. */
 export const DATAS_POR_DIA = 4;
+/** No dia em que o Google olha uma viagem próxima (regra de 25/12), sobram 3. */
+export const DATAS_COM_VIAGEM_PROXIMA = 3;
+/** Onde ficam as buscas do Google, e o motivo da data escolhida que ainda não foi buscada. */
+export const TABELA_DO_GOOGLE = "price_calendar_pilot";
+export const A_ESPERA = "à espera";
 /** Data buscada há até este número de dias só volta se o calendário caiu bastante. */
 const DIAS_DE_DESCANSO = 3;
 /** Queda do preço do calendário que faz a data voltar antes do descanso: 10%. */
@@ -177,11 +182,18 @@ export function rodizio(
 /**
  * Quantas buscas por data esta rota pode escolher hoje: o que falta do teto da pessoa,
  * dividido pelas rotas que ainda não fizeram a rodada do dia (contando esta). Sem a
- * divisão, a rota checada primeiro ficaria sempre com as 4.
+ * divisão, a rota checada primeiro ficaria sempre com as 4. Com um teto ímpar, a vaga a
+ * mais troca de rota a cada `dia`.
  */
-export function vagasDaRota(escolhidasHoje: number, rotasSemRodada: number): number {
-  const restam = Math.max(0, DATAS_POR_DIA - escolhidasHoje);
-  return Math.ceil(restam / Math.max(1, rotasSemRodada));
+export function vagasDaRota(
+  escolhidasHoje: number,
+  rotasSemRodada: number,
+  { teto, dia }: { teto: number; dia: string | null } = { teto: DATAS_POR_DIA, dia: null },
+): number {
+  const restam = Math.max(0, teto - escolhidasHoje);
+  const parte = restam / Math.max(1, rotasSemRodada);
+  const paraBaixo = dia !== null && diffDays("2027-01-01", dia) % 2 !== 0;
+  return paraBaixo ? Math.max(Math.min(1, restam), Math.floor(parte)) : Math.ceil(parte);
 }
 
 // Cada busca por data vira uma linha em price_calendar_pilot (intervalo de um dia só).

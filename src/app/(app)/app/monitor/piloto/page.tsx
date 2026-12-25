@@ -21,8 +21,8 @@ export default function PilotoPage() {
         <h1 className="font-placa text-3xl font-bold">Piloto de preços</h1>
         <p className="text-texto-medio">
           Mostra de onde vêm os preços da ponte aérea Rio ↔ São Paulo. Todo dia, o Google Flights
-          procura nas suas datas de 2 a 5 meses à frente; nas outras datas, vale a fonte grátis de
-          sempre.
+          procura nas suas datas de 2 a 5 meses à frente e em uma viagem dos próximos 60 dias que
+          tem ônibus ou ainda falta comprar; nas outras datas, vale a fonte grátis de sempre.
         </p>
         <details className="group">
           <summary className="text-texto-medio flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
@@ -35,8 +35,9 @@ export default function PilotoPage() {
             <p>
               Google Flights pela SerpApi, com a sua chave, dentro do plano grátis. Todo dia, uma
               busca de calendário por rota, de 60 a 150 dias à frente, e até 4 buscas por data nas
-              datas mais baratas que te interessam (2 por sentido), pulando as datas em que você já
-              tem passagem. Nessas datas, o preço, o aviso e o link são os do Google.
+              datas mais baratas que te interessam, pulando as datas em que você já tem passagem. No
+              dia em que há uma viagem próxima a olhar, ela usa até 2 buscas e as distantes, até 3.
+              Nessas datas, o preço, o aviso e o link são os do Google.
             </p>
             <p>
               Teto de {SERPAPI_MONTHLY_CAP} buscas por mês. Sem cota, o Google pausa e o
