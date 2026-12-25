@@ -20,9 +20,10 @@ import { listCredits } from "@/lib/trips/credits-repo";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { noInicio } from "@/lib/trips/pendencias";
 import { listTrips } from "@/lib/trips/repo";
-import { semanasDaPessoa } from "@/lib/semanas/repo";
+import { semanasEVolta } from "@/lib/semanas/repo";
 import { SEMANAS_A_FRENTE } from "@/lib/semanas/resumo";
 import type { Semana } from "@/lib/semanas/semanas";
+import type { VoltaAtrasada } from "@/lib/semanas/volta-atrasada";
 import { semRepetir } from "@/lib/semanas/tudo-certo-dados";
 import { fraseDaPessoa } from "@/lib/semanas/tudo-certo-repo";
 import type { TripAlert } from "@/lib/trips/rules";
@@ -266,6 +267,7 @@ function feriadoPerto(holidays: HolidayEvent[], f: FlightRow): string | null {
 async function fraseOuNada(
   p: Omit<DoInicio, "resto" | "leuMudancas"> & {
     semanas: Semana[];
+    volta: VoltaAtrasada | null;
     alerts: TripAlert[];
     timeZone: string;
   },
@@ -286,7 +288,7 @@ async function blocos(
   const { profile, holidays } = feriados;
   const homeCity = profile?.home_city ?? null;
   const timeZone = profile?.timezone || DEFAULT_TZ;
-  const [todos, semanas] = await Promise.all([
+  const [todos, rotina] = await Promise.all([
     avisos({
       userId,
       bookings,
@@ -299,7 +301,7 @@ async function blocos(
       mudancas,
       now,
     }),
-    semanasDaPessoa(await createSupabaseServerClient(), {
+    semanasEVolta(await createSupabaseServerClient(), {
       userId,
       monitores,
       bookings,
@@ -311,11 +313,12 @@ async function blocos(
       quantas: SEMANAS_A_FRENTE,
     }),
   ]);
+  const semanas = rotina?.semanas ?? null;
   const alerts = alertasDoInicio({ bookings, flights, credits, monitores, homeCity, now });
   const frase =
-    semanas &&
+    rotina &&
     leuMudancas &&
-    (await fraseOuNada({ userId, semanas, alerts, mudancas, bookings, flights, now, timeZone }));
+    (await fraseOuNada({ userId, ...rotina, alerts, mudancas, bookings, flights, now, timeZone }));
   const { linhas, verTodos } = noInicio(
     frase ? semRepetir(todos, alerts, flights, frase.jaDisse) : todos,
   );

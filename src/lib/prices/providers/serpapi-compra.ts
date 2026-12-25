@@ -4,9 +4,13 @@
  * https://serpapi.com/google-flights-booking-options. O app só abre a página; não compra.
  */
 import { z } from "zod";
+import { emRecuperacaoJudicial } from "@/lib/comprar/risco";
 import { normalizeAirline } from "../filter";
 import { ProviderAuthError, toCents, type FetchLike } from "./types";
 
+/** Diferença a partir da qual vale mostrar uma agência ao lado da companhia (dono, 25/12). */
+const ECONOMIA_MINIMA = 3000;
+const SEM_NOME = "site de venda";
 const REDIRECIONADOR = "https://www.google.com/travel/clk/";
 
 const opcaoSchema = z.looseObject({
@@ -71,8 +75,11 @@ export function urlDaCompra(v: VooExato, key: string): string {
   return `https://serpapi.com/search.json?${p}`;
 }
 
-/** A melhor opção: a própria companhia, a mais barata; sem ela, a agência mais barata. */
-export function lerOpcoesDeCompra(json: unknown): OpcaoDeCompra | null {
+/** 0: a companhia; 1: agência; 2: agência com risco de quebrar. */
+const grupo = (o: OpcaoDeCompra) => (o.companhia ? 0 : emRecuperacaoJudicial(o.vendedor) ? 2 : 1);
+
+/** As opções que o app aceita, por grupo e, em cada um, a mais barata primeiro. */
+function opcoesAceitas(json: unknown): OpcaoDeCompra[] {
   const lido = respostaSchema.safeParse(json);
   if (!lido.success) throw new Error("SerpApi: resposta fora do formato");
   const opcoes = (lido.data.booking_options ?? []).flatMap(({ together: t }): OpcaoDeCompra[] => {
@@ -84,7 +91,7 @@ export function lerOpcoesDeCompra(json: unknown): OpcaoDeCompra | null {
     if (!campos.length) return [];
     return [
       {
-        vendedor: t.book_with?.trim() || "site de venda",
+        vendedor: t.book_with?.trim() || SEM_NOME,
         companhia: t.airline === true,
         cents: toCents(t.price),
         url: pedido.url,
@@ -92,8 +99,28 @@ export function lerOpcoesDeCompra(json: unknown): OpcaoDeCompra | null {
       },
     ];
   });
-  opcoes.sort((a, b) => Number(b.companhia) - Number(a.companhia) || a.cents - b.cents);
-  return opcoes[0] ?? null;
+  return opcoes.sort((a, b) => grupo(a) - grupo(b) || a.cents - b.cents);
+}
+
+/** A principal: a companhia; sem ela, a agência mais barata sem risco; por último, a com risco. */
+export const lerOpcoesDeCompra = (json: unknown): OpcaoDeCompra | null =>
+  opcoesAceitas(json)[0] ?? null;
+
+/**
+ * A agência mais barata, se custa pelo menos R$ 30 a menos que a principal. Se ela está em
+ * recuperação judicial, vem junto a mais barata sem esse risco, com a mesma diferença.
+ */
+export function lerAgencias(json: unknown): OpcaoDeCompra[] {
+  const [principal, ...resto] = opcoesAceitas(json);
+  if (!principal) return [];
+  const baratas = resto
+    .filter((o) => !o.companhia && o.vendedor !== SEM_NOME)
+    .filter((o) => principal.cents - o.cents >= ECONOMIA_MINIMA)
+    .sort((a, b) => a.cents - b.cents);
+  const [primeira] = baratas;
+  if (!primeira) return [];
+  const segura = baratas.find((o) => !emRecuperacaoJudicial(o.vendedor));
+  return segura && segura !== primeira ? [primeira, segura] : [primeira];
 }
 
 /** Quantas opções a resposta trouxe, sirvam ou não. */
@@ -108,10 +135,14 @@ export async function buscarCompra(
   v: VooExato,
   key: string,
   f: FetchLike = fetch,
-): Promise<{ opcao: OpcaoDeCompra | null; recebidas: number }> {
+): Promise<{ opcao: OpcaoDeCompra | null; agencias: OpcaoDeCompra[]; recebidas: number }> {
   const res = await f(urlDaCompra(v, key), { signal: AbortSignal.timeout(30_000) });
   if (res.status === 401 || res.status === 403) throw new ProviderAuthError("Chave inválida");
   if (!res.ok) throw new Error(`SerpApi respondeu ${res.status}`);
   const json: unknown = await res.json();
-  return { opcao: lerOpcoesDeCompra(json), recebidas: contarOpcoes(json) };
+  return {
+    opcao: lerOpcoesDeCompra(json),
+    agencias: lerAgencias(json),
+    recebidas: contarOpcoes(json),
+  };
 }
