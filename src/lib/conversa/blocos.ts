@@ -23,8 +23,21 @@ export interface Viagem {
   codigo?: string;
   checkin?: "aberto" | "feito";
 }
+/** Um trecho da rotina sem passagem: leva à compra do voo visto ou ao monitor. */
+export interface Falta {
+  tipo: "falta";
+  /** "Volta". */
+  nome: string;
+  /** "21 ou 22/01". */
+  datas: string;
+  rota: string;
+  /** "R$ 240" e "qui 21/01 às 20:10, visto ontem". */
+  preco?: { valor: string; quando: string };
+  href: string;
+}
 export type Bloco =
   | Viagem
+  | Falta
   | { tipo: "valor"; nome: string; valor: string }
   /** `antes`: o que valia, quando a mudança é de um valor para outro. */
   | { tipo: "campo"; nome: string; valor: string; antes?: string }
@@ -68,4 +81,33 @@ export function viagem(
       : [airlineName(f.airline), numeroDoVoo(f.flight_number, f.airline)].filter(Boolean).join(" "),
     ...extra,
   };
+}
+
+/** A peça em uma linha, como a pessoa a lê. `codigo`: false deixa o localizador de fora. */
+export function emTexto(b: Bloco, codigo = true): string {
+  switch (b.tipo) {
+    case "viagem":
+      return [
+        `${b.dia} às ${b.hora}`,
+        b.rota,
+        b.quem,
+        b.nota,
+        codigo && b.codigo && `código ${b.codigo}`,
+        b.checkin && `check-in ${b.checkin}`,
+      ]
+        .filter(Boolean)
+        .join(", ");
+    case "falta":
+      return [
+        `${b.nome}: falta comprar, ${b.datas}`,
+        b.rota,
+        b.preco ? `${b.preco.valor}, ${b.preco.quando}` : "sem preço visto",
+      ].join(", ");
+    case "valor":
+      return `${b.nome}: ${b.valor}`;
+    case "campo":
+      return `${b.nome}: ${b.antes ? `de ${b.antes} para ` : ""}${b.valor}`;
+    case "nota":
+      return b.texto;
+  }
 }

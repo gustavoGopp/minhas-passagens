@@ -1,35 +1,33 @@
 import { z } from "zod";
 
 /**
- * O que a IA devolve ao ler uma frase da pessoa. Ela só escolhe a ação e aponta itens
- * pelos códigos curtos do contexto (v1, s1, m1); quem confere e grava é o app
- * (decidir.ts). Texto vazio e "nao_dito" querem dizer "a pessoa não falou": quase sem
- * campo nulo, porque a API limita quantos campos podem ter mais de um tipo.
+ * O que a IA pode mandar ao app: consultar (buscar_viagens, somar_gastos), registrar algo que
+ * a pessoa contou, ou responder. Ela aponta itens pelos códigos curtos do contexto (v1, s1.ida,
+ * m1); quem confere, grava e escreve datas e valores é o app. Texto vazio e "nao_dito" querem
+ * dizer "a pessoa não falou": quase sem campo nulo, porque a API limita quantos campos podem
+ * ter mais de um tipo.
  */
+const companhia = z.enum(["AD", "G3", "LA", "BUS", "OTHER", "nao_dita"]);
+
+/** O registro: só o que o dono aprovou em 24/12; quem decide o que vale é decidir.ts. */
 export const entendidoSchema = z.object({
   acao: z.enum([
     "nao_viajo",
     "vou_viajar",
-    "ver_viagens",
-    "ver_gastos",
     "checkin_feito",
     "comprei",
     "cancelei",
     "cancelaram_voo",
     "voo_atrasou",
     "preco_alvo",
-    "perguntar",
-    "fora_do_alcance",
-    "nao_entendi",
   ]),
   viagens: z.array(z.string()).describe("Códigos de viagens do contexto, ex.: v1"),
   semana: z.string().describe("Código da semana do contexto, ex.: s2; vazio se não foi dita"),
   trechos: z.enum(["ida", "volta", "os_dois", "nao_dito"]),
   monitores: z.array(z.string()).describe("Códigos de monitores de preço, ex.: m1"),
-  periodo: z.string().describe("Para gastos: YYYY-MM (mês) ou YYYY (ano); senão, vazio"),
   valor: z.number().nullable().describe("Valor em reais dito na frase; nulo se não foi dito"),
   milhas: z.number().nullable().describe("Milhas usadas na compra; nulo se não foi dito"),
-  companhia: z.enum(["AD", "G3", "LA", "BUS", "OTHER", "nao_dita"]),
+  companhia,
   localizador: z.string(),
   vendedor: z.string(),
   comprados: z.array(
@@ -41,11 +39,30 @@ export const entendidoSchema = z.object({
       numero: z.string().describe("Número do voo, ou vazio"),
     }),
   ),
-  tela: z.enum(["semanas", "precos", "calendario", "gastos", "creditos", "passagens", "nenhuma"]),
-  pergunta: z.string().describe("Só para a ação perguntar: uma pergunta curta em português"),
 });
-
 export type Entendido = z.infer<typeof entendidoSchema>;
+
+export const buscaSchema = z.object({
+  de: z.string().describe("Primeiro dia da viagem, YYYY-MM-DD"),
+  ate: z.string().describe("Último dia da viagem, YYYY-MM-DD"),
+  situacao: z.enum(["todas", "valendo", "canceladas"]),
+});
+export type PedidoDeBusca = z.infer<typeof buscaSchema>;
+
+export const gastosSchema = z.object({
+  de: z.string().describe("Primeiro mês da compra, YYYY-MM"),
+  ate: z.string().describe("Último mês da compra, YYYY-MM"),
+  meio: z.enum(["tudo", "aviao", "onibus"]),
+  companhia: z.enum(["todas", "AD", "G3", "LA"]),
+});
+export type PedidoDeGastos = z.infer<typeof gastosSchema>;
+
+export const respostaSchema = z.object({
+  texto: z.string().describe("Uma ou duas frases curtas em português, que respondem à pessoa"),
+  mostrar: z.array(z.string()).describe("Códigos do que provar em cartões, em ordem; ou vazio"),
+  tela: z.enum(["semanas", "precos", "calendario", "gastos", "creditos", "passagens", "nenhuma"]),
+});
+export type RespostaDaIA = z.infer<typeof respostaSchema>;
 
 /** Maior frase aceita. */
 export const MAX_FRASE = 400;

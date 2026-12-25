@@ -123,6 +123,28 @@ export async function cabeNoTeto(
   return (await leiturasDeHoje(userId, agora, admin)) < TETO_DIARIO_EXTRACOES;
 }
 
+/**
+ * Quanto a pessoa já gastou hoje (São Paulo, em US$) falando com o app, para o teto por dia
+ * da conversa. Print e PDF enviados usam a mesma origem e entram na conta: ela erra para
+ * menos gasto, nunca para mais.
+ */
+export async function gastoDoEnvioHoje(
+  userId: string,
+  agora: number = Date.now(),
+  admin: SupabaseClient = createSupabaseAdminClient(),
+): Promise<number> {
+  const { data, error } = await admin
+    .from("extracoes")
+    .select(
+      "modelo, reforco, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita",
+    )
+    .eq("user_id", userId)
+    .eq("origem", "envio")
+    .gte("criado_em", inicioDoDiaEmSaoPaulo(agora));
+  if (error) throw new Error(`extracoes: ${error.message}`);
+  return somarGasto((data ?? []) as LinhaDeConsumo[]).realUsd;
+}
+
 /** Gasto dos últimos 30 dias, lido pelo cliente da própria pessoa. */
 export async function resumoDoGasto(
   cliente: SupabaseClient,

@@ -305,13 +305,6 @@ export function pedidoClaro(frase: string, acao: keyof typeof DO_PEDIDO): boolea
 /** Fala da volta com verbo ("não volto"), que `sentido` não lê. */
 export const falaEmVoltar = (frase: string) => /\bvolt(o|ar|arei|ei)\b/.test(simples(frase));
 
-/** Pede um pedaço do período, que o total do mês não separa. */
-export const pedeUmPedaco = (frase: string) =>
-  falaDeIntervalo(frase) ||
-  /\b(semanas?|dias?|ultimos|semestre|trimestre|quinzena|metade|media|hotel|hoteis|mais|menos|hoje|ontem|natal|milhas|taxas?|idas?|voltas?|quantas|custou|para|pra|pro|economizei)\b/.test(
-    simples(frase),
-  );
-
 const COMPANHIAS: [string, RegExp][] = [
   ["AD", /\bazul\b/],
   ["G3", /\bgol\b/],
@@ -335,12 +328,63 @@ export function diasDesdeACompra(frase: string): number {
   return /\b(anteontem|antes de ontem)\b/.test(t) ? 2 : /\bontem\b/.test(t) ? 1 : 0;
 }
 
-/** Fala de um tipo ou companhia, que o total de gastos não separa. */
-export const falaDeCompanhia = (frase: string) =>
-  /\b(onibus|buser|aviao|voos?|aereas?|azul|gol|latam|tam)\b/.test(simples(frase));
-
-/** "Próximo voo", "próxima viagem". */
-export const pedeOProximo = (frase: string) => /\bproxim[oa]\b/.test(simples(frase));
-
 /** "Que horas chego?" */
 export const falaEmChegar = (frase: string) => /\bcheg/.test(simples(frase));
+
+/** "Quanto custou?", "está cara?". */
+export const falaDePreco = (frase: string) =>
+  /\b(quanto|precos?|valor(es)?|car[oa]s?|barat[oa]s?|custou|custa|pagu?e?i|pago)\b|r\$/.test(
+    simples(frase),
+  );
+
+const CENTENAS: Record<string, number> = {
+  cem: 100,
+  cento: 100,
+  duzentos: 200,
+  trezentos: 300,
+  quatrocentos: 400,
+  quinhentos: 500,
+  seiscentos: 600,
+  setecentos: 700,
+  oitocentos: 800,
+  novecentos: 900,
+};
+const DEZENAS = "vinte trinta quarenta cinquenta sessenta setenta oitenta noventa".split(" ");
+const PALAVRA_DE_NUMERO = new Map<string, number>([
+  ...Object.entries(CENTENAS),
+  ...DEZENAS.map((d, i): [string, number] => [d, 20 + i * 10]),
+  ...UNIDADES.map((u, i): [string, number] => [u, i + 1]),
+  ...DE_DEZ_A_VINTE.map((u, i): [string, number] => [u, i + 10]),
+  ["uma", 1],
+  ["duas", 2],
+  ["catorze", 14],
+  ["primeiro", 1],
+]);
+
+/** Todo número da frase, em algarismo ou por extenso ("duzentos e sessenta" dá 260, 200 e 60). */
+export function numerosDitos(frase: string): Set<number> {
+  const achados = new Set<number>();
+  let soma = 0;
+  const fecha = () => {
+    if (soma) achados.add(soma);
+    soma = 0;
+  };
+  for (const p of simples(frase).match(/\d+|[a-z]+/g) ?? []) {
+    const n = /^\d/.test(p) ? Number(p) : PALAVRA_DE_NUMERO.get(p);
+    if (n === undefined) {
+      if (p !== "e") fecha();
+      continue;
+    }
+    achados.add(n);
+    // "Cento e vinte": cada parte é menor que a anterior; senão, é outro número.
+    if (soma && (soma % 100 === 0 ? n >= 100 : soma % 10 !== 0 || n >= 10)) fecha();
+    soma += n;
+  }
+  fecha();
+  return achados;
+}
+
+export const mesesDitos = (frase: string) =>
+  MESES.flatMap((m, i) => (new RegExp(`\\b${m}\\b`).test(simples(frase)) ? [i + 1] : []));
+export const diasDaSemanaDitos = (frase: string) =>
+  DIAS.flatMap((d, i) => (new RegExp(`\\b${d}s?\\b`).test(simples(frase)) ? [i] : []));
