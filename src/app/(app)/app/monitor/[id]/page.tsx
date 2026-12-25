@@ -4,6 +4,7 @@ import { PriceChart } from "@/components/price-chart";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
 import { Abridor, bloco, Esperando, Estado, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { caminhoDaCompra } from "@/lib/comprar/link";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import type { Signal } from "@/lib/prices/alerts";
@@ -104,7 +105,19 @@ async function precosPorData(
       destination: m.destination,
       date: o.flight_date,
     });
-    porData.set(o.flight_date, { o, url, onibus: onibus.has(o.flight_date) });
+    const comprar = o.transfers
+      ? null
+      : caminhoDaCompra({
+          origin: m.origin,
+          destination: m.destination,
+          date: o.flight_date,
+          time: o.departs_local.slice(11, 16),
+          airline: o.airline,
+          flightNumber: o.flight_number,
+          cents: o.price_cents,
+          monitorId: m.id,
+        });
+    porData.set(o.flight_date, { o, url, comprar, onibus: onibus.has(o.flight_date) });
   }
   return [...porData.values()];
 }

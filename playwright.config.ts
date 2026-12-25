@@ -61,6 +61,8 @@ export default defineConfig({
         // Cliente do Google de mentira: a tela de Importar só abre a lista com um configurado.
         GOOGLE_OAUTH_CLIENT_ID: "teste-e2e",
         GOOGLE_OAUTH_CLIENT_SECRET: "teste-e2e",
+        // O Google Flights de mentira, dentro do próprio app.
+        NODE_OPTIONS: "--import ./tests/e2e/google-de-mentira.mjs",
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${portaDaIA}`,
       },
     },

@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { caminhoDaCompra } from "@/lib/comprar/link";
 import { registrarFalha } from "@/lib/falhas";
 import { holidaysAround, overridesFromRows, type HolidayEvent } from "@/lib/holidays";
 import { addDays } from "@/lib/holidays/dates";
@@ -35,6 +36,9 @@ const observacaoSchema = z.object({
   monitor_id: z.string(),
   flight_date: z.string(),
   departs_local: z.string(),
+  airline: z.string(),
+  flight_number: z.string().nullable(),
+  transfers: z.number(),
   price_cents: z.coerce.number(),
   observed_at: z.string(),
 });
@@ -66,13 +70,17 @@ export async function precosVistos(
   now: string,
   ate: string,
 ): Promise<PrecoVisto[]> {
-  const ids = [rotina?.ida, rotina?.volta].flatMap((s) => s?.monitores.map((m) => m.id) ?? []);
-  if (!ids.length) return [];
+  const monitores = new Map(
+    [rotina?.ida, rotina?.volta].flatMap((s) => s?.monitores.map((m) => [m.id, m] as const) ?? []),
+  );
+  if (!monitores.size) return [];
   const { data, error } = await client
     .from("price_observations")
-    .select("monitor_id, flight_date, departs_local, price_cents, observed_at")
+    .select(
+      "monitor_id, flight_date, departs_local, airline, flight_number, transfers, price_cents, observed_at",
+    )
     .eq("user_id", userId)
-    .in("monitor_id", ids)
+    .in("monitor_id", [...monitores.keys()])
     .gte("observed_at", new Date(Date.parse(now) - 3 * DIA_MS).toISOString())
     .gte("flight_date", addDays(now.slice(0, 10), -1))
     .lte("flight_date", ate)
@@ -85,12 +93,28 @@ export async function precosVistos(
   for (const o of z.array(observacaoSchema).parse(data ?? [])) {
     const chave = `${o.monitor_id}|${o.flight_date}`;
     if (primeira.has(chave)) continue;
+    const time = o.departs_local.slice(11, 16);
+    const rota = monitores.get(o.monitor_id);
     primeira.set(chave, {
       monitorId: o.monitor_id,
       date: o.flight_date,
-      time: o.departs_local.slice(11, 16),
+      time,
       cents: o.price_cents,
       vistoEm: o.observed_at,
+      // Com conexão, um número de voo só não diz a viagem inteira.
+      comprar:
+        rota && o.transfers === 0
+          ? caminhoDaCompra({
+              origin: rota.origin,
+              destination: rota.destination,
+              date: o.flight_date,
+              time,
+              airline: o.airline,
+              flightNumber: o.flight_number,
+              cents: o.price_cents,
+              monitorId: o.monitor_id,
+            })
+          : null,
     });
   }
   return [...primeira.values()];

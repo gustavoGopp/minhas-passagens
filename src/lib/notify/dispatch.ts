@@ -5,7 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendEmailDetailed, sendPush, sendTelegram, type PushSub } from "./channels";
 import { getConfig } from "./config";
 import { availableChannels, type Channel, type DeliveryResult } from "./delivery";
-import { BUY_LABEL, eventText, type NotifyEvent } from "./events";
+import { BUY_LABEL, eventText, linkDaCompra, type NotifyEvent } from "./events";
 
 export interface Recipient {
   userId: string;
@@ -70,6 +70,7 @@ export async function deliver(
   cfg: ChannelConfig,
 ): Promise<DeliveryResult> {
   const result: DeliveryResult = { ok: [], attempted: [], errors: [] };
+  const buyUrl = linkDaCompra(e, cfg.appUrl);
   const link = cfg.appUrl ? `${cfg.appUrl}${e.path}` : e.path;
 
   for (const channel of channelsFor(r, cfg)) {
@@ -79,7 +80,7 @@ export async function deliver(
         const sent = await sendTelegram(
           cfg.telegramToken!,
           r.telegramChatId!,
-          `${e.title}\n${eventText(e, link)}`,
+          `${e.title}\n${eventText({ ...e, buyUrl }, link)}`,
         );
         if (sent) result.ok.push("telegram");
         else result.errors.push("telegram: falhou");
@@ -91,7 +92,7 @@ export async function deliver(
             title: e.title,
             body: e.body,
             url: e.path,
-            ...(e.buyUrl ? { buyUrl: e.buyUrl, buyLabel: BUY_LABEL } : {}),
+            ...(buyUrl ? { buyUrl, buyLabel: BUY_LABEL } : {}),
           });
           if (res === "ok") any = true;
           if (res === "gone") {
@@ -103,7 +104,12 @@ export async function deliver(
         if (any) result.ok.push("push");
         else result.errors.push("push: falhou");
       } else {
-        const res = await sendEmailDetailed(r.email!, e.title, eventText(e, link), r.resendKey);
+        const res = await sendEmailDetailed(
+          r.email!,
+          e.title,
+          eventText({ ...e, buyUrl }, link),
+          r.resendKey,
+        );
         if (res.ok) result.ok.push("email");
         else result.errors.push(`email: ${res.reason}`);
       }

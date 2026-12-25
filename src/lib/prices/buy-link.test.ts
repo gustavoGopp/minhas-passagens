@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventText } from "@/lib/notify/events";
+import { eventText, linkDaCompra } from "@/lib/notify/events";
 import { alertMessage } from "./alerts";
 import {
   aviasalesUrl,
@@ -221,6 +221,19 @@ describe("avisos com o link", () => {
     expect(msg.buyUrl).toBe(
       googleFlightsSearchUrl({ origin: "SDU", destination: "CGH", date: "2026-11-09" }),
     );
+  });
+
+  it("com o número do voo, o aviso abre a compra daquele voo no app (regra de 24/12)", () => {
+    const msg = alertMessage(mon, [
+      { date: "2026-11-09", signals: ["at_target"], offer: offer({ flightNumber: "G3 1001" }) },
+    ]);
+    expect(msg.buyPath).toMatch(
+      /^\/app\/comprar\?de=SDU&para=CGH&dia=2026-11-09&hora=.*&voo=G31001&/,
+    );
+    expect(linkDaCompra(msg, "https://app")).toBe(`https://app${msg.buyPath}`);
+    // Sem o endereço do app, ou sem o número do voo, vale o link de fora.
+    expect(linkDaCompra(msg, null)).toBe(msg.buyUrl);
+    expect(linkDaCompra({ buyUrl: GF }, "https://app")).toBe(GF);
   });
 
   it("texto de e-mail e Telegram: link da oferta e do app, rotulados", () => {

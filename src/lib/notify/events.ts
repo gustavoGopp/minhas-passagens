@@ -16,6 +16,16 @@ export interface NotifyEvent {
   urgent: boolean;
   /** Link externo da oferta ("Ver onde comprar"), nos avisos de preço. */
   buyUrl?: string;
+  /** A tela do app que abre a compra daquele voo; quando existe, vale no lugar de `buyUrl`. */
+  buyPath?: string;
+}
+
+/** O link da oferta no aviso: a tela do app que abre o voo exato ou, sem ela, o de fora. */
+export function linkDaCompra(
+  e: Pick<NotifyEvent, "buyUrl" | "buyPath">,
+  appUrl: string | null | undefined,
+): string | undefined {
+  return e.buyPath && appUrl ? `${appUrl}${e.buyPath}` : e.buyUrl;
 }
 
 /** Rótulo do link da oferta nos avisos (texto e ação do push). */
