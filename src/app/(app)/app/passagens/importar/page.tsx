@@ -19,6 +19,7 @@ import { emailsNaoLidos } from "@/lib/mail/nao-lidos";
 import { latestScan, RUNNING_STATUSES, scanCounts } from "@/lib/mail/scan";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
+  avisosDaLeitura,
   linhasDaMudanca,
   textoDoJunto,
   vistaDoCandidato,
@@ -81,6 +82,7 @@ function view(
   const avisos = [
     d?.aviso ?? d?.junta?.aviso,
     c.receivedAt ? yearWarning(draft, c.receivedAt) : null,
+    ...avisosDaLeitura(draft.notes),
   ];
   return {
     id: c.id,

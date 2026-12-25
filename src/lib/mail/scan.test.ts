@@ -15,6 +15,7 @@ vi.mock("@/lib/integrations/repo", () => ({
 const registrarFalha = vi.fn();
 vi.mock("@/lib/falhas", () => ({ registrarFalha: (...a: unknown[]) => registrarFalha(...a) }));
 
+const { AVISO_EMAIL_CORTADO } = await import("@/lib/extract/extract");
 const { advanceRunningScans, advanceScan, startScan, syncAccounts } = await import("./scan");
 
 const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64url");
@@ -275,6 +276,55 @@ describe("varredura do Gmail", () => {
     expect(notas).toContain("Conferir: localizador não aparece no texto.");
     // O texto livre do modelo (que pode vir de texto injetado) não vira observação.
     expect(notas).not.toContain("Texto suspeito");
+  });
+
+  /** Lê um e-mail recebido em `recebido` e devolve a linha dele. */
+  const lerUm = async (recebido: string) => {
+    META.m9 = { from: "Azul <noreply@voeazul.com.br>", subject: "Sua reserva está confirmada" };
+    BODY.m9 = BODY.m5;
+    db.rows("mail_messages").push({
+      id: "msg9",
+      user_id: "u1",
+      scan_id: "s1",
+      provider_message_id: "m9",
+      status: "candidate",
+      attempts: 0,
+    });
+    const gmail = async (input: RequestInfo | URL) => {
+      const r = await fakeFetch(input);
+      if (!String(input).includes("/messages/m9")) return r;
+      return Response.json({ ...(await r.json()), internalDate: String(Date.parse(recebido)) });
+    };
+    confirm();
+    await advanceScan(db.client(), scan("processing") as never, Date.now() + 5_000, gmail as never);
+    return db.rows("mail_messages")[0];
+  };
+
+  it("e-mail das 22h de Brasília vale com o dia de Brasília, não o do dia seguinte", async () => {
+    extract.mockResolvedValue({
+      ok: true,
+      data: { bookings: [{ ...booking, purchased_on: null }], warnings: [] },
+      model: "haiku",
+      avisos: [],
+      chamadas: [],
+    });
+    await lerUm("2026-10-21T01:00:00Z");
+    expect(extract.mock.calls[0][2]).toMatchObject({ receivedOn: "2026-10-20" });
+    expect(db.rows("import_candidates")[0].draft).toMatchObject({ purchased_on: "2026-10-20" });
+  });
+
+  it("e-mail cortado, sem voo no começo: vai para os não lidos, não some como 'não é passagem'", async () => {
+    extract.mockResolvedValue({
+      ok: true,
+      data: { bookings: [], warnings: [] },
+      model: "haiku",
+      avisos: [AVISO_EMAIL_CORTADO],
+      chamadas: [],
+    });
+    expect(await lerUm("2026-10-20T12:00:00Z")).toMatchObject({
+      status: "error",
+      error: AVISO_EMAIL_CORTADO,
+    });
   });
 
   it("duas chamadas ao mesmo tempo não extraem o mesmo e-mail duas vezes", async () => {

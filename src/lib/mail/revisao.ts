@@ -82,6 +82,15 @@ export function vistaDoCandidato(
   };
 }
 
+/**
+ * O que a leitura deixou marcado para conferir ("Conferir: ..."), guardado nas observações:
+ * a pessoa precisa ver antes de importar, não só depois, na passagem.
+ */
+export function avisosDaLeitura(notas: string | null | undefined): string[] {
+  const linhas = (notas ?? "").split("\n").map((l) => l.trim());
+  return [...new Set(linhas.filter((l) => l.startsWith("Conferir:")))];
+}
+
 /** O "antes e depois" de um e-mail que mexe em passagem já cadastrada: uma frase por trecho. */
 export function linhasDaMudanca(m: Mudanca | undefined): string[] {
   if (!m) return [];

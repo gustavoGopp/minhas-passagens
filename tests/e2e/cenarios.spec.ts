@@ -2319,7 +2319,11 @@ test("Passagens sempre certas: mudança sem código, dois bilhetes, já passaram
       },
     ],
   });
-  await chega("change", passagem(["SDU", "CGH", 20, "12:55"], { locator: "TESTE1" }));
+  const conferir = "Conferir: número do voo não aparece no texto.";
+  await chega(
+    "change",
+    passagem(["SDU", "CGH", 20, "12:55"], { locator: "TESTE1", notes: conferir }),
+  );
   await chega(
     "confirmation",
     passagem(["CGH", "SDU", 24, "20:00"], {
@@ -2369,6 +2373,9 @@ test("Passagens sempre certas: mudança sem código, dois bilhetes, já passaram
   await expect(passaram.getByRole("checkbox")).toHaveCount(0); // recolhido
   await expect(page.getByRole("checkbox")).toHaveCount(2);
   await expect(page.getByText(/antes .* às 06:00; depois .* às 12:55/)).toBeVisible();
+  await expect(page.getByText("O código da passagem passa de nenhum para TESTE1.")).toBeVisible();
+  // O que a leitura marcou para conferir aparece antes de importar.
+  await expect(page.getByText(conferir)).toBeVisible();
   await passaram.locator("summary").click();
   await expect(passaram.getByRole("checkbox")).toHaveCount(2);
   for (const caixa of await passaram.getByRole("checkbox").all())
