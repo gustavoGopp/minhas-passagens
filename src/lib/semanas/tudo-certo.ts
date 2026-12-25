@@ -11,6 +11,7 @@ import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { utcToLocal } from "@/lib/trips/time";
 import type { TrechoDaSemana } from "./sem-viagem";
 import type { Perna, Semana } from "./semanas";
+import type { VoltaAtrasada } from "./volta-atrasada";
 import { datasOu, ddmm, precoEmPalavras, quandoFoiVisto } from "./textos";
 
 /** O trecho que falta vira a frase principal a partir desta distância. */
@@ -24,6 +25,8 @@ const IMPORTAR = "/app/passagens/importar";
 
 export interface EntradaDaFrase {
   semanas: Semana[];
+  /** A volta cujos dias passaram sem compra. */
+  volta?: VoltaAtrasada | null;
   /** Problemas em viagens já compradas, com o dia da viagem (YYYY-MM-DD). */
   problemas: { dia: string; motivo: string; href: string; chave: string }[];
   /** Trechos lidos do e-mail que esperam a confirmação da pessoa. */
@@ -42,8 +45,8 @@ export interface EntradaDaFrase {
 }
 
 export type AcaoDaFrase =
-  | { tipo: "ver-voo" | "conferir" | "reconectar"; href: string }
-  | { tipo: "nao-viajo"; trecho: TrechoDaSemana; soltar: string[] };
+  | { tipo: "ver-voo" | "conferir" | "reconectar" | "ja-comprei"; href: string }
+  | { tipo: "nao-viajo" | "ja-voltei"; trecho: TrechoDaSemana; soltar: string[] };
 
 export interface FraseDoInicio {
   tipo: "certo" | "falta" | "achei" | "confira" | "nao-sei" | "desconectado";
@@ -76,6 +79,8 @@ type Falta = Extract<Perna, { tipo: "falta" }> & {
   qual: "ida" | "volta";
   /** O voo da rotina que vem antes do trecho que falta. */
   depoisDe: string | null;
+  /** Os dias já passaram: o dia da ida e o endereço para cadastrar a passagem. */
+  passou?: { desde: string; comprei: string };
 };
 type Comprada = Extract<Perna, { tipo: "comprada" }>;
 
@@ -93,6 +98,37 @@ function pelaFrente(semanas: Semana[]): (Comprada | Falta)[] {
       return p?.tipo === "falta" ? [{ ...p, qual, depoisDe }] : [];
     }),
   );
+}
+
+/** A volta que passou sem compra é a primeira coisa que falta. */
+function daVolta(v: EntradaDaFrase["volta"]): Falta[] {
+  return v?.tipo === "falta"
+    ? [{ ...v, qual: "volta", preco: null, passou: { desde: v.desde, comprei: v.comprei } }]
+    : [];
+}
+
+const jaVoltei = (f: Falta): AcaoDaFrase[] =>
+  f.passou ? [{ tipo: "ja-voltei", trecho: f.trecho, soltar: f.soltar }] : [];
+
+function acoesDaFalta(f: Falta): AcaoDaFrase[] {
+  if (f.passou) return [...jaVoltei(f), { tipo: "ja-comprei", href: f.passou.comprei }];
+  return [
+    { tipo: "ver-voo", href: f.preco?.comprar ?? `/app/monitor/${f.monitorId}` },
+    { tipo: "nao-viajo", trecho: f.trecho, soltar: f.soltar },
+  ];
+}
+
+/** O preço do trecho que falta ou, na volta que passou, os dias dela. */
+function comoFalta({ passou, datas, preco }: Falta, now: string, timeZone: string): string {
+  if (passou) {
+    const dias = datas.map(ddmm);
+    return dias.length > 1
+      ? `Os dias ${dias.slice(0, -1).join(", ")} e ${dias.at(-1)} passaram e não vi a compra.`
+      : `O dia ${dias[0]} passou e não vi a compra.`;
+  }
+  if (!preco) return "Sem preço ainda.";
+  const hoje = quandoFoiVisto(preco.vistoEm, now, timeZone) ? [] : ["visto hoje"];
+  return `${[precoEmPalavras(preco, now, timeZone), ...hoje].join(", ")}.`;
 }
 
 function doDesenho(p: Comprada | Falta): TrechoDoDesenho {
@@ -158,9 +194,14 @@ function doNaoViajo(semanas: Semana[]): JaDisse["trechos"] {
 
 /** Sem semanas (quem não tem rotina), não há do que dizer "tudo certo": null. */
 export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio | null {
-  if (!e.semanas.length) return null;
+  if (!e.semanas.length && e.volta?.tipo !== "falta") return null;
   const frase = montar(e);
-  const trechos = [...frase.jaDisse.trechos, ...doNaoViajo(e.semanas)];
+  const voltou = e.volta?.tipo === "resolvida" ? [e.volta] : [];
+  const trechos = [
+    ...frase.jaDisse.trechos,
+    ...doNaoViajo(e.semanas),
+    ...voltou.map(({ depoisDe, para }) => ({ depoisDe, para })),
+  ];
   return { ...frase, jaDisse: { ...frase.jaDisse, trechos } };
 }
 
@@ -171,25 +212,30 @@ function montar(e: EntradaDaFrase): FraseDoInicio {
   const achadoDe = (f: Falta) =>
     e.achados.find(
       (a) =>
-        Math.abs(diffDays(f.trecho.dia, a.dia)) <= DIAS_PERTO &&
+        // A volta que passou pode ser comprada para qualquer dia até a da semana seguinte.
+        (f.passou
+          ? a.dia >= f.passou.desde && diffDays(f.trecho.dia, a.dia) < 7
+          : Math.abs(diffDays(f.trecho.dia, a.dia)) <= DIAS_PERTO) &&
         cidadeDe(a.de) === f.trecho.de &&
         cidadeDe(a.para) === f.trecho.para,
     );
   const tambem = (f: Falta) => {
     const a = achadoDe(f);
-    return a
+    // O mesmo e-mail não serve às duas voltas.
+    return a && (f === falta || a !== achado)
       ? `Achei a ${f.qual} de ${ddmm(a.dia)} no seu e-mail: confira em Importar.`
       : `Falta também ${trechoFalta(f)}.`;
   };
   const perto = (f: Falta) => diffDays(hoje, f.datas[0]) <= DIAS_DO_ALERTA;
 
-  const todos = pelaFrente(semanas);
+  const todos = [...daVolta(e.volta), ...pelaFrente(semanas)];
   const corte = todos.findIndex((p) => p.tipo === "falta" && !perto(p) && !achadoDe(p));
   const antes = corte < 0 ? todos : todos.slice(0, corte);
   const longe = corte < 0 ? null : (todos[corte] as Falta);
   const ate = longe ? addDays(longe.datas[0], -1) : fim;
   const faltas = antes.filter((p): p is Falta => p.tipo === "falta");
   const [falta, outra] = faltas;
+  const achado = falta && achadoDe(falta);
 
   const leu = gmail.lidoAte ? quandoLeu(gmail.lidoAte, now, timeZone) : null;
   const emDia =
@@ -242,14 +288,13 @@ function montar(e: EntradaDaFrase): FraseDoInicio {
       jaDisse: { problema: null, trechos: [] },
     };
 
-  const achado = falta && achadoDe(falta);
   if (achado)
     return {
       ...base,
       tipo: "achei",
       titulo: `Achei a ${falta.qual} de ${ddmm(achado.dia)} no seu e-mail.`,
       linhas: ["Confira para ela entrar no app.", ...(outra ? [tambem(outra)] : [])],
-      acoes: [{ tipo: "conferir", href: IMPORTAR }],
+      acoes: [{ tipo: "conferir", href: IMPORTAR }, ...jaVoltei(falta)],
     };
 
   if (parado && !leu)
@@ -271,27 +316,24 @@ function montar(e: EntradaDaFrase): FraseDoInicio {
         `Não consigo ler seu e-mail desde ${leu.comVirgula}. Se você comprou depois disso, ainda não vi. ${parada.texto}`,
         ...(outra ? [tambem(outra)] : []),
       ],
-      acoes: parada.acoes,
+      acoes: [...parada.acoes, ...jaVoltei(falta)],
     };
 
-  if (falta) {
-    const preco = falta.preco
-      ? [
-          precoEmPalavras(falta.preco, now, timeZone),
-          ...(quandoFoiVisto(falta.preco.vistoEm, now, timeZone) ? [] : ["visto hoje"]),
-        ].join(", ")
-      : "Sem preço ainda";
+  if (falta)
     return {
       ...base,
       tipo: "falta",
-      titulo: `Falta ${trechoFalta(falta)}.`,
-      linhas: [`${preco}.`, outra ? tambem(outra) : `O resto está certo até ${ddmm(ate)}.`],
-      acoes: [
-        { tipo: "ver-voo", href: falta.preco?.comprar ?? `/app/monitor/${falta.monitorId}` },
-        { tipo: "nao-viajo", trecho: falta.trecho, soltar: falta.soltar },
+      titulo: falta.passou ? "Falta a sua volta." : `Falta ${trechoFalta(falta)}.`,
+      acoes: acoesDaFalta(falta),
+      linhas: [
+        comoFalta(falta, now, timeZone),
+        ...(outra
+          ? [tambem(outra)]
+          : semanas.length
+            ? [`O resto está certo até ${ddmm(ate)}.`]
+            : []),
       ],
     };
-  }
 
   const linha = [
     comprados(antes.filter((p): p is Comprada => p.tipo === "comprada")),

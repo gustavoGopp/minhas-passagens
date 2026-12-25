@@ -14,16 +14,16 @@ import {
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-/** Quem mora no Rio: vai na segunda e volta na quinta. */
-async function comRotina(p: Pessoa) {
+/** Quem mora no Rio: vai na segunda e volta na quinta, ou nos dias pedidos. */
+async function comRotina(p: Pessoa, [ida, volta] = [1, 4]) {
   const perfil = await admin()
     .from("profiles")
     .update({ home_city: "Rio de Janeiro" })
     .eq("id", p.id);
   expect(perfil.error).toBeNull();
   for (const [origin, destination, weekday] of [
-    ["SDU", "CGH", 1],
-    ["CGH", "SDU", 4],
+    ["SDU", "CGH", ida],
+    ["CGH", "SDU", volta],
   ] as const) {
     const { error } = await admin()
       .from("price_monitors")
@@ -147,5 +147,46 @@ test("A frase do Início: tudo certo, falta, dúvida e Gmail desconectado", asyn
     await conferirTela(page, info, "tudo-certo-4-desconectado");
   } finally {
     await apagarPessoa(ana);
+  }
+});
+
+test("A volta que passou sem compra continua em alerta até o Já voltei", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const beto = await novaPessoa("Beto");
+  try {
+    // Foi há três dias e costumava voltar ontem, qualquer que seja o dia do teste.
+    const diaDaSemana = (n: number) => new Date(emDias(n, 12)).getUTCDay();
+    await comRotina(beto, [diaDaSemana(-3), diaDaSemana(-1)]);
+    await semearVoo(beto, {
+      localizador: "TESTEI",
+      origem: "SDU",
+      destino: "CGH",
+      partidaUtc: emDias(-3, 15),
+    });
+    await gmail(beto, { last_sync_ok_at: new Date().toISOString() });
+    await entrar(context, beto, baseURL!);
+    await page.goto("/app");
+
+    const frase = page.locator("section[aria-labelledby=tudo-certo]");
+    const titulo = frase.getByRole("heading");
+    const ontem = emDias(-1, 12).slice(0, 10);
+    await expect(titulo).toHaveText("Falta a sua volta.");
+    await expect(frase).toContainText(`O dia ${ddmm(ontem)} passou e não vi a compra.`);
+    await expect(frase.getByRole("link", { name: "Já comprei" })).toHaveAttribute(
+      "href",
+      "/app/passagens/nova?de=CGH&para=SDU",
+    );
+    await conferirTela(page, info, "tudo-certo-5-volta-passou");
+
+    await frase.getByRole("button", { name: "Já voltei" }).click();
+    await expect(page.getByText("Falta a sua volta.")).toHaveCount(0);
+    await page.reload();
+    await expect(titulo).toBeVisible();
+    await expect(page.getByText("Falta a sua volta.")).toHaveCount(0);
+  } finally {
+    await apagarPessoa(beto);
   }
 });
