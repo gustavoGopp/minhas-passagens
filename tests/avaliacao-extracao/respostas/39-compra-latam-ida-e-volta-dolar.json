@@ -1,0 +1,66 @@
+{
+  "caso": "39-compra-latam-ida-e-volta-dolar",
+  "chamadas": [
+    {
+      "modelo": "claude-haiku-5-5",
+      "resposta": {
+        "parsed_output": {
+          "bookings": [
+            {
+              "locator": "WVKDSN",
+              "airline_code": "LA",
+              "seller": "LATAM Airlines",
+              "channel": "airline",
+              "total_amount": 710.45,
+              "currency": "USD",
+              "miles": null,
+              "taxes_amount": null,
+              "purchased_on": null,
+              "status": "active",
+              "flights": [
+                {
+                  "airline_code": "LA",
+                  "flight_number": "LA 8190",
+                  "origin_iata": "GRU",
+                  "destination_iata": "MIA",
+                  "departure_local": "2026-11-12T23:30",
+                  "arrival_local": "2026-11-13T06:05",
+                  "passenger": "Fulano Silva"
+                },
+                {
+                  "airline_code": "LA",
+                  "flight_number": "LA 8195",
+                  "origin_iata": "MIA",
+                  "destination_iata": "GRU",
+                  "departure_local": "2026-11-20T20:15",
+                  "arrival_local": "2026-11-21T06:40",
+                  "passenger": "Fulano Silva"
+                }
+              ]
+            }
+          ],
+          "warnings": [
+            "Data da compra não aparece no texto; purchased_on deixado nulo."
+          ]
+        },
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 4199,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 698,
+          "output_tokens_details": {
+            "thinking_tokens": 372
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        }
+      }
+    }
+  ]
+}

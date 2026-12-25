@@ -1,0 +1,60 @@
+{
+  "caso": "40-compra-azul-dois-passageiros",
+  "chamadas": [
+    {
+      "modelo": "claude-haiku-5-5",
+      "resposta": {
+        "parsed_output": {
+          "bookings": [
+            {
+              "locator": "ZB6RHY",
+              "airline_code": "AD",
+              "seller": "Azul",
+              "channel": "airline",
+              "total_amount": 602.14,
+              "currency": "BRL",
+              "miles": null,
+              "taxes_amount": null,
+              "purchased_on": null,
+              "status": "active",
+              "flights": [
+                {
+                  "airline_code": "AD",
+                  "flight_number": "AD 4087",
+                  "origin_iata": "CGH",
+                  "destination_iata": "SDU",
+                  "departure_local": "2026-09-18T19:35",
+                  "arrival_local": "2026-09-18T20:40",
+                  "passenger": null
+                }
+              ]
+            }
+          ],
+          "warnings": [
+            "Data da compra não aparece no e-mail; purchased_on ficou nulo.",
+            "O layout do e-mail não deixa clara a direção do trecho; interpretei como Congonhas (CGH) para Santos Dumont (SDU), com partida às 19:35 e chegada às 20:40, pela ordem dos campos e pelo cabeçalho 'Voo para Rio de Janeiro'. Confira no app da Azul.",
+            "Há dois passageiros (Fulano Silva, assento 12A, e Beltrana Souza, assento 12B); o campo passenger ficou nulo porque o trecho é único para ambos.",
+            "Valor total da compra de R$ 602,14 (R$ 301,07 por viajante), cobrado em cartão de crédito."
+          ]
+        },
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 4399,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 1682,
+          "output_tokens_details": {
+            "thinking_tokens": 1234
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        }
+      }
+    }
+  ]
+}

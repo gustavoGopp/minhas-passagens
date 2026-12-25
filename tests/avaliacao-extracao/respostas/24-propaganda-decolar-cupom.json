@@ -7,19 +7,19 @@
         "parsed_output": {
           "bookings": [],
           "warnings": [
-            "E-mail é uma promoção de cupom de hospedagem da Decolar, sem passagens aéreas; nenhuma reserva extraída."
+            "Nenhuma passagem aérea encontrada: e-mail é uma promoção de cupom para hospedagens da Decolar."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 4379,
+          "input_tokens": 4837,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 66,
+          "output_tokens": 61,
           "output_tokens_details": {
             "thinking_tokens": 0
           },

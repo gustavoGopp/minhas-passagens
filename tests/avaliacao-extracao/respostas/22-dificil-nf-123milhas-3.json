@@ -7,12 +7,12 @@
         "parsed_output": {
           "bookings": [],
           "warnings": [
-            "Nenhuma passagem encontrada: o e-mail é uma nota fiscal do pedido ZXC-3VB-N-26, sem dados de voo, trechos ou localizador."
+            "Texto sem dados de voo: e-mail é apenas aviso de nota fiscal do pedido ZXC-3VB-N-26, sem trechos, datas ou horários de voo."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 3712,
+          "input_tokens": 4148,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {

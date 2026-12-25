@@ -1,0 +1,59 @@
+{
+  "caso": "41-dificil-checkin-so-da-ida",
+  "chamadas": [
+    {
+      "modelo": "claude-haiku-5-5",
+      "resposta": {
+        "parsed_output": {
+          "bookings": [
+            {
+              "locator": "RT8GPX",
+              "airline_code": "AD",
+              "seller": "Azul",
+              "channel": "airline",
+              "total_amount": null,
+              "currency": null,
+              "miles": null,
+              "taxes_amount": null,
+              "purchased_on": null,
+              "status": "active",
+              "flights": [
+                {
+                  "airline_code": "AD",
+                  "flight_number": "AD 4011",
+                  "origin_iata": "SDU",
+                  "destination_iata": "CGH",
+                  "departure_local": "2026-10-19T08:05",
+                  "arrival_local": "2026-10-19T09:15",
+                  "passenger": "Fulano"
+                }
+              ]
+            }
+          ],
+          "warnings": [
+            "Ano deduzido como 2026 pelo recebimento do e-mail em 2026-10-17, já que o voo de 19/10 é o mais próximo dessa data.",
+            "O e-mail menciona a volta, mas não traz data nem horário, então o trecho de volta não foi incluído.",
+            "Compra não identificada no e-mail: valores, moeda e data da compra ficaram em branco."
+          ]
+        },
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 4165,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 827,
+          "output_tokens_details": {
+            "thinking_tokens": 503
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        }
+      }
+    }
+  ]
+}

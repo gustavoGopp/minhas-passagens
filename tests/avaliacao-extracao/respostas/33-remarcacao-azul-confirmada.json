@@ -1,0 +1,59 @@
+{
+  "caso": "33-remarcacao-azul-confirmada",
+  "chamadas": [
+    {
+      "modelo": "claude-haiku-5-5",
+      "resposta": {
+        "parsed_output": {
+          "bookings": [
+            {
+              "locator": "MX7T4K",
+              "airline_code": "AD",
+              "seller": "Azul",
+              "channel": "airline",
+              "total_amount": null,
+              "currency": null,
+              "miles": null,
+              "taxes_amount": null,
+              "purchased_on": null,
+              "status": "active",
+              "flights": [
+                {
+                  "airline_code": "AD",
+                  "flight_number": "AD 6055",
+                  "origin_iata": "SDU",
+                  "destination_iata": "CGH",
+                  "departure_local": "2025-12-15T12:55",
+                  "arrival_local": "2025-12-15T14:05",
+                  "passenger": "Fulano"
+                }
+              ]
+            }
+          ],
+          "warnings": [
+            "Aviso de mudança de voo: devolvido apenas o voo novo (AD 6055, SDU-CGH, 15/12/2025 12:55); o voo original não foi incluído.",
+            "Valor total, moeda e data de compra não aparecem no e-mail.",
+            "Nome do passageiro informado apenas como 'Fulano'; sobrenome não consta no texto."
+          ]
+        },
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 3980,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 318,
+          "output_tokens_details": {
+            "thinking_tokens": 0
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        }
+      }
+    }
+  ]
+}

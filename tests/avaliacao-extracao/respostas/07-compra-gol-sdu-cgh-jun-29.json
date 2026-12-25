@@ -9,7 +9,7 @@
             {
               "locator": "YTCMED",
               "airline_code": "G3",
-              "seller": "Site GOL / Ofertas Site GOL Smiles",
+              "seller": "GOL (site GOL Smiles)",
               "channel": "airline",
               "total_amount": null,
               "currency": null,
@@ -31,22 +31,20 @@
             }
           ],
           "warnings": [
-            "Ano não informado no e-mail; 2026 deduzido pelo recebimento do e-mail em 2026-05-12 e pelo voo em 29 Jun.",
-            "Valor total, moeda e data da compra não aparecem no e-mail.",
-            "Assento não confirmado; não registrado.",
-            "Número do bilhete e número de fidelidade não foram incluídos por não fazerem parte do modelo."
+            "Ano não informado: deduzido 2026 pela data de recebimento do e-mail (2026-05-12) e pelo voo ser posterior a ela.",
+            "Valor total, moeda e data da compra não aparecem no e-mail."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 4768,
+          "input_tokens": 5226,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 347,
+          "output_tokens": 285,
           "output_tokens_details": {
             "thinking_tokens": 0
           },

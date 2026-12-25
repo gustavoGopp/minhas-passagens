@@ -7,19 +7,19 @@
         "parsed_output": {
           "bookings": [],
           "warnings": [
-            "Nenhuma passagem encontrada: o e-mail é uma nota fiscal/nota de débito do pedido POI-4UY-T-26 da 123Milhas, sem dados de voo, trechos ou localizador da companhia aérea."
+            "E-mail é apenas nota fiscal de serviço de intermediação do pedido POI-4UY-T-26, sem dados de voo, trechos ou localizador de companhia aérea."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 3708,
+          "input_tokens": 4144,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 99,
+          "output_tokens": 80,
           "output_tokens_details": {
             "thinking_tokens": 0
           },
