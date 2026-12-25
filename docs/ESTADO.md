@@ -7,7 +7,7 @@ Atualizado em 25/12/2026.
 ## Onde estamos
 
 - O app está em produção com passagens (e importação do Gmail), monitor de preços e feriados, mais o que veio em dezembro: próximas semanas, dia do voo, "Tudo certo até", compra protegida, tela de compra, compras da semana e "Fale com o app". Uma conta, do dono; o cadastro de contas novas está fechado.
-- **"Fale com o app":** a etapa 1 (consultar e conversar) está no ar desde 25/12. A 2 (fazer várias coisas num cartão só, e "comprei, mas não vou usar") está pronta e espera a prova com a IA de verdade e o banco liberado pelo dono. A 3 (falar primeiro) pede outro sim do dono.
+- **"Fale com o app":** a etapa 1 (consultar e conversar) está no ar desde 25/12. A 2 (fazer várias coisas num cartão só, e "comprei, mas não vou usar") está pronta, passou na prova com a IA de verdade (42 de 42 armadilhas, 135 de 138 outras) e espera o merge e o banco liberado pelo dono. A 3 (falar primeiro) pede outro sim do dono.
 - **Por dentro (25/12), sem mudar regra nem tela:** testes de feriados, avisos, gastos e e-mails repetidos pegam 90% dos erros plantados de propósito (eram 77%); a passageira inventada ganhou o dia do banco fora do ar e a semana de "Não viajo"; o agendador e a leitura do Gmail foram divididos em partes menores; pacotes atualizados.
 - **Compra de mentira:** conta 4 semanas a partir de 25/12 e mostra o placar no resumo de domingo. Depois disso, o dono decide se o app compra sozinho.
 - **Leitura com IA:** 42 de 42 casos certos na rodada de 25/12. Falta um e-mail real de cancelamento (issue 57).

@@ -656,3 +656,14 @@ describe("a hora falada, só quando é uma só", () => {
     ["pras nove e quarenta e cinco da manhã", null],
   ])("%s → %s", (frase, hora) => expect(horaClara(frase)).toBe(hora));
 });
+
+it("“e agora” não é um pedido que o app não faz (visto na prova de 25/12)", () => {
+  const { d } = pedir(
+    cenario(),
+    "a gol cancelou meu voo do dia onze e agora",
+    { acao: "cancelaram_voo", companhia: "G3", palavras: "a gol cancelou meu voo do dia onze" },
+    { acao: "nao_faco", palavras: "e agora" },
+  );
+  expect(d.tipo).toBe("pergunta");
+  expect(JSON.stringify(d)).not.toContain("não faço");
+});

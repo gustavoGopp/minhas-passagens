@@ -196,8 +196,11 @@ export function decidirPedidos(
   c: Contexto,
   antes?: { frase: string; acao: string },
 ): { decisao: Decisao; acao: string } {
-  const pedidos = daIA.map((p) => noLugarDaCancelada(p, daIA, c));
-  const completou = pedidos.some((p, i) => p !== daIA[i]);
+  // "E agora?" ao lado de um pedido de verdade: sem dizer o que é proibido, não é recusa.
+  const reais = daIA.filter((p) => p.acao !== "nao_faco" || p.proibido !== "nenhum");
+  const ditos = reais.length ? reais : daIA;
+  const pedidos = ditos.map((p) => noLugarDaCancelada(p, ditos, c));
+  const completou = pedidos.some((p, i) => p !== ditos[i]);
   const acao = pedidos[0]?.acao ?? "perguntar";
   const sozinho = pedidos.length === 1;
   const simplesmente = sozinho ? umSo(pedidos[0], frase, antes, c) : null;
