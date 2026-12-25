@@ -22,9 +22,13 @@ import { noInicio } from "@/lib/trips/pendencias";
 import { listTrips } from "@/lib/trips/repo";
 import { semanasDaPessoa } from "@/lib/semanas/repo";
 import { SEMANAS_A_FRENTE } from "@/lib/semanas/resumo";
+import type { Semana } from "@/lib/semanas/semanas";
+import { semRepetir } from "@/lib/semanas/tudo-certo-dados";
+import { fraseDaPessoa } from "@/lib/semanas/tudo-certo-repo";
+import type { TripAlert } from "@/lib/trips/rules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { upcomingFlights } from "@/lib/trips/summary";
-import { avisos, mudancasDoInicio } from "./_inicio/avisos";
+import { alertasDoInicio, avisos, mudancasDoInicio } from "./_inicio/avisos";
 import { CapaDoDia } from "./_inicio/capa-do-dia";
 import { Conversa } from "./_inicio/conversa";
 import { ContaNova, LinhaConfiguracao } from "./_inicio/configuracao";
@@ -32,15 +36,16 @@ import { Depois } from "./_inicio/depois";
 import { PrecisaDeVoce } from "./_inicio/precisa-de-voce";
 import { ProximaViagem } from "./_inicio/proxima-viagem";
 import { ProximasSemanas } from "./_inicio/proximas-semanas";
+import { TudoCerto } from "./_inicio/tudo-certo";
 import { Virada } from "./_inicio/virada";
 
 export const metadata = { title: "Início" };
 
 /**
- * Início (docs/DESIGN.md): o próximo voo com o céu da saída, o campo para falar com o app
- * (com a chave da Anthropic cadastrada), até 3 avisos de "Precisa de você"
- * (o resto em /app/avisos) e as próximas semanas da rotina, com o que falta comprar (sem
- * monitor semanal, as próximas viagens). Todas as viagens ficam em Passagens; feriadões, no Calendário;
+ * Início (docs/DESIGN.md): o próximo voo com o céu da saída, a frase que diz se está tudo
+ * certo (para quem tem rotina), o campo para falar com o app (com a chave da Anthropic
+ * cadastrada), até 3 avisos de "Precisa de você" que a frase não disse (o resto em
+ * /app/avisos) e, recolhidas, as próximas semanas (sem monitor semanal, as próximas viagens). Todas as viagens ficam em Passagens; feriadões, no Calendário;
  * números do mês, em Gastos. No dia do voo, a tela é só o voo (`CapaDoDia`), e isto tudo
  * fica recolhido embaixo dele.
  */
@@ -106,6 +111,8 @@ interface DoInicio {
   bookings: BookingRow[];
   flights: FlightRow[];
   mudancas: MudancaDeVoo[];
+  /** A leitura das mudanças deu certo: sem ela, a frase não aparece. */
+  leuMudancas: boolean;
   resto: ReturnType<typeof carregarResto>;
   now: string;
 }
@@ -130,9 +137,8 @@ async function Painel() {
     listTrips(user.id),
     cidadeDeCasa(user.id),
   ]);
-  const mudancas = flights.length
-    ? await mudancasDoInicio(user.id, { bookings, flights }, now)
-    : [];
+  const lidas = flights.length ? await mudancasDoInicio(user.id, { bookings, flights }, now) : [];
+  const mudancas = lidas ?? [];
   const voos = voosDoDia({ flights, bookings, mudancas, homeCity, now });
   const agora = Date.parse(now);
   const capa = capaEm(voos, agora);
@@ -140,7 +146,15 @@ async function Painel() {
   const doId = new Map(flights.map((f) => [f.id, f]));
   const guardados = voos.flatMap((v) => doId.get(v.id) ?? []);
   const doVoo = (capa && doId.get(capa.voo.id)) || null;
-  const props = { userId: user.id, bookings, flights, mudancas, resto, now };
+  const props = {
+    userId: user.id,
+    bookings,
+    flights,
+    mudancas,
+    leuMudancas: lidas !== null,
+    resto,
+    now,
+  };
 
   return (
     <>
@@ -175,14 +189,18 @@ async function Embaixo({ doDia, ...props }: DoInicio & { doDia: FlightRow | null
   if (!props.flights.length) return <ContaNova passos={passos} />;
   return (
     <>
+      {doDia ? null : conteudo?.frase}
       {falaComOApp ? <Conversa /> : null}
       {doDia ? (
         <details className="group">
           <Abridor>Ver o resto do Início</Abridor>
-          <div className="flex flex-col gap-6 pt-3">{conteudo}</div>
+          <div className="flex flex-col gap-6 pt-3">
+            {conteudo?.frase}
+            {conteudo?.resto}
+          </div>
         </details>
       ) : (
-        conteudo
+        conteudo?.resto
       )}
     </>
   );
@@ -216,19 +234,23 @@ async function FeriadoPerto({ resto, f }: { resto: DoInicio["resto"]; f: FlightR
   return texto ? <p className="text-apagado">{texto}</p> : null;
 }
 
-/** Os blocos do Início; no dia do voo, também o feriado perto (o voo já está no alto). */
+/** A frase e os blocos do Início; no dia do voo, também o feriado perto (o voo já está no alto). */
 async function conteudoDoInicio(props: DoInicio, doDia: FlightRow | null) {
   const { feriados } = await props.resto;
   if (!props.flights.length) return null;
   if (doDia) {
     const feriado = feriadoPerto(feriados.holidays, doDia);
-    return (
-      <>
-        <NovaPassagem />
-        {feriado ? <p className="text-apagado">{feriado}</p> : null}
-        {await blocos(props, doDia.id)}
-      </>
-    );
+    const { frase, resto } = await blocos(props, doDia.id);
+    return {
+      frase,
+      resto: (
+        <>
+          <NovaPassagem />
+          {feriado ? <p className="text-apagado">{feriado}</p> : null}
+          {resto}
+        </>
+      ),
+    };
   }
   const byId = new Map(props.bookings.map((b) => [b.id, b]));
   return await blocos(props, upcomingFlights(props.flights, byId, props.now)[0]?.id ?? null);
@@ -240,9 +262,23 @@ function feriadoPerto(holidays: HolidayEvent[], f: FlightRow): string | null {
   return nomes.length ? `Perto de ${nomes.join(", ")}` : null;
 }
 
-/** "Precisa de você", as próximas semanas (ou viagens) e a configuração. */
+/** A frase, para quem tem rotina. Se a leitura falhar, o Início volta a mostrar as listas. */
+async function fraseOuNada(
+  p: Omit<DoInicio, "resto" | "leuMudancas"> & {
+    semanas: Semana[];
+    alerts: TripAlert[];
+    timeZone: string;
+  },
+) {
+  return fraseDaPessoa(await createSupabaseServerClient(), p).catch(async (e) => {
+    await registrarFalha("inicio:tudo-certo", e);
+    return null;
+  });
+}
+
+/** A frase, "Precisa de você", as próximas semanas (ou viagens) e a configuração. */
 async function blocos(
-  { userId, bookings, flights, mudancas, resto, now }: DoInicio,
+  { userId, bookings, flights, mudancas, leuMudancas, resto, now }: DoInicio,
   /** O voo que a tela já mostra no alto. */
   noAlto: string | null,
 ) {
@@ -275,21 +311,39 @@ async function blocos(
       quantas: SEMANAS_A_FRENTE,
     }),
   ]);
-  const { linhas, verTodos } = noInicio(todos);
+  const alerts = alertasDoInicio({ bookings, flights, credits, monitores, homeCity, now });
+  const frase =
+    semanas &&
+    leuMudancas &&
+    (await fraseOuNada({ userId, semanas, alerts, mudancas, bookings, flights, now, timeZone }));
+  const { linhas, verTodos } = noInicio(
+    frase ? semRepetir(todos, alerts, flights, frase.jaDisse) : todos,
+  );
   const depois = upcomingFlights(flights, new Map(bookings.map((b) => [b.id, b])), now)
     .filter((f) => f.id !== noAlto)
     .slice(0, 4);
-  return (
-    <>
-      <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
-        <PrecisaDeVoce linhas={linhas} verTodos={verTodos} />
-        {semanas ? (
-          <ProximasSemanas semanas={semanas} now={now} timeZone={timeZone} />
+  const precisa = <PrecisaDeVoce linhas={linhas} verTodos={verTodos} />;
+  return {
+    frase: frase ? <TudoCerto frase={frase} /> : null,
+    resto: (
+      <>
+        {semanas && frase ? (
+          <>
+            {linhas.length ? precisa : null}
+            <ProximasSemanas semanas={semanas} now={now} timeZone={timeZone} recolhida />
+          </>
         ) : (
-          <Depois viagens={depois} nota={(f) => feriadoPerto(holidays, f)} />
+          <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
+            {precisa}
+            {semanas ? (
+              <ProximasSemanas semanas={semanas} now={now} timeZone={timeZone} recolhida={false} />
+            ) : (
+              <Depois viagens={depois} nota={(f) => feriadoPerto(holidays, f)} />
+            )}
+          </div>
         )}
-      </div>
-      <LinhaConfiguracao passos={passos} />
-    </>
-  );
+        <LinhaConfiguracao passos={passos} />
+      </>
+    ),
+  };
 }

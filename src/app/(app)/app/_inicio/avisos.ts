@@ -60,19 +60,32 @@ export async function precosNoAlvo(
 
 /**
  * O que os e-mails por conferir dizem dos voos: para "Precisa de você" e para a tela do dia
- * do voo. Se a leitura falhar, o resto da tela continua e a falha fica no registro.
+ * do voo. Se a leitura falhar, devolve null: o resto da tela continua, a falha fica no
+ * registro e a frase não diz que está tudo certo.
  */
 export async function mudancasDoInicio(
   userId: string,
   viagens: { bookings: BookingRow[]; flights: FlightRow[] },
   now: string,
-): Promise<MudancaDeVoo[]> {
+): Promise<MudancaDeVoo[] | null> {
   return mudancasPendentes(await createSupabaseServerClient(), userId, viagens, now).catch(
     async (e) => {
       await registrarFalha("inicio:mudancas-de-voo", e);
-      return [];
+      return null;
     },
   );
+}
+
+/** Os alertas das viagens, para "Precisa de você" e para a frase do Início. */
+export function alertasDoInicio(input: {
+  bookings: BookingRow[];
+  flights: FlightRow[];
+  credits: CreditRow[];
+  monitores: MonitorRow[];
+  homeCity: string | null;
+  now: string;
+}) {
+  return alertasDaPessoa({ ...input, rotina: rotinaDe(input.monitores, input.homeCity) });
 }
 
 /**
@@ -97,14 +110,7 @@ export async function avisos(input: {
   const supabase = await createSupabaseServerClient();
   const rotina = rotinaDe(input.monitores, input.homeCity);
   return pendencias({
-    alerts: alertasDaPessoa({
-      bookings,
-      flights,
-      credits,
-      now,
-      homeCity: input.homeCity,
-      rotina,
-    }),
+    alerts: alertasDoInicio(input),
     flights,
     credits,
     proximoId: input.proximoId,

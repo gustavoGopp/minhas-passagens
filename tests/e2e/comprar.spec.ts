@@ -63,6 +63,8 @@ test("Comprar: do Início à página da companhia, com o preço de agora", async
 
     // Sem a chave da SerpApi, a tela avisa e oferece a busca do dia.
     await page.goto("/app");
+    // Com a frase no alto, as semanas ficam recolhidas.
+    await page.getByText("Ver as próximas semanas").click();
     const falta = page.getByRole("link", { name: /Falta.*Comprar/ });
     await expect(falta).toContainText(/R\$\s240/);
     await conferirTela(page, info, "comprar-1-inicio");
