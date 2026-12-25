@@ -101,6 +101,7 @@ export type Duvida = z.infer<typeof duvidaSchema>;
 
 export const linhaSchema = z.object({
   ...escrito,
+  valor: itemSchema.shape.valor,
   estado: z.enum(["feito", "falhou", "fora", "incerto"]),
 });
 /** Uma linha do resultado; "fora": não era mais o caso, ou ela não escolheu. */

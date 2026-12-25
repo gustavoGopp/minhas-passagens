@@ -93,7 +93,7 @@ function Trecho({
       <h3 id={`trecho-${f.id}`} className="text-apagado">
         {nome}, <span className="text-texto-forte">{diaDoTrecho(f, now)}</span>
       </h3>
-      <div className={`flex flex-wrap items-center gap-x-4 ${f.sem_uso ? "opacity-60" : ""}`}>
+      <div className={`flex flex-wrap items-center gap-x-4 ${f.sem_uso ? "text-texto-medio" : ""}`}>
         <span className="font-placa -ml-0.5 text-6xl leading-none font-bold tracking-tight tabular-nums">
           {horaDe(f)}
         </span>

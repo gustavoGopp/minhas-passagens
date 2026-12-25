@@ -154,6 +154,7 @@ function linhaDe({ item, situacao }: Andamento, depois: Lido | null): Linha {
   const linha = (estado: Linha["estado"], detalhe = item.detalhe): Linha => ({
     titulo: item.titulo,
     detalhe,
+    ...(estado === "feito" && item.valor ? { valor: item.valor } : {}),
     estado,
   });
   if (situacao.como === "pular") return linha("fora", situacao.por);
