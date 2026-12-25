@@ -43,7 +43,7 @@ Limites conhecidos, por assunto. Leia o do assunto antes de mexer nele. Mudar um
 ## "Fale com o app"
 
 - Etapa 1 em https://claude.ai/artifact/Mysf9oBNGGpmSqZKpCzdnK (exemplos em `src/lib/conversa/decidir.test.ts`); etapa 2, com 21 exemplos aprovados, em https://claude.ai/artifact/KKf1FGgS2JYxHYnzpySfWQ (exemplos em `src/lib/conversa/plano.test.ts` e `tests/integracao/plano.test.ts`).
-- **Prova com a IA de verdade:** 60 frases em `src/lib/conversa/avaliacao/`, com a etiqueta `avaliar-conversa`. Mudar instruções, ferramentas, modelo ou frases pede prova nova.
+- **Prova com a IA de verdade:** 60 frases em `src/lib/conversa/avaliacao/`, com a etiqueta `avaliar-conversa`. Mudar instruções, ferramentas, modelo ou frases pede prova nova. Se a frase conta ou pede algo que se registra (`src/lib/conversa/pede-registro.ts`) e a IA só escreve, o app exige o registro na chamada seguinte (`tool_choice`).
 - **Vários pedidos num cartão:** até 12 itens por vez, conferidos no toque, gravados e lidos de volta (`src/lib/conversa/plano.ts` e `src/lib/conversa/fazer-plano.ts`). O Desfazer vale enquanto a tela está aberta; não apaga passagem salva nem recolhe aviso enviado. Monitor ligado por aqui só usa a fonte grátis, e a conversa não desliga nem pausa monitor.
 - **"Comprei, mas não vou usar"** (coluna `flights.sem_uso`): a passagem fica guardada e nos gastos e sai do check-in, do calendário, do dia do voo e dos avisos. Mudança de horário num ônibus marcado não avisa.
 - "Não viajo" alcança 16 semanas; compra em outra moeda vai para o formulário; passagem com um trecho já feito não é cancelada por aqui. O microfone espera 4 segundos sem fala (ou o toque), não aparece no Firefox e pode não funcionar no app instalado do iPhone.

@@ -12,6 +12,7 @@ import { INSTRUCOES } from "./instrucoes";
 import { ESPERA_POR_PASSO_MS, ESPERA_TOTAL_MS, MAX_CORRECOES, MAX_PASSOS } from "./limites";
 import type { Fala } from "./memoria";
 import { mostrar } from "./mostrar";
+import { pedeRegistro, perguntaOuSupoe } from "./pede-registro";
 import { decidirPedidos } from "./plano";
 import {
   buscaSchema,
@@ -43,6 +44,9 @@ export type Respondido = (
 const NAO_DEU = "Não consegui responder agora. Tente de novo.";
 const DEMOROU = "A IA demorou para responder. Tente de novo.";
 
+const FALTOU_REGISTRAR =
+  "O app não mostrou essa resposta: a pessoa contou ou pediu algo que se registra. Chame registrar com tudo o que a frase traz, também o que o app não faz (nao_faco).";
+
 const esquema = (s: z.ZodType) => zodOutputFormat(s).schema as Anthropic.Tool["input_schema"];
 export const ESFORCO = "medium";
 export const FORMATO = zodOutputFormat(respostaSchema);
@@ -72,16 +76,7 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
 
 /** "Já comprei para o fim de semana?" pergunta; não conta uma compra. */
 function pareceSoPergunta(frase: string, e: PedidoDaIA): boolean {
-  // "Quanto gastei?" nunca conta algo que aconteceu.
-  if (/^(e |ai |ei |oi |entao )*(quanto|quando|quais|qual|que horas|o que)\b/.test(simples(frase)))
-    return true;
-  // "E se eu não viajar?", "vale a pena ligar?": supor não é pedir.
-  if (
-    /^(e |ai |ei |oi |entao |mas )*(e? ?se (eu|a gente|nao)|vale a pena|sera que|compensa)\b/.test(
-      simples(frase),
-    )
-  )
-    return true;
+  if (perguntaOuSupoe(frase)) return true;
   if (e.acao !== "comprei" || e.valor !== null || e.localizador) return false;
   const t = simples(frase);
   if (/\?\s*$/.test(t)) return true;
@@ -123,6 +118,8 @@ export async function responder(
     },
   ];
   let correcoes = 0;
+  /** O que falta exigir da IA: o registro que a frase pede. Uma vez só. */
+  let registro: "ela decide" | "exigir" | "exigido" = "ela decide";
   let reprovada: { lida: RespostaDaIA; outraCoisa: boolean } | null = null;
 
   try {
@@ -140,10 +137,12 @@ export async function responder(
           messages: mensagens,
           cache_control: { type: "ephemeral" },
           output_config: { format: FORMATO, effort: ESFORCO },
+          ...(registro === "exigir" ? { tool_choice: { type: "tool", name: "registrar" } } : {}),
         },
         { timeout: Math.min(ESPERA_POR_PASSO_MS, resta) },
       );
       anotarConsumo(chamada, r);
+      if (registro === "exigir") registro = "exigido";
       mensagens.push({ role: "assistant", content: r.content });
 
       if (r.stop_reason === "tool_use") {
@@ -175,6 +174,17 @@ export async function responder(
       const mostrado = mostrar(lida.mostrar, c, contas, falado.frase);
       const doPedido = conferirPedido(falado.frase, lida.texto, mostrado, c);
       const problemas = [...conferirTexto(lida.texto, mostrado, ditas, c.hoje), ...doPedido];
+      // "LATAM às 19h ou Azul às 21h. Qual você cancelou?", com as duas à mostra, já ajuda.
+      const perguntaQual = /\?\s*$/.test(lida.texto) && mostrado.blocos.length > 1;
+      if (
+        registro === "ela decide" &&
+        pedeRegistro(falado.frase) &&
+        (problemas.length || !perguntaQual)
+      ) {
+        registro = "exigir";
+        mensagens.push({ role: "user", content: FALTOU_REGISTRAR });
+        continue;
+      }
       if (!problemas.length)
         return { ok: true, acao: "perguntar", decisao: emDecisao(lida, mostrado), chamadas };
       if (correcoes === MAX_CORRECOES) {

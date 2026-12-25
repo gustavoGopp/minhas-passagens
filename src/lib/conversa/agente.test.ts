@@ -131,6 +131,27 @@ describe("registrar", () => {
     ]);
     expect(r).toMatchObject({ acao: "nao_viajo", decisao: { tipo: "marcar" } });
   });
+  it("pediu e a IA só escreveu: o app exige o registro, uma vez", async () => {
+    const frase = "não viajo na semana do dia 17 e apaga o voo do dia 11";
+    const texto: Lance = { diz: "Não apago voo por aqui; a semana do dia 17 eu levo." };
+    const { r, pedidos } = await falar(frase, [
+      texto,
+      { usa: [registrar({ acao: "nao_viajo", semanas: [S17], palavras: frase })] },
+    ]);
+    expect(pedidos.map((p) => p.tool_choice)).toEqual([
+      undefined,
+      { type: "tool", name: "registrar" },
+    ]);
+    // O começo da conversa não muda: a API recusa o raciocínio se mudar.
+    expect(pedidos[1].messages.slice(0, 1)).toEqual(pedidos[0].messages);
+    expect(r).toMatchObject({ ok: true, acao: "nao_viajo" });
+  });
+  it("numa pergunta, o app não exige registro", async () => {
+    const { pedidos } = await falar("quais voos eu cancelei?", [
+      { diz: "Nenhum deles vale mais?" },
+    ]);
+    expect(pedidos).toHaveLength(1);
+  });
   it("pergunta não vira registro de compra", async () => {
     for (const frase of [
       "já comprei passagem pro fim de semana do dia nove",
