@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DATAS_COM_VIAGEM_PROXIMA,
   candidatas,
   datasComVoo,
   escolherDatas,
@@ -144,6 +145,19 @@ describe("escolha das datas que ganham busca por data", () => {
     // Teto alcançado: nenhuma.
     expect(vagasDaRota(4, 1)).toBe(0);
     expect(vagasDaRota(7, 2)).toBe(0);
+  });
+
+  it("no dia em que há viagem próxima a olhar, são 3 (regra de 25/12), e a vaga a mais troca de rota a cada dia", () => {
+    const perto = (escolhidas: number, rotas: number, dia: string) =>
+      vagasDaRota(escolhidas, rotas, { teto: DATAS_COM_VIAGEM_PROXIMA, dia });
+    // Um dia a primeira rota fica com 2; no outro, com 1. A segunda leva o resto.
+    expect([perto(0, 2, "2027-03-01"), perto(0, 2, "2027-03-02")].sort()).toEqual([1, 2]);
+    expect([perto(1, 1, "2027-03-01"), perto(2, 1, "2027-03-02")]).toEqual([2, 1]);
+    expect(perto(0, 1, "2027-03-01")).toBe(3);
+    // Mais rotas que vagas: nenhuma fica com zero enquanto houver vaga.
+    expect(perto(0, 4, "2027-03-01")).toBe(1);
+    expect(perto(0, 4, "2027-03-02")).toBe(1);
+    expect(perto(3, 1, "2027-03-02")).toBe(0);
   });
 
   it("linha 5: data buscada nos últimos 3 dias só volta se o calendário caiu 10% ou mais; a vaga vai para a próxima", () => {

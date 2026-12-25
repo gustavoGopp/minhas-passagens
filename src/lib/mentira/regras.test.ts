@@ -151,11 +151,11 @@ describe("preço conferido na hora", () => {
 });
 
 it("só usa as buscas que sobram do calendário de preços até o fim do mês", () => {
-  // 01/03: faltam 31 dias, 6 buscas por dia ficam reservadas.
-  expect(sobraDoMes(240, "2027-03-01T12:00:00Z")).toBe(54);
-  expect(sobraDoMes(186, "2027-03-01T12:00:00Z")).toBe(0);
+  // 01/03: faltam 31 dias, 7 buscas por dia ficam reservadas.
+  expect(sobraDoMes(240, "2027-03-01T12:00:00Z")).toBe(23);
+  expect(sobraDoMes(217, "2027-03-01T12:00:00Z")).toBe(0);
   expect(sobraDoMes(100, "2027-03-01T12:00:00Z")).toBe(0);
-  expect(sobraDoMes(10, "2027-02-28T12:00:00Z")).toBe(4);
+  expect(sobraDoMes(10, "2027-02-28T12:00:00Z")).toBe(3);
 });
 
 it("voo a até 21 dias é conferido todo dia; dos outros, um por dia, em rodízio", () => {

@@ -7,7 +7,10 @@ import { addDays } from "@/lib/holidays/dates";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import { utcToLocal } from "@/lib/trips/time";
 import {
+  A_ESPERA,
   candidatas,
+  DATAS_COM_VIAGEM_PROXIMA,
+  DATAS_POR_DIA,
   datasComVoo,
   escolherDatas,
   faixaDasDatas,
@@ -16,6 +19,7 @@ import {
   lerMarca,
   marcaDaBusca,
   rodizio,
+  TABELA_DO_GOOGLE,
   vagasDaRota,
   type BuscaAnterior,
   type Candidata,
@@ -31,21 +35,23 @@ import type { FetchLike } from "./providers/types";
 import { datasResolvidas, voosNoTrecho, type VooNoTrecho } from "./resolvidas";
 import { expandRule } from "./rule";
 import type { MonitorConfig, Target } from "./types";
+import { escolherViagemDoDia } from "./viagem-do-dia";
+import { lerMarcaPerto, marcaPerto } from "./viagens-proximas";
 
 // Busca do Google de 2 a 5 meses à frente (regra aprovada pelo dono em 04/12; a tabela
 // de exemplos está em calendario.test.ts). Uma vez por dia, por pessoa e por rota:
 //   1. uma busca de calendário (menor preço de cada dia de hoje+60 a hoje+150);
 //   2. as datas-alvo mais baratas dos monitores da rota são escolhidas para a busca por
-//      data (até 4 por pessoa por dia), e cada monitor faz as suas na própria checagem.
+//      data (até 4 por pessoa por dia; 3 se há viagem próxima a olhar), e cada monitor faz as
+//      suas na própria checagem. A viagem próxima (regra de 25/12) está em viagem-do-dia.ts.
 // Tudo fica em price_calendar_pilot: a linha do calendário (só contagens), gravada no
 // monitor mais antigo da rota (o índice único da tabela garante uma por rota e dia), e
 // uma linha por busca por data (intervalo de um dia), com o preço do calendário na hora.
 // As buscas contam no teto mensal do app; na dúvida (saldo ou contagem), não busca.
 
-const TABELA = "price_calendar_pilot";
+const TABELA = TABELA_DO_GOOGLE;
 /** Semanas que cobrem os 150 dias, para achar as datas-alvo de cada monitor. */
 const SEMANAS_DA_FAIXA = 22;
-const A_ESPERA = "à espera";
 const SEM_FILTRO = "sem filtro de direto";
 /** A tentativa sem o filtro de voo direto, se falhou, só se repete depois destes dias. */
 const DIAS_ATE_TENTAR_DE_NOVO = 7;
@@ -103,6 +109,8 @@ export interface DataEscolhida {
   linhaId: number;
   target: Target;
   calCents: number | null;
+  /** De uma viagem dos próximos 60 dias (viagem-do-dia.ts), e não das datas distantes. */
+  perto: boolean;
 }
 
 export interface GoogleDoDia {
@@ -190,12 +198,21 @@ export function alvosDe(
   m: Pick<MonitorDaRota, "rule" | "horizon_weeks">,
   ctx: { today: string; holidays: HolidayEvent[] },
 ): Target[] {
-  const faixa = faixaDasDatas(ctx.today);
+  const { inicio } = faixaDasDatas(ctx.today);
+  return alvosBuscaveis(m, ctx).filter((t) => t.date >= inicio);
+}
+
+/** As datas-alvo em que uma busca do Google serve ao monitor: de amanhã ao fim da faixa. */
+export function alvosBuscaveis(
+  m: Pick<MonitorDaRota, "rule" | "horizon_weeks">,
+  ctx: { today: string; holidays: HolidayEvent[] },
+): Target[] {
+  const { fim } = faixaDasDatas(ctx.today);
   return expandRule(m.rule, {
     today: ctx.today,
     horizonWeeks: m.rule.kind === "holiday" ? m.horizon_weeks : SEMANAS_DA_FAIXA,
     holidays: ctx.holidays,
-  }).filter((t) => t.date >= faixa.inicio && t.date <= faixa.fim);
+  }).filter((t) => t.date <= fim);
 }
 
 /** Monitores da pessoa no Travelpayouts, do mais antigo para o mais novo (com os pausados). */
@@ -395,8 +412,12 @@ async function calendarioDaRota(
 }
 
 /** A rodada do dia da rota: calendário e escolha das datas de todos os monitores dela. */
-async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[]) {
-  const cadastrados = await monitoresDaPessoa(ctx);
+async function rodadaDaRota(
+  ctx: Contexto,
+  hoje: z.output<typeof linhaSchema>[],
+  cadastrados: MonitorDaRota[],
+  temViagemProxima: boolean,
+) {
   // Participam os ativos (e o desta checagem, se foi pedido "Verificar agora" num pausado).
   const todos = cadastrados.filter((m) => m.active || m.id === ctx.monitor.id);
   const rota = todos.filter((m) => rotaDe(m) === rotaDe(ctx.monitor));
@@ -431,7 +452,10 @@ async function rodadaDaRota(ctx: Contexto, hoje: z.output<typeof linhaSchema>[])
   const escolhidasHoje = hoje.filter(
     (l) => l.range_start === l.range_end && lerMarca(l.fields).porData,
   ).length;
-  const vagas = vagasDaRota(escolhidasHoje, semRodada);
+  const vagas = vagasDaRota(escolhidasHoje, semRodada, {
+    teto: temViagemProxima ? DATAS_COM_VIAGEM_PROXIMA : DATAS_POR_DIA,
+    dia: temViagemProxima ? ctx.today : null,
+  });
 
   const { precos, motivo } = await calendarioDaRota(ctx, rota, interesse);
   if (!precos || vagas < 1) return motivo;
@@ -497,7 +521,11 @@ async function minhasDatas(ctx: Contexto): Promise<GoogleDoDia> {
   const espera = z
     .array(linhaSchema)
     .parse(data ?? [])
-    .filter((l) => l.range_start === l.range_end && lerMarca(l.fields).porData);
+    .filter(
+      (l) =>
+        l.range_start === l.range_end &&
+        (lerMarca(l.fields).porData || lerMarcaPerto(l.fields).perto),
+    );
   if (!espera.length) return { datas: [], motivo: null };
 
   const { saldo, cabem, motivo } = await cota(ctx);
@@ -505,7 +533,7 @@ async function minhasDatas(ctx: Contexto): Promise<GoogleDoDia> {
   // O Google já demorou demais nesta checagem: as datas ficam sem busca desta vez.
   if (ctx.relogio() - ctx.inicio > PRAZO_DAS_DATAS_MS) return { datas: [], motivo: "sem tempo" };
   const limite = Math.min(cabem, espera.length);
-  const janelas = new Map(alvosDe(ctx.monitor, ctx).map((t) => [t.date, t]));
+  const janelas = new Map(alvosBuscaveis(ctx.monitor, ctx).map((t) => [t.date, t]));
   const datas: DataEscolhida[] = [];
   for (const l of espera.slice(0, limite)) {
     const target = janelas.get(l.range_start);
@@ -526,7 +554,12 @@ async function minhasDatas(ctx: Contexto): Promise<GoogleDoDia> {
     falhou(reserva.error);
     // Linha já reservada por outra checagem do mesmo monitor: não busca de novo.
     if (reserva.data?.length)
-      datas.push({ linhaId: l.id, target, calCents: lerMarca(l.fields).calCents });
+      datas.push({
+        linhaId: l.id,
+        target,
+        calCents: lerMarca(l.fields).calCents,
+        perto: lerMarcaPerto(l.fields).perto,
+      });
   }
   return { datas, motivo: cabem < espera.length ? COTA_DO_MES : null };
 }
@@ -538,7 +571,19 @@ async function rodada(ctx: Contexto): Promise<GoogleDoDia> {
     .eq("user_id", ctx.monitor.user_id)
     .eq("round_date", ctx.today);
   falhou(error);
-  const motivoDaRota = await rodadaDaRota(ctx, z.array(linhaSchema).parse(data ?? []));
+  const hoje = z.array(linhaSchema).parse(data ?? []);
+  const cadastrados = await monitoresDaPessoa(ctx);
+  // A primeira checagem do dia escolhe a viagem próxima, antes de dividir as vagas das
+  // datas distantes: as dela saem primeiro se o mês estiver no fim das buscas.
+  const jaEscolhida = hoje.some((l) => lerMarcaPerto(l.fields).perto);
+  const { client, monitor, holidays, now, today } = ctx;
+  const entrada = { client, userId: monitor.user_id, monitores: cadastrados, holidays, now, today };
+  // Com as 4 distantes já escolhidas hoje, a viagem próxima espera amanhã: 7 buscas por dia.
+  const distantes = hoje.filter((l) => lerMarca(l.fields).porData).length;
+  const temViagemProxima =
+    jaEscolhida ||
+    (distantes <= DATAS_COM_VIAGEM_PROXIMA && (await escolherViagemDoDia(entrada)) > 0);
+  const motivoDaRota = await rodadaDaRota(ctx, hoje, cadastrados, temViagemProxima);
   const minhas = await minhasDatas(ctx);
   return { datas: minhas.datas, motivo: minhas.motivo ?? motivoDaRota };
 }
@@ -605,6 +650,7 @@ export async function anotarBuscasPorData(
             dates_returned: g?.respondeu ? 1 : 0,
             dates_priced: menor === null ? 0 : 1,
             median_diff_cents: menor === null || d.calCents === null ? null : menor - d.calCents,
+            ...(d.perto ? { fields: marcaPerto(menor) } : {}),
           })
           .eq("id", d.linhaId)
           .eq("user_id", userId);
