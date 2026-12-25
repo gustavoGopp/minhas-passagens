@@ -55,4 +55,27 @@ describe("backup do banco", () => {
       "Key (…)=(…) <e-mail>",
     );
   });
+
+  // Issue 103: o Postgres repete o valor recusado entre aspas na mensagem principal.
+  it.each([
+    [
+      'ERROR: 22P02: invalid input syntax for type uuid: "Ana Souza ABC123"',
+      "ERROR: 22P02: invalid input syntax for type uuid: …",
+    ],
+    [
+      'invalid input value for enum status: "um "valor" com aspas"',
+      "invalid input value for enum status: …",
+    ],
+    ['time zone "sem fim', "time zone …"],
+    [
+      'null value in column "airline" of relation "flights" violates not-null constraint',
+      'null value in column "airline" of relation "flights" violates not-null constraint',
+    ],
+    [
+      'invalid input syntax for type json: "x" in column "notes"',
+      "invalid input syntax for type json: …",
+    ],
+  ])("sem valor entre aspas, com o nome das colunas: %s", (erro, limpo) => {
+    expect(safeError(new Error(erro))).toBe(limpo);
+  });
 });
