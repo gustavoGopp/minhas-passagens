@@ -628,10 +628,74 @@ describe("sincronização contínua", () => {
 
   it("conferência da noite: o e-mail que o histórico não trouxe entra na fila", async () => {
     account({ conferida_em: "2026-11-09T09:00:00.000Z" });
-    await syncAccounts(db.client(), now, Date.now() + 5_000, fakeFetch as never);
+    await syncAccounts(db.client(), now, Date.now() + 60_000, fakeFetch as never);
     const ids = db.rows("mail_messages").map((m) => m.provider_message_id);
     expect(ids.sort()).toEqual(["m1", "m2", "m3", "m4", "m5"]);
     expect(db.rows("mail_accounts")[0].conferida_em).toBe(now);
+  });
+
+  it("conferência da noite: solta o e-mail recente preso numa busca completa parada", async () => {
+    account({ conferida_em: "2026-11-09T09:00:00.000Z" });
+    for (const [scan_id, status, id] of [
+      ["cheia-erro", "error", "m4"],
+      ["cheia-cancelada", "cancelled", "m3"],
+      ["cheia-cancelada", "cancelled", "antigo"],
+      ["automatica-cancelada", "cancelled", "m2"],
+    ]) {
+      if (!db.rows("mail_scans").some((s) => s.id === scan_id))
+        db.rows("mail_scans").push({
+          ...scan("filtering"),
+          id: scan_id,
+          kind: scan_id === "automatica-cancelada" ? "sync" : "full",
+          status,
+          created_at: "2026-11-01T00:00:00Z",
+          updated_at: "2026-11-01T00:00:00Z",
+        });
+      db.rows("mail_messages").push({
+        id: `linha-${id}`,
+        user_id: "u1",
+        scan_id,
+        provider_message_id: id,
+        status: "listed",
+      });
+    }
+    await syncAccounts(db.client(), now, Date.now() + 60_000, fakeFetch as never);
+    const nova = db.rows("mail_scans").at(-1)!;
+    const onde = (id: string) =>
+      db.rows("mail_messages").find((m) => m.provider_message_id === id)?.scan_id;
+    expect([onde("m4"), onde("m3"), onde("antigo")]).toEqual([nova.id, nova.id, "cheia-cancelada"]);
+    expect(onde("m2")).toBe(nova.id);
+    expect(nova.status).toBe("filtering");
+  });
+
+  it("busca completa que falhou depois da conferência: relê já, uma vez só", async () => {
+    account();
+    db.rows("mail_scans").push({
+      ...scan("filtering"),
+      id: "cheia",
+      kind: "full",
+      status: "error",
+      created_at: "2026-11-10T10:00:00.000Z",
+      updated_at: "2026-11-10T10:30:00.000Z",
+    });
+    await syncAccounts(db.client(), now, Date.now() + 60_000, fakeFetch as never);
+    const conta = db.rows("mail_accounts")[0];
+    expect(conta.conferida_em).toBe(now);
+    for (const s of db.rows("mail_scans")) if (s.id !== "cheia") s.status = "review";
+    await syncAccounts(
+      db.client(),
+      "2026-11-10T13:00:00.000Z",
+      Date.now() + 60_000,
+      fakeFetch as never,
+    );
+    expect(conta).toMatchObject({ last_sync_ok_at: "2026-11-10T13:00:00.000Z", conferida_em: now });
+  });
+
+  it("conferência sem tempo na rodada: a leitura de sempre segue, e ela fica para a próxima", async () => {
+    account({ conferida_em: "2026-11-09T09:00:00.000Z" });
+    const r = await syncAccounts(db.client(), now, Date.now() + 4_000, fakeFetch as never);
+    expect(r).toEqual({ synced: 1, found: 1 });
+    expect(db.rows("mail_accounts")[0].conferida_em).toBe("2026-11-09T09:00:00.000Z");
   });
 
   it("conferência que falha não para a leitura de sempre, e tenta de novo depois", async () => {
@@ -641,7 +705,7 @@ describe("sincronização contínua", () => {
         ? new Response("", { status: 500 })
         : fakeFetch(u),
     );
-    await syncAccounts(db.client(), now, Date.now() + 5_000, semLista as never);
+    await syncAccounts(db.client(), now, Date.now() + 60_000, semLista as never);
     expect(db.rows("mail_accounts")[0]).toMatchObject({
       last_sync_ok_at: now,
       conferida_em: "2026-11-09T09:00:00.000Z",

@@ -1,5 +1,6 @@
 /** Do que o app já sabe para a entrada da frase do Início (tudo-certo.ts). Lógica pura. */
-import type { Achado } from "@/lib/mail/candidatos";
+import type { Candidate, CandidateDecision } from "@/lib/mail/dedupe";
+import { ehAvisoDeCancelamento } from "@/lib/mail/juntar";
 import { mudancaDoVoo, TELA_DE_IMPORTAR, type MudancaDeVoo } from "@/lib/mail/mudancas";
 import { diaDaPartida } from "@/lib/prices/resolvidas";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
@@ -51,21 +52,32 @@ export function problemasDasViagens(input: {
   return [...dosEmails, ...emDobro, ...dasViagens];
 }
 
-/** Os trechos comprados que esperam a confirmação em Importar. */
-export function achadosNoEmail(candidatos: Achado[]): EntradaDaFrase["achados"] {
-  const cancela = (c: Achado) => c.draft.status !== "active" || c.classe === "cancellation";
-  const codigo = (c: Achado) => c.draft.locator.trim().toUpperCase();
-  const cancelados = new Set(candidatos.filter(cancela).map(codigo).filter(Boolean));
-  return candidatos
-    .filter((c) => !cancela(c) && !cancelados.has(codigo(c)))
-    .flatMap((c) =>
-      c.draft.legs.map((l) => ({
-        de: l.origin,
-        para: l.destination,
-        dia: l.departure_local.slice(0, 10),
-      })),
-    )
-    .filter((a) => /^\d{4}-\d{2}-\d{2}$/.test(a.dia));
+/**
+ * Os trechos comprados que esperam a confirmação em Importar, pela mesma decisão daquela
+ * tela: a passagem nova e o trecho novo de uma já cadastrada. Lembrete, cancelamento e
+ * compra com cancelamento por conferir não contam.
+ */
+export function achadosNoEmail(
+  candidatos: Candidate[],
+  decisoes: CandidateDecision[],
+): EntradaDaFrase["achados"] {
+  const doId = new Map(candidatos.map((c) => [c.id, c.draft]));
+  const achados = decisoes.flatMap((d) => {
+    if (d.kind === "update")
+      return (d.mudanca?.entra ?? []).map((t) => {
+        const [de, para] = t.rota.split(" → ");
+        return { de, para, dia: t.depois.slice(0, 10) };
+      });
+    const draft = d.junta?.draft ?? doId.get(d.id);
+    if (d.kind !== "new" || !draft || draft.status !== "active") return [];
+    if (ehAvisoDeCancelamento(d.aviso)) return [];
+    return draft.legs.map((l) => ({
+      de: l.origin,
+      para: l.destination,
+      dia: l.departure_local.slice(0, 10),
+    }));
+  });
+  return achados.filter((a) => /^\d{4}-\d{2}-\d{2}$/.test(a.dia));
 }
 
 /**

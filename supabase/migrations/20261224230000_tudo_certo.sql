@@ -35,8 +35,14 @@ revoke all on public.precos_do_dia from public, anon, authenticated, service_rol
 grant select on public.precos_do_dia to authenticated;
 grant select, insert, update, delete on public.precos_do_dia to service_role;
 
--- 3. Resume as observações vistas a partir de `p_desde` (nulo: todas). Rodar de novo só
---    baixa o preço do dia, nunca sobe. Roda com o poder de quem chama.
+-- 3. A rota em que cada preço foi visto: a do monitor pode ser trocada depois.
+alter table public.price_observations add column if not exists origin char(3);
+alter table public.price_observations add column if not exists destination char(3);
+
+-- 4. Resume as observações vistas a partir de `p_desde` (nulo: todas). Rodar de novo só
+--    baixa o preço do dia, nunca sobe. Observação antiga, sem
+--    rota gravada, só entra na primeira vez (nulo), com a rota atual do monitor.
+--    Roda com o poder de quem chama.
 create or replace function public.guardar_precos_do_dia(p_desde timestamptz default null)
 returns integer
 language sql
@@ -45,16 +51,21 @@ security invoker
 set search_path = ''
 as $$
   with menores as (
-    select distinct on (o.user_id, m.origin, m.destination, o.flight_date, dia.visto_em)
-      o.user_id, m.origin, m.destination, o.flight_date, dia.visto_em,
+    select distinct on (o.user_id, rota.origin, rota.destination, o.flight_date, dia.visto_em)
+      o.user_id, rota.origin, rota.destination, o.flight_date, dia.visto_em,
       o.price_cents, o.departs_local, o.airline, o.near_holiday
     from public.price_observations o
     join public.price_monitors m on m.id = o.monitor_id
     cross join lateral (
       select (o.observed_at at time zone 'America/Sao_Paulo')::date as visto_em
     ) dia
-    where o.currency = 'BRL' and (p_desde is null or o.observed_at >= p_desde)
-    order by o.user_id, m.origin, m.destination, o.flight_date, dia.visto_em,
+    cross join lateral (
+      select coalesce(o.origin, m.origin) as origin,
+        coalesce(o.destination, m.destination) as destination
+    ) rota
+    where o.currency = 'BRL'
+      and (p_desde is null or (o.observed_at >= p_desde and o.origin is not null))
+    order by o.user_id, rota.origin, rota.destination, o.flight_date, dia.visto_em,
       o.price_cents, o.departs_local
   ),
   -- Na mesma linha de propósito: a checagem das migrações (scripts/migracoes-lib.mjs) trata

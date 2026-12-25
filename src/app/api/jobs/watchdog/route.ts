@@ -49,16 +49,20 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "não autorizado" }, { status: 401 });
   }
 
-  const now = new Date().toISOString();
-  let cfg: Awaited<ReturnType<typeof getConfig<"last_tick_at" | "app_url">>>;
   try {
-    cfg = await comPrazo(getConfig(["last_tick_at", "app_url"]));
+    return await vigiar();
   } catch (e) {
+    // Quem lança aqui é o banco, na primeira leitura ou no meio do caminho.
     return NextResponse.json(
       { ok: false, banco: "fora", emailed: await avisarBancoFora(e) },
       { status: 503 },
     );
   }
+}
+
+async function vigiar() {
+  const now = new Date().toISOString();
+  const cfg = await comPrazo(getConfig(["last_tick_at", "app_url"]));
   const appUrl = (cfg.app_url ?? envOpcional().NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
   const minutes = minutesSince(cfg.last_tick_at, now);
   if (!isTickStale(cfg.last_tick_at, now)) {

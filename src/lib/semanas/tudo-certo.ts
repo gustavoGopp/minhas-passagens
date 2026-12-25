@@ -27,7 +27,12 @@ export interface EntradaDaFrase {
   /** Trechos lidos do e-mail que esperam a confirmação da pessoa. */
   achados: { de: string; para: string; dia: string }[];
   /** `lidoAte`: até quando o app garante que leu tudo o que chegou. */
-  gmail: { estado: "sem-gmail" | "desconectado" | "ligado"; lidoAte: string | null };
+  gmail: {
+    estado: "sem-gmail" | "desconectado" | "ligado";
+    lidoAte: string | null;
+    /** Por que a leitura parou, quando depende da pessoa. */
+    espera?: "custo" | "erro" | null;
+  };
   /** E-mails que o app não conseguiu abrir, e quando chegou o mais novo. */
   naoLidos: { total: number; recebidoEm: string | null };
   now: string;
@@ -93,7 +98,22 @@ function avisoDosNaoLidos(
   return { texto: `Não consegui ler ${quantos}${de}.`, href: IMPORTAR };
 }
 
-export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio {
+/** O que dizer, e onde tocar, quando a leitura do e-mail está parada. */
+const PARADA = {
+  custo: {
+    texto: "A busca completa espera você confirmar em Importar.",
+    acoes: [{ tipo: "conferir", href: IMPORTAR }],
+  },
+  erro: {
+    texto: "A leitura parou: o motivo está em Importar.",
+    acoes: [{ tipo: "conferir", href: IMPORTAR }],
+  },
+  nenhum: { texto: "Estou tentando de novo.", acoes: [] },
+} satisfies Record<string, { texto: string; acoes: AcaoDaFrase[] }>;
+
+/** Sem semanas (quem não tem rotina), não há do que dizer "tudo certo": null. */
+export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio | null {
+  if (!e.semanas.length) return null;
   const { semanas, gmail, now, timeZone } = e;
   const hoje = utcToLocal(now, timeZone).slice(0, 10);
   const fim = semanas.at(-1)?.fim ?? hoje;
@@ -125,6 +145,7 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio {
     gmail.lidoAte != null &&
     Date.parse(now) - Date.parse(gmail.lidoAte) <= HORAS_DA_LEITURA * 3_600_000;
   const parado = gmail.estado === "ligado" && !emDia;
+  const parada = PARADA[gmail.espera ?? "nenhum"];
   const prova =
     gmail.estado === "sem-gmail"
       ? "Pelo que está no app."
@@ -173,7 +194,7 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio {
       ...base,
       tipo: "achei",
       titulo: `Achei a ${falta.qual} de ${ddmm(achado.dia)} no seu e-mail.`,
-      linhas: ["Confira para ela entrar no app."],
+      linhas: ["Confira para ela entrar no app.", ...(outra ? [tambem(outra)] : [])],
       acoes: [{ tipo: "conferir", href: IMPORTAR }],
     };
 
@@ -182,7 +203,8 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio {
       ...base,
       tipo: "nao-sei",
       titulo: "Ainda não li seu e-mail.",
-      linhas: ["Assim que ler, digo aqui se está tudo certo."],
+      linhas: gmail.espera ? [parada.texto] : ["Assim que ler, digo aqui se está tudo certo."],
+      acoes: parada.acoes,
     };
 
   if (falta && parado && leu)
@@ -191,8 +213,10 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio {
       tipo: "nao-sei",
       titulo: `Não sei d${trechoFalta(falta)}.`,
       linhas: [
-        `Não consigo ler seu e-mail desde ${leu.comVirgula}. Se você comprou depois disso, ainda não vi. Estou tentando de novo.`,
+        `Não consigo ler seu e-mail desde ${leu.comVirgula}. Se você comprou depois disso, ainda não vi. ${parada.texto}`,
+        ...(outra ? [tambem(outra)] : []),
       ],
+      acoes: parada.acoes,
     };
 
   if (falta) {
@@ -226,7 +250,8 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio {
       ...base,
       tipo: "nao-sei",
       titulo: `Até ${leu.comVirgula}, tudo certo até ${ddmm(ate)}.`,
-      linhas: [...linhas, "Não consigo ler seu e-mail desde então. Estou tentando de novo."],
+      linhas: [...linhas, `Não consigo ler seu e-mail desde então. ${parada.texto}`],
+      acoes: parada.acoes,
     };
   return { ...base, tipo: "certo", titulo: `Tudo certo até ${ddmm(ate)}.`, linhas };
 }

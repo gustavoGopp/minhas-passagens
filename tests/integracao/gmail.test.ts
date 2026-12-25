@@ -48,7 +48,7 @@ vi.mock("@/lib/extract/extract", async (original) => ({
   extractBookings: extrair,
 }));
 
-const { saveGmailConnection } = await import("@/lib/mail/accounts");
+const { disconnectGmail, saveGmailConnection } = await import("@/lib/mail/accounts");
 const { saveIntegration } = await import("@/lib/integrations/repo");
 const { syncAccounts } = await import("@/lib/mail/scan");
 const { startScanAction, advanceScanAction, confirmScanAction, importCandidatesAction } =
@@ -320,6 +320,23 @@ describe("importar passagens do Gmail", () => {
     expect(await quantos(velha)).toBe(0);
     expect(await quantos(cancelada)).toBe(2);
     expect(await quantos(recente)).toBe(3);
+  });
+
+  it("reconectar o Gmail: refaz a busca e não afirma leitura antiga", async () => {
+    const reconectada = {
+      history_id: null,
+      last_sync_at: null,
+      last_sync_ok_at: null,
+      conferida_em: null,
+      status: "active",
+    };
+    const conta = async () => (await linhas("mail_accounts"))[0];
+    await saveGmailConnection(ana.id, REFRESH, "caixa-ficticia@example.com", "2000");
+    expect(await conta()).toMatchObject(reconectada);
+    await disconnectGmail(ana.id);
+    expect(await conta()).toBeUndefined();
+    await saveGmailConnection(ana.id, REFRESH, "caixa-ficticia@example.com", "3000");
+    expect(await conta()).toMatchObject(reconectada);
   });
 
   it("só o Google (token e Gmail) foi chamado; nenhuma outra rede", () => {

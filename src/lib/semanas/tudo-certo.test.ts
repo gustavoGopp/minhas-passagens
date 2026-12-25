@@ -35,6 +35,10 @@ const falta = (datas: string[], cents: number | null = null): Perna => ({
   trecho: { de: "São Paulo", para: "Rio de Janeiro", dia: datas[0] },
   soltar: [],
 });
+const faltaIda = (datas: string[]): Perna => ({
+  ...(falta(datas) as Extract<Perna, { tipo: "falta" }>),
+  trecho: { de: "Rio de Janeiro", para: "São Paulo", dia: datas[0] },
+});
 const semana = (inicio: string, fim: string, ida: Perna | null, volta: Perna | null): Semana => ({
   inicio,
   fim,
@@ -62,17 +66,17 @@ const s24 = (ida: Perna, volta: Perna) => semana("2027-01-24", "2027-01-30", ida
 const FALTA_24 = s24(falta(["2027-01-24", "2027-01-25"]), falta(["2027-01-28", "2027-01-29"]));
 const FALTA_14 = falta(["2027-01-14", "2027-01-15"], 31000);
 
-const frase = (over: Partial<EntradaDaFrase> = {}) =>
-  fraseDoInicio({
-    semanas: [ATUAL, s10(IDA_11, VOLTA_14), S17, FALTA_24],
-    problemas: [],
-    achados: [],
-    gmail: { estado: "ligado", lidoAte: LIDO },
-    naoLidos: { total: 0, recebidoEm: null },
-    now: AGORA,
-    timeZone: "America/Sao_Paulo",
-    ...over,
-  });
+const entrada = (over: Partial<EntradaDaFrase> = {}): EntradaDaFrase => ({
+  semanas: [ATUAL, s10(IDA_11, VOLTA_14), S17, FALTA_24],
+  problemas: [],
+  achados: [],
+  gmail: { estado: "ligado", lidoAte: LIDO },
+  naoLidos: { total: 0, recebidoEm: null },
+  now: AGORA,
+  timeZone: "America/Sao_Paulo",
+  ...over,
+});
+const frase = (over: Partial<EntradaDaFrase> = {}) => fraseDoInicio(entrada(over))!;
 
 describe("quando está tudo certo", () => {
   it("linha 1: a data é a véspera do primeiro trecho que falta", () => {
@@ -178,6 +182,15 @@ describe("quando falta algo", () => {
     );
   });
 
+  it("a ida achada no e-mail não esconde a volta que falta", () => {
+    const f = frase({
+      semanas: [s10(faltaIda(["2027-01-10", "2027-01-11"]), falta(["2027-01-14"]))],
+      achados: [{ de: "SDU", para: "CGH", dia: "2027-01-10" }],
+    });
+    expect(f.titulo).toBe("Achei a ida de 10/01 no seu e-mail.");
+    expect(f.linhas).toContain("Falta também a volta de 14/01.");
+  });
+
   it("a segunda falta já achada no e-mail não aparece como falta", () => {
     const s17 = semana("2027-01-17", "2027-01-23", falta(["2027-01-17", "2027-01-18"]), null);
     const achados = [{ de: "CGH", para: "SDU", dia: "2027-01-18" }];
@@ -250,6 +263,25 @@ describe("quando o app não tem certeza", () => {
   it("leitura de vários dias atrás leva a data", () => {
     const f = frase({ gmail: { estado: "ligado", lidoAte: "2027-01-05T09:10:00Z" } });
     expect(f.titulo).toBe("Até 05/01, 6h10, tudo certo até 23/01.");
+  });
+
+  it("parada que depende da pessoa diz onde resolver, em vez de 'tentando de novo'", () => {
+    for (const espera of ["custo", "erro"] as const) {
+      const f = frase({ gmail: { ...parado, espera } });
+      expect(f.linhas.at(-1)).toMatch(/em Importar\.$/);
+      expect(f.linhas.join()).not.toMatch(/tentando/);
+      expect(f.acoes).toEqual([{ tipo: "conferir", href: "/app/passagens/importar" }]);
+    }
+  });
+
+  it("não sei de uma volta também cita a outra falta", () => {
+    const s17 = semana("2027-01-17", "2027-01-23", falta(["2027-01-17", "2027-01-18"]), null);
+    const f = frase({ semanas: [s10(IDA_11, FALTA_14), s17], gmail: parado });
+    expect(f.linhas[1]).toBe("Falta também a ida de 17 ou 18/01.");
+  });
+
+  it("sem rotina não há frase", () => {
+    expect(fraseDoInicio(entrada({ semanas: [] }))).toBeNull();
   });
 
   it("nunca leu: não afirma que está tudo certo", () => {

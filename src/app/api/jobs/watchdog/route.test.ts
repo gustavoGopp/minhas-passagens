@@ -6,7 +6,9 @@ const sendEmailDetailed = vi.fn();
 vi.mock("@/lib/notify/config", async (original) => ({
   ...(await original<typeof import("@/lib/notify/config")>()),
   getConfig: (...a: unknown[]) => getConfig(...a),
+  claimInterval: (...a: unknown[]) => claimInterval(...a),
 }));
+const claimInterval = vi.fn();
 vi.mock("@/lib/notify/email", () => ({
   sendEmailDetailed: (...a: unknown[]) => sendEmailDetailed(...a),
 }));
@@ -40,6 +42,13 @@ it("banco fora do ar: manda o alerta só com o que está nas variáveis", async 
   expect(para).toBe("dono@exemplo.com");
   expect(assunto).toMatch(/banco/);
   expect(texto).toMatch(/supabase\.com\/dashboard/);
+});
+
+it("banco que cai depois da primeira leitura: avisa também", async () => {
+  getConfig.mockResolvedValue({ last_tick_at: "2026-01-01T00:00:00Z" });
+  claimInterval.mockRejectedValue(new Error("fetch failed"));
+  expect((await chamar()).status).toBe(503);
+  expect(sendEmailDetailed).toHaveBeenCalledOnce();
 });
 
 it("banco que não responde nem recusa: desiste e avisa", async () => {

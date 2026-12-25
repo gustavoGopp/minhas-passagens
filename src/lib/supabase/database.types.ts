@@ -907,6 +907,7 @@ export type Database = {
           check_id: string | null;
           currency: string;
           departs_local: string;
+          destination: string | null;
           duration_min: number | null;
           flight_date: string;
           flight_number: string | null;
@@ -915,6 +916,7 @@ export type Database = {
           monitor_id: string;
           near_holiday: boolean;
           observed_at: string;
+          origin: string | null;
           price_cents: number;
           provider: string;
           transfers: number;
@@ -927,6 +929,7 @@ export type Database = {
           check_id?: string | null;
           currency?: string;
           departs_local: string;
+          destination?: string | null;
           duration_min?: number | null;
           flight_date: string;
           flight_number?: string | null;
@@ -935,6 +938,7 @@ export type Database = {
           monitor_id: string;
           near_holiday?: boolean;
           observed_at?: string;
+          origin?: string | null;
           price_cents: number;
           provider: string;
           transfers?: number;
@@ -946,6 +950,7 @@ export type Database = {
           check_id?: string | null;
           currency?: string;
           departs_local?: string;
+          destination?: string | null;
           duration_min?: number | null;
           flight_date?: string;
           flight_number?: string | null;
@@ -954,6 +959,7 @@ export type Database = {
           monitor_id?: string;
           near_holiday?: boolean;
           observed_at?: string;
+          origin?: string | null;
           price_cents?: number;
           provider?: string;
           transfers?: number;

@@ -19,13 +19,19 @@ export function conferenciaDevida(ultima: string | null, now: string): boolean {
   return !ultima || utcToLocal(ultima, DEFAULT_TZ).slice(0, 10) < agora.slice(0, 10);
 }
 
-/** Os ids de todos os e-mails de viagem dos últimos 7 dias. */
-export async function idsDaConferencia(token: string, f: typeof fetch): Promise<string[]> {
+/** Os ids de todos os e-mails de viagem dos últimos `dias`. Passou do prazo: desiste. */
+export async function idsRecentes(
+  token: string,
+  f: typeof fetch,
+  dias = DIAS_CONFERIDOS,
+  passouDoPrazo: () => boolean = () => false,
+): Promise<string[]> {
   const ids = new Set<string>();
-  for (const q of recentQueries(DIAS_CONFERIDOS)) {
+  for (const q of recentQueries(dias)) {
     let pagina: string | null = null;
     let lidas = 0;
     do {
+      if (passouDoPrazo()) throw new Error("Sem tempo para reler a lista de e-mails nesta rodada.");
       const r = await listMessageIds(token, q, pagina, f);
       r.ids.forEach((id) => ids.add(id));
       pagina = r.nextPageToken;

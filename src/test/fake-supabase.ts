@@ -2,7 +2,7 @@
  * Cliente Supabase falso, em memória, para testes de código de servidor (tick,
  * varredura). Cobre o subconjunto do query builder usado no app: select, insert,
  * upsert (onConflict/ignoreDuplicates), update, delete, filtros eq/neq/in/lt/lte/
- * gte/is, order, limit, single/maybeSingle e `.select()` depois de mutação.
+ * gt/gte/is, order, limit, single/maybeSingle e `.select()` depois de mutação.
  * Não é o PostgREST: não valida tipos, RLS nem constraints além do onConflict.
  */
 type Row = Record<string, unknown>;
@@ -72,6 +72,10 @@ class Query implements PromiseLike<{
   }
   lte(c: string, v: string | number) {
     this.filters.push((r) => r[c] != null && (r[c] as string) <= v);
+    return this;
+  }
+  gt(c: string, v: string | number) {
+    this.filters.push((r) => r[c] != null && (r[c] as string) > v);
     return this;
   }
   gte(c: string, v: string | number) {

@@ -2,9 +2,11 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { COLUNAS_DO_CANDIDATO, passagensDe } from "@/lib/mail/candidatos";
+import { decideCandidates } from "@/lib/mail/dedupe";
 import type { MudancaDeVoo } from "@/lib/mail/mudancas";
 import { exigir } from "@/lib/supabase/exigir";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
+import { ultimasMudancas } from "@/lib/trips/repo";
 import type { TripAlert } from "@/lib/trips/rules";
 import type { Semana } from "./semanas";
 import { fraseDoInicio, type EntradaDaFrase, type FraseDoInicio } from "./tudo-certo";
@@ -20,7 +22,7 @@ const contaSchema = z.object({
 });
 
 async function gmailDe(client: SupabaseClient, userId: string): Promise<EntradaDaFrase["gmail"]> {
-  const [conta, fila] = await Promise.all([
+  const [conta, fila, busca] = await Promise.all([
     client
       .from("mail_accounts")
       .select("status, auto_sync, last_sync_ok_at")
@@ -36,7 +38,14 @@ async function gmailDe(client: SupabaseClient, userId: string): Promise<EntradaD
       .neq("mail_scans.status", "cancelled")
       .order("created_at")
       .limit(1),
+    client
+      .from("mail_scans")
+      .select("status")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1),
   ]);
+  const [ultima] = exigir(busca, "Falha ao ler a busca do Gmail") ?? [];
   const lida = exigir(conta, "Falha ao ler a conexão do Gmail");
   const [parado] = exigir(fila, "Falha ao ler a fila de e-mails") ?? [];
   if (!lida) return { estado: "sem-gmail", lidoAte: null };
@@ -46,6 +55,12 @@ async function gmailDe(client: SupabaseClient, userId: string): Promise<EntradaD
   if (!c.auto_sync) return { estado: "sem-gmail", lidoAte: null };
   return {
     estado: "ligado",
+    espera:
+      ultima?.status === "awaiting_confirmation"
+        ? "custo"
+        : ultima?.status === "error" && parado
+          ? "erro"
+          : null,
     lidoAte: lidoAte(c.last_sync_ok_at, parado ? String(parado.created_at) : null),
   };
 }
@@ -85,7 +100,7 @@ export async function fraseDaPessoa(
     now: string;
     timeZone: string;
   },
-): Promise<FraseDoInicio> {
+): Promise<FraseDoInicio | null> {
   const [gmail, naoLidos, pendentes] = await Promise.all([
     gmailDe(client, p.userId),
     naoLidosDe(client, p.userId, p.now),
@@ -95,11 +110,19 @@ export async function fraseDaPessoa(
       .eq("user_id", p.userId)
       .eq("status", "pending"),
   ]);
-  const achados = exigir(pendentes, "Falha ao ler as passagens encontradas") ?? [];
+  const candidates = passagensDe(exigir(pendentes, "Falha ao ler as passagens encontradas") ?? []);
+  const decisoes = candidates.length
+    ? decideCandidates({
+        candidates,
+        bookings: p.bookings,
+        flights: p.flights,
+        alteradaEm: await ultimasMudancas(p.userId, client),
+      })
+    : [];
   return fraseDoInicio({
     semanas: p.semanas,
     problemas: problemasDasViagens(p),
-    achados: achadosNoEmail(passagensDe(achados)),
+    achados: achadosNoEmail(candidates, decisoes),
     gmail,
     naoLidos,
     now: p.now,

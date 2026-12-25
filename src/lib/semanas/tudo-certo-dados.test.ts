@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Achado } from "@/lib/mail/candidatos";
+import { decideCandidates } from "@/lib/mail/dedupe";
 import type { MudancaDeVoo } from "@/lib/mail/mudancas";
-import { emptyLeg, type BookingRow, type FlightRow } from "@/lib/trips/draft";
+import { emptyDraft, emptyLeg, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import type { TripAlert } from "@/lib/trips/rules";
 import { achadosNoEmail, lidoAte, problemasDasViagens } from "./tudo-certo-dados";
 
@@ -88,35 +89,55 @@ describe("problemas em viagem comprada", () => {
 });
 
 describe("compras que esperam confirmação", () => {
-  const achado = (over: Partial<Achado["draft"]> = {}, classe: string | null = "confirmation") =>
-    ({
-      id: "c",
-      receivedAt: "",
-      criadoEm: "",
-      messageId: null,
-      classe,
-      draft: {
-        locator: "ABC123",
-        status: "active",
-        legs: [
-          {
-            ...emptyLeg("G3"),
-            origin: "CGH",
-            destination: "SDU",
-            departure_local: "2027-01-14T19:00",
-          },
-        ],
-        ...over,
-      },
-    }) as Achado;
+  type Trecho = [de: string, para: string, partida: string];
+  const IDA: Trecho = ["SDU", "CGH", "2027-01-11T07:00"];
+  const VOLTA: Trecho = ["CGH", "SDU", "2027-01-14T19:00"];
+  const passagem = (id: string, legs: Trecho[], over: Partial<Achado["draft"]> = {}): Achado => ({
+    id,
+    receivedAt: `2027-01-0${id}T12:00:00Z`,
+    criadoEm: "",
+    messageId: null,
+    classe: over.status === "cancelled" ? "cancellation" : "confirmation",
+    draft: {
+      ...emptyDraft(),
+      source: "email",
+      airline: "G3",
+      locator: "ABC123",
+      ...over,
+      legs: legs.map(([origin, destination, departure_local]) => ({
+        ...emptyLeg("G3"),
+        origin,
+        destination,
+        departure_local,
+      })),
+    },
+  });
+  /** A mesma decisão da tela Importar, sem atalho. */
+  const achados = (candidates: Achado[], bookings: BookingRow[] = [], flights: FlightRow[] = []) =>
+    achadosNoEmail(candidates, decideCandidates({ candidates, bookings, flights }));
+  const NA_IDA = { de: "SDU", para: "CGH", dia: "2027-01-11" };
+  const NA_VOLTA = { de: "CGH", para: "SDU", dia: "2027-01-14" };
+  const cadastrada = { id: "b-v11", airline: "G3", locator: "ABC123", status: "active" };
+  const cadastradas = [cadastrada as BookingRow];
 
-  it("cada trecho vira rota e dia", () => {
-    expect(achadosNoEmail([achado()])).toEqual([{ de: "CGH", para: "SDU", dia: "2027-01-14" }]);
+  it("cada trecho vira rota e dia, uma vez só mesmo com dois e-mails", () => {
+    const a = achados([passagem("1", [IDA, VOLTA]), passagem("2", [IDA, VOLTA])]);
+    expect(a).toEqual([NA_IDA, NA_VOLTA]);
   });
 
   it("cancelamento não é compra, e derruba a compra de mesmo código", () => {
-    expect(achadosNoEmail([achado({ status: "cancelled" })])).toEqual([]);
-    expect(achadosNoEmail([achado(), achado({}, "cancellation")])).toEqual([]);
+    expect(achados([passagem("2", [IDA], { status: "cancelled" })])).toEqual([]);
+    expect(achados([passagem("1", [IDA]), passagem("2", [IDA], { status: "cancelled" })])).toEqual(
+      [],
+    );
+  });
+
+  it("lembrete de passagem já cadastrada não é compra nova", () => {
+    expect(achados([passagem("1", [IDA])], cadastradas, [V11])).toEqual([]);
+  });
+
+  it("trecho novo de uma passagem já cadastrada conta, e só ele", () => {
+    expect(achados([passagem("1", [IDA, VOLTA])], cadastradas, [V11])).toEqual([NA_VOLTA]);
   });
 });
 

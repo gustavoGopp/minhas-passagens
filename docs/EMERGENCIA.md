@@ -42,6 +42,8 @@ O workflow **Vigia** confere todo dia, às 7h23, se o site, o banco e o agendado
 2. Se não abrir, entre em supabase.com/dashboard. Projeto pausado: clique em "Restore project" e espere alguns minutos.
 3. Se nada disso resolver, abra uma sessão e cole o texto do erro.
 
+O GitHub desliga este aviso quando o repositório fica 60 dias sem mudança, e avisa por e-mail. Para religar: Actions → Vigia → "Enable workflow".
+
 ## Suspeita de vazamento (alguém viu o que não devia)
 
 1. Na Vercel, troque `SUPABASE_SERVICE_ROLE_KEY` e `CRON_SECRET` (gere novas no Supabase e com `openssl rand -base64 32`) e publique de novo.

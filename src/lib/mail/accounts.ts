@@ -59,12 +59,25 @@ export async function saveGmailConnection(
   const admin = createSupabaseAdminClient();
   await saveSecretWith(admin, userId, "gmail", refreshToken, maskEmail(email));
   const now = new Date().toISOString();
+  // Desconectar apaga a conta, mas não as leituras: qualquer uma das duas mostra que é volta.
+  const [antes, leituras] = await Promise.all([
+    admin.from("mail_accounts").select("user_id").eq("user_id", userId).maybeSingle(),
+    admin.from("mail_scans").select("id").eq("user_id", userId).limit(1),
+  ]);
+  // Reconexão: o marcador de agora pularia o que chegou enquanto o acesso esteve cortado.
+  // Sem marcador, a próxima leitura refaz a busca dos últimos 30 dias.
+  const voltou =
+    exigir(antes, "Falha ao ler a conexão do Gmail") !== null ||
+    Boolean(exigir(leituras, "Falha ao ler as buscas do Gmail")?.length);
   const { error } = await admin.from("mail_accounts").upsert(
     {
       user_id: userId,
       provider: "gmail",
       email,
-      history_id: historyId || null,
+      history_id: voltou ? null : historyId || null,
+      last_sync_at: null,
+      last_sync_ok_at: null,
+      conferida_em: null,
       status: "active",
       connected_at: now,
       last_refresh_ok_at: now,

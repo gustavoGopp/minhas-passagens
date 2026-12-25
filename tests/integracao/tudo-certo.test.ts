@@ -39,8 +39,8 @@ const semanas = proximasSemanas({
   quantas: 4,
 });
 
-const frase = (p: PessoaTeste) =>
-  fraseDaPessoa(p.cliente, {
+const frase = async (p: PessoaTeste) =>
+  (await fraseDaPessoa(p.cliente, {
     userId: p.id,
     semanas,
     alerts: [],
@@ -49,7 +49,7 @@ const frase = (p: PessoaTeste) =>
     flights: [],
     now: AGORA,
     timeZone: "America/Sao_Paulo",
-  });
+  }))!;
 
 async function gravar(tabela: string, linha: object) {
   const { data, error } = await admin().from(tabela).insert(linha).select().single();
@@ -144,6 +144,8 @@ it("resumo de preços: o menor do dia por rota, sem repetir, e fica depois que o
   const visto = (observed_at: string, price_cents: number) => ({
     monitor_id: m.id,
     user_id: ana.id,
+    origin: "SDU",
+    destination: "CGH",
     flight_date: "2027-03-01",
     departs_local: "2027-03-01T08:00",
     airline: "G3",
@@ -176,6 +178,12 @@ it("resumo de preços: o menor do dia por rota, sem repetir, e fica depois que o
     { visto_em: "2027-01-08", price_cents: 28000 },
   ];
   expect(await resumo()).toEqual(esperado);
+
+  // A pessoa troca a rota do monitor: o preço já visto continua na rota em que foi visto.
+  await admin().from("price_monitors").update({ origin: "CGH", destination: "SDU" }).eq("id", m.id);
+  await guardarPrecosDoDia(admin(), AGORA);
+  expect(await resumo()).toEqual(esperado);
+
   await admin().from("price_monitors").delete().eq("id", m.id);
   expect(await resumo()).toEqual(esperado);
 
