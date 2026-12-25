@@ -25,29 +25,29 @@
                   "destination_iata": "SDU",
                   "departure_local": "2026-03-05T20:10",
                   "arrival_local": "2026-03-05T21:10",
-                  "passenger": "Fulano Exemplo Silva"
+                  "passenger": "FULANO SILVA"
                 }
               ]
             }
           ],
           "warnings": [
-            "Número de pedido Trip.com (1100200300400) não é localizador; o PNR da companhia é ZB7QWD.",
-            "Valor total e moeda não informados no e-mail.",
-            "Data da compra não informada no e-mail."
+            "Valor total da compra e moeda não aparecem no e-mail.",
+            "Data da compra não aparece no texto; a data de recebimento do e-mail (2025-11-04) não foi usada como data da compra.",
+            "O número 1100200300400 é o número de reserva da agência e não foi usado como localizador."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 5438,
+          "input_tokens": 5896,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 281,
+          "output_tokens": 622,
           "output_tokens_details": {
-            "thinking_tokens": 0
+            "thinking_tokens": 321
           },
           "service_tier": "standard",
           "inference_geo": "global",

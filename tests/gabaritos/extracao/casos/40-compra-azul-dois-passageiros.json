@@ -1,0 +1,35 @@
+{
+  "id": "40-compra-azul-dois-passageiros",
+  "tipo": "compra",
+  "descricao": "Compra da Azul para duas pessoas no mesmo voo: um trecho só e o valor da compra inteira, não o de cada pessoa.",
+  "trocas": [
+    "texto escrito para o teste, no formato do caso 13: nenhum dado veio de e-mail de verdade"
+  ],
+  "entrada": {
+    "assunto": "Reserva ZB6RHY realizada com sucesso",
+    "remetente": "Azul <noreply@voeazul-news.example.com>",
+    "recebido_em": "2026-07-20",
+    "corpo": "https://link.example.com/\nDetalhes da sua viagem\nhttps://link.example.com/\nVer na web\nhttps://link.example.com/\nOi, Fulano Silva!\nSua compra foi um sucesso\nhttps://link.example.com/\nObrigada por fazer uma escolha Azul!\nSeu código de reserva é:\nZB6RHY\nhttps://link.example.com/\nVer minha reserva\nhttps://link.example.com/\nConfira os detalhes da sua reserva:\nhttps://link.example.com/\nVoos\nQuer alterar, cancelar ou gerenciar seu voo?\nhttps://link.example.com/\nGerenciar reserva\nVoo para\nRio de Janeiro, Santos Dumont\nCGH\nSao Paulo, Congonhas\n18/09/2026 - 19:35\nhttps://link.example.com/\nVoo 4087\nSDU\nRio de Janeiro, Santos Dumont\n18/09/2026 -\n20:40\nhttps://link.example.com/\nViajantes\nhttps://link.example.com/\nGerenciar bagagens |\nhttps://link.example.com/\nGerenciar assentos\nhttps://link.example.com/\nFulano Silva1 incluída\nhttps://link.example.com/\n12A\nBeltrana Souza1 incluída\nhttps://link.example.com/\n12B\nDados de compra\nValor por viajante\nR$ 301,07\nViajantes\n2\nDados de pagamento\nNº Parcelas\nStatus\nTotal da compra\nCartão de Crédito MasterCard\n1\nAprovado\nR$ 602,14\nTotal da Passagem\nR$ 602,14\nhttps://link.example.com/\nEmbarque\nsem papel!\nAvisos importantes\n1 - Apresente-se para o embarque 2 (duas) horas antes da partida do voo, com documento de identificação original, com fotografia.\n3. Cancelamentos, alterações e reembolsos podem ser realizados dentro do prazo de validade, conforme as regras tarifárias vigentes no momento da compra.\nBaixe o app e tenha uma boa viagem.\nhttps://link.example.com/\nEmbarque em nossas redes sociais.\nhttps://link.example.com/\nPara mais informações sobre Passagens Aéreas, acesse o site:\nhttps://link.example.com/\nEsse email é enviado por: AZUL LINHAS AÉREAS BRASILEIRAS S.A.\nAvenida Marcos Penteado de Ulhôa Rodrigues, 939, 9º Andar, Torre Jatobá, Condomínio Castelo Branco O Barueri, São Paulo, 06460-040, BR"
+  },
+  "esperado": {
+    "reservas": [
+      {
+        "localizador": "ZB6RHY",
+        "companhia": "AD",
+        "status": "active",
+        "valor": 602.14,
+        "moeda": "BRL",
+        "milhas": null,
+        "trechos": [
+          {
+            "origem": "CGH",
+            "destino": "SDU",
+            "partida": "2026-09-18T19:35",
+            "chegada": "2026-09-18T20:40",
+            "voo": "AD 4087"
+          }
+        ]
+      }
+    ]
+  }
+}

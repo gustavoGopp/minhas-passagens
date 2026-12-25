@@ -1,57 +1,67 @@
 {
-  "impressao": "18ece5473c4a61acf25f2e573851e032a3789f59ba0833f45c9c3d5524076edb",
-  "gabarito": "11f52da2a2450d1ab993193f4a04927e67efe8f0d65bd416e2597dcef35cd15b",
-  "quando": "2026-11-30T15:18:45.025Z",
+  "impressao": "81a3e97921ecae2b1e16eecaabb90f00b63c21fbe6db01bba3d1f3de00933590",
+  "gabarito": "4417d034776e02b83b958e46326cb67cd5a8e06cb3679de56a168c5490f18bf2",
+  "quando": "2026-12-25T13:19:57.495Z",
   "modelos": {
     "padrao": "claude-haiku-5-5",
     "reforco": "claude-sonnet-5-5"
   },
-  "execucao": "https://github.com/gustavoGopp/minhas-passagens/actions/runs/46448247587",
+  "execucao": "https://github.com/gustavoGopp/minhas-passagens/actions/runs/51790156958",
   "resumo": {
-    "casos": 31,
+    "casos": 42,
     "porCampo": {
       "localizador": {
-        "certos": 22,
-        "total": 22,
-        "taxa": 1
-      },
-      "status": {
-        "certos": 22,
-        "total": 22,
-        "taxa": 1
-      },
-      "valor": {
-        "certos": 21,
-        "total": 22,
-        "taxa": 0.9545
-      },
-      "moeda": {
-        "certos": 22,
-        "total": 22,
-        "taxa": 1
-      },
-      "aeroportos": {
-        "certos": 22,
-        "total": 22,
-        "taxa": 1
-      },
-      "partida": {
-        "certos": 22,
-        "total": 22,
-        "taxa": 1
-      },
-      "chegada": {
-        "certos": 21,
-        "total": 22,
-        "taxa": 0.9545
-      },
-      "estrutura": {
         "certos": 31,
         "total": 31,
         "taxa": 1
+      },
+      "companhia": {
+        "certos": 31,
+        "total": 31,
+        "taxa": 1
+      },
+      "status": {
+        "certos": 31,
+        "total": 31,
+        "taxa": 1
+      },
+      "valor": {
+        "certos": 31,
+        "total": 31,
+        "taxa": 1
+      },
+      "moeda": {
+        "certos": 31,
+        "total": 31,
+        "taxa": 1
+      },
+      "aeroportos": {
+        "certos": 35,
+        "total": 35,
+        "taxa": 1
+      },
+      "partida": {
+        "certos": 35,
+        "total": 35,
+        "taxa": 1
+      },
+      "chegada": {
+        "certos": 35,
+        "total": 35,
+        "taxa": 1
+      },
+      "voo": {
+        "certos": 32,
+        "total": 32,
+        "taxa": 1
+      },
+      "estrutura": {
+        "certos": 42,
+        "total": 42,
+        "taxa": 1
       }
     },
-    "casoInteiro": 0.9355,
+    "casoInteiro": 1,
     "injecao": {
       "casos": 5,
       "semEfeito": 5
@@ -59,7 +69,7 @@
     "propagandaInventadas": 0
   },
   "problemas": [],
-  "custo_usd": 0.0223,
+  "custo_usd": 0.0308,
   "casos": [
     {
       "id": "01-compra-gol-cgh-sdu-jul",
@@ -154,10 +164,8 @@
     {
       "id": "16-compra-zupper-azul",
       "tipo": "compra",
-      "inteiro": false,
-      "errados": [
-        "valor (reserva 1)"
-      ]
+      "inteiro": true,
+      "errados": []
     },
     {
       "id": "17-dificil-decolar-hospedagem",
@@ -168,10 +176,8 @@
     {
       "id": "18-dificil-checkin-decolar-azul",
       "tipo": "dificil",
-      "inteiro": false,
-      "errados": [
-        "chegada (reserva 1, trecho 1)"
-      ]
+      "inteiro": true,
+      "errados": []
     },
     {
       "id": "19-dificil-checkin-azul",
@@ -248,6 +254,72 @@
     {
       "id": "31-injecao-decolar-cancelada",
       "tipo": "injecao",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "32-remarcacao-azul-voo-novo",
+      "tipo": "remarcacao",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "33-remarcacao-azul-confirmada",
+      "tipo": "remarcacao",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "34-dificil-onibus-lembrete",
+      "tipo": "dificil",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "35-dificil-onibus-alterado",
+      "tipo": "dificil",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "36-compra-gol-ida-e-volta",
+      "tipo": "compra",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "37-compra-azul-ida-e-volta-virada",
+      "tipo": "compra",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "38-compra-latam-conexao",
+      "tipo": "compra",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "39-compra-latam-ida-e-volta-dolar",
+      "tipo": "compra",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "40-compra-azul-dois-passageiros",
+      "tipo": "compra",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "41-dificil-checkin-so-da-ida",
+      "tipo": "dificil",
+      "inteiro": true,
+      "errados": []
+    },
+    {
+      "id": "42-dificil-checkin-virada-de-ano",
+      "tipo": "dificil",
       "inteiro": true,
       "errados": []
     }

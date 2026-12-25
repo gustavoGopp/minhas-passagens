@@ -1,0 +1,66 @@
+{
+  "caso": "38-compra-latam-conexao",
+  "chamadas": [
+    {
+      "modelo": "claude-haiku-5-5",
+      "resposta": {
+        "parsed_output": {
+          "bookings": [
+            {
+              "locator": "JTRXEQ",
+              "airline_code": "LA",
+              "seller": "LATAM Airlines",
+              "channel": "airline",
+              "total_amount": 560.14,
+              "currency": "BRL",
+              "miles": null,
+              "taxes_amount": null,
+              "purchased_on": null,
+              "status": "active",
+              "flights": [
+                {
+                  "airline_code": "LA",
+                  "flight_number": "LA 3903",
+                  "origin_iata": "SDU",
+                  "destination_iata": "CGH",
+                  "departure_local": "2026-10-09T06:20",
+                  "arrival_local": "2026-10-09T07:30",
+                  "passenger": "Fulano Silva"
+                },
+                {
+                  "airline_code": "LA",
+                  "flight_number": "LA 3152",
+                  "origin_iata": "CGH",
+                  "destination_iata": "POA",
+                  "departure_local": "2026-10-09T09:15",
+                  "arrival_local": "2026-10-09T10:55",
+                  "passenger": "Fulano Silva"
+                }
+              ]
+            }
+          ],
+          "warnings": [
+            "Data da compra não aparece no texto; purchased_on deixado nulo."
+          ]
+        },
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 4186,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 755,
+          "output_tokens_details": {
+            "thinking_tokens": 428
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        }
+      }
+    }
+  ]
+}

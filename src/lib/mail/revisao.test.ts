@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  avisosDaLeitura,
   resultadoDaImportacao,
   resumoDaRevisao,
   vistaDoCandidato,
@@ -128,5 +129,17 @@ describe("texto do e-mail que entrou junto com outra linha", () => {
 
   it("sem a passagem: texto geral", () => {
     expect(textoDoJunto(undefined)).toBe("Junto com outra linha");
+  });
+});
+
+describe("avisos da leitura, na linha de Importar", () => {
+  it("só o que o app marcou para conferir, sem repetir; o resto das observações não", () => {
+    const notas =
+      "Pedido da agência: PED1.\nConferir: localizador não aparece no texto.\nConferir: localizador não aparece no texto.\nConferir: e-mail muito longo.";
+    expect(avisosDaLeitura(notas)).toEqual([
+      "Conferir: localizador não aparece no texto.",
+      "Conferir: e-mail muito longo.",
+    ]);
+    expect(avisosDaLeitura("")).toEqual([]);
   });
 });

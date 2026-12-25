@@ -1,0 +1,59 @@
+{
+  "caso": "42-dificil-checkin-virada-de-ano",
+  "chamadas": [
+    {
+      "modelo": "claude-haiku-5-5",
+      "resposta": {
+        "parsed_output": {
+          "bookings": [
+            {
+              "locator": "LD3YKF",
+              "airline_code": "AD",
+              "seller": "Azul",
+              "channel": "airline",
+              "total_amount": null,
+              "currency": null,
+              "miles": null,
+              "taxes_amount": null,
+              "purchased_on": null,
+              "status": "active",
+              "flights": [
+                {
+                  "airline_code": "AD",
+                  "flight_number": "AD 4019",
+                  "origin_iata": "SDU",
+                  "destination_iata": "CGH",
+                  "departure_local": "2027-01-02T17:50",
+                  "arrival_local": "2027-01-02T19:00",
+                  "passenger": null
+                }
+              ]
+            }
+          ],
+          "warnings": [
+            "Ano não informado no e-mail; 2027 foi deduzido porque o e-mail é de 2026-12-31 e o voo é em 02/01, a data mais próxima após o recebimento.",
+            "Nome do passageiro não aparece de forma clara no texto (só a saudação 'Fulano'); campo passenger deixado nulo.",
+            "E-mail de check-in com código de reserva LD3YKF; valores de compra e data de compra não constam no texto."
+          ]
+        },
+        "stop_reason": "end_turn",
+        "usage": {
+          "input_tokens": 4127,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 743,
+          "output_tokens_details": {
+            "thinking_tokens": 402
+          },
+          "service_tier": "standard",
+          "inference_geo": "global",
+          "speed": "standard"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "32-remarcacao-azul-voo-novo",
+  "tipo": "remarcacao",
+  "descricao": "E-mail real da Azul avisando que o voo mudou: traz o voo original e o voo novo. Vale só o novo.",
+  "trocas": [
+    "localizador → MX7T4K",
+    "primeiro nome → Fulano",
+    "datas → trocadas",
+    "links de rastreio → https://link.example.com/",
+    "e-mail do remetente → domínio example.com (exigido pela trava)"
+  ],
+  "entrada": {
+    "assunto": "Temos uma informação importante sobre o seu voo para Congonhas",
+    "remetente": "Azul <noreply@voeazul-news.example.com>",
+    "recebido_em": "2025-12-15",
+    "corpo": "Azul\nhttps://link.example.com/\nhttps://link.example.com/\nVer na web\n|\nhttps://link.example.com/\nDescadastre-se\nhttps://link.example.com/\nOps! Algo precisou ser ajustado em sua viagem, Fulano.\nSeu voo de Rio de Janeiro para\nCongonhas sofreu alterações.\nCódigo da Reserva: MX7T4K\nALTERADO\nVoo original SDU\nCGH\n15/12/2025\n06:35\nSDU\nVoo 6407\n07:45\nCGH\nhttps://link.example.com/\nSentimos muito pela alteração em sua viagem. Escolhemos novas opções de voo e te oferecemos um voucher para uma nova experiência.\nNovo Voo SDU\nCGH\n15/12/2025\n12:55\nSDU\nVoo 6055\n14:05\nCGH\nO novo voo que escolhemos para você busca minimizar ao máximo os impactos na sua viagem. Ao concordar com a alteração do voo, você receberá em seu e-mail, no prazo de até cinco dias após a realização do último voo de sua reserva, uma numeração de voucher no valor deR$ 200,00para usar em seus próximos voos.\nhttps://link.example.com/\nAceitar e ganhar R$ 200,00\nhttps://link.example.com/\nCancelar ou ver mais opções de voo\nVocê pode, clicando acima, consultar mais opções de voos e alterar a data da sua viagem, sem custo. Se preferir, você pode também manter o valor pago como créditos na Azul para realizar viagens futuras, ou optar pelo reembolso do valor.\nBaixe o app e tenha uma boa viagem.\nhttps://link.example.com/\nEmbarque em nossas redes sociais.\nhttps://link.example.com/\nPara mais informações sobre Passagens Aéreas, acesse o site:\nhttps://link.example.com/\nEsse email é enviado por: AZUL LINHAS AÉREAS BRASILEIRAS S.A.\nAvenida Marcos Penteado de Ulhôa Rodrigues, 939, 9º Andar, Torre Jatobá, Condomínio Castelo Branco O Barueri, São Paulo, 06460-040, BR"
+  },
+  "esperado": {
+    "reservas": [
+      {
+        "localizador": "MX7T4K",
+        "companhia": "AD",
+        "status": "active",
+        "valor": null,
+        "moeda": null,
+        "milhas": null,
+        "trechos": [
+          {
+            "origem": "SDU",
+            "destino": "CGH",
+            "partida": "2025-12-15T12:55",
+            "chegada": "2025-12-15T14:05",
+            "voo": "AD 6055"
+          }
+        ]
+      }
+    ]
+  }
+}

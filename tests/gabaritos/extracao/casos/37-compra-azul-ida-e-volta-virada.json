@@ -1,0 +1,42 @@
+{
+  "id": "37-compra-azul-ida-e-volta-virada",
+  "tipo": "compra",
+  "descricao": "Compra da Azul com ida em dezembro e volta em janeiro, com o valor total e as taxas detalhadas.",
+  "trocas": [
+    "texto escrito para o teste, no formato do caso 13: nenhum dado veio de e-mail de verdade"
+  ],
+  "entrada": {
+    "assunto": "Reserva QN5WLT realizada com sucesso",
+    "remetente": "Azul <noreply@voeazul-news.example.com>",
+    "recebido_em": "2026-11-05",
+    "corpo": "https://link.example.com/\nDetalhes da sua viagem\nhttps://link.example.com/\nVer na web\nhttps://link.example.com/\nOi, Fulano Silva!\nSua compra foi um sucesso\nhttps://link.example.com/\nObrigada por fazer uma escolha Azul!\nSeu código de reserva é:\nQN5WLT\nhttps://link.example.com/\nVer minha reserva\nhttps://link.example.com/\nConfira os detalhes da sua reserva:\nhttps://link.example.com/\nVoos\nQuer alterar, cancelar ou gerenciar seu voo?\nhttps://link.example.com/\nGerenciar reserva\nVoo para\nSao Paulo, Congonhas\nSDU\nRio de Janeiro, Santos Dumont\n28/12/2026 - 09:20\nhttps://link.example.com/\nVoo 4006\nCGH\nSao Paulo, Congonhas\n28/12/2026 -\n10:30\nhttps://link.example.com/\nVoo para\nRio de Janeiro, Santos Dumont\nCGH\nSao Paulo, Congonhas\n04/01/2027 - 18:40\nhttps://link.example.com/\nVoo 4021\nSDU\nRio de Janeiro, Santos Dumont\n04/01/2027 -\n19:45\nhttps://link.example.com/\nViajantes\nhttps://link.example.com/\nGerenciar bagagens |\nhttps://link.example.com/\nGerenciar assentos\nhttps://link.example.com/\nFulano Silva1 incluída\nDados de compra\nTarifa\nR$ 512,30\nTaxas de embarque\nR$ 124,28\nDados de pagamento\nNº Parcelas\nStatus\nTotal da compra\nCartão de Crédito MasterCard\n3\nAprovado\nR$ 636,58\nTotal da Passagem\nR$ 636,58\nhttps://link.example.com/\nEmbarque\nsem papel!\nAvisos importantes\n1 - Apresente-se para o embarque 2 (duas) horas antes da partida do voo, com documento de identificação original, com fotografia.\n3. Cancelamentos, alterações e reembolsos podem ser realizados dentro do prazo de validade, conforme as regras tarifárias vigentes no momento da compra.\nBaixe o app e tenha uma boa viagem.\nhttps://link.example.com/\nEmbarque em nossas redes sociais.\nhttps://link.example.com/\nPara mais informações sobre Passagens Aéreas, acesse o site:\nhttps://link.example.com/\nEsse email é enviado por: AZUL LINHAS AÉREAS BRASILEIRAS S.A.\nAvenida Marcos Penteado de Ulhôa Rodrigues, 939, 9º Andar, Torre Jatobá, Condomínio Castelo Branco O Barueri, São Paulo, 06460-040, BR"
+  },
+  "esperado": {
+    "reservas": [
+      {
+        "localizador": "QN5WLT",
+        "companhia": "AD",
+        "status": "active",
+        "valor": 636.58,
+        "moeda": "BRL",
+        "milhas": null,
+        "trechos": [
+          {
+            "origem": "SDU",
+            "destino": "CGH",
+            "partida": "2026-12-28T09:20",
+            "chegada": "2026-12-28T10:30",
+            "voo": "AD 4006"
+          },
+          {
+            "origem": "CGH",
+            "destino": "SDU",
+            "partida": "2027-01-04T18:40",
+            "chegada": "2027-01-04T19:45",
+            "voo": "AD 4021"
+          }
+        ]
+      }
+    ]
+  }
+}
