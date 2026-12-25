@@ -86,7 +86,12 @@ describe("quando está tudo certo", () => {
       linhas: ["4 voos comprados. Depois, falta a ida de 24 ou 25/01."],
       prova: "E-mails lidos hoje às 6h10.",
       acoes: [],
-      trechos: ["comprado", "comprado", "comprado", "comprado"],
+      trechos: [
+        { tipo: "comprado", origem: "SDU", dia: "2027-01-11", hora: "07:00" },
+        { tipo: "comprado", dia: "2027-01-14", hora: "19:00" },
+        { dia: "2027-01-18" },
+        { dia: "2027-01-22" },
+      ],
     });
   });
 
@@ -135,7 +140,12 @@ describe("quando falta algo", () => {
         { tipo: "ver-voo", href: "/app/monitor/m" },
         { tipo: "nao-viajo", trecho: { dia: "2027-01-14" } },
       ],
-      trechos: ["comprado", "falta", "comprado", "comprado"],
+      trechos: [
+        { tipo: "comprado", origem: "SDU", dia: "2027-01-11", hora: "07:00" },
+        { tipo: "falta", dia: "2027-01-14" },
+        { dia: "2027-01-18" },
+        { dia: "2027-01-22" },
+      ],
     });
   });
 
@@ -211,8 +221,8 @@ describe("quando falta algo", () => {
     const f = frase({
       semanas: [ATUAL, s10(IDA_11, FALTA_14), S17],
       problemas: [
-        { dia: "2027-01-18", motivo: "Dois bilhetes para o mesmo voo.", href: "/b" },
-        { dia: "2027-01-11", motivo: "Um e-mail diz que ele mudou.", href: "/a" },
+        { dia: "2027-01-18", motivo: "Dois bilhetes para o mesmo voo.", href: "/b", chave: "k" },
+        { dia: "2027-01-11", motivo: "Um e-mail diz que ele mudou.", href: "/a", chave: "k" },
       ],
     });
     expect(f).toMatchObject({
@@ -225,7 +235,8 @@ describe("quando falta algo", () => {
 });
 
 it("problema que já passou, ou depois das 4 semanas, não tira o tudo certo", () => {
-  const p = (dia: string) => frase({ problemas: [{ dia, motivo: "x", href: "/a" }] }).tipo;
+  const p = (dia: string) =>
+    frase({ problemas: [{ dia, motivo: "x", href: "/a", chave: "k" }] }).tipo;
   expect(p("2027-01-07")).toBe("certo");
   expect(p("2027-03-04")).toBe("certo");
   expect(p("2027-01-30")).toBe("confira");
@@ -301,14 +312,16 @@ describe("quando o app não tem certeza", () => {
   });
 
   it("problema em voo comprado aparece mesmo com a leitura parada", () => {
-    const problemas = [{ dia: "2027-01-11", motivo: "Um e-mail diz que ele mudou.", href: "/a" }];
+    const problemas = [
+      { dia: "2027-01-11", motivo: "Um e-mail diz que ele mudou.", href: "/a", chave: "k" },
+    ];
     expect(frase({ gmail: parado, problemas }).tipo).toBe("confira");
   });
 
   it("problema com o Gmail desconectado: diz as duas coisas", () => {
     const f = frase({
       gmail: { estado: "desconectado", lidoAte: LIDO },
-      problemas: [{ dia: "2027-01-11", motivo: "Horários se cruzam.", href: "/a" }],
+      problemas: [{ dia: "2027-01-11", motivo: "Horários se cruzam.", href: "/a", chave: "k" }],
     });
     expect(f.tipo).toBe("confira");
     expect(f.linhas).toContain("Também não estou vendo seu e-mail.");
@@ -333,5 +346,37 @@ describe("quando o app não tem certeza", () => {
       tipo: "certo",
       prova: "Pelo que está no app.",
     });
+  });
+});
+
+describe("o que Precisa de você não repete", () => {
+  const VOLTA_DA_I1 = { depoisDe: "i1", para: "Rio de Janeiro" };
+  it("o trecho que falta leva o voo que vem antes dele; o problema, a chave", () => {
+    expect(frase().jaDisse).toEqual({
+      problema: null,
+      trechos: [{ depoisDe: "v2", para: "Rio de Janeiro" }],
+    });
+    const semanas = [ATUAL, s10(IDA_11, FALTA_14), S17];
+    expect(frase({ semanas }).jaDisse).toEqual({ problema: null, trechos: [VOLTA_DA_I1] });
+    const problemas = [{ dia: "2027-01-11", motivo: "x", href: "/a", chave: "k" }];
+    expect(frase({ semanas, problemas }).jaDisse).toEqual({
+      problema: "k",
+      trechos: [VOLTA_DA_I1],
+    });
+  });
+
+  it("trecho marcado com 'Não viajo' está resolvido", () => {
+    const semViagem = { tipo: "sem-viagem", marcas: ["x"] } as unknown as Perna;
+    expect(frase({ semanas: [ATUAL, s10(IDA_11, semViagem)] }).jaDisse.trechos).toEqual([
+      VOLTA_DA_I1,
+    ]);
+  });
+
+  it("Gmail desconectado não fala do que falta: os avisos continuam", () => {
+    const f = frase({
+      semanas: [ATUAL, s10(IDA_11, FALTA_14)],
+      gmail: { estado: "desconectado", lidoAte: null },
+    });
+    expect(f.jaDisse).toEqual({ problema: null, trechos: [] });
   });
 });

@@ -51,7 +51,8 @@ export function Abridor({ children }: { children: ReactNode }) {
   return (
     <summary className={`${acaoDeLinha} list-none`}>
       {children}
-      <span aria-hidden className="group-open:rotate-90">
+      {/* Só o próprio bloco gira a seta: há abridor dentro de abridor. */}
+      <span aria-hidden className="[details[open]>summary>&]:rotate-90">
         ›
       </span>
     </summary>

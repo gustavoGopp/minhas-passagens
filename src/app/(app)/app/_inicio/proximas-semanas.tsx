@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { partesDaPartida } from "@/components/linha-de-viagem";
 import { Janela } from "@/components/ceu";
-import { acaoDeLinha, lista, SectionTitle } from "@/components/ui";
+import { Abridor, acaoDeLinha, lista, SectionTitle } from "@/components/ui";
 import { diaEHora } from "@/lib/prices/detalhe";
 import { reaisCurtos } from "@/lib/prices/lista";
 import type { Perna, Semana } from "@/lib/semanas/semanas";
@@ -11,11 +11,41 @@ import { isBus } from "@/lib/trips/airlines";
 import type { FlightRow } from "@/lib/trips/draft";
 import { Desfazer, NaoViajo } from "../semanas/nao-viajo";
 
-/** "Próximas semanas" no Início: 4 semanas, e o caminho para as 8 e para todas as viagens. */
-export function ProximasSemanas(props: { semanas: Semana[]; now: string; timeZone: string }) {
+/**
+ * "Próximas semanas" no Início: 4 semanas, e o caminho para as 8 e para todas as viagens.
+ * Com a frase no alto (`recolhida`), a lista espera atrás de "Ver as próximas semanas".
+ */
+export function ProximasSemanas({
+  recolhida,
+  ...props
+}: {
+  semanas: Semana[];
+  now: string;
+  timeZone: string;
+  recolhida: boolean;
+}) {
+  if (recolhida)
+    return (
+      <section aria-label="Próximas semanas">
+        <details className="group">
+          <Abridor>Ver as próximas semanas</Abridor>
+          <div className="flex flex-col gap-2 pt-1">
+            <Semanas {...props} />
+          </div>
+        </details>
+      </section>
+    );
   return (
     <section aria-labelledby="semanas" className="flex flex-col gap-2">
       <SectionTitle id="semanas">Próximas semanas</SectionTitle>
+      <Semanas {...props} />
+    </section>
+  );
+}
+
+function Semanas(props: { semanas: Semana[]; now: string; timeZone: string }) {
+  return (
+    <>
       <ListaDeSemanas {...props} />
       <div className="flex flex-wrap gap-x-6">
         <Link href="/app/semanas" className={acaoDeLinha}>
@@ -25,7 +55,7 @@ export function ProximasSemanas(props: { semanas: Semana[]; now: string; timeZon
           Ver todas as viagens <span aria-hidden>›</span>
         </Link>
       </div>
-    </section>
+    </>
   );
 }
 

@@ -50,6 +50,7 @@ test("Não viajo: marca a semana, aparece no Início e desfaz", async ({
 
     await page.goto("/app");
     const noInicio = page.getByRole("region", { name: "Próximas semanas" });
+    await noInicio.getByText("Ver as próximas semanas").click();
     await expect(noInicio.getByText("Não viajo")).toHaveCount(2);
     await expect(noInicio.getByRole("button")).toHaveCount(0);
     await conferirTela(page, info, "nao-viajo-3-inicio");
