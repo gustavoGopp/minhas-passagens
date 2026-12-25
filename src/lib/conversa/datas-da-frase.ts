@@ -370,7 +370,13 @@ export function numerosDitos(frase: string): Set<number> {
     soma = 0;
   };
   for (const p of simples(frase).match(/\d+|[a-z]+/g) ?? []) {
-    const n = /^\d/.test(p) ? Number(p) : PALAVRA_DE_NUMERO.get(p);
+    // Só número por extenso se soma: "20/01" não é 21.
+    if (/^\d/.test(p)) {
+      fecha();
+      achados.add(Number(p));
+      continue;
+    }
+    const n = PALAVRA_DE_NUMERO.get(p);
     if (n === undefined) {
       if (p !== "e") fecha();
       continue;
@@ -384,7 +390,10 @@ export function numerosDitos(frase: string): Set<number> {
   return achados;
 }
 
-export const mesesDitos = (frase: string) =>
-  MESES.flatMap((m, i) => (new RegExp(`\\b${m}\\b`).test(simples(frase)) ? [i + 1] : []));
+export function mesesDitos(frase: string) {
+  // "Isso eu não marco" é o verbo, não o mês.
+  const t = simples(frase.replace(/(^|\s)(eu|n[ãa]o|nem|j[áa]) marco\b/gi, " "));
+  return MESES.flatMap((m, i) => (new RegExp(`\\b${m}\\b`).test(t) ? [i + 1] : []));
+}
 export const diasDaSemanaDitos = (frase: string) =>
   DIAS.flatMap((d, i) => (new RegExp(`\\b${d}s?\\b`).test(simples(frase)) ? [i] : []));

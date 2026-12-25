@@ -29,21 +29,41 @@ const semMilhar = (t: string) => t.replace(/(\d)\.(\d{3})(?!\d)/g, "$1$2");
 const numeros = (t: string) => (semMilhar(t).match(/\d+/g) ?? []).map(Number);
 
 const FEZ =
-  /^(pronto|feito|combinado|pode deixar)\b|\b(marquei|desmarquei|anotei|salvei|gravei|cancelei|registrei|apaguei|mudei|atualizei|comprei|reservei|liguei|desliguei|agendei|remarquei|ajustei|corrigi)\b/;
+  /^(pronto|feito|combinado|pode deixar)\b|\b(marquei|desmarquei|anotei|salvei|gravei|cancelei|registrei|apaguei|mudei|atualizei|comprei|exclui|removi|deletei|reservei|liguei|desliguei|agendei|remarquei|ajustei|corrigi|foi feit[oa])\b/;
 /** "Foi cancelada", "check-in anotado": vale só se um cartão diz o mesmo. */
 const FICOU =
-  /\b(?:cancelad|marcad(?!\w+ pr?a(?:ra)? )|anotad|registrad|salva|gravad|apagad|agendad|(?:des)?ligad|atualizad|alterad|removid)[oa]?s?\b/g;
+  /\b(?:cancelad|marcad(?!\w+ pr?a(?:ra)? )|anotad|registrad|salva|gravad|apagad|agendad|(?:des)?ligad|atualizad|alterad|removid|excluid|deletad)[oa]?s?\b/g;
 const PROMETE =
   /\b(vou (te |lhe )?(avisar|monitorar|vigiar|comprar|marcar|anotar|cancelar|lembrar|cuidar|ligar|ficar de olho)|fico de olho|te aviso|eu aviso|aviso (voce|quando|se|assim)|(avisarei|monitorarei|lembrarei))\b/;
+
+/**
+ * O texto (já em `simples`) sem o que não é relato: citações, perguntas, negações e condições.
+ * "Marcar como cancelado eu não faço" e "se já foi cancelada" não dizem que o app fez.
+ */
+export function soRelato(t: string): string {
+  return t
+    .replace(/[“"][^”"]*[”"]/g, " ")
+    .replace(/[^.!?;:]*\?/g, " ")
+    .replace(/\bcomo nao viajo\b/g, " ")
+    .split(/(?<=[.,;:!?])/)
+    .filter(
+      (x) =>
+        !/\b(nao(?! se preocupe)|nada|nem|nenhum[a]?|se(?! preocupe)|quando|depois|assim que|continua\w*)\b/.test(
+          x,
+        ),
+    )
+    .join(" ");
+}
 
 /** As horas de um texto, em minutos: "19h", "7:30", "às 7 da noite". */
 function horasEscritas(texto: string): number[] {
   const achadas = simples(texto).matchAll(
-    /\b(?:(\d{1,2})(?:h(\d{2})?|:(\d{2}))|as (\d{1,2})(?=\s*(?:$|[.,;!?]| da | horas| e )))(?: horas)?(?: da (manha|tarde|noite))?/g,
+    /\b(?:(\d{1,2})(?:h(\d{2})?|:(\d{2}))|as (\d{1,2})(?=\s*(?:$|[.,;!?]| da | horas| e ))|(\d{1,2})(?= (?:e meia )?da (?:manha|tarde|noite)))(?: horas)?( e meia)?(?: da (manha|tarde|noite))?/g,
   );
   return [...achadas].map((x) => {
-    const h = Number(x[1] ?? x[4]);
-    return (h < 12 && /tarde|noite/.test(x[5] ?? "") ? h + 12 : h) * 60 + Number(x[2] ?? x[3] ?? 0);
+    const h = Number(x[1] ?? x[4] ?? x[5]);
+    const minuto = x[6] ? 30 : Number(x[2] ?? x[3] ?? 0);
+    return (h < 12 && /tarde|noite/.test(x[7] ?? "") ? h + 12 : h) * 60 + minuto;
   });
 }
 const valoresEscritos = (texto: string) =>
@@ -51,10 +71,16 @@ const valoresEscritos = (texto: string) =>
     Number(x[1].replace(",", ".")),
   );
 
-/** O texto (já em `simples`) diz que algo está comprado? */
-function afirmaCompra(t: string) {
+const TEM =
+  /\b(ja comprei|comprad[oa]s?|tenho|to com|ja tem|tem (algum |alguma )?(voo|passagem|viagem|onibus))\b|\bcomprei\b.*\?/;
+
+/** O texto (já em `simples`) diz que algo está comprado? O "sim" depende da pergunta. */
+function afirmaCompra(t: string, perguntaDeCompra: boolean) {
   const positivo = t.replace(/\b(nao|nem|sem|nada|nenhum[a]?|falta(m)?)\b[^.,;:!?]*/g, " ");
-  const afirma = /^sim\b/.test(t) || /\b(comprad[oa]s?|garantid[oa]s?|tudo certo)\b/.test(positivo);
+  const afirma =
+    (perguntaDeCompra &&
+      /^sim\b|\b(tem|tenho|comprou) sim\b|\bja (tem|comprou)\b/.test(positivo)) ||
+    /\b(comprad[oa]s?|garantid[oa]s?|tudo certo)\b/.test(positivo);
   return { afirma, positivo };
 }
 const mostraSentido = (m: Mostrado, s: "ida" | "volta") =>
@@ -76,10 +102,19 @@ export function conferirTexto(
     problemas.push(`Estes códigos não existem: ${m.desconhecidos.join(", ")}.`);
 
   const cartoes = m.blocos.map((b) => emTexto(b)).join("\n");
+  // "Comprei a passagem de quinta" deixa perguntar "quinta, 31/12?".
+  const daSemanaDita = diasDaSemanaDitos(ditas);
+  const dias = [
+    ...m.dias,
+    ...Array.from({ length: 14 }, (_, i) => addDays(hoje, i)).filter((d) =>
+      daSemanaDita.includes(weekday(d)),
+    ),
+  ];
   const provados = new Set([
     ...numeros(cartoes),
     ...numerosDitos(ditas),
-    ...m.dias.flatMap((d) => d.split("-").map(Number)),
+    ...dias.flatMap((d) => d.split("-").map(Number)),
+    ...m.contagens,
     // Contar os cartões à mostra pode: "são 3".
     ...Array.from({ length: m.blocos.length + 1 }, (_, i) => i),
   ]);
@@ -107,7 +142,7 @@ export function conferirTexto(
     problemas.push("O valor em reais dito não é o de nenhum cartão mostrado.");
   // "07/01" e "11/01" certos não provam "11/07".
   const datas = new Set([
-    ...m.dias.map((d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`),
+    ...dias.map((d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`),
     ...[...`${cartoes}\n${ditas}`.matchAll(/(\d{1,2})\/(\d{1,2})/g)].map(
       (x) => `${Number(x[1])}/${Number(x[2])}`,
     ),
@@ -121,7 +156,7 @@ export function conferirTexto(
   if (trocadas.length)
     problemas.push(`Estas datas não estão nos cartões: ${trocadas.map((x) => x[0]).join(", ")}.`);
 
-  const semana = new Set([...m.dias.map(weekday), ...diasDaSemanaDitos(ditas)]);
+  const semana = new Set([...m.dias.map(weekday), ...daSemanaDita]);
   if (diasDaSemanaDitos(texto).some((d) => !semana.has(d)))
     problemas.push("O dia da semana dito não é o de nenhum cartão mostrado.");
   const meses = new Set([
@@ -131,10 +166,13 @@ export function conferirTexto(
   ]);
   if (mesesDitos(texto).some((x) => !meses.has(x)))
     problemas.push("O mês dito não é o de nenhum cartão mostrado.");
-  if (/\bamanha\b/.test(t) && !m.dias.includes(addDays(hoje, 1)) && !/amanha/.test(simples(ditas)))
-    problemas.push('Nada do que está em "mostrar" é amanhã.');
+  const semAmanha = [...t.matchAll(/\b(depois de )?amanha\b/g)].some(
+    (x) => !m.dias.includes(addDays(hoje, x[1] ? 2 : 1)),
+  );
+  if (semAmanha && !/amanha/.test(simples(ditas)))
+    problemas.push('O dia de "amanhã" não é o de nenhum cartão mostrado.');
 
-  const { afirma, positivo } = afirmaCompra(t);
+  const { afirma, positivo } = afirmaCompra(t, !ditas || TEM.test(simples(ditas)));
   if (afirma && !m.compradas)
     problemas.push('Só diga "sim" ou "comprada" mostrando a passagem comprada.');
   const dizQueFalta = /\b(falt\w*|nao|nem|sem|so|ainda|menos|mas)\b/.test(t);
@@ -150,10 +188,8 @@ export function conferirTexto(
   // O que está entre aspas é sugestão do que dizer, não relato.
   const semAspas = t.replace(/[“"][^”"]*[”"]/g, " ");
   const negado = semAspas.replace(/\bnao (te |lhe )?\w+/g, " ").replace(/\bvoce \w+/g, " ");
-  // "Não está cancelada" e "se já foi cancelada" não dizem que o app fez.
-  const relato = semAspas.replace(/\b(nao (?!se preocupe)|se (?!preocupe))[^.,;:!?]*/g, " ");
-  const nosCartoes = simples(cartoes);
-  const ficou = (relato.match(FICOU) ?? []).some((x) => !nosCartoes.includes(x.slice(0, -1)));
+  const nosCartoes = simples(cartoes) + (m.monitores ? " ligado" : "");
+  const ficou = (soRelato(t).match(FICOU) ?? []).some((x) => !nosCartoes.includes(x.slice(0, -1)));
   if (FEZ.test(negado) || ficou)
     problemas.push('Você não gravou nada. Para registrar o que a pessoa contou, use "registrar".');
   if (PROMETE.test(negado)) problemas.push("Não prometa avisar nem fazer nada depois.");
@@ -163,12 +199,11 @@ export function conferirTexto(
 /** "Semana do dia 21", "fim de semana do dia 9": o trecho pode sair uns dias antes ou depois. */
 const FOLGA_DA_SEMANA = 5;
 
-const TEM =
-  /\b(ja comprei|comprad[oa]s?|tenho|to com|ja tem|tem (algum |alguma )?(voo|passagem|viagem|onibus))\b/;
 /** "Não achei viagens em janeiro", "você ainda não comprou". */
 const DIZ_QUE_NAO_HA =
   /\bnao (achei|encontrei|vi|ha|tem|existem?)\b|\bnenhum[a]? (viagem|voo|passagem)\b/;
-const DIZ_QUE_NAO_TEM = /^(nao|nada|nenhum[a]?)\b|\bnao (comprou|tem)\b|\bnenhuma?\b/;
+const DIZ_QUE_NAO_TEM =
+  /^(?:(?:ainda|infelizmente|olha|bom),? )*(nao|nada|nenhum[a]?)\b|\bnao (comprou|tem)\b|\bnenhuma?\b/;
 const COMPANHIAS = { AD: /\bazul\b/, G3: /\bgol\b/, LA: /\b(latam|tam)\b/ };
 
 /** O que a pessoa tem comprado no dia, na semana ou no mês da pergunta. */
@@ -205,21 +240,27 @@ function oQueTem(t: string, dito: Dito, c: Contexto): { alguma: boolean; todas: 
 }
 
 /** O total mostrado é do mês, do ano e do meio que a pessoa disse? */
-function outroGasto(t: string, dito: Dito, m: Mostrado): boolean {
+function outroGasto(t: string, dito: Dito, m: Mostrado, hoje: string): boolean {
   const [onibus, aviao] = [/\b(onibus|busao|buser)\b/.test(t), /\b(aviao|voos?)\b/.test(t)];
   const meio = onibus === aviao ? null : onibus ? "onibus" : "aviao";
   const companhia = Object.entries(COMPANHIAS).find(([, r]) => r.test(t))?.[0];
   const mes = (x: string) => Number(x.slice(5));
+  const intervalo = falaDeIntervalo(t);
   return (
     m.gastos.length > 0 &&
     !m.gastos.some(
       (g) =>
         (!meio || g.meio === meio) &&
         (!companhia || g.companhia === companhia) &&
-        (!dito.anos.length || dito.anos.includes(Number(g.de.slice(0, 4)))) &&
+        // Sem ano dito, "novembro" é o último que passou.
+        (dito.anos.length
+          ? dito.anos.includes(Number(g.de.slice(0, 4)))
+          : !dito.meses.length ||
+            (g.ate <= hoje.slice(0, 7) && g.ate > addDays(hoje, -365).slice(0, 7))) &&
         (!dito.meses.length ||
-          (dito.meses.includes(mes(g.de)) &&
-            (dito.meses.includes(mes(g.ate)) || falaDeIntervalo(t)))),
+          (intervalo
+            ? [g.de, g.ate].some((x) => dito.meses.includes(mes(x)))
+            : [g.de, g.ate].every((x) => dito.meses.includes(mes(x))))),
     )
   );
 }
@@ -246,12 +287,16 @@ export function conferirPedido(frase: string, texto: string, m: Mostrado, c: Con
   const interroga = TEM.test(t);
   if ((dito.datas.length || dito.meses.length) && !falaDeIntervalo(frase)) {
     const tem = oQueTem(t, dito, c);
+    const doDia = dito.datas.length > 0;
+    // Só com o mês dito, "não" pode ser "não tudo": vale quando nada falta e ela não pediu tudo.
+    const doMes =
+      !doDia && !m.faltam && !/\btod[oa]s?\b|\btudo\b/.test(t) && !/falt/.test(resposta);
     if (
-      (interroga && dito.datas.length && DIZ_QUE_NAO_TEM.test(resposta) && tem.todas) ||
+      (interroga && DIZ_QUE_NAO_TEM.test(resposta) && (doDia ? tem.todas : doMes && tem.alguma)) ||
       (DIZ_QUE_NAO_HA.test(resposta) &&
         !/\bnada (de )?errad/.test(resposta) &&
         tem.alguma &&
-        (!interroga || !dito.datas.length))
+        (!interroga || !doDia))
     )
       problemas.push("Não diga que não há: existe passagem comprada para isso no contexto.");
   }
@@ -260,12 +305,12 @@ export function conferirPedido(frase: string, texto: string, m: Mostrado, c: Con
     interroga &&
     dito.sentido &&
     m.compradas > 0 &&
-    afirmaCompra(resposta).afirma &&
+    afirmaCompra(resposta, true).afirma &&
     !dizQueFalta &&
     !mostraSentido(m, dito.sentido)
   )
     problemas.push(`A pessoa perguntou da ${dito.sentido}, e ela não está entre as compradas.`);
-  if (outroGasto(t, dito, m))
+  if (outroGasto(t, dito, m, c.hoje))
     problemas.push("A soma mostrada não é do período ou do tipo que a pessoa disse: some de novo.");
   const proximo = /\bproxim[oa] (voo|viagem)\b(?!.*\b(para|pra|pro|de|da|do)\b)/.exec(t);
   if (proximo && !/\b(ida|volta|onibus|buser|azul|gol|latam)\b/.test(t)) {

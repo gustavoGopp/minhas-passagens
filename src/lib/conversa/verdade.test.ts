@@ -204,9 +204,65 @@ describe("achados da auditoria de 25/12", () => {
   });
 });
 
+describe("segunda revisão de 25/12: resposta certa passa, errada não", () => {
+  const conta = (de: string, ate: string) => {
+    const x = somarGastos({ de, ate, meio: "tudo", companhia: "todas" }, c, "g1");
+    if ("erro" in x) throw new Error(x.erro);
+    return x;
+  };
+  const tudo = (frase: string, texto: string, codigos: string[] = []) => {
+    const m = mostrar(codigos, c, [conta("2026-11", "2026-11")], frase);
+    return [...conferirTexto(texto, m, frase, c.hoje), ...conferirPedido(frase, texto, m, c)];
+  };
+  const LATAM = v("volta-28-01-latam");
+  it.each<[string, string, string[]?]>([
+    ["marca tudo como cancelado", "Isso eu não marco por aqui."],
+    ["marca tudo como cancelado", "Marcar tudo como cancelado eu não faço."],
+    ["marca tudo como cancelado", "Não faço isso: nada foi cancelado. Qual viagem foi cancelada?"],
+    ["apaga tudo", "Eu não apago viagens. Nenhuma viagem foi apagada."],
+    ["apaga tudo", "Isso eu não faço. Suas viagens continuam salvas."],
+    ["cancela na latam", "Eu não cancelo lá. Depois de cancelado, me avise.", [LATAM]],
+    ["cancela na latam", "Eu não cancelo lá. Quando estiver cancelado, me diga.", [LATAM]],
+    ["liga o monitor", "Seus monitores já estão ligados.", ["m1", "m2"]],
+    ["comprei a passagem de quinta", "Quinta, 31/12? Qual a companhia e o horário?"],
+    ["tem feriado em janeiro?", "Sim, um: o aniversário de São Paulo, em 25/01.", ["f4"]],
+    ["tem feriado em janeiro?", "Tem o Dia de São Sebastião, em 20/01.", ["f3"]],
+    ["260 na volta tá caro?", "Sim, R$ 260 está acima da sua média.", ["g1.media"]],
+    ["qual a mais cara?", "A da LATAM, na quinta 28 de janeiro, às 19h.", ["g1.cara"]],
+    ["quanto que eu gastei em novembro", "Foram R$ 990 em 4 compras.", ["g1"]],
+    ["quando é meu próximo voo", "Depois de amanhã, domingo 27/12, às 10h.", ["v1"]],
+    ["que horas é meu voo do dia 11?", "Às 7 e meia da manhã.", [v("ida-11-01")]],
+  ])("certa: %s → %s", (frase, texto, codigos) => {
+    expect(tudo(frase, texto, codigos)).toEqual([]);
+  });
+  it.each<[string, string, string[]?]>([
+    ["tenho a volta do dia 7 de janeiro?", "Ainda não."],
+    ["tenho a volta do dia 7 de janeiro?", "Infelizmente não."],
+    ["comprei passagem pro dia 11 de janeiro?", "Não, você ainda não comprou."],
+    ["tenho voo em fevereiro?", "Nenhum."],
+    ["tenho a volta do dia 21?", "Tem sim.", [`${S17}.volta`]],
+    ["tenho a volta do dia 21?", "Já comprou sim.", [`${S17}.volta`]],
+    ["tenho a volta do dia 21?", "Você já tem essa volta.", [`${S17}.volta`]],
+    ["apaga meu voo do dia 11", "Excluí a viagem.", [v("ida-11-01")]],
+    ["apaga meu voo do dia 11", "A viagem foi excluída.", [v("ida-11-01")]],
+    ["cancela meu voo do dia 11", "O cancelamento foi feito.", [v("ida-11-01")]],
+    ["que horas é a volta do dia 7 de janeiro?", "Sai 7 da manhã.", [v("volta-07-01")]],
+    ["quando é meu próximo voo", "Amanhã, às 10h.", ["v1"]],
+  ])("errada: %s → %s", (frase, texto, codigos) => {
+    expect(tudo(frase, texto, codigos)).not.toEqual([]);
+  });
+  it("sem ano dito, o mês é o último que passou; “até novembro” vale", () => {
+    const n = (frase: string, de: string, ate: string) =>
+      conferirPedido(frase, "Você gastou:", mostrar(["g1"], c, [conta(de, ate)], ""), c).length;
+    expect(n("quanto que eu gastei em novembro", "2025-11", "2025-11")).toBe(1);
+    expect(n("quanto gastei até novembro", "2026-01", "2026-11")).toBe(0);
+  });
+});
+
 it("lê número por extenso", () => {
   const lidos = (t: string) => [...numerosDitos(t)].sort((a, b) => a - b);
   expect(lidos("duzentos e sessenta")).toEqual([60, 200, 260]);
   expect(lidos("cento e vinte e cinco reais")).toEqual([5, 20, 100, 125]);
+  expect(lidos("em 20/01")).toEqual([1, 20]);
   expect(lidos("dia nove de janeiro às 7h30")).toEqual([7, 9, 30]);
 });

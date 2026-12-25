@@ -16,7 +16,7 @@ import {
 import { averageByRoute, otherCurrencyTotals, semValor, valorDa } from "@/lib/trips/reports";
 import { formatBRL, formatMoney } from "@/lib/trips/summary";
 import { campo, nota, viagem, type Bloco } from "./blocos";
-import type { Contexto } from "./contexto";
+import { partidaLocal, type Contexto } from "./contexto";
 import type { PedidoDeGastos } from "./schema";
 
 /** Quantas rotas entram na média. */
@@ -26,6 +26,10 @@ export interface ContaDeGastos {
   /** g1, g2…, na ordem em que a IA pediu. */
   codigo: string;
   pedido: PedidoDeGastos;
+  /** Quantas compras entraram na soma. */
+  compras: number;
+  /** Os dias dos trechos da passagem mais cara. */
+  diasDaCara: string[];
   paraAIA: object;
   /** O que cada código mostra: g1, g1.cara e g1.media. */
   blocos: Map<string, Bloco[]>;
@@ -115,6 +119,8 @@ export function somarGastos(
   return {
     codigo,
     pedido: p,
+    compras: compras.length,
+    diasDaCara: cara ? (trechos.get(cara.id) ?? []).map((f) => partidaLocal(f).slice(0, 10)) : [],
     blocos,
     paraAIA: {
       codigo,

@@ -34,6 +34,9 @@ export interface Mostrado {
   sentidos: ("ida" | "volta" | null)[];
   /** Os totais de gasto à mostra. */
   gastos: PedidoDeGastos[];
+  /** Contagens do app que o texto pode dizer: compras somadas. */
+  contagens: number[];
+  monitores: number;
   /** Passagens mostradas, para o atalho "Abrir passagem". */
   passagens: string[];
   /** Códigos que não existem. */
@@ -53,6 +56,8 @@ export function mostrar(
     faltam: 0,
     sentidos: [],
     gastos: [],
+    contagens: [],
+    monitores: 0,
     passagens: [],
     desconhecidos: [],
   };
@@ -120,7 +125,10 @@ export function mostrar(
     const feriado = doCodigo("f", codigo, c.feriados);
     const monitor = doCodigo("m", codigo, c.monitores);
     const aviso = doCodigo("a", codigo, c.avisos);
+    if (conta) m.contagens.push(conta.compras);
     if (conta?.codigo === codigo) m.gastos.push(conta.pedido);
+    if (conta && codigo === `${conta.codigo}.cara`) m.dias.push(...conta.diasDaCara);
+    if (monitor) m.monitores += 1;
     if (conta) por(codigo, ...(conta.blocos.get(codigo) ?? []));
     else if (f) trecho(f);
     else if (s && (qual === undefined || qual === "ida" || qual === "volta")) {

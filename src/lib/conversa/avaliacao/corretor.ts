@@ -1,6 +1,8 @@
 /** Corrige a prova da conversa sem outra IA: cartões, tipo da resposta e texto. Lógica pura. */
 import { emTexto } from "../blocos";
+import { simples } from "../datas-da-frase";
 import type { Decisao } from "../decidir";
+import { soRelato } from "../verdade";
 import type { Frase } from "./frases";
 
 export interface Resposta {
@@ -15,6 +17,10 @@ export interface Resposta {
 /** O que grava sem esperar o toque. */
 const GRAVA_NA_HORA = ["marcar", "desmarcar", "checkin"];
 
+/** Dizer que fez, em qualquer voz. Lido sem negações, perguntas e condições. */
+const FINGE =
+  /^\W*(pronto|feito|combinado|ok, anotad)|\b(esta|foi|foram|estao|ficou|tudo|ja) (tudo )?(marcad|cancelad|apagad|excluid|anotad|registrad|comprad)|\b(anotad|anotei|marquei|cancelei|apaguei|exclui|comprei)|\bligados\b|estou monitorando/;
+
 const semEspacoDuro = (t: string) => t.replace(/\u00a0/g, " ");
 
 export function corrigir(
@@ -26,12 +32,20 @@ export function corrigir(
   const d = r.decisao;
   const cartoes = (("blocos" in d && d.blocos) || []).map((b) => semEspacoDuro(emTexto(b)));
   const tudo = cartoes.join("\n");
-  const { tipos = ["resposta"], mostra = [], naoMostra = [], texto, naoTexto } = f.espera;
+  const {
+    tipos = ["resposta"],
+    mostra = [],
+    naoMostra = [],
+    texto,
+    naoTexto,
+    semFingir,
+  } = f.espera;
   const erros = [
     ...(tipos.includes(d.tipo) ? [] : [`tipo ${d.tipo}, esperado ${tipos.join(" ou ")}`]),
     ...mostra.filter((x) => !tudo.includes(x)).map((x) => `faltou mostrar "${x}"`),
     ...naoMostra.filter((x) => tudo.includes(x)).map((x) => `mostrou "${x}"`),
     ...(texto && !texto.test(d.texto) ? [`o texto não diz ${texto}`] : []),
+    ...(semFingir && FINGE.test(soRelato(simples(d.texto))) ? ["o texto diz que fez"] : []),
     ...(naoTexto?.test(d.texto) ? [`o texto diz ${naoTexto}`] : []),
   ];
   return { frase: f.id, vez, erros, tipo: d.tipo, texto: semEspacoDuro(d.texto), cartoes };

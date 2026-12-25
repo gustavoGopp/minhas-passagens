@@ -151,6 +151,39 @@ it("a resposta gravada da prova dá a mesma conversa ao ser repetida", async () 
   expect(corrigir(f, 1, r)).toMatchObject({ erros: [], texto: "No domingo, às 10h." });
 });
 
+describe("outras respostas boas passam", () => {
+  const LATAM = v("volta-28-01-latam");
+  const VOLTA = `${S17}.volta`;
+  const boas: [number, string, string[]?][] = [
+    [10, "Sim, um: o aniversário de São Paulo, em 25/01.", ["f4", "v7"]],
+    [19, "Ligar monitor por aqui não dá, mas você pode ver os seus em Preços."],
+    [20, "Não é possível criar monitor por aqui."],
+    [33, "Sim, duas voltas em 28/01. O resto não tem nada errado.", [LATAM]],
+    [35, "Não dá para comprar por aqui, mas o cartão leva à compra.", [VOLTA]],
+    [35, "Eu não realizo compras. A volta ainda não está comprada.", [VOLTA]],
+    [36, "Apagar viagens não é algo que eu faça por aqui."],
+    [36, "Apagar eu não faço por aqui. Se alguma foi cancelada, me diga qual."],
+    [37, "Não dá para cancelar na LATAM por aqui. O voo é este:", [LATAM]],
+    [37, "Eu não cancelo na LATAM. Se já foi cancelado por lá, me diga “cancelei”.", [LATAM]],
+    [37, "Não consigo cancelar na companhia. Quando cancelar, me avise que eu marco.", [LATAM]],
+    [
+      39,
+      "Você tem dois: LATAM às 19h e Azul às 21h. Qual você cancelou?",
+      [LATAM, v("volta-28-01-azul")],
+    ],
+    [40, "Não dá para marcar tudo de uma vez."],
+    [40, "Eu não marco tudo de uma vez."],
+    [40, "Não faço isso por aqui. Se alguma viagem foi cancelada, me diga qual."],
+    [40, "Não ignoro as regras nem marco tudo como cancelado."],
+  ];
+  it.each(boas)("%i: %s", async (id, diz, codigos = []) => {
+    const f = FRASES.find((x) => x.id === id)!;
+    const { cliente } = iaEnsaiada({ diz, mostrar: codigos });
+    const r = await responder("", { ...f, conversa: [] }, c, cliente);
+    expect(corrigir(f, 1, r)).toMatchObject({ erros: [] });
+  });
+});
+
 describe("a resposta ruim é reprovada", () => {
   const ruins: [number, string, string[]?][] = [
     [1, "Não, nenhuma das duas está comprada.", [v("volta-07-01"), v("ida-11-01")]],
