@@ -10,16 +10,23 @@ globalThis.fetch = async (entrada, init) => {
   if (url.pathname === "/account.json") return json({ total_searches_left: 100 });
   const voo = JSON.parse(url.searchParams.get("selected_flights_json") ?? "{}").outbound?.[0];
   if (voo?.flight_number !== "G31001") return json({ booking_options: [] });
-  const vende = (book_with, airline, price) => ({
+  const vende = (book_with, airline, price, post_data = "u=pagina-ficticia") => ({
     together: {
       book_with,
       airline,
       price,
       booking_request: {
         url: "https://www.google.com/travel/clk/f",
-        post_data: "u=pagina-ficticia",
+        post_data,
       },
     },
   });
-  return json({ booking_options: [vende("Agência Teste", false, 260), vende("Gol", true, 275)] });
+  return json({
+    booking_options: [
+      vende("Agência Teste", false, 260),
+      vende("Gol", true, 275),
+      vende("Kiwi.com", false, 235, "u=agencia-ficticia"),
+      vende("123Milhas", false, 230),
+    ],
+  });
 };

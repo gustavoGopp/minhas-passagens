@@ -90,6 +90,12 @@ test("Comprar: do Início à página da companhia, com o preço de agora", async
     await page.reload();
     await expect(page.getByText(/^R\$\s275$/)).toBeVisible();
     await expect(page.getByText(/Subiu: era R\$\s240 quando o app viu\./)).toBeVisible();
+    // As agências bem mais baratas, com o risco da 123 Milhas escrito; a de R$ 260 não entra.
+    const agencias = page.getByRole("region", { name: "Mais barato em agência" });
+    await expect(agencias.getByText(/^R\$\s45 a menos que na Gol$/)).toBeVisible();
+    await expect(agencias.getByText(/^R\$\s40 a menos que na Gol$/)).toBeVisible();
+    await expect(agencias.getByText("Risco: em recuperação judicial")).toHaveCount(1);
+    await expect(agencias.getByText("Agência Teste")).toHaveCount(0);
     await conferirTela(page, info, "comprar-2-achou");
 
     // O botão manda o formulário ao Google numa aba nova; a rede de fora não é chamada.
@@ -101,6 +107,9 @@ test("Comprar: do Início à página da companhia, com o preço de agora", async
     const enviado = await pedido;
     expect(enviado.method()).toBe("POST");
     expect(enviado.postData()).toBe("u=pagina-ficticia");
+    const naAgencia = context.waitForEvent("request", (r) => r.url().includes("/travel/clk/f"));
+    await agencias.getByRole("button", { name: /Abrir a compra na Kiwi\.com/ }).click();
+    expect((await naAgencia).postData()).toBe("u=agencia-ficticia");
 
     // Um voo que o Google não vende mais: avisa antes de abrir a busca do dia.
     await page.goto(page.url().replace("G31001", "G39999"));

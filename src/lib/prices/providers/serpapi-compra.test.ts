@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { lerOpcoesDeCompra, numeroDoVoo, urlDaCompra } from "./serpapi-compra";
+import { emRecuperacaoJudicial } from "@/lib/comprar/risco";
+import { lerAgencias, lerOpcoesDeCompra, numeroDoVoo, urlDaCompra } from "./serpapi-compra";
 
 // "Abrir o voo" e "Preço mudou" (regras 11 e 12): https://claude.ai/artifact/7yhcxPn8TJS6xahchK5j6W
 // Formato conferido em https://serpapi.com/google-flights-booking-options (25/12/2026).
@@ -90,5 +91,48 @@ describe("quem vende", () => {
     expect(lerOpcoesDeCompra({ booking_options: [opcao({ price: "x" }), opcao()] })?.cents).toBe(
       24000,
     );
+  });
+});
+
+// Regra aprovada pelo dono em 25/12/2026 ("Mostrar todas, com aviso"). Os preços são os que o
+// Google mostrou naquele dia, de Congonhas para o Santos Dumont.
+describe("agência mais barata que a companhia", () => {
+  const agencias = (companhia: number, outras: Record<string, number>) =>
+    lerAgencias({
+      booking_options: [
+        opcao({ price: companhia }),
+        ...Object.entries(outras).map(([book_with, price]) =>
+          opcao({ book_with, airline: false, price }),
+        ),
+      ],
+    }).map((a) => [a.vendedor, a.cents]);
+
+  it("aparece só a mais barata, quando custa pelo menos R$ 30 a menos", () => {
+    expect(agencias(617, { "Booking.com": 524, "Kiwi.com": 509, Decolar: 547 })).toEqual([
+      ["Kiwi.com", 50900],
+    ]);
+    expect(agencias(300, { Zupper: 270 })).toEqual([["Zupper", 27000]]);
+    expect(agencias(300, { Zupper: 270.01 })).toEqual([]);
+  });
+  it("diferença pequena ou agência mais cara: nada aparece", () => {
+    expect(agencias(273, { maxmilhas: 254, Zupper: 271, Decolar: 313 })).toEqual([]);
+    expect(agencias(312, { Zupper: 292, "123Milhas": 328 })).toEqual([]);
+  });
+  it("se a mais barata está em recuperação judicial, a próxima sem esse risco vem junto", () => {
+    expect(agencias(617, { "123Milhas": 500, maxmilhas: 505, "Kiwi.com": 509 })).toEqual([
+      ["123Milhas", 50000],
+      ["Kiwi.com", 50900],
+    ]);
+    expect(agencias(617, { maxmilhas: 500, Zupper: 600 })).toEqual([["maxmilhas", 50000]]);
+  });
+  it("sem a companhia não há com o que comparar; a agência já é a opção principal", () => {
+    const so = opcao({ book_with: "Zupper", airline: false, price: 200 });
+    expect(lerAgencias({ booking_options: [so] })).toEqual([]);
+  });
+  it("reconhece a 123 Milhas e a MaxMilhas como quer que venham escritas", () => {
+    for (const nome of ["123Milhas", "123 Milhas", "123milhas.com", "maxmilhas", "Max Milhas"])
+      expect(emRecuperacaoJudicial(nome)).toBe(true);
+    for (const nome of ["Decolar", "Zupper", "Kiwi.com", "Gol"])
+      expect(emRecuperacaoJudicial(nome)).toBe(false);
   });
 });
