@@ -332,10 +332,10 @@ describe("falar com o app", () => {
 
   it("cada consulta fica registrada, mas só a primeira conta nas 30 do dia", async () => {
     const p = await pessoa();
-    // Quem não acerta o texto é chamada de novo, uma vez.
+    // Quem não acerta o texto é chamada de novo, até duas vezes (MAX_CORRECOES).
     diz("Pronto, cancelei.");
     expect((await dizer("Cancela meu voo")).erro).toBeTruthy();
     const { data } = await admin().from("extracoes").select("reforco").eq("user_id", p.id);
-    expect(data?.map((x) => x.reforco).sort()).toEqual([false, true]);
+    expect(data?.map((x) => x.reforco).sort()).toEqual([false, true, true]);
   });
 });
