@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { registrarFalha } from "@/lib/falhas";
-import { addDays, diffDays, weekday } from "@/lib/holidays/dates";
+import { addDays, weekday } from "@/lib/holidays/dates";
 import { listDecryptedKeys } from "@/lib/integrations/repo";
 import { claimInterval } from "@/lib/notify/config";
 import { buscasQueCabem, contarBusca } from "@/lib/prices/cota";
@@ -20,7 +20,14 @@ import { proximasSemanas, rotinaDe } from "@/lib/semanas/semanas";
 import { exigir } from "@/lib/supabase/exigir";
 import { utcToLocal } from "@/lib/trips/time";
 import { testeAberto } from "./placar";
-import { escolherNaSemana, rotaDaPonte, sobraDoMes, vooParaComprar, type Escolha } from "./regras";
+import {
+  aConferirHoje,
+  escolherNaSemana,
+  rotaDaPonte,
+  sobraDoMes,
+  vooParaComprar,
+  type Escolha,
+} from "./regras";
 import { inicioDoTeste, lerComprasDeMentira } from "./repo";
 
 const FUSO = "America/Sao_Paulo";
@@ -31,14 +38,15 @@ const INTERVALO_MIN = 22 * 60;
 const SEMANAS = 22;
 /** Com o saldo (4 s) e duas buscas seguidas, uma pessoa leva 20 s no pior caso. */
 const ESPERA_DA_BUSCA_MS = 8_000;
-/** Voo a menos que isto não espera a vez: em poucos dias o app já não poderia comprar. */
-const DIAS_COM_PRESSA = 21;
+const MAX_BUSCAS_POR_TRECHO = 2;
 
 type Trecho = Parameters<typeof escolherNaSemana<LinhaDoMonitor>>[0] & {
   trecho: TrechoDaSemana;
 };
 interface Candidata extends Trecho {
   escolha: Escolha<LinhaDoMonitor>;
+  date: string;
+  conferidoEm: string | null;
 }
 
 const chaveDo = (t: TrechoDaSemana) => `${t.de}|${t.para}|${t.dia}`;
@@ -89,10 +97,7 @@ async function ultimasConferencias(admin: SupabaseClient, userId: string) {
   return new Map(linhas.map((l) => [chaveDaData(l, l.flight_date), l.feita_em]));
 }
 
-/**
- * De cada sentido, o trecho a conferir hoje: primeiro o que tem pressa, todo dia até dar
- * certo; depois os outros se revezam, do que espera há mais tempo para o mais recente.
- */
+/** Os trechos a conferir hoje, dos dois sentidos (a vez de cada um: `aConferirHoje`). */
 async function trechosDeHoje(
   admin: SupabaseClient,
   p: Profile,
@@ -140,12 +145,12 @@ async function trechosDeHoje(
         precos: doSentido.filter((x) => datas.includes(x.date)),
       };
       const escolha = escolherNaSemana(entrada);
-      return escolha ? [{ ...entrada, trecho, escolha }] : [];
+      if (!escolha) return [];
+      const { date, monitor } = escolha;
+      const conferidoEm = conferidas.get(chaveDaData(monitor, date)) ?? null;
+      return [{ ...entrada, trecho, escolha, date, conferidoEm }];
     });
-    const vez = ({ escolha: e }: Candidata) => conferidas.get(chaveDaData(e.monitor, e.date)) ?? "";
-    return candidatas
-      .sort((a, b) => vez(a).localeCompare(vez(b)) || a.trecho.dia.localeCompare(b.trecho.dia))
-      .slice(0, 1);
+    return aConferirHoje(candidatas, hoje);
   });
 }
 
@@ -190,8 +195,8 @@ async function conferirEAnotar(
 ): Promise<void> {
   const conferidos = new Map<string, Offer>();
   let { precos, escolha }: { precos: Trecho["precos"]; escolha: Candidata["escolha"] | null } = c;
-  while (escolha && !conferidos.has(escolha.date)) {
-    if (!ctx.reservar()) return;
+  for (let n = 0; escolha && !conferidos.has(escolha.date); n++) {
+    if (n === MAX_BUSCAS_POR_TRECHO || !ctx.reservar()) return;
     const { monitor: m, date } = escolha;
     const rota = { origin: m.origin, destination: m.destination };
     await contarBusca(admin, userId, { motivo: "conferir", ...rota, date }, ctx.now);

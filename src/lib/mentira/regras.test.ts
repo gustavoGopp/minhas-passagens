@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "@/lib/holidays/dates";
 import type { Offer } from "@/lib/prices/types";
-import { escolherNaSemana, foraDoPadrao, rotaDaPonte, sobraDoMes, vooParaComprar } from "./regras";
+import {
+  escolherNaSemana,
+  aConferirHoje,
+  foraDoPadrao,
+  rotaDaPonte,
+  sobraDoMes,
+  vooParaComprar,
+} from "./regras";
 
 // As 10 regras de "Quando o app compraria", aprovadas pelo dono em 24/12/2026.
 // Cada teste é uma linha da tabela: https://claude.ai/artifact/7yhcxPn8TJS6xahchK5j6W
@@ -149,4 +156,19 @@ it("só usa as buscas que sobram do calendário de preços até o fim do mês", 
   expect(sobraDoMes(186, "2027-03-01T12:00:00Z")).toBe(0);
   expect(sobraDoMes(100, "2027-03-01T12:00:00Z")).toBe(0);
   expect(sobraDoMes(10, "2027-02-28T12:00:00Z")).toBe(4);
+});
+
+it("voo a até 21 dias é conferido todo dia; dos outros, um por dia, em rodízio", () => {
+  const item = (dias: number, conferidoEm: string | null) => ({ date: em(dias), conferidoEm });
+  const longeNovo = item(60, null);
+  const longeOntem = item(40, "2027-01-10T11:00:00Z");
+  const longeAntigo = item(50, "2027-01-05T11:00:00Z");
+  const pertoOntem = item(20, "2027-01-10T11:00:00Z");
+  const maisPerto = item(9, "2027-01-10T11:00:00Z");
+  expect(aConferirHoje([longeNovo, longeOntem, longeAntigo, pertoOntem, maisPerto], HOJE)).toEqual([
+    maisPerto,
+    pertoOntem,
+    longeNovo,
+  ]);
+  expect(aConferirHoje([longeOntem, longeAntigo], HOJE)).toEqual([longeAntigo]);
 });

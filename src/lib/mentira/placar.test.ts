@@ -89,7 +89,7 @@ describe("placar da compra de mentira", () => {
   it("conferiu e nada coube: diz isso; não conferiu nada: sem placar", () => {
     expect(placar([])).toEqual([
       "Compra de mentira (semana 1 de 4)",
-      "O app ainda não compraria nada: nenhum preço conferido coube nas regras.",
+      "O app ainda não compraria nada: nenhum preço se confirmou dentro das regras.",
     ]);
     expect(placar([], [], "2027-01-10", null)).toBeNull();
   });

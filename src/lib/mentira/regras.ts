@@ -86,3 +86,19 @@ export function sobraDoMes(cabem: number, now: string): number {
   const dias = diffDays(hoje, fim.toISOString().slice(0, 10)) + 1;
   return Math.max(0, cabem - dias * BUSCAS_DO_CALENDARIO_POR_DIA);
 }
+
+/**
+ * Os trechos de um sentido a conferir hoje: todos os que têm voo em até 21 dias (em poucos
+ * dias o app já não poderia comprar) e um dos outros, o que espera há mais tempo.
+ */
+export function aConferirHoje<T extends { date: string; conferidoEm: string | null }>(
+  trechos: T[],
+  hoje: string,
+): T[] {
+  const porData = [...trechos].sort((a, b) => a.date.localeCompare(b.date));
+  const temPressa = (t: T) => diffDays(hoje, t.date) <= PRAZO_CHEGANDO_ATE;
+  const semPressa = porData
+    .filter((t) => !temPressa(t))
+    .sort((a, b) => (a.conferidoEm ?? "").localeCompare(b.conferidoEm ?? ""));
+  return [...porData.filter(temPressa), ...semPressa.slice(0, 1)];
+}

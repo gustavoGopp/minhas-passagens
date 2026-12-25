@@ -68,7 +68,7 @@ export function placarDaMentira(input: {
   const total = reaisCurtos(compras.reduce((s, c) => s + c.price_cents, 0));
   const titulo = `Compra de mentira (semana ${Math.floor(dias / 7) + 1} de 4)`;
   if (!n)
-    return [titulo, "O app ainda não compraria nada: nenhum preço conferido coube nas regras."];
+    return [titulo, "O app ainda não compraria nada: nenhum preço se confirmou dentro das regras."];
   const linhas = [
     titulo,
     n === 1
