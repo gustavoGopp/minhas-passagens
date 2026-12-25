@@ -20,6 +20,8 @@ export interface NotifyEvent {
   buyPath?: string;
   /** Quando o aviso deixa de servir: não espera a manhã se acabar antes dela. */
   expira?: string;
+  /** Outras chaves do mesmo recado: se uma já foi enviada, este não sai. */
+  jaDito?: string[];
   /** Chaves de `alert:` que este aviso já diz. */
   cobre?: string[];
 }

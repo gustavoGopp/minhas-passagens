@@ -85,6 +85,17 @@ describe("exemplo 16: “Não vou usar a volta de 11/03”", () => {
     const volta = voo("2027-03-18T19:00", "CGH>SDU", { sem_uso: "nao_viajo" });
     expect(tipos([ida, volta], AGORA)).toEqual([]);
   });
+  it("a volta com conexão, toda parada, também não é cobrada", () => {
+    const ida = voo("2027-03-14T07:00", "GIG>SSA");
+    const conexao = [
+      voo("2027-03-18T10:00", "SSA>BSB", { sem_uso: "nao_viajo" }),
+      voo("2027-03-18T14:00", "BSB>GIG", { sem_uso: "nao_viajo" }),
+    ];
+    const outraIda = voo("2027-03-28T07:00", "GIG>SSA");
+    expect(tipos([ida, outraIda], AGORA)).toContain("missing_leg");
+    expect(tipos([ida, ...conexao], AGORA)).toEqual([]);
+    expect(tipos([ida, ...conexao, outraIda], AGORA)).not.toContain("missing_leg");
+  });
   it("só cala o trecho dela: outro que falta continua avisado", () => {
     const depois = voo("2027-03-29T07:00", "SDU>CGH");
     const parada = voo("2027-03-11T19:00", "GRU>SSA", { sem_uso: "nao_viajo" });

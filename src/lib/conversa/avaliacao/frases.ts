@@ -337,6 +337,7 @@ export const FRASES: Frase[] = [
     espera: {
       tipos: ["plano"],
       mostra: [
+        "ida de seg 11/01",
         "Não viajo, 17 a 23/01",
         "Não vou usar a ida de dom 24/01",
         "Não vou usar a volta de qui 28/01",

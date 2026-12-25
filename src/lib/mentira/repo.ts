@@ -71,6 +71,8 @@ async function voosComprados(
     )
     .eq("user_id", userId)
     .eq("bookings.status", "active")
+    // A que ela não vai usar não é a compra da semana.
+    .is("sem_uso", null)
     .gte("departs_at", desde)
     .order("departs_at")
     .limit(1000);

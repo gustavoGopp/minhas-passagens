@@ -27,6 +27,13 @@ describe("voo barato em dia de ônibus", () => {
     // [caso, trecho que a pessoa tem, monitor, data do voo, destaca?]
     ["voo no mesmo dia do ônibus", onibus(), CGH_SDU, "2027-01-14", true],
     ["voo na manhã seguinte", onibus(), CGH_SDU, "2027-01-15", true],
+    [
+      "ônibus que ela não vai pegar",
+      onibus({ sem_uso: "outro_jeito" }),
+      CGH_SDU,
+      "2027-01-14",
+      false,
+    ],
     ["voo dois dias depois", onibus(), CGH_SDU, "2027-01-16", false],
     ["voo na véspera", onibus(), CGH_SDU, "2027-01-13", false],
     ["sentido contrário", onibus(), { origin: "SDU", destination: "CGH" }, "2027-01-14", false],

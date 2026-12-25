@@ -1,5 +1,8 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { diffDays } from "@/lib/holidays/dates";
+import { cidadeDe, diaDaPartida } from "@/lib/prices/resolvidas";
+import { apagarMarcas, lerMarcas } from "@/lib/semanas/sem-viagem-repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { planLegChanges, type BookingRow, type FlightRow, type rowsFromDraft } from "./draft";
 import type { SemUso } from "./sem-uso";
@@ -106,7 +109,7 @@ export async function updateTrip(userId: string, id: string, rows: Rows): Promis
 
   const cur = await supabase
     .from("flights")
-    .select("id, departs_at, flight_number, origin")
+    .select("id, departs_at, flight_number, origin, destination, sem_uso")
     .eq("booking_id", id)
     .eq("user_id", userId);
   if (cur.error) throw new Error(`Falha ao ler trechos: ${cur.error.message}`);
@@ -156,6 +159,27 @@ export async function setCheckin(userId: string, flightId: string, done: boolean
   if (error) throw new Error(`Falha ao marcar check-in: ${error.message}`);
 }
 
+/** "Vou de outro jeito" é viajar: o "Não viajo" daquele trecho, naquela semana, sai. */
+async function soltarNaoViajo(
+  supabase: SupabaseClient,
+  userId: string,
+  f: { origin: string; destination: string; departs_at: string },
+) {
+  const dia = diaDaPartida(f);
+  // Como na leitura das marcas: valem para a semana mais próxima do dia.
+  const doTrecho = (await lerMarcas(supabase, userId)).filter(
+    (m) =>
+      m.de === cidadeDe(f.origin) &&
+      m.para === cidadeDe(f.destination) &&
+      Math.abs(diffDays(m.dia, dia)) <= 3,
+  );
+  await apagarMarcas(
+    supabase,
+    userId,
+    doTrecho.map((m) => m.id),
+  );
+}
+
 /**
  * "Não vou usar" (./sem-uso.ts), ou `null` para "Vou usar, sim". Vale para todos os
  * passageiros do mesmo voo na mesma passagem. Só trecho que ainda não saiu; devolve os
@@ -184,6 +208,7 @@ export async function setSemUso(
     .gt("departs_at", new Date().toISOString())
     .select("id");
   if (error) throw new Error(`Falha ao atualizar o trecho: ${error.message}`);
+  if (value === "outro_jeito" && data?.length) await soltarNaoViajo(supabase, userId, lido.data);
   return (data ?? []).map((f) => String(f.id));
 }
 

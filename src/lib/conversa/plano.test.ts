@@ -119,6 +119,7 @@ describe("exemplo 3: ligar monitor em datas", () => {
     expect(plano(r).itens[0].faz).toEqual({
       tipo: "monitorar",
       qual: "volta",
+      cents: 25000,
       dias: [{ dia: "2027-01-14", from: "18:00", to: "23:59" }],
     });
   });
@@ -168,6 +169,113 @@ describe("exemplo 3: ligar monitor em datas", () => {
       semanas: [s(c, "2027-01-04")],
     });
     expect(r.d.tipo).toBe("resposta");
+  });
+});
+
+describe("o que a auditoria achou", () => {
+  it("“vou jogar fora a volta do dia 7”: “fora” não tira a data, e o voo errado não entra", () => {
+    const c = cenario();
+    const r = pedir(c, "vou jogar fora a volta do dia 7 de janeiro", {
+      acao: "nao_vou_usar",
+      viagens: [codigoDa(c, "ida-15-03")],
+    });
+    expect(r.d.tipo).toBe("pergunta");
+    const duas = pedir(c, "vou jogar fora a volta do dia 28 de janeiro", {
+      acao: "nao_vou_usar",
+      viagens: [codigoDa(c, "volta-28-01-latam")],
+    });
+    expect(plano(duas).duvidas).toHaveLength(1);
+  });
+  it("pedido que a IA esqueceu aparece, num cartão só ou num plano só de alvos", () => {
+    const c = cenario();
+    const um = pedir(c, "cancelei a ida do dia 11 e não viajo na semana do dia 17", {
+      acao: "cancelei",
+      viagens: [codigoDa(c, "ida-11-01")],
+    });
+    expect(um.d.tipo).toBe("confirmar-cancelamento");
+    expect(JSON.stringify(um.d)).toContain("Você falou também de dia 17");
+    const alvos = pedir(c, "baixa o teto para 250 em todos e não viajo na semana do dia 17", {
+      acao: "preco_alvo",
+      monitores: ["m1", "m2"],
+      valor: 250,
+    });
+    expect(alvos.texto).toContain("Você falou também de dia 17");
+  });
+  it("três semanas ditas e duas achadas: o cartão avisa", () => {
+    const c = cenario();
+    const achou = (...dias: string[]) =>
+      pedir(c, "não viajo nas três últimas semanas de janeiro", {
+        acao: "nao_viajo",
+        semanas: dias.map((d) => s(c, d)),
+      }).texto;
+    expect(achou("2027-01-17", "2027-01-24")).toContain("Você falou em 3 semanas e eu achei 2");
+    expect(achou("2027-01-10", "2027-01-17", "2027-01-24")).not.toContain("Você falou em");
+  });
+  it("“todas as voltas” não mexe nas idas", () => {
+    const c = cenario();
+    const r = pedir(c, "baixa o teto de todas as voltas para 250", {
+      acao: "preco_alvo",
+      monitores: ["m2"],
+      valor: 250,
+    });
+    expect(JSON.stringify(r.d)).not.toContain("monitor-ida");
+    expect(JSON.stringify(r.d)).toContain("monitor-volta");
+  });
+  it("baixar o alvo e ligar monitor: o cartão já mostra o alvo novo nos dois", () => {
+    const c = cenario();
+    const r = pedir(
+      c,
+      "baixa o teto para 250 em todos e liga monitor nos dias de ônibus de janeiro",
+      {
+        acao: "preco_alvo",
+        palavras: "baixa o teto para 250 em todos",
+        monitores: ["m1", "m2"],
+        valor: 250,
+      },
+      { acao: "ligar_monitor", palavras: "liga monitor nos dias de ônibus de janeiro" },
+    );
+    const vigiar = plano(r).itens.filter((i) => i.faz.tipo === "monitorar");
+    expect(vigiar).toHaveLength(2);
+    for (const i of vigiar) expect(i.faz).toMatchObject({ cents: 25000 });
+  });
+  it("cancelei a volta e não viajo na semana: a volta cancelada entra no “não viajo”", () => {
+    const c = cenario();
+    const r = pedir(
+      c,
+      "cancelei a volta do dia 14 e não viajo na semana do dia 11",
+      {
+        acao: "cancelei",
+        palavras: "cancelei a volta do dia 14",
+        viagens: [codigoDa(c, "volta-14-01")],
+      },
+      {
+        acao: "nao_viajo",
+        palavras: "não viajo na semana do dia 11",
+        semanas: [s(c, "2027-01-11")],
+      },
+    );
+    const itens = plano(r).itens.map((i) => i.titulo);
+    expect(itens).toContain("Não viajo, 10 a 16/01");
+    expect(itens).toContain("Não vou usar a ida de seg 11/01");
+    expect(itens).not.toContain("Não vou usar a volta de qui 14/01");
+  });
+  it("ônibus que ela não vai usar não ganha monitor", () => {
+    const c = cenario({ semUso: { "volta-14-01": "nao_viajo" } });
+    const r = pedir(c, "liga monitor nas datas de janeiro em que vou de ônibus", {
+      acao: "ligar_monitor",
+    });
+    expect(plano(r).itens.map((i) => i.titulo)).toEqual(["Vigiar a ida de dom 24/01"]);
+  });
+  it("“menos a volta do dia 21” deixa a ida", () => {
+    const c = cenario();
+    const r = pedir(c, "não viajo nas semanas de janeiro menos a volta do dia 21", {
+      acao: "nao_viajo",
+      semanas: [s(c, "2027-01-17"), s(c, "2027-01-24")],
+    });
+    expect(plano(r).itens[0]).toMatchObject({
+      titulo: "Não viajo, 17 a 23/01",
+      faz: { quais: ["ida"] },
+    });
   });
 });
 

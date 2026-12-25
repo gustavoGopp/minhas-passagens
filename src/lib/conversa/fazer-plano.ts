@@ -104,7 +104,8 @@ async function criarMonitor(userId: string, itens: Andamento[], { c }: Lido) {
       ranges: dias.map((d) => ({ start: d.dia, end: d.dia, from: d.from, to: d.to })),
     },
     horizon_weeks: Math.min(52, Math.max(1, Math.ceil(diffDays(c.hoje, ultimo) / 7))),
-    target_cents: modelo.target_cents,
+    // O alvo é o do cartão: o de toda semana pode ter mudado neste mesmo plano.
+    target_cents: pedidos[0].faz.cents,
     margin_cents: modelo.margin_cents,
     margin_pct: modelo.margin_pct,
     airlines: modelo.airlines,
@@ -170,11 +171,10 @@ function linhaDe({ item, situacao }: Andamento, depois: Lido | null): Linha {
 }
 
 export interface FeitoDoPlano {
-  linhas: { linha: Linha; volta?: Volta }[];
+  /** `salva`: a passagem criada, que não sai com o Desfazer. */
+  linhas: PlanoDoBotao["feitos"];
   /** Os que falharam ou ficaram sem confirmação, prontos para tentar de novo. */
   faltam: ItemDoPlano[];
-  /** Passagens salvas: não saem com o Desfazer. */
-  salvas: string[];
 }
 
 /** Faz os itens escolhidos, um a um; um que falha não segura os outros. */
@@ -184,20 +184,32 @@ export async function fazerPlano(
   escolhidos: ItemDoPlano[],
   semEscolha: string[],
 ): Promise<FeitoDoPlano> {
-  const antes = await ler(userId);
-  const andamentos = escolhidos.map((item): Andamento => {
+  let antes = await ler(userId);
+  const conferir = (item: ItemDoPlano): Andamento => {
     const situacao = conferirItem(item.faz, antes);
     return {
       item,
       situacao,
       volta: situacao.como === "fazer" ? (situacao.volta ?? item.volta) : item.volta,
     };
-  });
+  };
+  const gravarTodos = async (lista: Andamento[]) => {
+    for (const { item, situacao } of lista) {
+      const { faz } = item;
+      if (situacao.como === "fazer" && faz.tipo !== "monitorar")
+        await tentar(() => gravar(userId, faz, situacao));
+    }
+  };
+  // O cancelamento vem primeiro: o trecho cancelado volta a faltar, e aí cabe o "não viajo".
+  const eCancelar = (i: ItemDoPlano) => i.faz.tipo === "cancelamento";
+  const cancelados = escolhidos.filter(eCancelar).map(conferir);
+  await gravarTodos(cancelados);
+  const resto = escolhidos.filter((i) => !eCancelar(i));
+  if (resto.length && cancelados.some((a) => a.situacao.como === "fazer"))
+    antes = (await lerDeVolta(userId)) ?? antes;
+  const andamentos = [...cancelados, ...resto.map(conferir)];
+  await gravarTodos(andamentos.slice(cancelados.length));
   const aFazer = andamentos.filter((a) => a.situacao.como === "fazer");
-  for (const a of aFazer) {
-    const { faz } = a.item;
-    if (faz.tipo !== "monitorar") await tentar(() => gravar(userId, faz, a.situacao));
-  }
   for (const grupo of emGrupos(aFazer)) await tentar(() => criarMonitor(userId, grupo, antes));
 
   const depois = aFazer.length ? await lerDeVolta(userId) : antes;
@@ -207,7 +219,8 @@ export async function fazerPlano(
     const { faz } = a.item;
     if (faz.tipo !== "monitorar" || a.volta || linha.estado !== "feito" || !depois) continue;
     const m = jaVigiado(faz.qual, faz.dias[0].dia, depois.c);
-    if (m && !antes.c.monitores.some((x) => x.id === m.id))
+    // Numa nova tentativa, o que já vigia o dia nasceu na tentativa anterior.
+    if (m && (plano.deNovo || !antes.c.monitores.some((x) => x.id === m.id)))
       a.volta = { tipo: "desligar", id: m.id };
   }
   const ordem: Linha["estado"][] = ["falhou", "incerto", "fora", "feito"];
@@ -219,6 +232,9 @@ export async function fazerPlano(
     ...lidas.map(({ a, linha }) => ({
       linha,
       ...(linha.estado === "feito" && a.volta ? { volta: a.volta } : {}),
+      ...(linha.estado === "feito" && a.item.faz.tipo === "compra" && depois
+        ? { salva: passagemIgual(a.item.faz, depois.c) }
+        : {}),
     })),
   ].sort((x, y) => ordem.indexOf(x.linha.estado) - ordem.indexOf(y.linha.estado));
   return {
@@ -230,13 +246,6 @@ export async function fazerPlano(
           ? [{ ...a.item, volta: a.volta }]
           : [],
     ),
-    salvas: depois
-      ? lidas.flatMap(({ a, linha }) =>
-          a.item.faz.tipo === "compra" && linha.estado === "feito"
-            ? (passagemIgual(a.item.faz, depois.c) ?? [])
-            : [],
-        )
-      : [],
   };
 }
 

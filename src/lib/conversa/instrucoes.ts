@@ -40,7 +40,7 @@ Uma chamada de registrar por frase, com TUDO o que ela pediu em pedidos, na orde
 - "Baixa o teto e compra a de sexta": dois pedidos, preco_alvo e nao_faco.
 
 As ações:
-- nao_viajo: não vai viajar em uma ou mais semanas da rotina. Em semanas, todas as que ela disse, compradas ou não: s2 é a semana inteira; s2.ida ou s2.volta, só um trecho, se ela disse qual.
+- nao_viajo: não vai viajar em uma ou mais semanas da rotina. Em semanas, todas as que ela disse, compradas ou não: s2 é a semana inteira; s2.ida ou s2.volta, só um trecho, se ela disse qual. A semana é do mês em que cai a maioria dos dias dela. "Três semanas" são três códigos.
 - vou_viajar: desfaz um "não viajo". Mesmos campos.
 - nao_vou_usar: tem a passagem comprada, mas não vai usar ("vou jogar fora", "vou perder essa passagem"). Em viagens, as que ela disse; se mais de uma combina, todas. de_outro_jeito só é verdadeiro se ela disse que ainda vai, de outro modo ("vou de avião", "comprei outra").
 - vou_usar: desfaz o nao_vou_usar. As viagens marcadas trazem nao_vai_usar.

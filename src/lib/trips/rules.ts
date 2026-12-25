@@ -132,20 +132,21 @@ function avisosDeCheckin(flights: FlightRow[], nowIso: string): TripAlert[] {
 }
 
 /**
- * O trecho que liga as duas cidades, neste intervalo, foi comprado e a pessoa não vai fazê-lo:
- * ela sabe que ele falta.
+ * O caminho entre as duas cidades, neste intervalo, foi comprado (direto ou com conexão) e a
+ * pessoa não vai fazê-lo: ela sabe que ele falta.
  */
 const deixouDeFazer = (
   parados: FlightRow[],
   t: { de: string; para: string; desde: string; ate?: string },
-) =>
-  parados.some(
-    (f) =>
-      cidade(f.origin) === cidade(t.de) &&
-      cidade(f.destination) === cidade(t.para) &&
-      f.departs_at >= t.desde &&
-      (!t.ate || f.departs_at <= t.ate),
-  );
+) => {
+  const alcanca = new Set([cidade(t.de)]);
+  const noIntervalo = parados
+    .filter((f) => f.departs_at >= t.desde && (!t.ate || f.departs_at <= t.ate))
+    .sort((a, b) => a.departs_at.localeCompare(b.departs_at));
+  for (const f of noIntervalo)
+    if (alcanca.has(cidade(f.origin))) alcanca.add(cidade(f.destination));
+  return alcanca.has(cidade(t.para));
+};
 
 /** Pares consecutivos: sobreposição, conexão curta e trecho faltando. */
 function avisosDePares(flights: FlightRow[], parados: FlightRow[], now: number): TripAlert[] {
@@ -239,13 +240,12 @@ function avisosDeVolta(
         Date.parse(proximo.departs_at) - arrival(ida) <= MISSING_LEG_WINDOW)
     )
       return [];
-    const parada = parados.some(
-      (f) =>
-        findAirport(f.origin)?.city === cidade &&
-        findAirport(f.destination)?.city === homeCity &&
-        f.departs_at >= ida.departs_at &&
-        (!proximo || f.departs_at <= proximo.departs_at),
-    );
+    const parada = deixouDeFazer(parados, {
+      de: ida.destination,
+      para: homeCity,
+      desde: ida.departs_at,
+      ate: proximo?.departs_at,
+    });
     if (parada) return [];
     return [
       {

@@ -78,6 +78,28 @@ describe("Não vou usar", () => {
     await marcar(ids[0], "");
     expect(await situacao(ids)).toEqual([null, null, null]);
   });
+  it("“de outro jeito” tira o “Não viajo” daquela semana, e só dela", async () => {
+    const p = await pessoa();
+    const [id] = await passagem(p, [[14, "Ana"]]);
+    const dia = (n: number) => new Date(Date.now() + n * DIA).toISOString().slice(0, 10);
+    const marcas = await admin()
+      .from("trechos_sem_viagem")
+      .insert(
+        [6, 14, 21].map((n) => ({
+          user_id: p.id,
+          de: "São Paulo",
+          para: "Rio de Janeiro",
+          dia: dia(n),
+        })),
+      );
+    expect(marcas.error).toBeNull();
+    const quantas = async () =>
+      (await admin().from("trechos_sem_viagem").select("dia").eq("user_id", p.id)).data!.length;
+    await marcar(id, "nao_viajo");
+    expect(await quantas()).toBe(3);
+    await marcar(id, "outro_jeito");
+    expect(await quantas()).toBe(2);
+  });
   it("voo que já saiu fica como está", async () => {
     const ids = await passagem(await pessoa(), [[-1, "Ana"]]);
     await marcar(ids[0], "nao_viajo");

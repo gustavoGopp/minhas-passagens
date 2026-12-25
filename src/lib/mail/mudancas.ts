@@ -48,6 +48,8 @@ export interface MudancaDeVoo {
   expira?: string;
   /** Mudança pequena num voo que a pessoa não vai usar: nem avisa, nem é passagem nova. */
   calada?: boolean;
+  /** Outras chaves do mesmo recado: se uma delas já saiu, este não sai. */
+  jaDito?: string[];
   /** Avisos de sempre que este já diz, e por isso esperam (chaves de `TripAlert`). */
   cobre?: string[];
 }
@@ -141,9 +143,12 @@ function mudouOParado(
   { f, troca }: { f: FlightRow; troca: Trechos },
   direito: ReturnType<typeof direitoDaTroca>,
   emails: string[],
+  chaveDeSempre: string,
 ): MudancaDeVoo {
   return {
     key: `voo-sem-uso:${f.id}`,
+    // Ela pode ter marcado "não vou usar" por causa do aviso.
+    jaDito: [chaveDeSempre],
     titulo: `Mudou o voo que você não vai usar: ${troca.rota}`,
     texto: `Antes: ${emPalavras(troca.antes)}. Depois: ${emPalavras(troca.depois)}.`,
     urgente: false,
@@ -169,12 +174,13 @@ function daDecisao(
     const partidas = [Date.parse(f.departs_at), Date.parse(localToUtc(troca.depois, fuso(f)))];
     if (partidas.every((p) => p <= agora)) return [];
     const { tipo, ...direito } = direitoDaTroca({ f, troca }, avisos);
-    if (!emUso(f)) return [mudouOParado({ f, troca }, { tipo, ...direito }, emails)];
     const outraRota = troca.rota !== rota(f);
+    const key = `voo-mudou:${f.id}:${outraRota ? `${troca.rota}:` : ""}${troca.depois}`;
+    if (!emUso(f)) return [mudouOParado({ f, troca }, { tipo, ...direito }, emails, key)];
     const [de, para] = outraRota ? [`, ${rota(f)}`, `, ${troca.rota}`] : ["", ""];
     return [
       {
-        key: `voo-mudou:${f.id}:${outraRota ? `${troca.rota}:` : ""}${troca.depois}`,
+        key,
         titulo: `Seu voo mudou${d.desmarcada || outraRota ? "?" : ":"} ${troca.rota}`,
         texto: `Antes: ${emPalavras(troca.antes)}${de}. Depois: ${emPalavras(troca.depois)}${para}.`,
         urgente: saiEm24h(partidas, agora),
@@ -212,13 +218,17 @@ function daDecisao(
   if (!pelaFrente.length) return mudou;
   const rotas = pelaFrente.map(rota).join(" e ");
   const parados = !pelaFrente.some(emUso);
+  const key = `voo-cancelado:${cancelados.map((f) => f.id).join(":")}`;
   return [
     ...mudou,
     {
       // Com os que já saíram: a ida decolar não faz o aviso da volta sair de novo.
-      key: parados
-        ? `voo-sem-uso:${pelaFrente[0].id}`
-        : `voo-cancelado:${cancelados.map((f) => f.id).join(":")}`,
+      ...(parados
+        ? {
+            key: `voo-sem-uso:${cancelados[0].id}`,
+            jaDito: [key, ...cancelados.slice(1).map((f) => `voo-sem-uso:${f.id}`)],
+          }
+        : { key }),
       titulo: parados
         ? `Cancelaram o voo que você não vai usar? ${rotas}`
         : `Voo cancelado pela companhia? ${rotas}`,
@@ -363,6 +373,7 @@ export function eventoDaMudanca(m: MudancaDeVoo): NotifyEvent {
     path: m.path ?? TELA_DE_IMPORTAR,
     urgent: m.urgente,
     ...(m.expira ? { expira: m.expira } : {}),
+    ...(m.jaDito?.length ? { jaDito: m.jaDito } : {}),
     ...(m.cobre?.length ? { cobre: m.cobre } : {}),
   };
 }

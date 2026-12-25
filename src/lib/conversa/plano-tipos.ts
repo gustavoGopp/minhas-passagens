@@ -36,6 +36,8 @@ export const acaoSchema = z.discriminatedUnion("tipo", [
   z.object({
     tipo: z.literal("monitorar"),
     qual: z.enum(["ida", "volta"]),
+    /** O alvo que o cartão mostra. */
+    cents: z.number().int().positive().max(10_000_000),
     dias: z
       .array(
         z
@@ -111,8 +113,10 @@ export type Linha = z.infer<typeof linhaSchema>;
 export const planoSchema = z.object({
   itens: z.array(itemSchema).max(MAX_ITENS + 6),
   duvidas: z.array(duvidaSchema).max(6),
-  /** O que já tinha sido feito, quando é uma nova tentativa. */
-  feitos: z.array(z.object({ linha: linhaSchema, volta: voltaSchema.optional() })).max(40),
+  /** O que já tinha sido feito, quando é uma nova tentativa; `salva`: a passagem criada. */
+  feitos: z
+    .array(z.object({ linha: linhaSchema, volta: voltaSchema.optional(), salva: uuid.optional() }))
+    .max(40),
   /** Nova tentativa: vão todos os itens, sem caixas. */
   deNovo: z.boolean().optional(),
   /** A vez da conversa em que o cartão nasceu: separa um toque dobrado de uma nova tentativa. */

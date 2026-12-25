@@ -138,6 +138,10 @@ export async function conversarAction(
       conversa,
       frase: anterior.frase,
       erro: "Não deu para concluir agora. Confira se gravou antes de tentar de novo.",
+      // O plano é conferido de novo a cada toque: os botões podem ficar.
+      ...(passo === "fazer" || passo === "desfazer-plano"
+        ? { plano: anterior.plano, feitos: anterior.feitos, blocos: anterior.blocos }
+        : {}),
     };
   }
 }
@@ -301,7 +305,7 @@ async function fazerOPlano(userId: string, fd: FormData, vez: number): Promise<S
   return { ...resultadoDoPlano(r, vez), toque: toqueDe(fd) };
 }
 
-function resultadoDoPlano({ linhas, faltam, salvas }: FeitoDoPlano, vez: number): Saida {
+function resultadoDoPlano({ linhas, faltam }: FeitoDoPlano, vez: number): Saida {
   const feitas = linhas.filter((l) => l.linha.estado === "feito");
   const tentar: PlanoDoBotao = {
     itens: faltam,
@@ -315,6 +319,7 @@ function resultadoDoPlano({ linhas, faltam, salvas }: FeitoDoPlano, vez: number)
     volta ? [{ titulo: linha.titulo, volta }] : [],
   );
   const so = linhas.map((l) => l.linha);
+  const salvas = linhas.flatMap((l) => l.salva ?? []);
   return {
     texto: tituloDoResultado(so),
     feito: so.every((l) => l.estado === "feito"),
@@ -334,15 +339,24 @@ function resultadoDoPlano({ linhas, faltam, salvas }: FeitoDoPlano, vez: number)
 }
 
 async function desfazerOPlano(userId: string, dados: unknown): Promise<Saida> {
-  const linhas = await desfazerPlano(userId, desfazerPlanoSchema.parse(dados));
+  const voltas = desfazerPlanoSchema.parse(dados);
+  const linhas = await desfazerPlano(userId, voltas);
   atualizar();
   const feito = linhas.every((l) => l.estado === "feito");
+  // O que não desfez continua com o botão.
+  const faltam = voltas.filter((_, i) => ["falhou", "incerto"].includes(linhas[i].estado));
   return {
     texto: tituloDoResultado(linhas, true),
     feito,
     ...(feito
       ? {}
-      : { feitos: { linhas: linhas.filter((l) => l.estado !== "feito"), quantos: 0 } }),
+      : {
+          feitos: {
+            linhas: linhas.filter((l) => l.estado !== "feito"),
+            quantos: faltam.length,
+            desfazer: faltam.length ? JSON.stringify(faltam) : undefined,
+          },
+        }),
   };
 }
 

@@ -9,6 +9,7 @@ import type { Perna, Sentido } from "@/lib/semanas/semanas";
 import { datasOu } from "@/lib/semanas/textos";
 import { isBus } from "@/lib/trips/airlines";
 import type { FlightRow } from "@/lib/trips/draft";
+import { emUso } from "@/lib/trips/sem-uso";
 import {
   doCodigo,
   finsDeSemana,
@@ -86,7 +87,7 @@ function vigiar(
         `Avisa até ${reaisCurtos(nearThreshold(modelo))}`,
       ].join(". "),
       valor: reaisCurtos(modelo.target_cents),
-      faz: { tipo: "monitorar", qual, dias },
+      faz: { tipo: "monitorar", qual, dias, cents: modelo.target_cents },
       dia: livres[0],
     },
   };
@@ -129,7 +130,7 @@ export function datasParaVigiar(
     if (r && "fora" in r) saida.fora.push(r.fora);
   };
   const deOnibus = /\b(onibus|buser|busao)\b/.test(simples(p.frase));
-  const futuras = c.viagens.filter((f) => Date.parse(f.departs_at) > Date.parse(c.now));
+  const futuras = c.viagens.filter((f) => emUso(f) && Date.parse(f.departs_at) > Date.parse(c.now));
   const viagens = deOnibus
     ? futuras.filter((f) => isBus(f.airline))
     : p.viagens.flatMap((v) => doCodigo("v", v, futuras) ?? []);

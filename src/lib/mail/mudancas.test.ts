@@ -285,6 +285,14 @@ describe("a companhia mexe num voo que a pessoa não vai usar", () => {
     const cancelou = email({ ...COM_CODIGO, status: "cancelled" }, [VOLTA]);
     expect(ler([cancelou], { flights: parada }).mudancas[0].key).toBe(chave("20:30"));
   });
+  it("já avisado antes de ela marcar: o recado novo sabe qual foi", () => {
+    const mudou = email(COM_CODIGO, [TARDE]);
+    const cancelou = email({ ...COM_CODIGO, status: "cancelled" }, [VOLTA]);
+    for (const e of [mudou, cancelou]) {
+      const antes = ler([e]).mudancas[0].key;
+      expect(ler([e], { flights: parada }).mudancas[0].jaDito).toContain(antes);
+    }
+  });
   it("mudança pequena não avisa, nem vira passagem nova", () => {
     const dez: Trecho = ["CGH", "SDU", "2027-01-21T19:10"];
     expect(ler([email(COM_CODIGO, [dez])], { flights: parada })).toEqual({

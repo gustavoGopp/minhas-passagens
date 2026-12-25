@@ -254,10 +254,7 @@ export async function runTick(
       (id) => {
         const status = new Map((bookingsBy.get(id) ?? []).map((b) => [b.id, b.status]));
         return (flightsBy.get(id) ?? []).map((f) => ({
-          airline: f.airline,
-          origin: f.origin,
-          destination: f.destination,
-          departs_at: f.departs_at,
+          ...f,
           status: status.get(f.booking_id) ?? "",
         }));
       },
@@ -377,7 +374,7 @@ async function deliverNew(
     .eq("user_id", userId)
     .in(
       "event_key",
-      events.map((e) => e.key),
+      events.flatMap((e) => [e.key, ...(e.jaDito ?? [])]),
     );
   // Sem saber o que já foi enviado, não envia nada (evita repetir tudo).
   if (error) throw new Error(`notification_log: ${error.message}`);
@@ -400,6 +397,7 @@ async function deliverNew(
     seen.add(e.key);
     const before = prev.get(e.key);
     if (retryDecision(before, now) !== "attempt") continue;
+    if (e.jaDito?.some((k) => prev.get(k)?.status === "sent")) continue;
     if (quiet && !e.urgent) {
       deferred++;
       continue; // tenta de novo depois da janela silenciosa

@@ -63,6 +63,10 @@ export interface Pedido {
   antes: string;
   dito: Dito;
   tirado: (dia: string) => boolean;
+  /** "Menos a volta do dia 21" tira só a volta; sem dizer qual, a semana inteira. */
+  tiradoSo: Qual | null;
+  /** Passagens que este mesmo plano marca como canceladas. */
+  canceladas: Set<string>;
 }
 
 const futura = (f: FlightRow, c: Contexto) => Date.parse(f.departs_at) > Date.parse(c.now);
@@ -114,22 +118,39 @@ const conselhos = (fs: FlightRow[], c: Contexto) =>
   ].map(nota);
 
 /** Uma ou mais semanas; o trecho já comprado entra como "não vou usar" (exemplo 2). */
-function naoViajo({ p, frase, antes, dito, tirado }: Pedido, c: Contexto): Parte {
+function naoViajo(
+  { p, frase, antes, dito, tirado, tiradoSo, canceladas }: Pedido,
+  c: Contexto,
+): Parte {
   const partes = abrir(p).map((e): Parte & { semUso: FlightRow[] } => {
     const lida = lerSemana(dito, e, c);
     if ("duvida" in lida) return { ...emParte(lida.duvida), semUso: [] };
-    const { s, quais } = lida;
-    const pernas = quais.map((q) => ({ q, perna: s[q] }));
-    const dias = pernas.flatMap(({ perna: x }) =>
-      x?.tipo === "falta" ? x.datas : x?.tipo === "comprada" ? [diaDa(x.voo)] : [],
-    );
-    if (dias.some(tirado)) return { semUso: [] };
-    const faltam = pernas.flatMap(({ q, perna: x }) => (x?.tipo === "falta" ? [q] : []));
-    const semUso = pernas.flatMap(({ q, perna: x }) =>
-      x?.tipo === "comprada"
-        ? [x.voo, ...s.outras.filter((f) => sentidoDe(f, c) === q)].filter((f) => futura(f, c))
-        : [],
-    );
+    const { s } = lida;
+    const tirada = (q: Qual) => {
+      const x = s[q];
+      const dias = x?.tipo === "falta" ? x.datas : x?.tipo === "comprada" ? [diaDa(x.voo)] : [];
+      return dias.some(tirado);
+    };
+    if (!tiradoSo && lida.quais.some(tirada)) return { semUso: [] };
+    const quais = lida.quais.filter((q) => q !== tiradoSo || !tirada(q));
+    if (!quais.length) return { semUso: [] };
+    const voos = (q: Qual) => {
+      const x = s[q];
+      return x?.tipo === "comprada"
+        ? [x.voo, ...s.outras.filter((f) => sentidoDe(f, c) === q)].filter(
+            (f) => futura(f, c) && !canceladas.has(f.booking_id),
+          )
+        : [];
+    };
+    const semUso = quais.flatMap(voos);
+    // O trecho cancelado neste mesmo plano volta a faltar.
+    const faltam = quais.filter((q) => {
+      const x = s[q];
+      return (
+        x?.tipo === "falta" ||
+        (x?.tipo === "comprada" && canceladas.has(x.voo.booking_id) && !voos(q).length)
+      );
+    });
     if (!faltam.length && !semUso.length)
       return { ...emParte(decidir(frase, e, c, antes)), semUso };
     const outra: Qual = faltam[0] === "ida" ? "volta" : "ida";
@@ -330,12 +351,19 @@ function itemDeAlvo(m: MonitorDaConversa, cents: number, c: Contexto): ItemDoPla
   };
 }
 
+/** "Todas as voltas" são só as voltas. */
+function monitoresDe(frase: string, c: Contexto): string[] {
+  const t = simples(frase);
+  const [idas, voltas] = [/\bidas?\b/.test(t), /\bvoltas?\b/.test(t)];
+  const so = idas === voltas ? null : idas ? "ida" : "volta";
+  return c.monitores.flatMap((m, i) => (!so || sentidoDe(m, c) === so ? [`m${i + 1}`] : []));
+}
 /** "Em todos": quem lista os monitores é o app. */
 export const falaDeTodos = (frase: string) => /\b(todos|todas|tudo|geral)\b/.test(simples(frase));
 
 function precoAlvo({ p, frase, antes }: Pedido, c: Contexto): Parte {
   const [e] = abrir(p);
-  const monitores = falaDeTodos(frase) ? c.monitores.map((_, i) => `m${i + 1}`) : e.monitores;
+  const monitores = falaDeTodos(frase) ? monitoresDe(frase, c) : e.monitores;
   const d = decidir(frase, { ...e, monitores }, c, antes);
   if (d.tipo !== "confirmar-alvo") return emParte(d);
   const mudam = c.monitores.filter((m) => d.ids.includes(m.id) && m.target_cents !== d.cents);

@@ -195,6 +195,7 @@ describe("exemplos 5 e 13: faz o que ficou marcado e desfaz tudo num toque", () 
       item(`Vigiar ${dia}`, {
         tipo: "monitorar",
         qual: "ida",
+        cents: 28000,
         dias: [{ dia, from: "12:00", to: "23:59" }],
       }),
     );
@@ -220,6 +221,7 @@ describe("exemplos 5 e 13: faz o que ficou marcado e desfaz tudo num toque", () 
       item("Outro", {
         tipo: "monitorar",
         qual: "ida",
+        cents: 28000,
         dias: [{ dia: outro, from: "12:00", to: "23:59" }],
       }),
     ]);
@@ -228,6 +230,57 @@ describe("exemplos 5 e 13: faz o que ficou marcado e desfaz tudo num toque", () 
     // Desfazer desliga o que este plano criou, sem apagar e sem mexer no primeiro.
     await tocar("desfazer-plano", s.feitos!.desfazer!, s);
     expect((await deDatas(x.p)).map((m) => m.active).sort()).toEqual([false, true]);
+  });
+});
+
+describe("itens que mexem um no outro", () => {
+  it("o monitor nasce com o alvo do cartão, mesmo que o de toda semana mude junto", async () => {
+    const x = await cena();
+    const vigiar = item("Vigiar", {
+      tipo: "monitorar",
+      qual: "ida",
+      cents: 28000,
+      dias: [{ dia: x.livres[1].inicio, from: "12:00", to: "23:59" }],
+    });
+    const r = await fazer([item("Alvo", { tipo: "alvo", id: x.ida, cents: 25000 }), vigiar]);
+    expect(r.texto).toBe("Pronto, fiz os 2.");
+    expect(await deDatas(x.p)).toEqual([expect.objectContaining({ target_cents: 28000 })]);
+  });
+  it("cancelei a volta e não viajo na mesma semana: os dois gravam, e o Desfazer devolve", async () => {
+    const x = await cena();
+    const semana = x.livres[1].inicio;
+    const { id } = await passagem(x.p, addDays(semana, 4));
+    const agora = async () => (await contexto(x.p)).semanas!.find((s) => s.inicio === semana);
+    const r = await fazer([
+      item("Não viajo", { tipo: "nao_viajo", semana, quais: ["ida", "volta"] }),
+      item("Cancelar", { tipo: "cancelamento", bookingId: id }),
+    ]);
+    expect(r.texto).toBe("Pronto, fiz os 2.");
+    expect(await agora()).toMatchObject({
+      ida: { tipo: "sem-viagem" },
+      volta: { tipo: "sem-viagem" },
+    });
+    await tocar("desfazer-plano", r.feitos!.desfazer!, r);
+    expect(await marcas(x.p)).toBe(0);
+    expect((await agora())?.volta?.tipo).toBe("comprada");
+  });
+});
+
+describe("o Desfazer que não deu certo continua à mão", () => {
+  it("o que falhou fica com o botão; sem ler nada, a tela fica como estava", async () => {
+    const x = await cena();
+    const r = await fazer(doDesenho(x), [0, 3]);
+    quebrar.alvo = true;
+    const d = await tocar("desfazer-plano", r.feitos!.desfazer!, r);
+    expect(d.texto).toBe("Desfiz 1 de 2. Um não gravou.");
+    expect(d.feitos?.quantos).toBe(1);
+    quebrar.leituras = 0;
+    const caiu = await tocar("desfazer-plano", d.feitos!.desfazer!, d);
+    expect(caiu.erro).toBeTruthy();
+    Object.assign(quebrar, { alvo: false, leituras: Infinity });
+    const fim = await tocar("desfazer-plano", caiu.feitos!.desfazer!, caiu);
+    expect(fim.texto).toBe("Desfeito.");
+    expect(await alvoDe(x.volta)).toBe(28000);
   });
 });
 
