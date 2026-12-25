@@ -1,15 +1,23 @@
+import Link from "next/link";
 import { Janela } from "@/components/ceu";
 import { Estado } from "@/components/ui";
-import type { Bloco, Viagem } from "@/lib/conversa/blocos";
+import type { Bloco, Falta, Viagem } from "@/lib/conversa/blocos";
 
-/** As peças da resposta: a viagem como no painel de partidas, valores grandes e campos. */
+/**
+ * As peças da resposta: a viagem como no painel de partidas, o trecho que falta como um lugar
+ * vazio (igual a "Próximas semanas"), valores grandes e campos.
+ */
 export function Blocos({ blocos }: { blocos: Bloco[] }) {
   // Uma viagem só ganha a hora grande; em lista, a linha é mais baixa.
   const uma = blocos.filter((b) => b.tipo === "viagem").length === 1;
+  // Só lugares vazios: cada um já tem o seu contorno, sem linha no meio.
+  const vazios = blocos.every((b) => b.tipo === "falta");
   return (
-    <ul className="divide-linha border-linha flex flex-col divide-y border-t">
+    <ul
+      className={`border-linha flex flex-col border-t ${vazios ? "gap-2 pt-3" : "divide-linha divide-y"}`}
+    >
       {blocos.map((b, i) => (
-        <li key={i} className="py-3">
+        <li key={i} className={vazios ? "" : "py-3"}>
           <Peca bloco={b} grande={uma} />
         </li>
       ))}
@@ -21,6 +29,8 @@ function Peca({ bloco, grande }: { bloco: Bloco; grande: boolean }) {
   switch (bloco.tipo) {
     case "viagem":
       return <LinhaDaViagem v={bloco} grande={grande} />;
+    case "falta":
+      return <LugarVazio f={bloco} />;
     case "valor":
       return (
         <p className="flex flex-col">
@@ -87,5 +97,28 @@ function LinhaDaViagem({ v, grande }: { v: Viagem; grande: boolean }) {
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** O trecho por comprar: o toque abre a compra do voo visto ou, sem ele, o monitor. */
+function LugarVazio({ f }: { f: Falta }) {
+  return (
+    <Link
+      href={f.href}
+      className="border-linha-forte hover:border-ceu hover:bg-fundo-sutil flex min-w-0 items-center justify-between gap-3 rounded-xl border-[1.5px] border-dashed p-3"
+    >
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="text-texto-forte font-semibold">
+          {f.nome}: falta comprar, {f.datas}
+        </span>{" "}
+        <span className="text-texto-medio text-sm">
+          {f.rota}
+          {f.preco ? ` · ${f.preco.quando}` : " · sem preço visto nos últimos dias"}
+        </span>
+      </span>{" "}
+      <span className="font-placa text-texto-forte shrink-0 text-xl font-semibold tabular-nums">
+        {f.preco ? f.preco.valor : <span aria-hidden>›</span>}
+      </span>
+    </Link>
   );
 }

@@ -18,7 +18,8 @@
     "test:e2e": "playwright test",
     "mutacao": "stryker run",
     "tipos:banco": "bash scripts/gerar-tipos.sh",
-    "avaliacao:extracao": "vitest run --config vitest.avaliacao.config.mts"
+    "avaliacao:extracao": "vitest run --config vitest.avaliacao.config.mts src/lib/extract",
+    "avaliacao:conversa": "vitest run --config vitest.avaliacao.config.mts src/lib/conversa"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

@@ -1,7 +1,8 @@
 /**
  * Do que a IA entendeu ao que o app faz (exemplos aprovados pelo dono em 24/12, em
  * decidir.test.ts). Aqui a escolha da IA é conferida com os dados do app e com as datas
- * que a pessoa escreveu; o que não bate vira pergunta, nunca gravação. "Não viajo" e
+ * que a pessoa escreveu; o que não bate vira pergunta, nunca gravação. As perguntas dela
+ * são respondidas em agente.ts; aqui só entra o que ela contou ou pediu para marcar. "Não viajo" e
  * check-in valem na hora; compra, cancelamento e preço-alvo esperam a confirmação.
  * Lógica pura.
  */
@@ -13,41 +14,28 @@ import { describeRule } from "@/lib/prices/rule";
 import type { TrechoDaSemana } from "@/lib/semanas/sem-viagem";
 import type { Perna, Semana } from "@/lib/semanas/semanas";
 import { datasOu, ddmm } from "@/lib/semanas/textos";
-import { airportTimeZone } from "@/lib/airports";
 import { checkinState } from "@/lib/trips/checkin";
-import {
-  DEFAULT_TZ,
-  draftSchema,
-  rowsFromDraft,
-  type BookingDraft,
-  type FlightRow,
-} from "@/lib/trips/draft";
-import { apoioDoMes, nomeDoMes, resumoDoAno, semValorDoAno } from "@/lib/trips/gastos";
-import { formatBRL, formatMoney } from "@/lib/trips/summary";
-import { otherCurrencyTotals } from "@/lib/trips/reports";
-import { formatInZone, localDateTimeProblem } from "@/lib/trips/time";
+import { draftSchema, rowsFromDraft, type BookingDraft } from "@/lib/trips/draft";
+import { formatBRL } from "@/lib/trips/summary";
+import { localDateTimeProblem } from "@/lib/trips/time";
 import { campo, nota, quando, rota, viagem, type Bloco } from "./blocos";
 import { doCodigo, type Contexto } from "./contexto";
 import {
   combinaComODia,
   combinaComODiaDaSemana,
   diasDesdeACompra,
-  falaDeCompanhia,
   falaDeIntervalo,
   falaDeOutraMoeda,
-  falaEmChegar,
   falaEmVoltar,
   oQueDisse,
   pedidoClaro,
-  pedeOProximo,
-  pedeUmPedaco,
   temNegacao,
   disseAlgo,
   type Dito,
 } from "./datas-da-frase";
 import { cancelouQuem, companhiaMudou } from "./companhia";
 import { apontadas, combina } from "./qual-viagem";
-import type { Entendido } from "./schema";
+import type { Entendido, RespostaDaIA } from "./schema";
 
 export interface Link {
   href: string;
@@ -79,7 +67,7 @@ const resposta = (texto: string, extra: { blocos?: Bloco[]; link?: Link } = {}):
   ...extra,
 });
 
-const TELAS: Record<Exclude<Entendido["tela"], "nenhuma">, Link> = {
+export const TELAS: Record<Exclude<RespostaDaIA["tela"], "nenhuma">, Link> = {
   semanas: { href: "/app/semanas", nome: "Próximas semanas" },
   precos: { href: "/app/monitor", nome: "Preços" },
   calendario: { href: "/app/calendario", nome: "Calendário" },
@@ -88,7 +76,6 @@ const TELAS: Record<Exclude<Entendido["tela"], "nenhuma">, Link> = {
   passagens: { href: "/app/passagens", nome: "Passagens" },
 };
 const QUEM_CANCELOU = "Foi você que cancelou ou foi a companhia?";
-const NAO_ENTENDI = "Não entendi. Pode dizer de outro jeito?";
 /** Teto de um valor em reais: acima disso, quase sempre é erro de leitura. */
 const MAX_REAIS = 100_000;
 
@@ -107,8 +94,7 @@ export function antesQueVale(
   if (!antes) return "";
   if (mesmoAssunto(antes.acao, acao)) return antes.frase;
   const naHora = ["nao_viajo", "vou_viajar", "checkin_feito"].includes(acao);
-  const semPedido = ["perguntar", "nao_entendi"].includes(antes.acao);
-  return semPedido && !naHora ? antes.frase : "";
+  return antes.acao === "perguntar" && !naHora ? antes.frase : "";
 }
 
 /** "Foi você ou foi a companhia?" troca a ação sem trocar de assunto. */
@@ -130,10 +116,6 @@ export function decidir(
     case "nao_viajo":
     case "vou_viajar":
       return semana(tudo, dito, e, c);
-    case "ver_viagens":
-      return viagens(frase, dito, e, c);
-    case "ver_gastos":
-      return gastos(tudo, dito, oQueDisse(frase, "", c.hoje), e, c);
     case "checkin_feito":
       return checkin(frase, tudo, dito, e, c);
     case "comprei":
@@ -150,18 +132,6 @@ export function decidir(
       return companhiaMudou(frase, antes, e, c);
     case "preco_alvo":
       return alvo(frase, e, c);
-    case "fora_do_alcance":
-      return resposta(
-        "Isso eu não faço por aqui. Não compro, não apago e não cancelo na companhia.",
-        e.tela === "nenhuma" ? {} : { link: TELAS[e.tela] },
-      );
-    case "perguntar": {
-      // Só passa o que é pergunta: a IA não pode afirmar que fez algo.
-      const texto = e.pergunta.trim();
-      return pergunta(/^[^.!]{3,200}\?$/.test(texto) ? texto : NAO_ENTENDI);
-    }
-    case "nao_entendi":
-      return pergunta(NAO_ENTENDI);
   }
 }
 
@@ -269,103 +239,6 @@ function semana(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
     texto: `Marquei que você não viaja na ${nome}.`,
     blocos: [...blocos, nota("Não cobro nem aviso preço.")],
   };
-}
-
-/** Quantas viagens cabem na resposta. */
-const MAX_LINHAS = 12;
-
-function viagens(frase: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
-  // Num intervalo ("de 10 a 15") a data dita não é a da viagem: aí vale a escolha da IA.
-  const livre = falaDeIntervalo(frase);
-  const proximo = pedeOProximo(frase);
-  const serve = (f: FlightRow) =>
-    (livre || combina(frase, dito, f, c)) &&
-    (!proximo || Date.parse(f.departs_at) > Date.parse(c.now));
-  let achadas = apontadas(e, c).filter(serve);
-  const incerta = !achadas.length;
-  const servem = c.viagens.filter(serve);
-  // A IA não achou (o destino dito pode não existir) ou achou outra: mostra as que combinam
-  // com o que o app leu, ou a da IA, sem afirmar que é a resposta.
-  if (!achadas.length && !livre && (proximo || e.viagens.length || disseAlgo(dito)))
-    achadas = proximo ? servem.slice(0, 1) : servem;
-  if (!achadas.length && !proximo) achadas = apontadas(e, c);
-  const lista = achadas.slice(0, MAX_LINHAS);
-  if (!lista.length) return resposta("Não achei viagem marcada assim.", { link: TELAS.passagens });
-  const blocos: Bloco[] = lista.map((f) => {
-    const estado = checkinState(f, c.now).state;
-    return viagem(f, c.now, {
-      codigo: c.passagens.get(f.booking_id)?.locator || undefined,
-      checkin: estado === "open" ? "aberto" : estado === "done" ? "feito" : undefined,
-      nota: !falaEmChegar(frase)
-        ? undefined
-        : f.arrives_at
-          ? `Chega ${formatInZone(f.arrives_at, airportTimeZone(f.destination) ?? DEFAULT_TZ, c.now)}`
-          : "Essa é a hora de saída; a de chegada não está cadastrada.",
-    });
-  });
-  if (achadas.length > lista.length)
-    blocos.push(nota(`E mais ${achadas.length - lista.length}, em Passagens.`));
-  // "Próximo voo para tal lugar" pode não ser o primeiro da lista: diz o que vem antes.
-  if (proximo && servem[0] && !achadas.includes(servem[0]))
-    blocos.push(
-      nota(
-        `Antes dela: ${rota(servem[0])}, ${quando(servem[0], c.now)}, ${viagem(servem[0], c.now).quem}.`,
-      ),
-    );
-  const texto = lista.length === 1 ? "Esta é a viagem:" : "Estas são as viagens:";
-  return resposta(incerta ? "Não achei bem assim. Veja se é isto:" : texto, {
-    blocos,
-    link:
-      lista.length === 1
-        ? { href: `/app/passagens/${lista[0].booking_id}`, nome: "Abrir passagem" }
-        : TELAS.passagens,
-  });
-}
-
-function gastos(tudo: string, dito: Dito, agora: Dito, e: Entendido, c: Contexto): Decisao {
-  const doMes = /^\d{4}-(0[1-9]|1[0-2])$/.test(e.periodo);
-  if (!doMes && !/^\d{4}$/.test(e.periodo))
-    return pergunta("Eu somo um mês ou um ano inteiro. Qual?");
-  // "O ano de 2026", dito agora, vale mais que o mês dito antes.
-  const meses = !doMes && agora.anos.length && !agora.meses.length ? [] : dito.meses;
-  if (new Set(meses).size > 1 || new Set(dito.anos).size > 1)
-    return pergunta("Um mês ou um ano de cada vez. Qual?");
-  const ano = Number(e.periodo.slice(0, 4));
-  // Mês sem ano é o mais recente que já começou.
-  const [mes] = meses;
-  const doAno =
-    dito.anos[0] ??
-    (mes ? Number(c.hoje.slice(0, 4)) - (mes > Number(c.hoje.slice(5, 7)) ? 1 : 0) : ano);
-  if (ano !== doAno || (mes && (!doMes || mes !== Number(e.periodo.slice(5, 7)))))
-    return pergunta("Fiquei em dúvida. De qual mês e ano?");
-
-  const nome = doMes ? nomeDoMes(e.periodo) : e.periodo;
-  const fora = otherCurrencyTotals(
-    [...c.passagens.values()].filter((b) => b.purchased_on?.startsWith(e.periodo)),
-  );
-  const extras = [
-    fora.length
-      ? `Fora da soma, em outra moeda: ${fora.map((x) => formatMoney(x.cents, x.currency)).join("; ")}.`
-      : "",
-    pedeUmPedaco(tudo) ? `É o total de ${nome.toLowerCase()} inteiro.` : "",
-    falaDeCompanhia(tudo) ? "É o total do período: aqui eu não separo por tipo ou companhia." : "",
-  ];
-  const mais = (apoios: string[] = []) => [...apoios, ...extras].filter(Boolean).map(nota);
-  const total = (cents: number, apoios: string[]) =>
-    resposta("Você gastou:", {
-      blocos: [{ tipo: "valor", nome, valor: formatBRL(cents) }, ...mais(apoios)],
-      link: TELAS.gastos,
-    });
-  const nenhuma = resposta(
-    `Nenhuma compra${fora.length ? " em reais" : ""} em ${nome.toLowerCase()}.`,
-    { blocos: mais(), link: TELAS.gastos },
-  );
-  if (doMes) {
-    const m = c.meses.find((x) => x.month === e.periodo);
-    return m ? total(m.netCents, [apoioDoMes(m)]) : nenhuma;
-  }
-  const resumo = resumoDoAno(c.meses, e.periodo);
-  return resumo ? total(resumo.liquidoCents, [resumo.apoio, semValorDoAno(resumo)]) : nenhuma;
 }
 
 function checkin(frase: string, tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
@@ -509,6 +382,12 @@ function cancelamento(tudo: string, dito: Dito, e: Entendido, c: Contexto): Deci
   if (!c.viagens.length) return resposta("Você não tem viagem marcada para cancelar.");
   const ditas = apontadas(e, c);
   const ids = [...new Set(ditas.map((f) => f.booking_id))];
+  const quais = [ditas, c.viagens].map((lista) => lista.filter((f) => combina(tudo, dito, f, c)));
+  const [emDuvida] = quais.filter((lista) => new Set(lista.map((f) => f.booking_id)).size > 1);
+  if (ids.length !== 1 && emDuvida && emDuvida.length <= 3 && disseAlgo(dito))
+    return pergunta(
+      `Qual delas: ${emDuvida.map((f) => `${viagem(f, c.now).quem}, ${quando(f, c.now)}`).join("; ou ")}?`,
+    );
   if (ids.length !== 1 || !ditas.some((f) => combina(tudo, dito, f, c)))
     return pergunta("Qual viagem você cancelou? Diga o dia, como “a do dia 14/01”.");
   // A situação vale para a passagem inteira: com a ida já feita, cancelar apagaria a ida.

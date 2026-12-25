@@ -42,6 +42,8 @@ import { TudoCerto } from "./_inicio/tudo-certo";
 import { Virada } from "./_inicio/virada";
 
 export const metadata = { title: "Início" };
+/** O agente da conversa pode consultar mais de uma vez antes de responder (lib/conversa). */
+export const maxDuration = 60;
 
 /**
  * Início (docs/DESIGN.md): o próximo voo com o céu da saída, a frase que diz se está tudo

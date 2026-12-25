@@ -35,9 +35,11 @@ export async function GastoDaIA() {
         ) : (
           <p className="text-texto-medio">
             Últimos 30 dias: {g.leituras} {g.leituras === 1 ? "leitura" : "leituras"}
-            {g.comReforco ? `, ${g.comReforco} com o modelo de reforço` : ""}. Gasto real{" "}
-            <strong>{formatUsd(g.realUsd)}</strong>; a estimativa para o mesmo número seria{" "}
-            {formatUsd(g.estimadoUsd)}.
+            {g.comReforco
+              ? `, mais ${g.comReforco} ${g.comReforco === 1 ? "chamada extra" : "chamadas extras"} para conferir ou consultar`
+              : ""}
+            . Gasto real <strong>{formatUsd(g.realUsd)}</strong>; a estimativa para o mesmo número
+            seria {formatUsd(g.estimadoUsd)}.
           </p>
         )}
         <p className="text-apagado text-sm">

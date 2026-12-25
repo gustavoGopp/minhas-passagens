@@ -4,16 +4,17 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { carregarContexto } from "@/lib/conversa/carregar";
 import type { Bloco } from "@/lib/conversa/blocos";
-import {
-  antesQueVale,
-  decidir,
-  mesmoAssunto,
-  type Decisao,
-  type Link,
-} from "@/lib/conversa/decidir";
-import { entender, type Falado } from "@/lib/conversa/entender";
+import { mesmoAssunto, type Decisao, type Link } from "@/lib/conversa/decidir";
+import { responder } from "@/lib/conversa/agente";
+import { MENSAGEM_DO_TETO_DA_CONVERSA, TETO_DO_DIA_USD } from "@/lib/conversa/limites";
+import { conversaSchema, lembrar, type Fala } from "@/lib/conversa/memoria";
 import { MAX_FRASE } from "@/lib/conversa/schema";
-import { MENSAGEM_DO_TETO, registrarChamadas, reservarLeitura } from "@/lib/extract/consumo";
+import {
+  gastoDoEnvioHoje,
+  MENSAGEM_DO_TETO,
+  registrarChamadas,
+  reservarLeitura,
+} from "@/lib/extract/consumo";
 import { registrarFalha } from "@/lib/falhas";
 import { getDecryptedKey } from "@/lib/integrations/repo";
 import { mudarAlvo } from "@/lib/prices/repo";
@@ -76,11 +77,20 @@ export interface EstadoDaConversa {
   desfazer?: string;
   /** O app perguntou: a próxima frase é a resposta. */
   antes?: z.infer<typeof antesSchema>;
+  /** As últimas falas, da mais velha à mais nova; a última é a que está na tela. */
+  conversa?: Fala[];
 }
 
 const atualizar = () => revalidatePath("/app", "layout");
 
-/** Um formulário só: a frase, o Confirmar, o Desfazer e o "Não era isso". */
+/** O que a pessoa tocou, em palavras, para a conversa lembrar. */
+const TOQUES: Record<string, string> = {
+  confirmar: "(tocou em Confirmar)",
+  desfazer: "(tocou em Desfazer)",
+  largar: "(tocou em Não era isso)",
+};
+
+/** Um formulário só: a frase, o Confirmar, o Desfazer, o "Não era isso" e o recomeço. */
 export async function conversarAction(
   anterior: EstadoDaConversa,
   fd: FormData,
@@ -88,28 +98,46 @@ export async function conversarAction(
   const user = await getCurrentUser();
   const vez = anterior.vez + 1;
   const passo = String(fd.get("passo") ?? "");
+  if (passo === "nova") return { vez };
+  // A conversa volta da tela: o que veio fora do formato é esquecido.
+  const conversa = conversaSchema.safeParse(anterior.conversa ?? []).data ?? [];
   try {
-    if (passo === "frase") return { vez, ...(await falar(user.id, anterior, fd)) };
-    if (passo === "confirmar") return { vez, ...(await confirmar(user.id, lerDados(fd))) };
-    if (passo === "desfazer") return { vez, ...(await desfazer(user.id, lerDados(fd))) };
-    return { vez, texto: "Certo, não gravei nada." };
+    if (passo === "frase") {
+      const r = await falar(user.id, anterior, conversa, fd);
+      // Frase vazia, longa ou sem resposta: nada a lembrar.
+      const lembra = r.frase && !r.erro;
+      return { vez, ...r, conversa: lembra ? lembrar(conversa, r.frase!, r) : conversa };
+    }
+    const r: Saida =
+      passo === "confirmar"
+        ? await confirmar(user.id, lerDados(fd))
+        : passo === "desfazer"
+          ? await desfazer(user.id, lerDados(fd))
+          : { texto: "Certo, não gravei nada." };
+    return { vez, ...r, conversa: lembrar(conversa, TOQUES[passo] ?? TOQUES.largar, r) };
   } catch (e) {
     await registrarFalha("tela:conversa", e);
     return {
       vez,
+      conversa,
       frase: anterior.frase,
       erro: "Não deu para concluir agora. Confira se gravou antes de tentar de novo.",
     };
   }
 }
 
-type Saida = Omit<EstadoDaConversa, "vez">;
+type Saida = Omit<EstadoDaConversa, "vez" | "conversa">;
 
 function lerDados(fd: FormData): unknown {
   return JSON.parse(String(fd.get("dados") ?? ""));
 }
 
-async function falar(userId: string, anterior: EstadoDaConversa, fd: FormData): Promise<Saida> {
+async function falar(
+  userId: string,
+  anterior: EstadoDaConversa,
+  conversa: Fala[],
+  fd: FormData,
+): Promise<Saida> {
   const frase = String(fd.get("frase") ?? "").trim();
   // A pergunta em aberto continua valendo quando a frase vem vazia ou longa demais.
   const lido = antesSchema.safeParse(anterior.antes);
@@ -124,19 +152,16 @@ async function falar(userId: string, anterior: EstadoDaConversa, fd: FormData): 
       erro: "Falta a chave da Anthropic.",
       link: { href: "/app/integracoes", nome: "Integrações" },
     };
+  if ((await gastoDoEnvioHoje(userId)) >= TETO_DO_DIA_USD)
+    return { frase, erro: MENSAGEM_DO_TETO_DA_CONVERSA, antes };
   const contexto = await carregarContexto(userId, new Date().toISOString());
   // Divide com a leitura de e-mails o teto diário aprovado pelo dono (origem "envio").
   const reserva = await reservarLeitura(userId, "envio");
   if (reserva === null) return { frase, erro: MENSAGEM_DO_TETO };
-  const falado: Falado = {
-    frase,
-    antes: antes && { frase: antes.frase, pergunta: antes.pergunta },
-  };
-  const r = await entender(apiKey, falado, contexto);
-  await registrarChamadas(userId, "envio", [r.chamada], undefined, reserva);
+  const r = await responder(apiKey, { frase, conversa, antes }, contexto);
+  await registrarChamadas(userId, "envio", r.chamadas, undefined, reserva);
   if (!r.ok) return { frase, erro: r.error, antes };
-  const { acao } = r.data;
-  const d = decidir(frase, r.data, contexto, antesQueVale(antes, acao));
+  const { acao, decisao: d } = r;
   if (d.tipo === "pergunta")
     return {
       frase,
@@ -155,9 +180,7 @@ async function falar(userId: string, anterior: EstadoDaConversa, fd: FormData): 
 
 /** Dois pedidos claros e diferentes: o primeiro ficou para trás. */
 const mudouDeAssunto = (antes: string | undefined, agora: string) =>
-  antes !== undefined &&
-  !mesmoAssunto(antes, agora) &&
-  ![antes, agora].some((a) => a === "perguntar" || a === "nao_entendi");
+  antes !== undefined && !mesmoAssunto(antes, agora) && ![antes, agora].includes("perguntar");
 
 /** Faz o que vale na hora ("Não viajo", check-in) e prepara o que espera o toque. */
 async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>): Promise<Saida> {

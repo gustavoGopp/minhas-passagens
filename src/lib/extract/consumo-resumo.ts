@@ -25,7 +25,7 @@ export interface LinhaDeConsumo {
 export interface Gasto {
   /** Leituras (primeira chamada de cada uma). */
   leituras: number;
-  /** Quantas precisaram do modelo de reforço. */
+  /** Chamadas além da primeira: o modelo de reforço ou as consultas da conversa. */
   comReforco: number;
   /** Soma do custo real informado pela API, em US$. */
   realUsd: number;
