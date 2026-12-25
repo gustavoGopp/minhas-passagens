@@ -26,7 +26,7 @@ import {
 } from "@/lib/trips/reports";
 import { listTrips } from "@/lib/trips/repo";
 import { formatBRL } from "@/lib/trips/summary";
-import { barras } from "@/lib/trips/visual";
+import { barras, mesesDoGrafico } from "@/lib/trips/visual";
 import { utcToLocal } from "@/lib/trips/time";
 import { Colunas } from "./_partes/colunas";
 import { Grupo, Linha } from "./_partes/linhas";
@@ -156,6 +156,7 @@ async function Reports() {
       </div>
     );
   const months = spendByMonth(bookings, credits, usos).slice(0, 12);
+  const grafico = mesesDoGrafico(months);
   const dosMeses = barras(months.map((m) => m.netCents));
   const routes = averageByRoute(bookings, flights);
   const fora = foraDaSoma(otherCurrencyTotals(bookings));
@@ -167,7 +168,7 @@ async function Reports() {
       <Grupo
         id="por-mes"
         titulo="Por mês da compra"
-        desenho={months.length > 1 ? <Colunas meses={months} /> : null}
+        desenho={grafico.length ? <Colunas meses={grafico} /> : null}
         nota="Inclui passagens canceladas (o dinheiro saiu); reembolsos entram no mês em que foram recebidos; crédito usado sai do mês da compra que ele pagou."
       >
         {months.map((m, i) => (

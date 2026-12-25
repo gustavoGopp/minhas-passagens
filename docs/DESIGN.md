@@ -114,7 +114,7 @@ No dia do voo, o Início dá lugar a uma tela só com ele (`_inicio/capa-do-dia.
 Peças em `src/app/(app)/app/calendario/_partes/`; o que marcar em cada dia vem de `src/lib/calendar/dia.ts`.
 
 - **Uma navegação de mês:** o título ("Dezembro de 2026"), as setas e, recolhido em "Ir para outro mês", o salto por mês e ano (formulário comum, sem JavaScript). "Hoje" no topo quando o mês ou o dia aberto não é o de hoje.
-- **O dia:** cada dia é um link para `?dia=AAAA-MM-DD`. No celular, mostra a janela do voo e sinais (ônibus, problema, feriado, data sua), com legenda embaixo da grade; a partir de 640 px, a hora da primeira viagem e a rota. Feriado é fundo cinza com o nome ("Natal"), nunca vermelho; vermelho só para problema. O dia aberto é o único amarelo da tela.
+- **O dia:** cada dia é um link para `?dia=AAAA-MM-DD`. No celular, mostra a janela do voo e sinais (ônibus, problema, feriado, data sua), com legenda embaixo da grade; a partir de 640 px, a hora da primeira viagem e o destino ("→ CGH" ou "ônibus"). Feriado é fundo cinza com o nome ("Natal"), nunca vermelho; vermelho só para problema. O dia aberto é o único amarelo da tela.
 - **Dia aberto:** no celular, uma folha presa acima do menu, sem escurecer o resto nem bloquear a grade; no computador, um bloco ao lado da agenda. Mostra feriados (com "Ocultar" ou "Remover"), o problema do dia, as viagens com "Ver passagem", "Adicionar passagem nesta data" (abre Nova passagem em "Manual" com a data na partida do trecho 1 e a hora em 00:00; "Salvar passagem" só funciona depois de "Conferi a hora da partida", decisão do dono), "Monitorar preço nesta data" (de amanhã até 52 semanas, o máximo do monitor; abre o formulário em "Datas fixas" com o dia preenchido) e "Adicionar feriado ou data". Fechar e trocar de dia são links; o voltar do navegador fecha. Data que não existe no endereço: "Essa data não existe".
 - **Embaixo:** viagens do mês, feriados do mês (cada um abre o dia), próximos feriadões, ocultados e a fonte dos feriados.
 - **Teclado:** só um dia da grade entra na ordem do Tab (o aberto, senão hoje, senão o dia 1). As setas andam um dia para os lados e uma semana para cima e para baixo; Início e Fim vão ao domingo e ao sábado. Ninguém sai do mês pelas setas: para trocar de mês, as setas do título. Enter abre o dia. Conta em `src/lib/calendar/teclado.ts`; peça `_partes/teclado-da-grade.tsx`.
@@ -132,7 +132,7 @@ Peças em `src/app/(app)/app/calendario/_partes/`; o que marcar em cada dia vem 
 
 A passagem abre para olhar (`/app/passagens/{id}`); o formulário fica em "Editar" (`/app/passagens/{id}/editar`), que volta para a passagem ao salvar. Textos de `src/lib/trips/passagem.ts`.
 
-- **Bloco principal:** o céu do primeiro trecho, o resumo ("Gol, ida e volta", "Ônibus, só ida"), cada trecho com "Ida, amanhã, quarta 02/12", a hora grande, a rota e "chega 08:05, voo G3 1020" (ônibus: os pontos), o check-in do próximo trecho (a mesma peça do Início, `src/components/checkin.tsx`) e o localizador com botão de copiar.
+- **Bloco principal:** o céu do próximo trecho (ou do último, se já passou), o resumo ("Gol, ida e volta", "Ônibus, só ida"), cada trecho com "Ida, amanhã, quarta 02/12", a hora grande, a rota e "chega 08:05, voo G3 1020" (ônibus: os pontos), o check-in do próximo trecho (a mesma peça do Início, `src/components/checkin.tsx`) e o localizador com botão de copiar.
 - **Compra:** valor, quando e onde foi comprada, etiqueta, observações. Cancelada ou remarcada com ícone e palavra.
 - **Prazo para desistir** (`[id]/prazo-para-desistir.tsx`): "Dá para desistir desta sem custo até sexta, 14h07.", com o relógio, num bloco próprio antes de Compra. Só com o e-mail da compra e dentro das 24 horas.
 - **Ajuda** (`[id]/ajuda/`; textos de `src/lib/protecao/direitos.ts`): "Voo cancelado", a linha da viagem, "Você pode escolher" numerado, o pedido pronto com "Copiar pedido" (o único botão cheio), "Ver próximos voos" e o que a companhia deve enquanto se espera. Chega-se pelo aviso, pelo Início ou pela conversa.
@@ -169,7 +169,7 @@ Peças em `monitor/_lista/`; textos de `src/lib/prices/lista.ts` e `src/lib/pric
 
 `monitor/[id]/page.tsx`, com peças em `monitor/[id]/_partes/`; textos de `src/lib/prices/detalhe.ts`.
 
-- **Topo:** "‹ Preços", o nome, a rota com os dias, a situação (a mesma peça da lista, com o preço grande) e o alvo em palavras, com até onde avisa "perto do alvo". Em "Quando este monitor checa", recolhido: a próxima checagem e quantas datas e consultas por mês.
+- **Topo:** "‹ Preços", o nome, a rota com os dias, a situação (a mesma peça da lista, com o preço grande) e o alvo em palavras, com até onde avisa "perto do alvo". Em "Quando este monitor checa", recolhido: a próxima checagem e quantas datas e consultas por mês. Sem data para checar, ou se vai custar, a frase fica à vista.
 - **Ações de contorno:** "Verificar agora", "Editar", "Pausar" (ou "Retomar").
 - **Preços agora:** quando foi a última checagem e o bloco "Mais barato", com o único botão cheio, "Ver onde comprar". Embaixo, "Preço por data" em linhas: a linha inteira abre a compra numa aba nova; "Feriado perto" e o ônibus do dia viram notas em palavras, sem âmbar nem azul.
 - **Depois:** o gráfico do menor preço a cada checagem, os avisos em linhas e, no fim, "Apagar" discreto, que pergunta antes.
@@ -189,7 +189,7 @@ Peças em `monitor/_lista/`; textos de `src/lib/prices/lista.ts` e `src/lib/pric
 `gastos/page.tsx`, com peças em `gastos/_partes/`; textos de `src/lib/trips/gastos.ts`.
 
 - **Em 2026:** o total líquido do ano, grande, e "Pago R$ 900,00, menos R$ 200,00 de reembolso." (milhas, quando há).
-- **Por mês da compra, em colunas** (`_partes/colunas.tsx`): os meses com valor, o maior e o último com o número em cima. "Ver mês a mês", recolhido, tem as linhas ("Novembro de 2026", com o pago e o reembolso embaixo só quando há reembolso ou milhas). O leitor de tela ouve o mês e o valor de cada coluna.
+- **Por mês da compra, em colunas** (`_partes/colunas.tsx`): até 12 meses seguidos, o maior e o último com o número em cima. "Ver mês a mês", recolhido, tem as linhas ("Novembro de 2026", com o pago e o reembolso embaixo só quando há reembolso ou milhas). O leitor de tela ouve o mês e o valor de cada coluna.
 - **Em linhas, sem tabela:** por companhia, por canal, pessoal e trabalho, e preço médio por trecho (`SDU → CGH`, na letra de placa). O valor fica à direita, na letra de placa.
 - **Barra fina** embaixo de cada linha de companhia, canal e etiqueta, na proporção do maior valor do grupo (`barras` em `src/lib/trips/visual.ts`); com uma linha só, sem barra. É apoio para o olho: o número diz tudo, e o leitor de tela a ignora. No computador, os grupos depois dos meses ficam em duas colunas.
 - **Outra moeda:** uma frase antes das listas, dizendo o que ficou fora da soma. Conta sem passagem: o convite e "Nova passagem".
@@ -230,9 +230,9 @@ Textos de `src/lib/mail/revisao.ts` e `src/lib/trips/conferir.ts`.
 
 ## Peças restantes
 
-- **Gráfico de preço** (`components/price-chart.tsx`): a linha do menor preço em tinta; a faixa "no alvo ou abaixo" em `sucesso` bem claro, com a linha tracejada e "alvo R$ 250,00" em `sucesso`. O ponto perto de feriado é vazado e maior (forma, não cor), com a legenda em palavras.
+- **Gráfico de preço** (`components/price-chart.tsx`): a linha do menor preço em `ceu-medio`; a faixa "no alvo ou abaixo" em `sucesso` bem claro, com a linha tracejada e "alvo R$ 250,00" em `sucesso`. O ponto perto de feriado é vazado e maior (forma, não cor), com a legenda em palavras.
 - **Piloto do monitor** (`monitor/piloto/`): "‹ Preços", seções com título na letra de placa, tabelas de números com fio, o resultado com `Estado` ("Cobertura suficiente" ou "insuficiente", tom `confira`) e "Rodar piloto" como único botão cheio.
-- **`Card` com `tone="warn"`** vira bloco neutro (`fundo-sutil`, borda `linha-forte`); **`Badge`** "warn" fica neutro e "ok" usa `sucesso` com texto `superficie`.
+- **`Card` com `tone="warn"`** vira bloco neutro (`fundo-sutil`); **`Badge`** "warn" fica neutro e "ok" usa `sucesso` com texto `superficie`.
 
 ## Aviso de "salvo"
 

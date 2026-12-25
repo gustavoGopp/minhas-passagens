@@ -61,7 +61,7 @@ export default function ConferirPage() {
 /** As viagens da reserva em linha de viagem; a nota diz o que a distingue. */
 function Summary({ b, flights }: { b: BookingRow; flights: FlightRow[] }) {
   return (
-    <ul className="divide-linha bg-superficie flex w-full flex-col divide-y rounded-2xl px-4 sm:px-5">
+    <ul className="divide-linha flex w-full flex-col divide-y">
       {flights.map((f) => (
         <li key={f.id}>
           <LinhaDeViagem f={f} nota={resumoDaReserva(b)} />
