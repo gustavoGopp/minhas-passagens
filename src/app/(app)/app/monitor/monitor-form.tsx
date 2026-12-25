@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 import { semApagar } from "@/components/sem-apagar";
-import { button } from "@/components/ui";
+import { bloco, button } from "@/components/ui";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import type { MonitorInput } from "@/lib/prices/schema";
 import type { MonitorKind, PriceProviderId } from "@/lib/prices/types";
@@ -37,7 +37,7 @@ export function MonitorForm({
   const mudar: Mudar = (k, v) => setR((p) => ({ ...p, [k]: v }));
 
   return (
-    <form {...semApagar(action)} className="flex flex-col gap-5">
+    <form {...semApagar(action)} className="flex flex-col gap-4">
       <input type="hidden" name="id" value={id ?? ""} />
       <input type="hidden" name="payload" value={JSON.stringify(monitorDo(r))} />
       {/* O servidor relê os valores como digitados e recusa o que não for valor em reais. */}
@@ -65,7 +65,7 @@ export function MonitorForm({
         </div>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className={`${bloco} grid grid-cols-2 gap-3`}>
         <label className={rotulo}>
           Origem
           <input
@@ -109,9 +109,13 @@ export function MonitorForm({
         </label>
       </div>
 
-      <Quando r={r} mudar={mudar} today={today} holidays={holidays} />
-      <Preco r={r} mudar={mudar} />
-      <MaisOpcoes r={r} mudar={mudar} configuredProviders={configuredProviders} />
+      <div className={bloco}>
+        <Quando r={r} mudar={mudar} today={today} holidays={holidays} />
+      </div>
+      <div className={bloco}>
+        <Preco r={r} mudar={mudar} />
+        <MaisOpcoes r={r} mudar={mudar} configuredProviders={configuredProviders} />
+      </div>
 
       {!configuredProviders.includes(r.provider) ? (
         <Aviso>

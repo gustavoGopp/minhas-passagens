@@ -1,37 +1,53 @@
 import { Abridor } from "@/components/ui";
 import { Suspense } from "react";
 import { LogoutButton } from "@/components/logout-button";
-import { getCurrentUser } from "@/lib/auth/current-user";
-import { Conteudo, Grupo, Icone, ICONE, linha, LinhaDeLink, Redondo } from "./_partes/linha";
+import { Icone, ICONE, Redondo } from "@/components/icones";
+import { Conteudo, Grupo, linha, LinhaDeLink } from "./_partes/linha";
+import { DasIntegracoes, DoPerfil, DosAvisos, DosCreditos, Quem } from "./_partes/situacoes";
 import { DeleteAccountForm } from "./delete-account-form";
 
 export const metadata = { title: "Mais" };
 
 /**
- * Mais (docs/DESIGN.md): três grupos de linhas e, no fim, "Apagar conta"
- * recolhido. Gastos fica só no menu; Créditos mora aqui no celular.
+ * Mais (docs/DESIGN.md): quem está no app, três grupos de linhas, cada uma dizendo como
+ * está agora, e "Apagar conta" recolhido. Gastos fica só no menu; Créditos mora aqui no
+ * celular.
  */
 export default function ContaPage() {
   return (
     <main className="flex flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="font-placa text-3xl font-bold">Mais</h1>
-        <Suspense fallback={null}>
-          <Conectado />
-        </Suspense>
-      </div>
+      <h1 className="font-placa text-3xl font-bold">Mais</h1>
+      <Suspense fallback={<div className="bg-superficie h-44 rounded-2xl sm:h-52" />}>
+        <Quem />
+      </Suspense>
       <Grupo id="dia-a-dia" titulo="Dia a dia">
         <LinhaDeLink href="/app/passagens" icone={ICONE.passagens} nome="Passagens" />
-        <LinhaDeLink href="/app/creditos" icone={ICONE.creditos} nome="Créditos e reembolsos" />
-        <LinhaDeLink href="/app/notificacoes" icone={ICONE.notificacoes} nome="Notificações" />
+        <LinhaDeLink
+          href="/app/creditos"
+          icone={ICONE.creditos}
+          nome="Créditos e reembolsos"
+          estado={<DosCreditos />}
+        />
+        <LinhaDeLink
+          href="/app/notificacoes"
+          icone={ICONE.notificacoes}
+          nome="Notificações"
+          estado={<DosAvisos />}
+        />
       </Grupo>
       <Grupo id="ajustes" titulo="Ajustes">
-        <LinhaDeLink href="/app/perfil" icone={ICONE.perfil} nome="Perfil e preferências" />
+        <LinhaDeLink
+          href="/app/perfil"
+          icone={ICONE.perfil}
+          nome="Perfil e preferências"
+          estado={<DoPerfil />}
+        />
         <LinhaDeLink
           href="/app/integracoes"
           icone={ICONE.integracoes}
           nome="Integrações"
           dica="Gmail e chaves da Anthropic e da fonte de preços"
+          estado={<DasIntegracoes />}
         />
         <LinhaDeLink
           href="/app/calendario/celular"
@@ -57,15 +73,6 @@ export default function ContaPage() {
       </Grupo>
       <ApagarConta />
     </main>
-  );
-}
-
-async function Conectado() {
-  const user = await getCurrentUser();
-  return (
-    <p className="text-apagado text-sm">
-      Conectado como <span className="text-texto-forte font-medium">{user.email}</span>
-    </p>
   );
 }
 

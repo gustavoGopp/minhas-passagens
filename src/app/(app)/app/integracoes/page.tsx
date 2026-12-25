@@ -23,10 +23,6 @@ export default function IntegracoesPage({
       <div className="flex flex-col gap-1">
         <Voltar href="/app/conta">Mais</Voltar>
         <h1 className="font-placa text-3xl font-bold">Integrações</h1>
-        <p className="text-texto-medio">
-          As chaves são suas, ficam cifradas e nunca chegam ao navegador. O uso é cobrado na sua
-          conta de cada serviço.
-        </p>
       </div>
       <Suspense fallback={<Esperando />}>
         <GmailCard searchParams={searchParams} />
@@ -60,6 +56,9 @@ async function IntegrationsList() {
     <section aria-labelledby="chaves" className="flex flex-col gap-2">
       <SectionTitle id="chaves">Chaves</SectionTitle>
       <ul className={lista}>{principais.map(linha)}</ul>
+      <p className="text-apagado text-sm">
+        As chaves são suas e ficam cifradas. O uso é cobrado na sua conta de cada serviço.
+      </p>
       <details className="group">
         <summary className="text-texto-forte flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-medium">
           <span aria-hidden className="text-apagado transition-transform group-open:rotate-90">
