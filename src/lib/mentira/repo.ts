@@ -28,6 +28,21 @@ export async function lerComprasDeMentira(
   return z.array(compraSchema).parse(lidas.data ?? []);
 }
 
+/** Quando o app conferiu o primeiro preço para a pessoa: é o começo das 4 semanas. */
+export async function inicioDoTeste(client: SupabaseClient, userId: string) {
+  const primeira = await client
+    .from("buscas_de_compra")
+    .select("feita_em")
+    .eq("user_id", userId)
+    .eq("motivo", "conferir")
+    .order("feita_em")
+    .limit(1);
+  exigir(primeira, "Falha ao ler o começo da compra de mentira");
+  return (
+    z.array(z.object({ feita_em: z.string() })).parse(primeira.data ?? [])[0]?.feita_em ?? null
+  );
+}
+
 const vooSchema = z.object({
   id: z.string(),
   booking_id: z.string(),
@@ -88,10 +103,12 @@ export async function placarDoDomingo(
   userId: string,
   p: { rotina: Rotina | null; domingo: string; timeZone: string },
 ): Promise<string[] | null> {
-  const compras = await lerComprasDeMentira(client, userId);
   const { rotina } = p;
-  if (!compras.length || !rotina) return null;
-  const inicio = compras.map((c) => c.decidido_em).sort()[0];
-  const voos = await voosComprados(client, userId, inicio);
-  return placarDaMentira({ ...p, rotina, compras, voos });
+  const inicio = await inicioDoTeste(client, userId);
+  if (!inicio || !rotina) return null;
+  const [compras, voos] = await Promise.all([
+    lerComprasDeMentira(client, userId),
+    voosComprados(client, userId, inicio),
+  ]);
+  return placarDaMentira({ ...p, inicio, rotina, compras, voos });
 }

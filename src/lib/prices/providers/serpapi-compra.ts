@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import { normalizeAirline } from "../filter";
-import { precoValido, ProviderAuthError, toCents, type FetchLike } from "./types";
+import { ProviderAuthError, toCents, type FetchLike } from "./types";
 
 const REDIRECIONADOR = "https://www.google.com/travel/clk/";
 
@@ -77,14 +77,16 @@ export function lerOpcoesDeCompra(json: unknown): OpcaoDeCompra | null {
   if (!lido.success) throw new Error("SerpApi: resposta fora do formato");
   const opcoes = (lido.data.booking_options ?? []).flatMap(({ together: t }): OpcaoDeCompra[] => {
     const pedido = t?.booking_request;
-    if (!t || !pedido || t.price == null || !pedido.url.startsWith(REDIRECIONADOR)) return [];
+    if (!t || !pedido || !pedido.url.startsWith(REDIRECIONADOR)) return [];
+    // Uma opção com preço torto não derruba as outras.
+    if (typeof t.price !== "number" || !Number.isFinite(t.price) || t.price <= 0) return [];
     const campos = [...new URLSearchParams(pedido.post_data)];
     if (!campos.length) return [];
     return [
       {
         vendedor: t.book_with?.trim() || "site de venda",
         companhia: t.airline === true,
-        cents: toCents(precoValido(t.price, "SerpApi")),
+        cents: toCents(t.price),
         url: pedido.url,
         campos,
       },
@@ -94,14 +96,22 @@ export function lerOpcoesDeCompra(json: unknown): OpcaoDeCompra | null {
   return opcoes[0] ?? null;
 }
 
-/** Gasta uma busca da SerpApi. null: o Google não mostrou onde comprar este voo. */
+/** Quantas opções a resposta trouxe, sirvam ou não. */
+export const contarOpcoes = (json: unknown) =>
+  respostaSchema.safeParse(json).data?.booking_options?.length ?? 0;
+
+/**
+ * Gasta uma busca da SerpApi. `opcao` null: o Google não mostrou onde comprar este voo, ou
+ * nenhuma das `recebidas` veio num formato que o app aceita.
+ */
 export async function buscarCompra(
   v: VooExato,
   key: string,
   f: FetchLike = fetch,
-): Promise<OpcaoDeCompra | null> {
+): Promise<{ opcao: OpcaoDeCompra | null; recebidas: number }> {
   const res = await f(urlDaCompra(v, key), { signal: AbortSignal.timeout(30_000) });
   if (res.status === 401 || res.status === 403) throw new ProviderAuthError("Chave inválida");
   if (!res.ok) throw new Error(`SerpApi respondeu ${res.status}`);
-  return lerOpcoesDeCompra(await res.json());
+  const json: unknown = await res.json();
+  return { opcao: lerOpcoesDeCompra(json), recebidas: contarOpcoes(json) };
 }

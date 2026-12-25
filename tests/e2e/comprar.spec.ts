@@ -53,6 +53,12 @@ test("Comprar: do Início à página da companhia, com o preço de agora", async
       destino: "SSA",
       partidaUtc: emDias(90, 9),
     });
+    // Sem sessão, o login guarda o endereço inteiro: o link do aviso volta para o mesmo voo.
+    await page.goto("/app/comprar?de=SDU&voo=G31001");
+    await expect(page.locator('input[name="next"]').first()).toHaveValue(
+      "/app/comprar?de=SDU&voo=G31001",
+    );
+    expect(new URL(page.url()).searchParams.has("voo")).toBe(false);
     await entrar(context, ana, baseURL!);
 
     // Sem a chave da SerpApi, a tela avisa e oferece a busca do dia.

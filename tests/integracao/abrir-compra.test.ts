@@ -23,19 +23,20 @@ const { saveIntegration } = await import("@/lib/integrations/repo");
 const AGORA = "2027-03-01T12:00:00Z";
 const VOO = { origin: "SDU", destination: "CGH", date: "2027-03-08", numero: "G31001" };
 const pedido = { url: "https://www.google.com/travel/clk/f", post_data: "u=ficticio" };
-const fonte = { saldo: 100, status: 200, opcoes: [] as unknown[] };
+const fonte = { conta: 200, saldo: 100, status: 200, opcoes: [] as unknown[] };
 const pessoas: PessoaTeste[] = [];
 
 beforeAll(() =>
   instalarRedeFalsa({
     "serpapi.com": (url: URL) =>
       url.pathname === "/account.json"
-        ? json({ total_searches_left: fonte.saldo })
+        ? json({ total_searches_left: fonte.saldo }, fonte.conta)
         : json({ booking_options: fonte.opcoes }, fonte.status),
   }),
 );
 beforeEach(() => {
   Object.assign(fonte, {
+    conta: 200,
     saldo: 100,
     status: 200,
     opcoes: [
@@ -88,6 +89,9 @@ describe("abrir a compra de um voo", () => {
     expect(buscas()).toEqual([]);
     expect(await contadas(p)).toEqual([]);
     fonte.saldo = 100;
+    fonte.conta = 401;
+    expect(await abrirCompra(p.id, VOO, AGORA)).toEqual({ tipo: "chave-recusada" });
+    fonte.conta = 200;
     fonte.status = 500;
     expect(await abrirCompra(p.id, VOO, AGORA)).toEqual({ tipo: "falhou" });
   });

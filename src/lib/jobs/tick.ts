@@ -414,7 +414,9 @@ async function deliverNew(
 async function checarPrecos(admin: SupabaseClient, now: string, deadline: number) {
   const run = await runDueMonitors(admin, now, MONITORS_PER_TICK, deadline);
   const ocupado = run.checked + run.failed + run.skipped > 0;
-  await rodarCompraDeMentira(admin, now, ocupado).catch(falhou("agendador:compra-de-mentira"));
+  await rodarCompraDeMentira(admin, now, { ocupado, prazo: deadline }).catch(
+    falhou("agendador:compra-de-mentira"),
+  );
   return run;
 }
 

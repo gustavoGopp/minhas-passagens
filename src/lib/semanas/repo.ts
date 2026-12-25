@@ -247,7 +247,13 @@ async function resumoDe(
       overridesFromRows(ajustes.data ?? []),
     ),
     marcas,
-    placar: await placarDoDomingo(admin, p.id, { rotina, domingo: dia, timeZone }),
+    // Falha no placar não tira o resumo.
+    placar: await placarDoDomingo(admin, p.id, { rotina, domingo: dia, timeZone }).catch(
+      async (e) => {
+        await registrarFalha("agendador:placar-da-mentira", e);
+        return null;
+      },
+    ),
     now,
     timeZone,
   });

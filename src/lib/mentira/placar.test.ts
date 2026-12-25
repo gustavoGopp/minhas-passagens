@@ -33,11 +33,21 @@ const voo = (
   valorCents: cents,
   ...over,
 });
-const placar = (compras: CompraDeMentira[], voos: VooComprado[] = [], domingo = "2027-01-10") =>
+const placar = (
+  compras: CompraDeMentira[],
+  voos: VooComprado[] = [],
+  domingo = "2027-01-10",
+  inicio: string | null = "2027-01-08T12:00:00Z", // sexta
+) =>
   // O "R$" sai com espaço que não quebra a linha.
-  placarDaMentira({ compras, voos, rotina: ROTINA, domingo, timeZone: "America/Sao_Paulo" })?.map(
-    (l) => l.replaceAll("\u00a0", " "),
-  ) ?? null;
+  placarDaMentira({
+    inicio,
+    compras,
+    voos,
+    rotina: ROTINA,
+    domingo,
+    timeZone: "America/Sao_Paulo",
+  })?.map((l) => l.replaceAll("\u00a0", " ")) ?? null;
 
 describe("placar da compra de mentira", () => {
   it("diz quantos trechos compraria e compara só os que a pessoa também comprou", () => {
@@ -72,15 +82,23 @@ describe("placar da compra de mentira", () => {
     const c = [compra("2027-03-07", 24000)];
     expect(placar(c, [], "2027-01-31")?.[0]).toBe("Compra de mentira (semana 4 de 4)");
     expect(placar(c, [], "2027-02-07")).toBeNull();
-    const noDomingo = [compra("2027-03-07", 24000, { decidido_em: "2027-01-10T11:00:00Z" })];
-    expect(placar(noDomingo, [], "2027-01-31")?.[0]).toContain("semana 4 de 4");
-    expect(placar(noDomingo, [], "2027-02-07")).toBeNull();
+    const noDomingo = "2027-01-10T11:00:00Z";
+    expect(placar(c, [], "2027-01-31", noDomingo)?.[0]).toContain("semana 4 de 4");
+    expect(placar(c, [], "2027-02-07", noDomingo)).toBeNull();
   });
-  it("sem compra nenhuma, sem placar; o teste dura 28 dias da primeira", () => {
-    expect(placar([])).toBeNull();
-    expect(testeAberto([], "2027-01-10", "America/Sao_Paulo")).toBe(true);
-    const c = [compra("2027-03-07", 24000)];
-    expect(testeAberto(c, "2027-02-04", "America/Sao_Paulo")).toBe(true);
-    expect(testeAberto(c, "2027-02-05", "America/Sao_Paulo")).toBe(false);
+  it("conferiu e nada coube: diz isso; não conferiu nada: sem placar", () => {
+    expect(placar([])).toEqual([
+      "Compra de mentira (semana 1 de 4)",
+      "O app ainda não compraria nada: nenhum preço conferido coube nas regras.",
+    ]);
+    expect(placar([], [], "2027-01-10", null)).toBeNull();
+  });
+  it("o teste dura 28 dias da primeira conferência", () => {
+    const aberto = (inicio: string | null, hoje: string) =>
+      testeAberto(inicio, hoje, "America/Sao_Paulo");
+    expect(aberto(null, "2027-01-10")).toBe(true);
+    expect(aberto("2027-01-08T12:00:00Z", "2027-01-08")).toBe(true);
+    expect(aberto("2027-01-08T12:00:00Z", "2027-02-04")).toBe(true);
+    expect(aberto("2027-01-08T12:00:00Z", "2027-02-05")).toBe(false);
   });
 });

@@ -25,24 +25,13 @@ export interface VooComprado extends Trajeto {
   valorCents: number | null;
 }
 
-/** Dias desde a primeira anotação; null sem anotação nenhuma. */
-function diasDeTeste(
-  compras: Pick<CompraDeMentira, "decidido_em">[],
-  hoje: string,
-  timeZone: string,
-): number | null {
-  const dias = compras.map((c) => utcToLocal(c.decidido_em, timeZone).slice(0, 10)).sort();
-  return dias.length ? diffDays(dias[0], hoje) : null;
-}
+/** Dias desde a primeira conferência de preço; null se nenhuma foi feita. */
+const diasDeTeste = (inicio: string | null, hoje: string, timeZone: string) =>
+  inicio && diffDays(utcToLocal(inicio, timeZone).slice(0, 10), hoje);
 
-/** O teste começa na primeira anotação e dura 4 semanas. */
-export function testeAberto(
-  compras: Pick<CompraDeMentira, "decidido_em">[],
-  hoje: string,
-  timeZone: string,
-): boolean {
-  return (diasDeTeste(compras, hoje, timeZone) ?? 0) < DIAS_DE_TESTE;
-}
+/** O teste começa na primeira conferência de preço e dura 4 semanas. */
+export const testeAberto = (inicio: string | null, hoje: string, timeZone: string) =>
+  (diasDeTeste(inicio, hoje, timeZone) || 0) < DIAS_DE_TESTE;
 
 /** Quanto a pessoa pagou no mesmo trecho da mesma semana; null se não comprou ou não dá para saber. */
 function pagoPelaPessoa(c: CompraDeMentira, rotina: Rotina, voos: VooComprado[]): number | null {
@@ -61,8 +50,10 @@ function pagoPelaPessoa(c: CompraDeMentira, rotina: Rotina, voos: VooComprado[])
   return voo && !isBus(voo.airline) ? voo.valorCents : null;
 }
 
-/** As linhas do placar; null sem anotação ou depois das 4 semanas. */
+/** As linhas do placar; null antes da primeira conferência ou depois das 4 semanas. */
 export function placarDaMentira(input: {
+  /** A primeira conferência de preço. */
+  inicio: string | null;
   compras: CompraDeMentira[];
   /** Em ordem de partida. */
   voos: VooComprado[];
@@ -71,12 +62,15 @@ export function placarDaMentira(input: {
   timeZone: string;
 }): string[] | null {
   const { compras, voos, rotina, domingo, timeZone } = input;
-  const dias = diasDeTeste(compras, domingo, timeZone);
-  if (dias === null || dias < 0 || dias >= DIAS_DE_TESTE) return null;
+  const dias = diasDeTeste(input.inicio, domingo, timeZone);
+  if (typeof dias !== "number" || dias < 0 || dias >= DIAS_DE_TESTE) return null;
   const n = compras.length;
   const total = reaisCurtos(compras.reduce((s, c) => s + c.price_cents, 0));
+  const titulo = `Compra de mentira (semana ${Math.floor(dias / 7) + 1} de 4)`;
+  if (!n)
+    return [titulo, "O app ainda não compraria nada: nenhum preço conferido coube nas regras."];
   const linhas = [
-    `Compra de mentira (semana ${Math.floor(dias / 7) + 1} de 4)`,
+    titulo,
     n === 1
       ? `O app compraria 1 trecho, por ${total}.`
       : `O app compraria ${n} trechos, por ${total} no total.`,

@@ -268,7 +268,8 @@ export function formatFlightDate(date: string, time?: string): string {
 
 /** Um aviso por monitor por checagem, com até 5 datas. */
 export function alertMessage(
-  monitor: { id: string; origin: string; destination: string },
+  /** `conexoes`: aceita voo com conexão, que um número de voo só não identifica. */
+  monitor: { id: string; origin: string; destination: string; conexoes?: boolean },
   items: PriceAlertItem[],
   /** Datas em que a pessoa já tem ônibus nesta rota (`datasComOnibus`). */
   onibus: ReadonlySet<string> = new Set(),
@@ -292,16 +293,18 @@ export function alertMessage(
     date: best.date,
   });
   const { date, offer } = best;
-  const buyPath = caminhoDaCompra({
-    origin: monitor.origin,
-    destination: monitor.destination,
-    date,
-    time: offer.time,
-    airline: offer.airline,
-    flightNumber: offer.flightNumber,
-    cents: offer.priceCents,
-    monitorId: monitor.id,
-  });
+  const buyPath = monitor.conexoes
+    ? null
+    : caminhoDaCompra({
+        origin: monitor.origin,
+        destination: monitor.destination,
+        date,
+        time: offer.time,
+        airline: offer.airline,
+        flightNumber: offer.flightNumber,
+        cents: offer.priceCents,
+        monitorId: monitor.id,
+      });
   const path = `/app/monitor/${monitor.id}`;
   return { title, body: lines.join("\n"), path, buyUrl, ...(buyPath ? { buyPath } : {}) };
 }

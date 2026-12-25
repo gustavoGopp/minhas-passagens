@@ -6,6 +6,8 @@ import { monthStart, serpapiAllowance } from "./hybrid";
 import { consultarSaldo } from "./providers/serpapi";
 import type { FetchLike } from "./providers/types";
 
+const ESPERA_DO_SALDO_MS = 4_000;
+
 export interface BuscaDeCompra {
   motivo: "conferir" | "abrir";
   origin: string;
@@ -48,17 +50,19 @@ export async function contarBusca(
   );
 }
 
-/**
- * Quantas buscas no Google ainda cabem no mês, com todas as que o app faz. Sem saber o
- * saldo da conta, nenhuma: nunca passa do plano grátis.
- */
+export type Cota =
+  | { ok: true; cabem: number }
+  /** Sem saber o saldo da conta, nada é buscado: o app nunca passa do plano grátis. */
+  | { ok: false; motivo: "chave-recusada" | "saldo-desconhecido" };
+
+/** Quantas buscas no Google ainda cabem no mês, com todas as que o app faz. */
 export async function buscasQueCabem(
   client: SupabaseClient,
   userId: string,
   key: string,
   now: string,
   f: FetchLike = fetch,
-): Promise<number> {
+): Promise<Cota> {
   const desde = monthStart(now);
   const [calendario, antigas, deCompra, conta] = await Promise.all([
     client
@@ -73,19 +77,23 @@ export async function buscasQueCabem(
       .eq("near_provider", "serpapi")
       .gte("checked_at", desde),
     buscasDeCompraNoMes(client, userId, now),
-    consultarSaldo(key, f),
+    consultarSaldo(key, (url, init) =>
+      f(url, { ...init, signal: AbortSignal.timeout(ESPERA_DO_SALDO_MS) }),
+    ),
   ]);
   exigir(calendario, "Falha ao contar as buscas do calendário");
   exigir(antigas, "Falha ao contar as buscas das checagens");
-  if (conta.saldo === null) return 0;
+  if (conta.saldo === null)
+    return { ok: false, motivo: conta.chaveRecusada ? "chave-recusada" : "saldo-desconhecido" };
   const numero = z.number().nullish();
   const soma = (linhas: unknown[]) =>
     linhas.reduce<number>((n, v) => n + (numero.parse(v) ?? 0), 0);
-  return serpapiAllowance({
+  const cabem = serpapiAllowance({
     usedThisMonth:
       soma((calendario.data ?? []).map((l) => l.requests)) +
       soma((antigas.data ?? []).map((l) => l.near_requests)) +
       deCompra,
     searchesLeft: conta.saldo,
   });
+  return { ok: true, cabem };
 }

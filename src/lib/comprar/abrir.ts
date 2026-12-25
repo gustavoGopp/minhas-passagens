@@ -14,7 +14,8 @@ export type CompraAberta =
   /** O Google não mostra onde comprar este voo. */
   | { tipo: "sem-opcao" }
   | { tipo: "sem-chave" }
-  /** Acabaram as buscas grátis do mês, ou não deu para saber quantas restam. */
+  | { tipo: "chave-recusada" }
+  /** Acabaram as buscas grátis do mês. */
   | { tipo: "sem-busca" }
   | { tipo: "falhou" };
 
@@ -32,10 +33,15 @@ export async function abrirCompra(
   try {
     const key = await getDecryptedKeyWith(admin, userId, "serpapi");
     if (!key) return { tipo: "sem-chave" };
-    if ((await buscasQueCabem(admin, userId, key, now)) < 1) return { tipo: "sem-busca" };
+    const cota = await buscasQueCabem(admin, userId, key, now);
+    if (!cota.ok && cota.motivo === "chave-recusada") return { tipo: "chave-recusada" };
+    if (!cota.ok) throw new Error("a SerpApi não informou o saldo");
+    if (cota.cabem < 1) return { tipo: "sem-busca" };
     const { origin, destination, date } = voo;
     await contarBusca(admin, userId, { motivo: "abrir", origin, destination, date }, now);
-    const opcao = await buscarCompra(voo, key);
+    const { opcao, recebidas } = await buscarCompra(voo, key);
+    if (!opcao && recebidas)
+      await registrarFalha("comprar:abrir-voo", `nenhuma de ${recebidas} opções de compra serviu`);
     return opcao ? { tipo: "achou", opcao } : { tipo: "sem-opcao" };
   } catch (e) {
     await registrarFalha("comprar:abrir-voo", e);

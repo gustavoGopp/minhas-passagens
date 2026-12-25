@@ -9,6 +9,7 @@ import { abrirCompraAction } from "./actions";
 const SEM_COMPRA: Record<Exclude<CompraAberta["tipo"], "achou">, string> = {
   "sem-opcao": "Não achei a página de compra deste voo.",
   "sem-chave": "Para abrir direto neste voo, falta a chave da SerpApi em Mais, Integrações.",
+  "chave-recusada": "A SerpApi recusou a chave. Confira em Mais, Integrações.",
   "sem-busca": "As buscas grátis deste mês acabaram.",
   falhou: "Não consegui falar com o Google agora.",
 };

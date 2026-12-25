@@ -25,7 +25,13 @@ const { saveIntegration } = await import("@/lib/integrations/repo");
 // Segunda, 01/03/2027, 9h em Brasília. Segunda 03/05: 9 semanas à frente.
 const AGORA = "2027-03-01T12:00:00Z";
 const SEGUNDA = "2027-05-03";
-const fonte = { preco: 240, saldo: 250, status: 200 };
+const fonte = {
+  preco: 240,
+  saldo: 250 as number | null,
+  status: 200,
+  /** Preço de uma data só, em reais. */
+  porData: {} as Record<string, number>,
+};
 
 const pessoas: PessoaTeste[] = [];
 beforeAll(() =>
@@ -47,13 +53,16 @@ beforeAll(() =>
       });
       // O das 15h é mais barato, mas está fora do horário do monitor.
       return json({
-        best_flights: [voo("07:10", "G3 1001", fonte.preco), voo("15:00", "G3 9", 90)],
+        best_flights: [
+          voo("07:10", "G3 1001", fonte.porData[data ?? ""] ?? fonte.preco),
+          voo("15:00", "G3 9", 90),
+        ],
       });
     },
   }),
 );
 beforeEach(async () => {
-  Object.assign(fonte, { preco: 240, saldo: 250, status: 200 });
+  Object.assign(fonte, { preco: 240, saldo: 250, status: 200, porData: {} });
   rede.chamadas = [];
   await admin().from("app_config").delete().eq("key", "mentira_last_run");
   // Uma pessoa por teste: a rodada passa por todas as que têm chave.
@@ -93,7 +102,7 @@ async function pessoa(over: Record<string, unknown> = {}) {
   await preco(p.id, m.data!.id, SEGUNDA);
   return p;
 }
-async function preco(user_id: string, monitor_id: string, flight_date: string) {
+async function preco(user_id: string, monitor_id: string, flight_date: string, cents = 24000) {
   const { error } = await admin()
     .from("price_observations")
     .insert({
@@ -102,7 +111,7 @@ async function preco(user_id: string, monitor_id: string, flight_date: string) {
       flight_date,
       departs_local: `${flight_date}T07:10`,
       airline: "G3",
-      price_cents: 24000,
+      price_cents: cents,
       provider: "travelpayouts",
       observed_at: AGORA,
     });
@@ -150,6 +159,28 @@ describe("compra de mentira", () => {
     expect((await linhas("compras_de_mentira", p))[0]).toMatchObject({ price_cents: 24500 });
   });
 
+  it("dois voos parecidos: o preço novo da preferida refaz a conta dos R$ 30", async () => {
+    // Domingo a R$ 220 e segunda a R$ 240, vistas; na hora, a segunda está a R$ 251.
+    const p = await pessoa({
+      rule: {
+        kind: "weekly",
+        slots: [0, 1].map((weekday) => ({ weekday, from: "06:00", to: "08:00" })),
+      },
+      target_cents: 26000,
+    });
+    const m = await admin().from("price_monitors").select("id").eq("user_id", p.id).single();
+    await preco(p.id, m.data!.id, "2027-05-02", 22000);
+    fonte.porData = { "2027-05-02": 220, [SEGUNDA]: 251 };
+    await ciclo();
+    expect(buscas().map((c) => new URL(c.url).searchParams.get("outbound_date"))).toEqual([
+      SEGUNDA,
+      "2027-05-02",
+    ]);
+    expect(await linhas("compras_de_mentira", p)).toMatchObject([
+      { dia: "2027-05-02", departs_local: "2027-05-02T07:10", price_cents: 22000 },
+    ]);
+  });
+
   it("Google fora do ar: nada anotado, a busca fica contada", async () => {
     const p = await pessoa();
     fonte.status = 500;
@@ -163,6 +194,8 @@ describe("compra de mentira", () => {
     await ciclo("2027-03-01T10:55:00Z");
     fonte.saldo = 150;
     await ciclo();
+    fonte.saldo = null;
+    await ciclo("2027-03-02T12:00:00Z");
     expect(buscas()).toEqual([]);
   });
 

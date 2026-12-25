@@ -2,7 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { registrarFalha } from "@/lib/falhas";
-import { addDays, weekday } from "@/lib/holidays/dates";
+import { addDays, diffDays, weekday } from "@/lib/holidays/dates";
 import { listDecryptedKeys } from "@/lib/integrations/repo";
 import { claimInterval } from "@/lib/notify/config";
 import { buscasQueCabem, contarBusca } from "@/lib/prices/cota";
@@ -21,7 +21,7 @@ import { exigir } from "@/lib/supabase/exigir";
 import { utcToLocal } from "@/lib/trips/time";
 import { testeAberto } from "./placar";
 import { escolherNaSemana, rotaDaPonte, sobraDoMes, vooParaComprar, type Escolha } from "./regras";
-import { lerComprasDeMentira } from "./repo";
+import { inicioDoTeste, lerComprasDeMentira } from "./repo";
 
 const FUSO = "America/Sao_Paulo";
 /** Depois das checagens das 7h, que se espalham por até 24 minutos. */
@@ -29,10 +29,15 @@ const DEPOIS_DAS = "08:00";
 const INTERVALO_MIN = 22 * 60;
 /** Cobre os 150 dias que os monitores olham à frente. */
 const SEMANAS = 22;
-const ESPERA_DA_BUSCA_MS = 12_000;
+/** Com o saldo (4 s) e duas buscas seguidas, uma pessoa leva 20 s no pior caso. */
+const ESPERA_DA_BUSCA_MS = 8_000;
+/** Voo a menos que isto não espera a vez: em poucos dias o app já não poderia comprar. */
+const DIAS_COM_PRESSA = 21;
 
-interface Candidata {
+type Trecho = Parameters<typeof escolherNaSemana<LinhaDoMonitor>>[0] & {
   trecho: TrechoDaSemana;
+};
+interface Candidata extends Trecho {
   escolha: Escolha<LinhaDoMonitor>;
 }
 
@@ -84,7 +89,10 @@ async function ultimasConferencias(admin: SupabaseClient, userId: string) {
   return new Map(linhas.map((l) => [chaveDaData(l, l.flight_date), l.feita_em]));
 }
 
-/** De cada sentido, o trecho a conferir hoje: o que espera há mais tempo e, no empate, o mais próximo. */
+/**
+ * De cada sentido, o trecho a conferir hoje: primeiro o que tem pressa, todo dia até dar
+ * certo; depois os outros se revezam, do que espera há mais tempo para o mais recente.
+ */
 async function trechosDeHoje(
   admin: SupabaseClient,
   p: Profile,
@@ -124,8 +132,15 @@ async function trechosDeHoje(
     const candidatas = semanas.flatMap((s): Candidata[] => {
       const perna = s[qual];
       if (perna?.tipo !== "falta" || jaAnotados.has(chaveDo(perna.trecho))) return [];
-      const escolha = escolherNaSemana({ hoje, qual, datas: perna.datas, precos: doSentido });
-      return escolha ? [{ trecho: perna.trecho, escolha }] : [];
+      const { trecho, datas } = perna;
+      const entrada = {
+        hoje,
+        qual,
+        datas,
+        precos: doSentido.filter((x) => datas.includes(x.date)),
+      };
+      const escolha = escolherNaSemana(entrada);
+      return escolha ? [{ ...entrada, trecho, escolha }] : [];
     });
     const vez = ({ escolha: e }: Candidata) => conferidas.get(chaveDaData(e.monitor, e.date)) ?? "";
     return candidatas
@@ -136,7 +151,7 @@ async function trechosDeHoje(
 
 /** Busca a data no Google e devolve o voo que o app compraria agora; null: não se confirmou. */
 async function conferirNoGoogle(
-  { escolha: e }: Candidata,
+  e: Escolha<LinhaDoMonitor>,
   key: string,
   f: FetchLike,
 ): Promise<Offer | null> {
@@ -163,20 +178,34 @@ async function conferirNoGoogle(
   );
 }
 
-/** Conta a busca, confere o preço e, se ainda couber no teto, anota. */
+/**
+ * Confere no Google até a escolha ficar de pé com preços de agora, e anota. O preço novo
+ * refaz a conta dos R$ 30: se a quinta subiu, a sexta é conferida também (regra 7).
+ */
 async function conferirEAnotar(
   admin: SupabaseClient,
   userId: string,
   c: Candidata,
-  key: string,
-  now: string,
-  f: FetchLike,
+  ctx: { key: string; now: string; f: FetchLike; reservar: () => boolean },
 ): Promise<void> {
-  const { monitor: m, date, tetoCents } = c.escolha;
-  const rota = { origin: m.origin, destination: m.destination };
-  await contarBusca(admin, userId, { motivo: "conferir", ...rota, date }, now);
-  const voo = await conferirNoGoogle(c, key, f);
-  if (!voo) return;
+  const conferidos = new Map<string, Offer>();
+  let { precos, escolha }: { precos: Trecho["precos"]; escolha: Candidata["escolha"] | null } = c;
+  while (escolha && !conferidos.has(escolha.date)) {
+    if (!ctx.reservar()) return;
+    const { monitor: m, date } = escolha;
+    const rota = { origin: m.origin, destination: m.destination };
+    await contarBusca(admin, userId, { motivo: "conferir", ...rota, date }, ctx.now);
+    const voo = await conferirNoGoogle(escolha, ctx.key, ctx.f);
+    // Fora do teto na hora: a data sai da conta. Outro monitor da mesma data também.
+    precos = precos.filter((p) => p.date !== date);
+    if (voo) {
+      conferidos.set(date, voo);
+      precos.push({ date, cents: voo.priceCents, monitor: m });
+    }
+    escolha = escolherNaSemana({ ...c, precos });
+  }
+  const voo = escolha && conferidos.get(escolha.date);
+  if (!escolha || !voo) return;
   const { de, para, dia } = c.trecho;
   exigir(
     await admin.from("compras_de_mentira").upsert(
@@ -185,13 +214,14 @@ async function conferirEAnotar(
         de,
         para,
         dia,
-        ...rota,
+        origin: escolha.monitor.origin,
+        destination: escolha.monitor.destination,
         departs_local: `${voo.date}T${voo.time}`,
         airline: normalizeAirline(voo.airline),
         flight_number: voo.flightNumber,
         price_cents: voo.priceCents,
-        teto_cents: tetoCents,
-        decidido_em: now,
+        teto_cents: escolha.tetoCents,
+        decidido_em: ctx.now,
       },
       { onConflict: "user_id,de,para,dia", ignoreDuplicates: true },
     ),
@@ -206,35 +236,41 @@ async function comprasDaPessoa(
   now: string,
   f: FetchLike,
 ): Promise<void> {
-  const compras = await lerComprasDeMentira(admin, p.id);
   const timeZone = p.timezone || FUSO;
-  if (!testeAberto(compras, utcToLocal(now, timeZone).slice(0, 10), timeZone)) return;
+  const hoje = utcToLocal(now, timeZone).slice(0, 10);
+  if (!testeAberto(await inicioDoTeste(admin, p.id), hoje, timeZone)) return;
+  const compras = await lerComprasDeMentira(admin, p.id);
   const candidatas = await trechosDeHoje(admin, p, now, new Set(compras.map(chaveDo)));
   if (!candidatas.length) return;
-  const cabem = sobraDoMes(await buscasQueCabem(admin, p.id, key, now, f), now);
+  const cota = await buscasQueCabem(admin, p.id, key, now, f);
+  if (!cota.ok) throw new Error(`sem conferir preços: ${cota.motivo}`);
+  let sobra = sobraDoMes(cota.cabem, now);
+  const reservar = () => sobra-- > 0;
   await Promise.all(
-    candidatas
-      .slice(0, cabem)
-      .map((c) =>
-        conferirEAnotar(admin, p.id, c, key, now, f).catch((e) =>
-          registrarFalha("mentira:conferir-preco", e),
-        ),
+    candidatas.map((c) =>
+      conferirEAnotar(admin, p.id, c, { key, now, f, reservar }).catch((e) =>
+        registrarFalha("mentira:conferir-preco", e),
       ),
+    ),
   );
 }
 
 /**
  * A rodada diária da compra de mentira: anota, sem comprar nada, o que o app compraria.
  * Roda no agendador, num ciclo sem checagem de preço (`ocupado` falso), para as duas não
- * disputarem o tempo da função. Falha de uma pessoa não para as outras.
+ * disputarem o tempo da função, e só com folga até `prazo` (epoch ms, o limite para começar
+ * trabalho novo). Falha de uma pessoa não para as outras.
  */
 export async function rodarCompraDeMentira(
   admin: SupabaseClient,
   now: string,
-  ocupado: boolean,
+  { ocupado, prazo }: { ocupado: boolean; prazo: number },
   f: FetchLike = fetch,
+  relogio: () => number = Date.now,
 ): Promise<void> {
-  if (ocupado || utcToLocal(now, FUSO).slice(11, 16) < DEPOIS_DAS) return;
+  // O prazo já deixa 25 s até o fim da função: cabe a rodada de uma pessoa.
+  const semTempo = () => relogio() > prazo;
+  if (ocupado || semTempo() || utcToLocal(now, FUSO).slice(11, 16) < DEPOIS_DAS) return;
   if (!(await claimInterval("mentira_last_run", now, INTERVALO_MIN)).claimed) return;
   const chaves = await listDecryptedKeys(admin, "serpapi");
   if (!chaves.size) return;
@@ -244,6 +280,7 @@ export async function rodarCompraDeMentira(
     .in("id", [...chaves.keys()]);
   exigir(perfis, "Falha ao ler os perfis da compra de mentira");
   for (const p of (perfis.data ?? []) as Profile[]) {
+    if (semTempo()) break;
     try {
       await comprasDaPessoa(admin, p, chaves.get(p.id) ?? "", now, f);
     } catch (e) {

@@ -86,5 +86,9 @@ describe("quem vende", () => {
     ).toBeNull();
     expect(lerOpcoesDeCompra({})).toBeNull();
     expect(() => lerOpcoesDeCompra("x")).toThrow();
+    // Uma opção torta não derruba a boa.
+    expect(lerOpcoesDeCompra({ booking_options: [opcao({ price: "x" }), opcao()] })?.cents).toBe(
+      24000,
+    );
   });
 });
