@@ -38,6 +38,7 @@ Atualizado em 24/12/2026. O trabalho com sessões de agente voltou; `SEM-SESSOES
 - Guardar a `BYOK_MASTER_KEY` num cofre de senhas.
 - Escolher onde fica a segunda cópia do backup, fora do GitHub.
 - Pull requests 60 e 61 do Dependabot (troca de versão principal: TypeScript 6 e web-push 4) podem quebrar; ficam para depois.
+- **Entrega "Compra protegida" (24/12), 18 exemplos aprovados pelo dono:** tabela em https://claude.ai/artifact/WQBBbZFELbeN1PxNGx3LED; exemplos em `src/lib/protecao/` e `src/lib/conversa/companhia.test.ts`. Compra com e-mail, feita 7 dias ou mais antes, mostra até quando dá para desistir sem custo, e avisa se é repetida ou foge da rotina. "Cancelaram meu voo", "atrasou 5 horas" ou o e-mail da companhia levam às saídas, ao pedido pronto e aos próximos voos à venda. Sem mudança no banco. Limites: só promete as 24 horas da ANAC (os 7 dias da compra pela internet seguem em discussão no STJ); não acompanha voo ao vivo; cada consulta de próximos voos gasta 1 ou 2 buscas da SerpApi e só procura voo direto entre os mesmos aeroportos; as páginas da Azul e da Latam só foram lidas em trechos de busca; a leitura dessas frases pela IA de verdade não foi medida.
 
 ## Em aberto
 
