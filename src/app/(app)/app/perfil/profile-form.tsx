@@ -2,7 +2,9 @@
 import { useActionState, useState, type ReactNode } from "react";
 import { AvisoSalvo } from "@/components/aviso-salvo";
 import { semApagar } from "@/components/sem-apagar";
-import { lista, button, campo, Marcar, rotulo, Abridor } from "@/components/ui";
+import { Icone, ICONE, Redondo } from "@/components/icones";
+import { Abridor, bloco, button, campo, Chave, rotulo } from "@/components/ui";
+import { BarraDoDia } from "@/components/barra-do-dia";
 import type { Profile } from "@/lib/profiles/repo";
 import { saveProfileAction, type ProfileFormState } from "./actions";
 
@@ -14,11 +16,27 @@ export interface CityOption {
 
 const ajuda = "text-apagado text-sm font-normal";
 
-/** Um grupo do formulário: título na letra de placa e os campos embaixo. */
-function Grupo({ id, titulo, children }: { id: string; titulo: string; children: ReactNode }) {
+/** Um grupo do formulário: um bloco com o ícone, o título na letra de placa e os campos. */
+function Grupo({
+  id,
+  titulo,
+  icone,
+  children,
+}: {
+  id: string;
+  titulo: string;
+  icone: string;
+  children: ReactNode;
+}) {
   return (
-    <fieldset aria-labelledby={id} className="flex flex-col gap-4">
-      <h2 id={id} className="font-placa text-texto-forte text-lg font-semibold">
+    <fieldset aria-labelledby={id} className={`${bloco} flex min-w-0 flex-col gap-4`}>
+      <h2
+        id={id}
+        className="font-placa text-texto-forte flex items-center gap-3 text-xl leading-tight font-bold"
+      >
+        <Redondo>
+          <Icone d={icone} className="text-ceu" />
+        </Redondo>
         {titulo}
       </h2>
       {children}
@@ -28,7 +46,8 @@ function Grupo({ id, titulo, children }: { id: string; titulo: string; children:
 
 /**
  * Perfil e preferências: você, onde mora, feriados e silêncio dos
- * avisos, com "Salvar" como único botão cheio. O fuso fica em "Mais opções".
+ * avisos, um bloco para cada, com "Salvar" como único botão cheio. O fuso fica em "Mais
+ * opções".
  */
 export function ProfileForm({
   profile,
@@ -46,8 +65,8 @@ export function ProfileForm({
     {},
   );
   return (
-    <form {...semApagar(action)} className="flex flex-col gap-8">
-      <Grupo id="voce" titulo="Você">
+    <form {...semApagar(action)} className="flex flex-col gap-4">
+      <Grupo id="voce" titulo="Você" icone={ICONE.perfil}>
         <label className={rotulo}>
           Nome
           <input className={campo} name="display_name" defaultValue={profile.display_name ?? ""} />
@@ -75,31 +94,7 @@ export function ProfileForm({
 
       <Feriados profile={profile} ufs={ufs} cities={cities} />
 
-      <Grupo id="silencio" titulo="Silêncio dos avisos">
-        <div className="grid grid-cols-2 gap-4">
-          <label className={rotulo}>
-            Começa às
-            <input
-              className={campo}
-              type="time"
-              name="quiet_hours_start"
-              defaultValue={profile.quiet_hours_start.slice(0, 5)}
-            />
-          </label>
-          <label className={rotulo}>
-            Termina às
-            <input
-              className={campo}
-              type="time"
-              name="quiet_hours_end"
-              defaultValue={profile.quiet_hours_end.slice(0, 5)}
-            />
-          </label>
-        </div>
-        <p className={ajuda}>
-          Nesse horário só chega o aviso de check-in de 24 horas antes; o resto espera a manhã.
-        </p>
-      </Grupo>
+      <Silencio inicio={profile.quiet_hours_start} fim={profile.quiet_hours_end} />
 
       <details className="group">
         <Abridor>Mais opções</Abridor>
@@ -112,10 +107,13 @@ export function ProfileForm({
         </label>
       </details>
 
-      <p className="text-apagado text-sm">
-        O texto, print ou PDF que você envia para ler com IA não fica guardado: vai só para a
-        extração, com a sua chave da Anthropic, e é descartado. Ficam só os dados da passagem.
-      </p>
+      <details className="group">
+        <Abridor>O que acontece com o que a IA lê</Abridor>
+        <p className="text-texto-medio pt-1 text-sm">
+          O texto, print ou PDF que você envia para ler com IA não fica guardado: vai só para a
+          extração, com a sua chave da Anthropic, e é descartado. Ficam só os dados da passagem.
+        </p>
+      </details>
       {state.error ? (
         <p role="alert" className="text-erro">
           {state.error}
@@ -125,11 +123,46 @@ export function ProfileForm({
       <button
         type="submit"
         disabled={pending}
-        className={`${button.primary} self-start disabled:opacity-60`}
+        className={`${button.primary} w-full disabled:opacity-60 sm:w-auto sm:min-w-40 sm:self-start`}
       >
         {pending ? "Salvando…" : "Salvar"}
       </button>
     </form>
+  );
+}
+
+/** As horas de silêncio, com o dia desenhado: a parte escura é quando os avisos esperam. */
+function Silencio({ inicio, fim }: { inicio: string; fim: string }) {
+  const [horas, setHoras] = useState({ inicio: inicio.slice(0, 5), fim: fim.slice(0, 5) });
+  return (
+    <Grupo id="silencio" titulo="Silêncio dos avisos" icone={ICONE.lua}>
+      <BarraDoDia inicio={horas.inicio} fim={horas.fim} />
+      <div className="grid grid-cols-2 gap-4">
+        <label className={rotulo}>
+          Começa às
+          <input
+            className={campo}
+            type="time"
+            name="quiet_hours_start"
+            value={horas.inicio}
+            onChange={(e) => setHoras((h) => ({ ...h, inicio: e.target.value }))}
+          />
+        </label>
+        <label className={rotulo}>
+          Termina às
+          <input
+            className={campo}
+            type="time"
+            name="quiet_hours_end"
+            value={horas.fim}
+            onChange={(e) => setHoras((h) => ({ ...h, fim: e.target.value }))}
+          />
+        </label>
+      </div>
+      <p className={ajuda}>
+        Nesse horário só chega o aviso de check-in de 24 horas antes; o resto espera a manhã.
+      </p>
+    </Grupo>
   );
 }
 
@@ -146,7 +179,7 @@ function Feriados({
   const [uf, setUf] = useState(profile.uf ?? "");
   const citiesOfUf = cities.filter((c) => c.uf === uf);
   return (
-    <Grupo id="feriados" titulo="Feriados no calendário">
+    <Grupo id="feriados" titulo="Feriados no calendário" icone={ICONE.feriado}>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className={rotulo}>
           Estado
@@ -180,19 +213,19 @@ function Feriados({
       <p className={ajuda}>
         Sua cidade não está na lista? Cadastre os feriados dela no Calendário.
       </p>
-      <div className={lista}>
-        <Marcar name="show_optional_holidays" defaultChecked={profile.show_optional_holidays}>
+      <div className="divide-linha border-linha flex flex-col divide-y border-t">
+        <Chave name="show_optional_holidays" defaultChecked={profile.show_optional_holidays}>
           Pontos facultativos (Carnaval, Corpus Christi)
-        </Marcar>
-        <Marcar name="show_christian_holidays" defaultChecked={profile.show_christian_holidays}>
+        </Chave>
+        <Chave name="show_christian_holidays" defaultChecked={profile.show_christian_holidays}>
           Datas cristãs móveis (Ramos, Páscoa, Ascensão, Pentecostes)
-        </Marcar>
-        <Marcar name="show_jewish_holidays" defaultChecked={profile.show_jewish_holidays}>
+        </Chave>
+        <Chave name="show_jewish_holidays" defaultChecked={profile.show_jewish_holidays}>
           Feriados judaicos (começam ao pôr do sol da véspera)
-        </Marcar>
-        <Marcar name="jewish_israel" defaultChecked={profile.jewish_israel}>
+        </Chave>
+        <Chave name="jewish_israel" defaultChecked={profile.jewish_israel}>
           Usar o calendário de Israel (um dia de festa em vez de dois)
-        </Marcar>
+        </Chave>
       </div>
     </Grupo>
   );
