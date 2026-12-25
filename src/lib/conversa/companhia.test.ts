@@ -220,6 +220,25 @@ describe("quanto atrasou, lido sem IA", () => {
     ["cheguei 5 horas antes e o voo atrasou", null],
     ["atrasou, chega às 23h30", null],
     ["caso atrase 5 horas", null],
+    // Terceira conferência: outro dia, soma e duração do voo.
+    ["o voo de hoje foi remarcado para dia 16 às 21h", null],
+    ["o voo do dia 14 foi remarcado para o dia 15 às 20h", null],
+    ["meu voo de quinta passou para sexta às 20h", null],
+    ["meu voo de hoje sai amanhã, às 20h", null],
+    ["meu voo de hoje ficou para amanhã, saída às 20h", null],
+    ["remarcado para depois de amanhã às 20h", null],
+    ["ficou para amanhã às 20h", 1500],
+    ["já atrasou 3 horas e agora mais 3 horas", null],
+    ["atrasou mais 3 horas", null],
+    ["meu voo de 1 hora atrasou", null],
+    ["meu voo de 50 minutos atrasou", null],
+    ["atrasou 2 horas, vai sair às 2330", null],
+    ["meu voo vai atrasar 5 horas", 300],
+    ["meu voo está com um atraso de 5 horas", 300],
+    ["atrasou 5hrs", 300],
+    ["o voo 4040 atrasou 5 horas", 300],
+    ["a Gol atrasou meu voo em 3 horas", 180],
+    ["meu voo de quinta atrasou 2 horas", 120],
     // Contas que não fecham, ou contadas a partir de agora: pergunta.
     ["sai daqui a 2 horas", null],
     ["atrasou 1 hora, vai sair às 23h", null],
@@ -260,16 +279,75 @@ describe("auditoria de 25/12: quem cancelou e se cancelou mesmo", () => {
     "nunca cancelaram meu voo",
     "meu voo não tinha sido cancelado",
     "o voo não está mais cancelado",
+    "meu voo pode ser cancelado",
+    "vai ser cancelado",
+    "disseram que o voo seria cancelado",
+    "quase cancelaram meu voo",
+    "cancelaram meu voo mas já voltou ao normal",
+    "cancelaram todos os voos menos o meu",
+    "meu voo foi cancelado ou só atrasou",
+    "ouvi dizer que cancelaram o voo",
+    "meu voo de ontem foi cancelado",
+    "o voo da minha irmã foi cancelado",
+    "cancelaram a meu pedido",
+    "o João cancelou minha passagem",
     "se o voo atrasar 5 horas",
     "meu voo não atrasou",
   ])("não aconteceu: %s", (frase) => {
     const acao = /atras/.test(frase) ? "voo_atrasou" : "cancelaram_voo";
     expect(decidir(frase, e(acao, "v1"), contexto()).tipo).toBe("pergunta");
   });
-  it("pergunta sobre o que já aconteceu continua valendo", () => {
+  it.each([
+    "Cancelaram meu voo, o que eu faço?",
+    "cancelaram meu voo e agora?",
+    "meu voo foi cancelado",
+    "A Azul cancelou meu voo de hoje",
+    "a Azul acabou de cancelar meu voo",
+    "Acabaram de cancelar meu voo!",
+    "Voo cancelado",
+    "não acredito que cancelaram meu voo",
+    "não me avisaram que o voo foi cancelado",
+    "não consigo embarcar porque cancelaram meu voo",
+    "Socorro, cancelaram meu voo das 19h para o Rio",
+  ])("aconteceu, sem perguntar: %s", (frase) => {
+    expect(decidir(frase, e("cancelaram_voo", "v1"), contexto())).toMatchObject(
+      ajudaDe("hoje", "cancelado"),
+    );
+  });
+  it.each([
+    "claro que não",
+    "foi não",
+    "foi só atraso",
+    "já voltou",
+    "isso não aconteceu",
+    "não foi a companhia",
+    "não sei",
+    "talvez",
+  ])("resposta curta que não confirma: %s", (frase) => {
+    for (const antes of ["Meu voo foi cancelado?", "Meu voo de hoje foi cancelado"])
+      expect(
+        JSON.stringify(decidir(frase, e("cancelaram_voo", "v1"), contexto(), antes)),
+      ).not.toContain("/ajuda");
+  });
+  it("“não” também desfaz o atraso perguntado", () => {
     expect(
-      decidir("Cancelaram meu voo, o que eu faço?", e("cancelaram_voo", "v1"), contexto()),
-    ).toMatchObject(ajudaDe("hoje", "cancelado"));
+      decidir("Não", e("voo_atrasou", "v1"), contexto(), "Meu voo atrasou 5 horas?"),
+    ).toMatchObject({ texto: "Certo: não mudei nada." });
+  });
+  it("a pessoa e a companhia na mesma frase: pergunta quem foi", () => {
+    expect(
+      decidir("Cancelei porque a Azul cancelou meu voo de hoje", e("cancelei", "v1"), contexto()),
+    ).toMatchObject({ tipo: "pergunta" });
+  });
+  it("o dia novo não escolhe o voo", () => {
+    const so = contexto([HOJE]);
+    expect(decidir("só sai amanhã às 7h", e("voo_atrasou", "v1"), so)).toMatchObject(
+      ajudaDe("hoje", "atrasado&minutos=720"),
+    );
+    const doisDias = contexto([HOJE, voo("amanha", "2027-01-15T20:00")]);
+    expect(
+      decidir("remarcaram para amanhã às 20h", e("voo_atrasou", "v2"), doisDias),
+    ).toMatchObject(ajudaDe("hoje", "atrasado&minutos=1500"));
   });
   it("resposta curta à pergunta do app vale; “não” encerra", () => {
     const antes = "Meu voo foi cancelado?";

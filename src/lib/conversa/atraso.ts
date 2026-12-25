@@ -24,10 +24,12 @@ function preparar(frase: string): string {
     simples(frase)
       // Datas e o número do voo não são horas.
       .replace(
-        /\bdia \d{1,2}\b(?:\/\d{1,2}(?:\/\d{2,4})?)?|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
-        "dia",
+        /\bdia \d{1,2}(?:\/\d{1,2}(?:\/\d{2,4})?| de [a-z]+)?\b|\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g,
+        "diax",
       )
-      .replace(/\b(?:voo )?(?:[a-z]{2}|g3)[ -]?\d{3,4}\b/g, "voo")
+      .replace(/\b(?:voo )?(?:ad|la|jj|g3)[ -]?\d{3,4}\b|\bvoo \d{3,4}\b/g, "voo")
+      .replace(/(\d) ?(?:hrs?|hs)\b/g, "$1 horas")
+      .replace(/\bum (?=atraso\b)/g, "")
       .replace(
         /\b(?:mais (?:do )?que|mais de|acima de|pass(?:ou|a) de)(?= \S+ (?:horas?|min))/g,
         "mais de",
@@ -58,17 +60,25 @@ interface Relogio {
 const TEMPO =
   /\b(\d{1,2})(?::(\d{2})h?|( ?h(\d{2})?\b)| horas?\b)(?:(?: e)? (\d{1,2})(?![\d:]| ?h)(?: ?min[a-z]*)?|( e meia))?(?: da (manha|tarde|noite|madrugada))?|\b(\d{1,3}) ?min[a-z]*/g;
 const ANTES_DE_DURACAO =
-  /\batras[a-z]*(?: (?:em|de|e|previsto|total|mais|menos|quase|uns|umas|por|ja|cerca))* $|\b(?:mais de|quase|umas|uns|cerca de) $/;
+  /\batras[a-z]*(?: (?:em|de|e|o|meu|nosso|voo|previsto|total|quase|uns|umas|por|ja|cerca|mais de))* $|\b(?:mais de|quase|umas|uns|cerca de) $/;
 const DEPOIS_DE_DURACAO = /^ (?:de atraso|atrasad|mais tarde|depois|a mais)/;
 const DE_DURACAO = /\batras[a-z]*\b(?!.*\b(?:voo|onibus) de $).* de $/;
 const ANTES_DE_RELOGIO =
   /\b(?:d?as|pras|para|pra|de|sai|sair|saindo|saida|saia|horario|partida|amanha) $/;
 
+const DIA_DA_SEMANA = "(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:[- ]feira)?";
+/** "Voo das 19h de quinta", "o do dia 14": o dia da saída, que não entra na conta. */
+const DIA_DO_VOO = new RegExp(
+  `(\\b(?:voo|onibus|passagem|viagem)(?: d(?:as|e) \\d{1,2}(?:h\\d{0,2}|:\\d{2}))?|^(?:e )?[ao]) d[eoa] (?:diax|hoje|amanha|${DIA_DA_SEMANA})\\b`,
+  "g",
+);
+const OUTRO_DIA = new RegExp(`\\b(?:diax|depois de amanha|${DIA_DA_SEMANA})\\b`);
+
 /** As palavras que não mudam a conta. Fora daqui ("até", "menos", "chega"), o app pergunta. */
 const CONHECIDAS = new Set(
   `a as o os um uma uns umas e de do da dos das no na em por pelo pela para pra pras com que
-  meu minha nosso nossa este esse voo aviao onibus passagem viagem ida volta dia hoje amanha
-  agora ja so oi puxa nossa infelizmente atraso atrasou atrasado atrasada atrasaram atrasando
+  meu minha nosso nossa este esse diax voo aviao onibus passagem viagem ida volta dia hoje amanha
+  agora ja so oi sim puxa nossa infelizmente atraso atrasou atrasado atrasada atrasaram atrasando atrasar
   sai sair saindo saida saia vai ir ser foi era esta ta estar estava ficou fica mudou mudaram
   passou passaram remarcado remarcaram remarcou adiado adiou adiaram novo nova horario partida
   hora horas previsto prevista estimado estimada total tempo mais quase cerca depois tarde vez
@@ -86,12 +96,21 @@ const soConhecidas = (resto: string) =>
 export const atrasoDito = (frase: string, saida: string): number | null =>
   lerAtraso(frase, saida) ?? null;
 
+export const falaSoDoVoo = (frase: string) => soConhecidas(preparar(frase).replace(TEMPO, " "));
+
 /** null é dúvida; undefined, a frase não fala de tempo (ou só da hora da saída). */
 export function lerAtraso(frase: string, saida: string): number | null | undefined {
-  const t = preparar(frase);
+  const t = preparar(frase).replace(DIA_DO_VOO, "$1");
   const resto = t.replace(TEMPO, " ");
-  if (resto === t && !/\d/.test(t)) return undefined;
   if (!soConhecidas(resto)) return null;
+  if (resto === t)
+    return /\b(?:para|pra|ficou|sai|sair) (?:o )?(?:diax|amanha|depois)\b/.test(t)
+      ? null
+      : undefined;
+  // "Remarcado para sexta às 20h": o dia novo não entra na conta, então ela não vale.
+  if (OUTRO_DIA.test(t)) return null;
+  // "Já atrasou 3 horas e agora mais 3": o app não sabe se soma.
+  if (/(?<!\ba )\bmais\b(?! de\b| tarde\b)/.test(t)) return null;
   const tempos: number[] = [];
   const relogios: Relogio[] = [];
   for (const m of t.matchAll(TEMPO)) {
@@ -100,17 +119,23 @@ export function lerAtraso(frase: string, saida: string): number | null | undefin
     const [, h, minDoisPontos, comH, minH, mais, meia, turno, soMinutos] = m;
     // "Mais de 4 horas" já passou do limite de 4 horas.
     const ajuste = /\bmais de $/.test(antes) ? 1 : /\bquase $/.test(antes) ? -1 : 0;
+    // "Meu voo de 1 hora": a duração do voo.
+    if (
+      /\b(?:voo|onibus) de $/.test(antes) &&
+      (soMinutos || (!comH && !minDoisPontos && Number(h) <= 12))
+    )
+      return null;
     if (soMinutos) {
       tempos.push(Number(soMinutos) + ajuste);
       continue;
     }
     const hora = Number(h);
     const minutos = minDoisPontos ?? minH ?? mais ?? (meia ? "30" : undefined);
-    if (hora > 23 || Number(minutos ?? 0) > 59) return null;
+    if ((hora > 23 && (comH || minDoisPontos)) || Number(minutos ?? 0) > 59) return null;
     const porExtenso = !comH && !minDoisPontos;
     const cedo = hora <= 12 && !turno;
     // "Sai em 2 horas" conta a partir de agora.
-    if (/(?<!\batras[a-z]*) em $/.test(antes)) return null;
+    if (/(?<!\batras[a-z]*(?: (?:o |meu |nosso )?voo)?) em $/.test(antes)) return null;
     // "O atraso passou para 3h", "sai 3 horas": tempo ou hora do relógio?
     if (cedo && /\batraso\b.*\b(?:para|pra) $/.test(antes)) return null;
     if (
@@ -150,6 +175,9 @@ export function lerAtraso(frase: string, saida: string): number | null | undefin
       amanha: /\bamanha(?: (?:as|a))? $/.test(antes) || /^ (?:de )?amanha\b/.test(depois),
     });
   }
+  // "Amanhã, às 20h": um amanhã que não entrou na conta deixa dúvida.
+  if ((t.match(/\bamanha\b/g) ?? []).length > relogios.filter((r) => r.amanha).length) return null;
+  if (tempos.length > 1) return null;
   return conferir(tempos, relogios, saida);
 }
 

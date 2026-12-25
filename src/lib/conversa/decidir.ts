@@ -140,11 +140,11 @@ export function decidir(
       return compra(tudo, dito, e, c);
     case "cancelei":
       // "Meu voo foi cancelado" não é "cancelei": na dúvida, pergunta quem foi.
-      return cancelouQuem(frase) === "companhia"
+      return ["companhia", "os dois"].includes(cancelouQuem(frase) ?? "")
         ? pergunta(QUEM_CANCELOU)
         : cancelamento(tudo, dito, e, c);
     case "cancelaram_voo":
-      if (cancelouQuem(frase) === "pessoa") return pergunta(QUEM_CANCELOU);
+      if (["pessoa", "os dois"].includes(cancelouQuem(frase) ?? "")) return pergunta(QUEM_CANCELOU);
       return companhiaMudou(frase, antes, dito, e, c);
     case "voo_atrasou":
       return companhiaMudou(frase, antes, dito, e, c);

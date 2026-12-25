@@ -14,7 +14,7 @@ import {
 } from "@/lib/protecao/direitos";
 import { isBus } from "@/lib/trips/airlines";
 import type { FlightRow } from "@/lib/trips/draft";
-import { lerAtraso } from "./atraso";
+import { falaSoDoVoo, lerAtraso } from "./atraso";
 import { nota, viagem, type Bloco } from "./blocos";
 import { partidaLocal, type Contexto } from "./contexto";
 import { disseAlgo, oQueDisse, simples, type Dito } from "./datas-da-frase";
@@ -22,8 +22,8 @@ import type { Decisao } from "./decidir";
 import { apontadas, combina } from "./qual-viagem";
 import type { Entendido } from "./schema";
 
-/** Quem cancelou, pelo que a frase diz; null quando ela não diz. */
-export function cancelouQuem(frase: string): "pessoa" | "companhia" | null {
+/** Quem cancelou, pelo que a frase diz; null quando ela não diz, "os dois" quando confunde. */
+export function cancelouQuem(frase: string): "pessoa" | "companhia" | "os dois" | null {
   const t = simples(frase);
   const negaPessoa = /\bnao (?:fui eu(?: (?:que|quem) cancel[a-z]+)?|cancelei)\b/g;
   const daPessoa =
@@ -32,36 +32,53 @@ export function cancelouQuem(frase: string): "pessoa" | "companhia" | null {
   const pessoa = semNegacao.search(daPessoa) >= 0;
   const companhia =
     semNegacao !== t || /\b(?:cancelaram|cancelou|cancelad[oa]s?)\b/.test(t.replace(daPessoa, ""));
-  return pessoa === companhia ? null : pessoa ? "pessoa" : "companhia";
+  if (pessoa && companhia) return "os dois";
+  return pessoa ? "pessoa" : companhia ? "companhia" : null;
 }
 
 /** "Se atrasar", "não atrasou": a frase fala do que não aconteceu. */
 const naoAtrasou = (frase: string) =>
   /\b(?:se|caso|talvez|sera|nunca|nem|nao)\b[^.,?!]{0,40}\batras/.test(simples(frase));
 
-/** A frase conta, sem dúvida, que o voo foi cancelado: nem pergunta, nem hipótese, nem "não". */
+/** O que se diz em volta de "cancelaram meu voo" sem mudar o que aconteceu. */
+const EM_VOLTA = [
+  /\bnao (?:acredito|creio|entendo|e possivel)(?: que)?\b/g,
+  /\bnao (?:me |nos )?(?:avisaram|avisou|disseram)(?: que)?\b/g,
+  /\bnao (?:consigo|consegui) (?:embarcar|viajar|voltar)(?: porque)?\b/g,
+  /\bnao (?:fui eu(?: (?:que|quem) cancel[a-z]+)?|cancelei)\b/g,
+  /\b(?:e agora|(?:e )?(?:o )?que (?:eu )?(?:faco|posso fazer)|como (?:eu )?faco|(?:e )?quais (?:sao )?(?:os )?meus direitos)\b[ ?!.]*/g,
+  /\b(?:me ajud[ae]|socorro|por favor)\b/g,
+];
+/** Conhecidas no atraso, mas aqui mudam o sentido: "vai ser", "quase", "foi só atraso". */
+const MUDA_O_SENTIDO = /\b(?:vai|ser|quase|mais|previst[ao]|estimad[ao]|atras[a-z]*)\b/;
+const soFalaDoVoo = (t: string) => !MUDA_O_SENTIDO.test(simples(t)) && falaSoDoVoo(t);
+const CONFIRMA =
+  /^(?:sim|foi|foram|ja|isso|claro|aham|cancelaram)(?:[ ,]+(?:sim|foi|ja|isso|mesmo|eles|cancelaram|cancelou|cancelado|a companhia|a azul|a gol|a latam))*[ .!]*$/;
+const NEGA = /^(?:ainda |claro que |foi )?nao(?: foi| cancelaram| atrasou| obrigad[oa])?[ .!]*$/;
+
+/**
+ * A frase conta, sem dúvida, que o voo foi cancelado. Pergunta, hipótese ou qualquer palavra
+ * que o app não conhece ("quase", "pode ser", "da minha irmã") não conta: ele pergunta.
+ */
 function contaQueCancelou(frase: string): boolean {
-  const t = simples(frase)
-    .replace(/\bnao (?:acredito|creio|entendo|e possivel)\b/g, "")
-    .replace(/\bnao (?:fui eu(?: (?:que|quem) cancel[a-z]+)?|cancelei)\b/g, "");
-  if (/\b(?:se|caso|talvez|sera|nunca|nem|nao|quando|acho)\b[^.,?!]{0,40}\bcancel/.test(t))
-    return false;
-  // "Meu voo foi cancelado?" pergunta; "Cancelaram meu voo, o que eu faço?" conta.
-  const soPergunta =
-    /\bcancel(?![^.,!?]*\b(?:o que|e agora|como|quais?|posso|tenho|devo)\b)[^.,!?]*\?/.test(t);
+  const t = EM_VOLTA.reduce(
+    (s, r) => s.replace(r, " "),
+    simples(frase).replace(/\bacab(?:aram|ou) de cancelar\b/g, "cancelaram"),
+  );
+  const cancelou =
+    /\b(?:cancelaram|cancelou|cancelad[oa]s?)\b|^[ ,]*(?:foi (?:a|o) (?:companhia|azul|gol|latam)|foram eles)\b/;
   return (
-    !soPergunta &&
-    /\b(?:cancelaram|cancelou|cancelad[oa]s?|foi (?:a|o) [a-z]+|foram eles)\b/.test(t)
+    cancelou.test(t) &&
+    !t.includes("?") &&
+    soFalaDoVoo(t.replace(/\b(?:cancelaram|cancelou|cancelad[oa]s?|foram)\b/g, " "))
   );
 }
 
 /** Já cancelaram? A resposta curta ("sim", "a do dia 21") se apoia no que foi dito antes. */
-function cancelaramMesmo(frase: string, antes: string): "sim" | "nao" | "duvida" {
+function cancelaramMesmo(frase: string, antes: string): "sim" | "duvida" {
   if (contaQueCancelou(frase)) return "sim";
-  const t = simples(frase);
-  if (/\bcancel/.test(t) || !antes) return "duvida";
-  if (/^(?:ainda )?nao\b/.test(t)) return "nao";
-  return /^(?:sim|foi|foram|ja|isso|claro|aham)\b/.test(t) || contaQueCancelou(antes)
+  if (!antes) return "duvida";
+  return CONFIRMA.test(simples(frase)) || (soFalaDoVoo(frase) && contaQueCancelou(antes))
     ? "sim"
     : "duvida";
 }
@@ -88,6 +105,12 @@ const horaDaSaida = (frase: string, hoje: string) => {
   return m ? oQueDisse(`às ${m[1]}`, "", hoje).horas : [];
 };
 
+const semODiaNovo = (frase: string) =>
+  simples(frase).replace(
+    /\b(?:para|pra|saida|sai|sair|ficou)[ ,]+(?:o )?(?:(?:depois de )?amanha|dia \d|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b.*$/,
+    "",
+  );
+
 const pergunta = (texto: string): Decisao => ({ tipo: "pergunta", texto });
 
 export function companhiaMudou(
@@ -97,14 +120,20 @@ export function companhiaMudou(
   e: Entendido,
   c: Contexto,
 ): Decisao {
-  const tudo = `${antes} ${frase}`;
   const atraso = e.acao === "voo_atrasou";
-  const cancelaram = atraso ? "sim" : cancelaramMesmo(frase, antes);
-  if (cancelaram === "nao") return { tipo: "resposta", texto: "Certo: não mudei nada." };
-  if (cancelaram === "duvida" || (atraso && naoAtrasou(frase)))
+  if (antes && NEGA.test(simples(frase)))
+    return { tipo: "resposta", texto: "Certo: não mudei nada." };
+  if ((!atraso && cancelaramMesmo(frase, antes) === "duvida") || (atraso && naoAtrasou(frase)))
     return pergunta("A companhia já cancelou ou atrasou o voo? Se já, me diga o que aconteceu.");
   // "Atrasou 5 horas", "para 23h30": a hora dita não é a da saída.
-  const sobreOVoo = atraso ? { ...dito, horas: horaDaSaida(tudo, c.hoje) } : dito;
+  // Nem o dia novo: "só sai amanhã às 7h" fala do voo de hoje.
+  const tudo = atraso ? `${semODiaNovo(antes)} ${semODiaNovo(frase)}` : `${antes} ${frase}`;
+  const sobreOVoo = atraso
+    ? {
+        ...oQueDisse(semODiaNovo(frase), semODiaNovo(antes), c.hoje),
+        horas: horaDaSaida(tudo, c.hoje),
+      }
+    : dito;
   const voo = qualVoo(tudo, sobreOVoo, e, c);
   if (!voo)
     return {
@@ -133,7 +162,7 @@ export function companhiaMudou(
   const minutos = agora === undefined ? lerAtraso(antes, saida) : agora;
   if (minutos === null || minutos === undefined)
     return pergunta(
-      "Quanto atrasou? Diga o tempo, como “5 horas”, ou a nova hora, como “sai às 23h30”.",
+      "Quanto atrasou? Diga o tempo, como “5 horas”, ou a nova hora, como “sai às 23h30” ou “sai amanhã às 7h”.",
     );
   // Na véspera à noite, só o atraso de mais de 4 horas é tratado como o do dia.
   if (jaEODia(voo, c.now) || (minutos > 240 && noDiaDoVoo(voo, c.now)))
