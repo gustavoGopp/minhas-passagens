@@ -103,134 +103,126 @@ interface Spec {
   note?: string;
 }
 
-/**
- * Datas judaicas que caem no ano civil informado. Cada evento começa ao pôr do
- * sol da véspera de `date` (startsAtSunset = true) e termina ao anoitecer de `endDate`.
- */
-export function jewishHolidays(gregorianYear: number, options: JewishOptions = {}): HolidayEvent[] {
-  const diaspora = !options.israel;
-  const specs: Spec[] = [];
-  // O ano civil cruza dois anos hebraicos: a primavera é do ano H-1 e o outono do ano H.
-  for (const hy of [gregorianYear + 3759, gregorianYear + 3760, gregorianYear + 3761]) {
-    const yomTovDays = diaspora ? 2 : 1;
-    specs.push(
-      {
-        key: "rosh-hashana",
-        name: "Rosh Hashaná",
-        hyear: hy,
-        month: TISHREI,
-        day: 1,
-        length: 2,
-        kind: "holiday",
-      },
-      {
-        key: "yom-kipur",
-        name: "Yom Kipur",
-        hyear: hy,
-        month: TISHREI,
-        day: 10,
-        length: 1,
-        kind: "holiday",
-        fast: true,
-      },
-      {
-        key: "sucot",
-        name: "Sucot",
-        hyear: hy,
-        month: TISHREI,
-        day: 15,
-        length: yomTovDays,
-        kind: "holiday",
-      },
-      {
-        key: "sucot-chol-hamoed",
-        name: "Sucot (Chol HaMoed)",
-        hyear: hy,
-        month: TISHREI,
-        day: 15 + yomTovDays,
-        length: 21 - (15 + yomTovDays) + 1,
-        kind: "observance",
-      },
-      {
-        key: "shemini-atzeret",
-        name: diaspora ? "Shemini Atzeret" : "Shemini Atzeret / Simchat Torá",
-        hyear: hy,
-        month: TISHREI,
-        day: 22,
-        length: 1,
-        kind: "holiday",
-      },
-      ...(diaspora
-        ? [
-            {
-              key: "simchat-tora",
-              name: "Simchat Torá",
-              hyear: hy,
-              month: TISHREI,
-              day: 23,
-              length: 1,
-              kind: "holiday" as const,
-            },
-          ]
-        : []),
-      {
-        key: "chanuca",
-        name: "Chanucá",
-        hyear: hy,
-        month: KISLEV,
-        day: 25,
-        length: 8,
-        kind: "observance",
-      },
-      {
-        key: "purim",
-        name: "Purim",
-        hyear: hy,
-        month: isHebrewLeapYear(hy) ? ADAR_II : ADAR,
-        day: 14,
-        length: 1,
-        kind: "observance",
-      },
-      {
-        key: "pessach",
-        name: "Pessach",
-        hyear: hy,
-        month: NISAN,
-        day: 15,
-        length: yomTovDays,
-        kind: "holiday",
-      },
-      {
-        key: "pessach-chol-hamoed",
-        name: "Pessach (Chol HaMoed)",
-        hyear: hy,
-        month: NISAN,
-        day: 15 + yomTovDays,
-        length: 20 - (15 + yomTovDays) + 1,
-        kind: "observance",
-      },
-      {
-        key: "pessach-final",
-        name: "Pessach (últimos dias)",
-        hyear: hy,
-        month: NISAN,
-        day: 21,
-        length: yomTovDays,
-        kind: "holiday",
-      },
-      {
-        key: "shavuot",
-        name: "Shavuot",
-        hyear: hy,
-        month: SIVAN,
-        day: 6,
-        length: yomTovDays,
-        kind: "holiday",
-      },
-    );
-    // Tishá BeAv: se 9 de Av cair no Shabat, o jejum passa para domingo.
-    const nineAv = hebrewToIso(hy, AV, 9);
-    specs.push({
+/** As datas judaicas de um ano hebraico. */
+function datasDoAnoHebraico(hy: number, diaspora: boolean): Spec[] {
+  const yomTovDays = diaspora ? 2 : 1;
+  const nineAv = hebrewToIso(hy, AV, 9);
+  return [
+    {
+      key: "rosh-hashana",
+      name: "Rosh Hashaná",
+      hyear: hy,
+      month: TISHREI,
+      day: 1,
+      length: 2,
+      kind: "holiday",
+    },
+    {
+      key: "yom-kipur",
+      name: "Yom Kipur",
+      hyear: hy,
+      month: TISHREI,
+      day: 10,
+      length: 1,
+      kind: "holiday",
+      fast: true,
+    },
+    {
+      key: "sucot",
+      name: "Sucot",
+      hyear: hy,
+      month: TISHREI,
+      day: 15,
+      length: yomTovDays,
+      kind: "holiday",
+    },
+    {
+      key: "sucot-chol-hamoed",
+      name: "Sucot (Chol HaMoed)",
+      hyear: hy,
+      month: TISHREI,
+      day: 15 + yomTovDays,
+      length: 21 - (15 + yomTovDays) + 1,
+      kind: "observance",
+    },
+    {
+      key: "shemini-atzeret",
+      name: diaspora ? "Shemini Atzeret" : "Shemini Atzeret / Simchat Torá",
+      hyear: hy,
+      month: TISHREI,
+      day: 22,
+      length: 1,
+      kind: "holiday",
+    },
+    ...(diaspora
+      ? [
+          {
+            key: "simchat-tora",
+            name: "Simchat Torá",
+            hyear: hy,
+            month: TISHREI,
+            day: 23,
+            length: 1,
+            kind: "holiday" as const,
+          },
+        ]
+      : []),
+    {
+      key: "chanuca",
+      name: "Chanucá",
+      hyear: hy,
+      month: KISLEV,
+      day: 25,
+      length: 8,
+      kind: "observance",
+    },
+    {
+      key: "purim",
+      name: "Purim",
+      hyear: hy,
+      month: isHebrewLeapYear(hy) ? ADAR_II : ADAR,
+      day: 14,
+      length: 1,
+      kind: "observance",
+    },
+    {
+      key: "pessach",
+      name: "Pessach",
+      hyear: hy,
+      month: NISAN,
+      day: 15,
+      length: yomTovDays,
+      kind: "holiday",
+    },
+    {
+      key: "pessach-chol-hamoed",
+      name: "Pessach (Chol HaMoed)",
+      hyear: hy,
+      month: NISAN,
+      day: 15 + yomTovDays,
+      length: 20 - (15 + yomTovDays) + 1,
+      kind: "observance",
+    },
+    {
+      key: "pessach-final",
+      name: "Pessach (últimos dias)",
+      hyear: hy,
+      month: NISAN,
+      day: 21,
+      length: yomTovDays,
+      kind: "holiday",
+    },
+    {
+      key: "shavuot",
+      name: "Shavuot",
+      hyear: hy,
+      month: SIVAN,
+      day: 6,
+      length: yomTovDays,
+      kind: "holiday",
+    },
+    // Se 9 de Av cair no Shabat, o jejum passa para domingo.
+    {
       key: "tisha-beav",
       name: "Tishá BeAv",
       hyear: hy,
@@ -240,8 +232,18 @@ export function jewishHolidays(gregorianYear: number, options: JewishOptions = {
       kind: "observance",
       fast: true,
       ...(weekday(nineAv) === 6 ? { note: "Adiado do Shabat para domingo" } : {}),
-    });
-  }
+    },
+  ];
+}
+
+/**
+ * Datas judaicas que caem no ano civil informado. Cada evento começa ao pôr do
+ * sol da véspera de `date` (startsAtSunset = true) e termina ao anoitecer de `endDate`.
+ */
+export function jewishHolidays(gregorianYear: number, options: JewishOptions = {}): HolidayEvent[] {
+  const diaspora = !options.israel;
+  // O ano civil cruza dois anos hebraicos: a primavera é do ano H-1 e o outono do ano H.
+  const specs = [3759, 3760, 3761].flatMap((d) => datasDoAnoHebraico(gregorianYear + d, diaspora));
 
   const out: HolidayEvent[] = [];
   const seen = new Set<string>();
