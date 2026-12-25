@@ -13,10 +13,15 @@ export default {
     "src/lib/holidays/hebrew.ts",
     "src/lib/holidays/index.ts",
     "src/lib/holidays/dates.ts",
+    "src/lib/trips/rules.ts",
+    "src/lib/trips/reports.ts",
+    "src/lib/trips/checkin.ts",
+    "src/lib/mail/dedupe.ts",
+    "src/lib/mail/prefilter.ts",
   ],
   coverageAnalysis: "perTest",
-  // Nota medida no piloto: 72,6%. Abaixo de 70%, a rodada semanal falha e avisa.
-  thresholds: { high: 85, low: 70, break: 70 },
+  // Nota medida em 25/12/2026: 90%. Abaixo de 85%, a rodada semanal falha e avisa.
+  thresholds: { high: 90, low: 85, break: 85 },
   reporters: ["clear-text", "progress", "json"],
   jsonReporter: { fileName: ".stryker-tmp/relatorio.json" },
   tempDirName: ".stryker-tmp",

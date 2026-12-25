@@ -75,6 +75,39 @@ describe("calendário hebraico", () => {
     expect(first(2026, "simchat-tora", true)).toBeUndefined();
   });
 
+  // Datas do calendário judaico de 5787 e 5788, conferidas por fora do código.
+  it("2027 inteiro: nome, começo, fim e tipo de cada data, em ordem", () => {
+    const linhas = (israel: boolean) =>
+      jewishHolidays(2027, { israel }).map((e) =>
+        [e.date, e.endDate, e.kind === "holiday" ? "feriado" : "data", e.name].join(" "),
+      );
+    expect(linhas(false)).toEqual([
+      "2027-03-23 2027-03-23 data Purim",
+      "2027-04-22 2027-04-23 feriado Pessach",
+      "2027-04-24 2027-04-27 data Pessach (Chol HaMoed)",
+      "2027-04-28 2027-04-29 feriado Pessach (últimos dias)",
+      "2027-06-11 2027-06-12 feriado Shavuot",
+      "2027-08-12 2027-08-12 data Tishá BeAv",
+      "2027-10-02 2027-10-03 feriado Rosh Hashaná",
+      "2027-10-11 2027-10-11 feriado Yom Kipur",
+      "2027-10-16 2027-10-17 feriado Sucot",
+      "2027-10-18 2027-10-22 data Sucot (Chol HaMoed)",
+      "2027-10-23 2027-10-23 feriado Shemini Atzeret",
+      "2027-10-24 2027-10-24 feriado Simchat Torá",
+      "2027-12-25 2028-01-01 data Chanucá",
+    ]);
+    // Em Israel, um dia de festa em vez de dois; Rosh Hashaná continua com dois.
+    expect(linhas(true).filter((l) => !linhas(false).includes(l))).toEqual([
+      "2027-04-22 2027-04-22 feriado Pessach",
+      "2027-04-23 2027-04-27 data Pessach (Chol HaMoed)",
+      "2027-04-28 2027-04-28 feriado Pessach (últimos dias)",
+      "2027-06-11 2027-06-11 feriado Shavuot",
+      "2027-10-16 2027-10-16 feriado Sucot",
+      "2027-10-17 2027-10-22 data Sucot (Chol HaMoed)",
+      "2027-10-23 2027-10-23 feriado Shemini Atzeret / Simchat Torá",
+    ]);
+  });
+
   it("inclui Chanucá que começou em dezembro do ano anterior", () => {
     const ch = jewishHolidays(2025).filter((e) => e.key === "jewish:chanuca");
     expect(ch.map((e) => e.date)).toEqual(["2024-12-26", "2025-12-15"]);
