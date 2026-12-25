@@ -4,7 +4,13 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { carregarContexto } from "@/lib/conversa/carregar";
 import type { Bloco } from "@/lib/conversa/blocos";
-import { antesQueVale, decidir, mesmoAssunto, type Decisao, type Link } from "@/lib/conversa/decidir";
+import {
+  antesQueVale,
+  decidir,
+  mesmoAssunto,
+  type Decisao,
+  type Link,
+} from "@/lib/conversa/decidir";
 import { entender, type Falado } from "@/lib/conversa/entender";
 import { MAX_FRASE } from "@/lib/conversa/schema";
 import { MENSAGEM_DO_TETO, registrarChamadas, reservarLeitura } from "@/lib/extract/consumo";

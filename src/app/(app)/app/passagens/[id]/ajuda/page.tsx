@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Esperando, SectionTitle, Voltar, acaoDeLinha } from "@/components/ui";
+import { LinhaDeViagem } from "@/components/linha-de-viagem";
+import { Esperando, SectionTitle, Voltar, acaoDeLinha, bloco, lista } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { TELA_DE_IMPORTAR } from "@/lib/mail/mudancas";
 import { ajudaDoVoo } from "@/lib/protecao/direitos";
@@ -48,20 +49,23 @@ async function Conteudo({ params, searchParams }: Props) {
       <Voltar solto href={`/app/passagens/${id}`}>
         Passagem
       </Voltar>
-      <h1 className="text-2xl font-semibold tracking-tight">{ajuda.titulo}</h1>
+      <h1 className="font-placa text-3xl font-bold">{ajuda.titulo}</h1>
+      <div className={lista}>
+        <LinhaDeViagem f={voo} companhia />
+      </div>
 
-      <section
-        aria-labelledby="escolhas"
-        className="border-linha bg-superficie flex flex-col gap-4 rounded-lg border p-4 sm:p-5"
-      >
+      <section aria-labelledby="escolhas" className="flex flex-col gap-2">
         <SectionTitle id="escolhas">
           {ajuda.saidas.length ? "Você pode escolher" : "O que fazer"}
         </SectionTitle>
         {ajuda.saidas.length ? (
-          <ol className="divide-linha flex flex-col divide-y">
+          <ol className={lista}>
             {ajuda.saidas.map((s, i) => (
-              <li key={s} className="flex items-baseline gap-3 py-3 first:pt-0 last:pb-0">
-                <span aria-hidden className="font-placa text-2xl font-semibold">
+              <li key={s} className="flex items-center gap-4 py-3">
+                <span
+                  aria-hidden
+                  className="bg-ceu-fundo text-ceu font-placa flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg font-bold"
+                >
                   {i + 1}
                 </span>
                 <span className="text-lg">{s}</span>
@@ -70,22 +74,24 @@ async function Conteudo({ params, searchParams }: Props) {
           </ol>
         ) : null}
         {ajuda.notas.map((n) => (
-          <p key={n} className={ajuda.saidas.length ? "text-apagado" : ""}>
+          <p key={n} className={ajuda.saidas.length ? "text-apagado" : bloco}>
             {n}
           </p>
         ))}
       </section>
 
       {ajuda.pedido ? (
-        <section aria-labelledby="titulo-do-pedido" className="flex flex-col gap-3">
+        <section aria-labelledby="titulo-do-pedido" className="flex flex-col gap-2">
           <SectionTitle id="titulo-do-pedido">Pedido pronto</SectionTitle>
-          <p className="text-apagado">Mande à companhia ou mostre no balcão.</p>
-          <CopiarPedido pedido={ajuda.pedido} />
+          <div className={`${bloco} flex flex-col gap-4`}>
+            <CopiarPedido pedido={ajuda.pedido} />
+            <p className="text-apagado">Mande à companhia ou mostre no balcão.</p>
+          </div>
         </section>
       ) : null}
 
       {ajuda.saidas.length ? (
-        <section aria-labelledby="proximos" className="flex flex-col gap-3">
+        <section aria-labelledby="proximos" className="flex flex-col gap-2">
           <SectionTitle id="proximos">
             Próximos voos, {voo.origin} → {voo.destination}
           </SectionTitle>
@@ -96,7 +102,7 @@ async function Conteudo({ params, searchParams }: Props) {
       {ajuda.espera.length ? (
         <section aria-labelledby="espera" className="flex flex-col gap-2">
           <SectionTitle id="espera">Enquanto espera, a companhia deve</SectionTitle>
-          <ul className="divide-linha border-linha flex flex-col divide-y border-y">
+          <ul className={lista}>
             {ajuda.espera.map((e) => (
               <li key={e} className="py-3">
                 {e}

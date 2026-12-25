@@ -18,7 +18,7 @@ export function CopiarPedido({ pedido }: { pedido: string }) {
   }
   return (
     <>
-      <p id="pedido" className="border-linha-forte border-l-2 pl-3 whitespace-pre-line">
+      <p id="pedido" className="text-lg">
         {pedido}
       </p>
       <button type="button" onClick={copiar} className={`${button.primary} self-start`}>

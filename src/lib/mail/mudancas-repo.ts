@@ -149,11 +149,13 @@ async function importouAgora(client: SupabaseClient, userId: string, now: string
 export async function comprasNoPrazo(
   client: SupabaseClient,
   userId: string,
-  viagens: Viagens,
   now: string,
 ): Promise<Compra[]> {
   if (!(await importouAgora(client, userId, now))) return [];
-  const candidates = await pendentes(client, userId);
+  const [candidates, viagens] = await Promise.all([
+    pendentes(client, userId),
+    listTrips(userId, client),
+  ]);
   const { compras } = await decidir(client, userId, candidates, viagens, now);
   return compras;
 }

@@ -6,7 +6,7 @@
  */
 import { airportTimeZone, findAirport, nomeCurto } from "@/lib/airports";
 import { ddmm } from "@/lib/semanas/textos";
-import { airlineName, isBus } from "@/lib/trips/airlines";
+import { isBus } from "@/lib/trips/airlines";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { utcToLocal } from "@/lib/trips/time";
 import { horaCurta } from "./desistencia";
@@ -127,7 +127,7 @@ export function ajudaDoVoo(input: {
   const reserva = passagem.locator?.trim() ? ` Reserva ${passagem.locator.trim()}.` : "";
   const agencia =
     passagem.channel === "airline" ? [] : [`O dinheiro de volta você pede a ${vendeu}.`];
-  const titulo = `${fato[caso.tipo]}: ${airlineName(voo.airline)}, ${quando(voo.departs_at)}`;
+  const titulo = fato[caso.tipo];
 
   if (caso.tipo === "atrasado" && caso.minutos <= ATRASO_GRANDE_MIN)
     return {
