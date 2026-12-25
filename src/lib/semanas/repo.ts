@@ -8,13 +8,19 @@ import { addDays } from "@/lib/holidays/dates";
 import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import { placarDoDomingo } from "@/lib/mentira/repo";
 import type { NotifyEvent } from "@/lib/notify/events";
-import { lerRegraGravada } from "@/lib/prices/linha";
+import { lerLinhaDoMonitor, MONITOR_COLS } from "@/lib/prices/linha";
 import {
   COLUNAS_DOS_FERIADOS,
   holidayPreferences,
   type PerfilDosFeriados,
 } from "@/lib/profiles/repo";
 import type { Trajeto } from "@/lib/prices/resolvidas";
+import {
+  comprasDaSemana,
+  DIAS_A_FRENTE,
+  type ComprasDaSemana,
+  type MonitorComTeto,
+} from "./compras";
 import { datasSemViagem } from "./sem-aviso";
 import { lerMarcas } from "./sem-viagem-repo";
 import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
@@ -61,7 +67,8 @@ const vooSchema = z.object({
 
 /**
  * O menor preço de cada data, na última vez em que cada monitor a viu (até 3 dias atrás).
- * Funciona com o cliente da pessoa ou com o do servidor (agendador).
+ * Funciona com o cliente da pessoa ou com o do servidor (agendador). `soDireto`: sem os
+ * voos com conexão.
  */
 export async function precosVistos(
   client: SupabaseClient,
@@ -69,12 +76,13 @@ export async function precosVistos(
   rotina: Rotina | null,
   now: string,
   ate: string,
+  { soDireto = false }: { soDireto?: boolean } = {},
 ): Promise<PrecoVisto[]> {
   const monitores = new Map(
     [rotina?.ida, rotina?.volta].flatMap((s) => s?.monitores.map((m) => [m.id, m] as const) ?? []),
   );
   if (!monitores.size) return [];
-  const { data, error } = await client
+  let busca = client
     .from("price_observations")
     .select(
       "monitor_id, flight_date, departs_local, airline, flight_number, transfers, price_cents, observed_at",
@@ -83,7 +91,9 @@ export async function precosVistos(
     .in("monitor_id", [...monitores.keys()])
     .gte("observed_at", new Date(Date.parse(now) - 3 * DIA_MS).toISOString())
     .gte("flight_date", addDays(now.slice(0, 10), -1))
-    .lte("flight_date", ate)
+    .lte("flight_date", ate);
+  if (soDireto) busca = busca.eq("transfers", 0);
+  const { data, error } = await busca
     .order("observed_at", { ascending: false })
     .order("price_cents")
     .limit(LIMITE);
@@ -101,6 +111,7 @@ export async function precosVistos(
       time,
       cents: o.price_cents,
       vistoEm: o.observed_at,
+      airline: o.airline,
       // Com conexão, um número de voo só não diz a viagem inteira.
       comprar:
         rota && o.transfers === 0
@@ -145,6 +156,40 @@ export async function semanasDaPessoa(
   return proximasSemanas({ ...p, rotina, precos, marcas });
 }
 
+/** As compras da semana, para a tela e a linha do Início; null se não há rotina. */
+export async function comprasDaPessoa(
+  client: SupabaseClient,
+  p: {
+    userId: string;
+    monitores: MonitorComTeto[];
+    bookings: BookingRow[];
+    flights: FlightRow[];
+    holidays: HolidayEvent[];
+    homeCity: string | null;
+    timeZone: string;
+    now: string;
+  },
+): Promise<ComprasDaSemana | null> {
+  const rotina = rotinaDe(p.monitores, p.homeCity);
+  if (!rotina) return null;
+  const [precos, marcas] = await Promise.all([
+    precosDasCompras(client, p.userId, rotina, p.now),
+    lerMarcas(client, p.userId),
+  ]);
+  return comprasDaSemana({ ...p, rotina, precos, marcas });
+}
+
+/** Os preços que valem para as sugestões: voo direto, até o último dia olhado. */
+const precosDasCompras = (
+  client: SupabaseClient,
+  userId: string,
+  rotina: Rotina | null,
+  now: string,
+) =>
+  precosVistos(client, userId, rotina, now, addDays(now.slice(0, 10), DIAS_A_FRENTE), {
+    soDireto: true,
+  });
+
 /**
  * Os dias em que a pessoa disse "Não viajo" nesta rota, para a checagem de preço.
  * `voos`: os trechos dela em passagens ativas.
@@ -167,21 +212,22 @@ export async function diasSemAviso(
 }
 
 /** Monitores ligados, com a regra conferida; o que está fora do formato fica de fora. */
-export async function monitoresDaRotina(admin: SupabaseClient, userId: string) {
+export async function monitoresDaRotina(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<MonitorComTeto[]> {
   const { data, error } = await admin
     .from("price_monitors")
-    .select("id, active, origin, destination, rule")
+    .select(MONITOR_COLS)
     .eq("user_id", userId)
     .eq("active", true)
     .eq("kind", "weekly")
     .order("created_at");
   if (error) throw new Error(`Falha ao ler os monitores: ${error.message}`);
-  const lidos: MonitorDaRotina[] = [];
+  const lidos: MonitorComTeto[] = [];
   for (const m of data ?? []) {
     try {
-      const [origin, destination] = [String(m.origin).trim(), String(m.destination).trim()];
-      const rule = lerRegraGravada(m.rule, String(m.id));
-      lidos.push({ id: String(m.id), active: true, origin, destination, rule });
+      lidos.push(lerLinhaDoMonitor(m));
     } catch (e) {
       await registrarFalha("agendador:regra-do-monitor", e);
     }
@@ -240,7 +286,8 @@ async function resumoDe(
     rotina,
     bookings: flights.map((f) => f.bookings),
     flights,
-    precos: await precosVistos(admin, p.id, rotina, now, addDays(dia, 42)),
+    monitores,
+    precos: await precosDasCompras(admin, p.id, rotina, now),
     holidays: holidaysAround(
       dia,
       holidayPreferences(p, lugaresDaRotina(monitores)),

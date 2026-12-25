@@ -2,21 +2,30 @@ import { describe, expect, it } from "vitest";
 import { PONTE_AEREA } from "@/lib/prices/rule";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { diaDoResumo, resumoDeDomingo } from "./resumo";
+import type { SemViagem } from "./sem-viagem";
 import { rotinaDe, type PrecoVisto } from "./semanas";
 import { datasOu, precoEmPalavras } from "./textos";
 
 // Tabela 3 da segunda entrega (resumo de domingo). Cada "linha N" é uma linha dela:
 // https://claude.ai/artifact/8JpEQ9XFrDbfo8ito1tdGT
+// Em 25/12/2026 o dono trocou a lista "Falta comprar" pelas compras da semana (exemplo 13 de
+// https://claude.ai/artifact/SAzhE7us6ZTnzuAVHD7AuA).
 const SP = "America/Sao_Paulo";
 // Domingo, 10/01/2027, 9h em Brasília.
 const DOMINGO_9H = "2027-01-10T12:00:00Z";
-const ROTINA = rotinaDe(
-  [
-    { id: "ida", active: true, ...PONTE_AEREA.rioSp },
-    { id: "volta", active: true, ...PONTE_AEREA.spRio },
-  ],
-  "Rio de Janeiro",
-);
+const DO_MONITOR = {
+  active: true,
+  target_cents: 25000,
+  margin_cents: null,
+  margin_pct: null,
+  last_checked_at: DOMINGO_9H,
+  last_error: null,
+};
+const MONITORES = [
+  { id: "ida", ...DO_MONITOR, ...PONTE_AEREA.rioSp },
+  { id: "volta", ...DO_MONITOR, ...PONTE_AEREA.spRio },
+];
+const ROTINA = rotinaDe(MONITORES, "Rio de Janeiro");
 
 let n = 0;
 function voo(local: string, rota: string, over: Partial<FlightRow> = {}): FlightRow {
@@ -54,10 +63,11 @@ const SEGUINTES = [
 const resumo = (
   flights: FlightRow[],
   precos: PrecoVisto[] = [],
-  over: { rotina?: typeof ROTINA; now?: string; placar?: string[] } = {},
+  over: { rotina?: typeof ROTINA; now?: string; placar?: string[]; marcas?: SemViagem[] } = {},
 ) =>
   resumoDeDomingo({
     rotina: ROTINA,
+    monitores: MONITORES,
     bookings: [{ id: "ativa", status: "active" } as BookingRow],
     flights,
     precos,
@@ -92,11 +102,11 @@ describe("o que diz", () => {
         "Ida: seg 11/01 às 07:00, SDU → CGH, Gol. Check-in aberto.",
         "Volta: sex 15/01 às 11:30, CGH → SDU, Azul. Check-in abre ter 12/01 às 11:30.",
         "",
-        "Falta comprar",
-        "Volta de 21 ou 22/01: R$\u00a0240, qui 21/01 às 20:10.",
+        "Compras da semana",
+        "Volta: R$\u00a0240, qui 21/01 às 20:10.",
       ].join("\n"),
     );
-    expect(e).toMatchObject({ key: "resumo:2027-01-10", path: "/app/semanas", urgent: false });
+    expect(e).toMatchObject({ key: "resumo:2027-01-10", path: "/app/compras", urgent: false });
   });
 
   it("linha 4: nenhum voo e nada faltando: não sai nada", () => {
@@ -131,12 +141,30 @@ describe("o que diz", () => {
   it("linha 8: uma linha por trecho das próximas 4 semanas, com ou sem preço", () => {
     const e = resumo([], [preco({ vistoEm: "2027-01-09T12:00:00Z" })])!;
     expect(e.title).toBe("Sua semana: nenhuma viagem, faltam 8 trechos");
-    const falta = e.body.split("Falta comprar\n")[1].split("\n");
-    expect(falta).toHaveLength(8);
-    expect(falta[0]).toBe("Ida de 10 ou 11/01: sem preço ainda.");
-    expect(falta[3]).toBe("Volta de 21 ou 22/01: R$\u00a0240, qui 21/01 às 20:10, visto ontem.");
-    expect(falta[6]).toBe("Ida de 31/01 ou 01/02: sem preço ainda.");
+    const falta = e.body.split("Compras da semana\n")[1].split("\n");
+    expect(falta).toHaveLength(9);
+    expect(falta[0]).toBe("Volta: R$\u00a0240, qui 21/01 às 20:10, visto ontem.");
+    expect(falta[1]).toBe("Ainda faltam");
+    expect(falta[2]).toBe("Ida de 10 ou 11/01: sem preço ainda.");
+    expect(falta[7]).toBe("Ida de 31/01 ou 01/02: sem preço ainda.");
     expect(e.body).not.toContain("Esta semana");
+  });
+
+  it("sem viagem e sem trecho perto faltando, a passagem barata de mais à frente ainda gera o resumo", () => {
+    const quatro = [11, 18, 25, 32].flatMap((d) =>
+      ["SDU>CGH", "CGH>SDU"].map((rota, i) => {
+        const dia = new Date(Date.UTC(2027, 0, d + 7 + 3 * i)).toISOString().slice(0, 10);
+        return voo(`${dia}T19:05`, rota);
+      }),
+    );
+    const estaSemana = [
+      { id: "a", de: "Rio de Janeiro", para: "São Paulo", dia: "2027-01-10" },
+      { id: "b", de: "São Paulo", para: "Rio de Janeiro", dia: "2027-01-14" },
+    ];
+    const de = (cents: number) =>
+      resumo(quatro, [preco({ date: "2027-03-18", cents })], { marcas: estaSemana });
+    expect(de(24000)?.body).toBe("Compras da semana\nVolta: R$\u00a0240, qui 18/03 às 20:10.");
+    expect(de(29000)).toBeNull();
   });
 
   it("a volta marcada para hoje não tira uma das 4 semanas seguintes", () => {

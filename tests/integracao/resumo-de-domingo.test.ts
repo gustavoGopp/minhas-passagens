@@ -88,7 +88,13 @@ async function voo(userId: string, departs_at: string, status = "active") {
   });
   expect(f.error).toBeNull();
 }
-async function preco(userId: string, monitorId: string, cents: number, observed_at: string) {
+async function preco(
+  userId: string,
+  monitorId: string,
+  cents: number,
+  observed_at: string,
+  transfers = 0,
+) {
   const { error } = await admin().from("price_observations").insert({
     monitor_id: monitorId,
     user_id: userId,
@@ -97,6 +103,7 @@ async function preco(userId: string, monitorId: string, cents: number, observed_
     airline: "G3",
     price_cents: cents,
     provider: "travelpayouts",
+    transfers,
     observed_at,
   });
   expect(error).toBeNull();
@@ -122,8 +129,31 @@ describe("resumo de domingo", () => {
     const [texto] = p.resumos();
     expect(texto).toContain("Sua semana: 1 viagem, faltam 7 trechos");
     expect(texto).toContain("Ida: seg 08/03 às 07:00, SDU → CGH, Gol. Check-in aberto.");
-    expect(texto).toMatch(/Volta de 11 ou 12\/03: R\$\s240, qui 11\/03 às 20:10\./);
-    expect(texto).toContain("/app/semanas");
+    expect(texto).toMatch(/Compras da semana\nVolta: R\$\s240, qui 11\/03 às 20:10, Gol\./);
+    expect(texto).toContain("/app/compras");
+  });
+
+  it("compras da semana: o teto vem do monitor da pessoa, e voo com conexão não é sugerido", async () => {
+    const [ana, bruno] = [await pessoa(), await pessoa()];
+    for (const [p, target_cents] of [
+      [ana, 25000],
+      [bruno, 20000],
+    ] as const) {
+      const m = await monitor(p.id, "CGH", "SDU", [4, 5]);
+      const r = await admin()
+        .from("price_monitors")
+        .update({ target_cents, last_checked_at: AS_8H55 })
+        .eq("id", m);
+      expect(r.error).toBeNull();
+      await preco(p.id, m, 24000, AS_8H55);
+      await preco(p.id, m, 15000, AS_8H55, 1);
+    }
+    await ciclo(AS_9H);
+    expect(ana.resumos()[0]).toMatch(/Compras da semana\nVolta: R\$\s240, qui 11\/03/);
+    expect(bruno.resumos()[0]).toContain("Hoje, nada para comprar.");
+    expect(bruno.resumos()[0]).toMatch(
+      /O mais perto do teto: volta qui 11\/03 às 20:10, R\$\s240,/,
+    );
   });
 
   it("linhas 2 e 3: se o app voltou às 11h, sai às 11h; se só voltou na segunda, não sai", async () => {
