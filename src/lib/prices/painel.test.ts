@@ -92,7 +92,14 @@ describe("busca", () => {
     expect(ids("ssa")).toEqual(["a"]);
     expect(ids("sao paulo")).toEqual(["b"]);
     expect(ids("rio")).toEqual(["a", "b"]);
+    expect(ids("Rio de Janeiro")).toEqual(["a", "b"]);
     expect(ids("")).toEqual(["a", "b"]);
+  });
+
+  it("pelo nome inteiro da cidade do aeroporto", () => {
+    const gru = [item({ origem: "GRU", destino: "SSA" })];
+    for (const q of ["guarulhos", "são paulo", "gru"])
+      expect(filtrar(gru, { ver: null, q })).toHaveLength(1);
   });
 
   it("junto com a faixa", () => {
@@ -142,6 +149,28 @@ describe("por data", () => {
       ["Janeiro de 2027", ["2027-01-18 a", "2027-01-18 m"]],
       ["Fevereiro de 2027", ["2027-02-01 m"]],
     ]);
+  });
+});
+
+describe("por data, com alvos diferentes no mesmo dia", () => {
+  const unico = (...dias: PrecoDeUmDia[]) => {
+    const [mes] = porData(dias);
+    expect(mes.dias).toHaveLength(1);
+    return mes.dias[0];
+  };
+
+  it("mesmo preço: vale o monitor que está no alvo, em qualquer ordem", () => {
+    const acima = dia({ monitorId: "a", precoCents: 25000, tipo: "acima" });
+    const alvo = dia({ monitorId: "b", precoCents: 25000, tipo: "alvo" });
+    expect(unico(acima, alvo)).toMatchObject({ monitorId: "b", tipo: "alvo" });
+    expect(unico(alvo, acima)).toMatchObject({ monitorId: "b", tipo: "alvo" });
+  });
+
+  it("o mais barato está acima do seu alvo, mas outro monitor está no alvo: o dia está no alvo", () => {
+    const barato = dia({ monitorId: "a", precoCents: 21000, tipo: "acima" });
+    const alvo = dia({ monitorId: "b", precoCents: 21500, tipo: "alvo" });
+    for (const d of [unico(barato, alvo), unico(alvo, barato)])
+      expect(d).toMatchObject({ monitorId: "a", precoCents: 21000, tipo: "alvo" });
   });
 });
 

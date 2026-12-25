@@ -1,7 +1,7 @@
 import { faixasDoSilencio } from "@/lib/conta/resumos";
 
 /**
- * As 24 horas do dia numa faixa: o céu claro é quando os avisos chegam; o escuro, quando
+ * As 24 horas do dia numa faixa: o trecho em azul cheio é o silêncio, quando os avisos
  * esperam. É só desenho: as horas estão escritas ao lado, e o leitor de tela pula.
  */
 export function BarraDoDia({ inicio, fim }: { inicio: string; fim: string }) {

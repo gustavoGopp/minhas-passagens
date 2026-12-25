@@ -134,7 +134,8 @@ export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmai
           </form>
         ) : null}
       </div>
-      <details className="group">
+      {/* Antes de conectar, aberto: é o que a pessoa está autorizando. */}
+      <details className="group" open={!ativo}>
         <Abridor>O que o app lê e como desligar</Abridor>
         <ul className="text-apagado flex list-disc flex-col gap-1 pt-1 pl-5 text-sm">
           <li>O app procura também em arquivados, spam e lixeira.</li>

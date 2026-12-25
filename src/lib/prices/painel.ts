@@ -2,6 +2,7 @@
  * A tela Preços com muitos monitores: o placar por situação, a busca, a lista por rota e a
  * lista por data. Só arruma o que já existe; nenhuma conta de alvo é feita aqui. Lógica pura.
  */
+import { findAirport, findForeignAirport } from "@/lib/airports";
 import { MONTH_NAMES } from "@/lib/calendar/grid";
 import { cidadeCurta } from "@/lib/dia-do-voo/janela";
 import { weekday } from "@/lib/holidays/dates";
@@ -106,13 +107,18 @@ const semAcento = (t: string) =>
 
 const rotaDe = (i: NaTela) => `${cidadeCurta(i.origem)} → ${cidadeCurta(i.destino)}`;
 
+/** "Rio de Janeiro", "Guarulhos": a cidade inteira, além do nome curto da rota. */
+const cidade = (iata: string) => (findAirport(iata) ?? findForeignAirport(iata))?.city ?? "";
+
 /** Por situação e por texto: nome do monitor, código do aeroporto ou cidade. */
 export function filtrar<T extends NaTela>(itens: T[], f: Pick<Filtro, "ver" | "q">): T[] {
   const q = semAcento(f.q);
   return itens.filter(
     (i) =>
       (!f.ver || faixaDe(i.tipo) === f.ver) &&
-      semAcento(`${i.titulo} ${i.origem} ${i.destino} ${rotaDe(i)}`).includes(q),
+      semAcento(
+        `${i.titulo} ${i.origem} ${i.destino} ${rotaDe(i)} ${cidade(i.origem)} ${cidade(i.destino)}`,
+      ).includes(q),
   );
 }
 
@@ -146,13 +152,24 @@ export function porRota<T extends ItemDoPainel>(itens: T[]): Rota<T>[] {
     .sort((a, b) => b.itens.length - a.itens.length || a.titulo.localeCompare(b.titulo, "pt-BR"));
 }
 
+/** Com alvos diferentes no mesmo dia, vale a melhor situação: nenhum "no alvo" some. */
+const melhorTipo = (a: TipoDeEstado, b: TipoDeEstado) =>
+  FAIXAS.indexOf(faixaDe(a)) <= FAIXAS.indexOf(faixaDe(b)) ? a : b;
+
 /** Os dias com preço, por mês; no mesmo dia e na mesma rota, só o mais barato. */
 export function porData<T extends PrecoDeUmDia>(dias: T[]): { titulo: string; dias: T[] }[] {
   const melhor = new Map<string, T>();
   for (const d of dias) {
     const chave = `${d.data}|${rotaDe(d)}`;
     const atual = melhor.get(chave);
-    if (!atual || d.precoCents < atual.precoCents) melhor.set(chave, d);
+    if (!atual) {
+      melhor.set(chave, d);
+      continue;
+    }
+    const tipo = melhorTipo(d.tipo, atual.tipo);
+    const troca =
+      d.precoCents < atual.precoCents || (d.precoCents === atual.precoCents && tipo !== atual.tipo);
+    melhor.set(chave, { ...(troca ? d : atual), tipo });
   }
   const meses = new Map<string, T[]>();
   const emOrdem = [...melhor.values()].sort((a, b) =>

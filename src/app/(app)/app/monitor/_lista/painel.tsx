@@ -42,7 +42,7 @@ export function Painel({ monitores, filtro }: { monitores: MonitorNaTela[]; filt
         <Troca filtro={filtro} />
       </div>
       {porDia ? (
-        <PorData dias={dias} filtro={filtro} />
+        <PorData dias={dias} filtro={filtro} falhas={falhasDe(daBusca)} />
       ) : (
         <PorRota itens={daBusca} filtro={filtro} />
       )}
@@ -86,7 +86,7 @@ function Placar({
               aria-current={filtro.ver === f ? "true" : undefined}
               className={`flex flex-col rounded-2xl px-4 py-3 ${
                 filtro.ver === f
-                  ? "bg-ceu-fundo ring-ceu ring-2"
+                  ? "bg-ceu-fundo ring-ceu ring-2 forced-colors:outline-2"
                   : "bg-superficie hover:ring-linha-forte hover:ring-1"
               }`}
             >
@@ -99,7 +99,9 @@ function Placar({
               </span>{" "}
               <span className="text-texto-medio text-sm">
                 {/* Por data, cada número é de dias, não de monitores. */}
-                {filtro.por === "data" ? `dias ${NOME[f]}` : NOME[f]}
+                {filtro.por === "data"
+                  ? `${contagem[f] === 1 ? "dia" : "dias"} ${NOME[f]}`
+                  : NOME[f]}
               </span>
             </Link>
           </li>
@@ -115,7 +117,7 @@ function Placar({
                 aria-current={filtro.ver === f ? "true" : undefined}
                 className={`font-placa inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 font-medium ${
                   filtro.ver === f
-                    ? "bg-ceu-fundo text-ceu ring-ceu ring-2"
+                    ? "bg-ceu-fundo text-ceu ring-ceu ring-2 forced-colors:outline-2"
                     : "bg-superficie text-texto-medio hover:ring-linha-forte hover:ring-1"
                 }`}
               >
@@ -176,7 +178,9 @@ function Troca({ filtro }: { filtro: Filtro }) {
           scroll={false}
           aria-current={filtro.por === por ? "true" : undefined}
           className={`font-placa flex min-h-11 items-center justify-center rounded-lg font-semibold ${
-            filtro.por === por ? "bg-superficie text-texto-forte" : "text-ceu"
+            filtro.por === por
+              ? "bg-superficie text-texto-forte forced-colors:outline-2"
+              : "text-ceu"
           }`}
         >
           Por {por}
@@ -187,16 +191,31 @@ function Troca({ filtro }: { filtro: Filtro }) {
 }
 
 function Nada({ filtro }: { filtro: Filtro }) {
+  const situacao = filtro.ver ? ` em “${NOME[filtro.ver]}”` : "";
+  const filtrada = Boolean(filtro.ver || filtro.q);
   return (
     <div className={`${bloco} flex flex-col items-start gap-1`}>
       <p className="text-texto-forte">
-        {filtro.q ? `Nada encontrado para “${filtro.q}”.` : "Nenhum preço nesta situação agora."}
+        {!filtrada
+          ? "Nenhum dia com preço por enquanto."
+          : filtro.q
+            ? `Nada encontrado para “${filtro.q}”${situacao}.`
+            : `Nada${situacao} agora.`}
       </p>
       <Link
-        href={enderecoDoPainel({ ver: null, por: filtro.por, q: "" })}
+        // Com os dois ligados, o primeiro toque tira só a situação: a busca continua.
+        href={enderecoDoPainel(
+          filtrada
+            ? { ver: null, por: filtro.por, q: filtro.ver ? filtro.q : "" }
+            : { ver: null, por: "rota", q: "" },
+        )}
         className="font-placa text-ceu inline-flex min-h-11 items-center font-medium"
       >
-        Ver todos
+        {!filtrada
+          ? "Ver por rota"
+          : filtro.ver && filtro.q
+            ? "Buscar em todas as situações"
+            : "Ver todos"}
       </Link>
     </div>
   );
@@ -210,9 +229,17 @@ function PorRota({ itens, filtro }: { itens: MonitorNaTela[]; filtro: Filtro }) 
   );
   const parados = filtrada ? 0 : itens.length - vistos.length;
   if (!vistos.length && !parados) return <Nada filtro={filtro} />;
-  // Sem filtro, o que está no alvo sobe para o destaque e não se repete na rota.
+  // Sem filtro, o que está no alvo sobe para o destaque e não se repete na rota; a conta e o
+  // menor preço do título continuam sendo os da rota inteira.
   const noAlvo = filtro.ver ? [] : vistos.filter((m) => m.tipo === "alvo").sort(pertoDoAlvo);
-  const rotas = porRota(vistos.filter((m) => !noAlvo.includes(m)));
+  const rotas = porRota(vistos)
+    .map((r) => ({
+      ...r,
+      total: r.itens.length,
+      itens: r.itens.filter((m) => !noAlvo.includes(m)),
+      variosAeroportos: new Set(r.itens.map((m) => `${m.origem}${m.destino}`)).size > 1,
+    }))
+    .filter((r) => r.itens.length);
   return (
     <>
       {noAlvo.length ? (
@@ -229,7 +256,7 @@ function PorRota({ itens, filtro }: { itens: MonitorNaTela[]; filtro: Filtro }) 
         <section key={r.titulo} aria-labelledby={`rota-${i}`} className="flex flex-col gap-2">
           <div className="flex items-baseline justify-between gap-3">
             <SectionTitle id={`rota-${i}`}>
-              {r.titulo} <span className="text-apagado font-medium">{r.itens.length}</span>
+              {r.titulo} <span className="text-apagado font-medium">{r.total}</span>
             </SectionTitle>
             {r.menorCents != null ? (
               <span className="text-apagado text-sm">a partir de {reaisCurtos(r.menorCents)}</span>
@@ -238,7 +265,7 @@ function PorRota({ itens, filtro }: { itens: MonitorNaTela[]; filtro: Filtro }) 
           <Recolhida
             aberta={filtrada || r.itens.length <= A_VISTA + 1}
             itens={r.itens.map((m) => (
-              <LinhaCurta key={m.id} m={m} />
+              <LinhaCurta key={m.id} m={m} comAeroportos={r.variosAeroportos} />
             ))}
           />
         </section>
@@ -310,7 +337,7 @@ function NoAlvo({ m }: { m: MonitorNaTela }) {
 }
 
 /** Um monitor numa linha: o nome e o voo, o histórico em miniatura e o preço. */
-function LinhaCurta({ m }: { m: MonitorNaTela }) {
+function LinhaCurta({ m, comAeroportos }: { m: MonitorNaTela; comAeroportos: boolean }) {
   const e = ESTADO[m.tipo];
   const parado = faixaDe(m.tipo) === "parado";
   return (
@@ -321,6 +348,11 @@ function LinhaCurta({ m }: { m: MonitorNaTela }) {
       >
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-texto-forte leading-snug font-medium">{m.titulo}</span>{" "}
+          {comAeroportos ? (
+            <span className="text-apagado text-sm">
+              {m.origem} → {m.destino}
+            </span>
+          ) : null}{" "}
           {m.voo ? (
             <span className="text-apagado text-sm">{vooDe(m)}</span>
           ) : (
@@ -340,7 +372,7 @@ function LinhaCurta({ m }: { m: MonitorNaTela }) {
             <span className="w-14 shrink-0 max-[359px]:hidden sm:w-28">
               <MiniHistorico cents={m.historico} alvo={m.alvoCents} baixo />
             </span>
-            <span className="flex w-24 shrink-0 flex-col items-end">
+            <span className="flex w-26 shrink-0 flex-col items-end">
               <span className="font-placa text-texto-forte text-xl leading-tight font-bold tabular-nums">
                 {m.linha.preco}
               </span>{" "}
@@ -353,7 +385,7 @@ function LinhaCurta({ m }: { m: MonitorNaTela }) {
   );
 }
 
-/** "R$ 14 acima": curto na tela, inteiro para o leitor de tela. */
+/** "R$ 14 acima" ou "perto, +R$ 14": curto na tela, inteiro para o leitor de tela. */
 function Distancia({
   tipo,
   preco,
@@ -363,38 +395,68 @@ function Distancia({
   preco: number;
   alvo: number;
 }) {
-  const [curto] = comparado(preco, alvo).split(" do alvo");
+  const inteiro = comparado(preco, alvo);
+  const [curto] = inteiro.split(" do alvo");
+  const perto = tipo === "perto";
   return (
     <span
       className={`text-right text-sm whitespace-nowrap ${
         tipo === "alvo"
           ? "text-sucesso font-semibold"
-          : tipo === "perto"
+          : perto
             ? "text-texto-forte font-semibold"
             : "text-apagado"
       }`}
     >
-      {curto}
-      <span className="sr-only"> do alvo{tipo === "perto" ? ", perto" : ""}</span>
+      <span aria-hidden>{perto ? `perto, +${curto.replace(" acima", "")}` : curto}</span>
+      <span className="sr-only">{perto ? `perto, ${inteiro}` : inteiro}</span>
     </span>
   );
 }
 
-function PorData({ dias, filtro }: { dias: PrecoDeUmDia[]; filtro: Filtro }) {
+/** Por data só aparece quem tem preço: quem parou com problema fica dito embaixo. */
+function ComProblema({ falhas, q }: { falhas: number; q: string }) {
+  if (!falhas) return null;
+  return (
+    <Link
+      href={enderecoDoPainel({ ver: "parado", por: "rota", q })}
+      className={`${acaoDeLinha} gap-1.5 self-start`}
+    >
+      <Icone desenho="problema" className="text-erro" />
+      {falhas === 1 ? "1 monitor com problema" : `${falhas} monitores com problema`}{" "}
+      <span aria-hidden>›</span>
+    </Link>
+  );
+}
+
+function PorData({
+  dias,
+  filtro,
+  falhas,
+}: {
+  dias: PrecoDeUmDia[];
+  filtro: Filtro;
+  falhas: number;
+}) {
   const meses = porData(dias)
     .map((m) => ({ ...m, dias: filtrar(m.dias, { ver: filtro.ver, q: "" }) }))
     .filter((m) => m.dias.length);
-  if (!meses.length) return <Nada filtro={filtro} />;
-  return meses.map((m, i) => (
-    <section key={m.titulo} aria-labelledby={`mes-${i}`} className="flex flex-col gap-2">
-      <SectionTitle id={`mes-${i}`}>{m.titulo}</SectionTitle>
-      <ul className={lista}>
-        {m.dias.map((d) => (
-          <Dia key={`${d.data}-${d.origem}-${d.destino}`} d={d} />
-        ))}
-      </ul>
-    </section>
-  ));
+  return (
+    <>
+      {meses.length ? null : <Nada filtro={filtro} />}
+      {meses.map((m, i) => (
+        <section key={m.titulo} aria-labelledby={`mes-${i}`} className="flex flex-col gap-2">
+          <SectionTitle id={`mes-${i}`}>{m.titulo}</SectionTitle>
+          <ul className={lista}>
+            {m.dias.map((d) => (
+              <Dia key={`${d.data}-${d.origem}-${d.destino}`} d={d} />
+            ))}
+          </ul>
+        </section>
+      ))}
+      <ComProblema falhas={falhas} q={filtro.q} />
+    </>
+  );
 }
 
 /** O mais barato de um dia, na rota: a janela do voo, o dia e o preço. */

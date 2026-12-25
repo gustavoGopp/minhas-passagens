@@ -24,27 +24,45 @@ describe("resumo dos avisos em Mais", () => {
 
 describe("resumo das integrações em Mais", () => {
   const ok = { status: "active" as const };
+  const ia = { ...ok, provider: "anthropic" };
+  const preco = { ...ok, provider: "travelpayouts" };
+  const ruim = (provider: string) => ({ provider, status: "invalid" as const });
 
   it("problema vem primeiro", () => {
-    expect(resumoDasIntegracoes({ status: "expired" }, [ok])).toEqual({
+    expect(resumoDasIntegracoes({ status: "expired" }, [ia])).toEqual({
       tom: "problema",
       palavra: "O acesso ao Gmail expirou",
     });
-    expect(resumoDasIntegracoes(ok, [ok, { status: "invalid" }])).toEqual({
+    expect(resumoDasIntegracoes(ok, [ia, ruim("travelpayouts")])).toEqual({
       tom: "problema",
       palavra: "Uma chave não funciona",
     });
-    expect(resumoDasIntegracoes(ok, [{ status: "invalid" }, { status: "invalid" }]).palavra).toBe(
+    expect(resumoDasIntegracoes(ok, [ruim("anthropic"), ruim("resend")]).palavra).toBe(
       "2 chaves não funcionam",
     );
   });
 
-  it("sem problema, a situação do Gmail", () => {
-    expect(resumoDasIntegracoes(null, [ok])).toEqual({
+  it("sem problema, o que falta: o Gmail, a chave da Anthropic e a fonte de preços", () => {
+    expect(resumoDasIntegracoes(null, [])).toEqual({
       tom: "neutro",
       palavra: "Gmail não conectado",
     });
-    expect(resumoDasIntegracoes(ok, [])).toEqual({ tom: "ok", palavra: "Gmail conectado" });
+    expect(resumoDasIntegracoes(ok, [preco])).toEqual({
+      tom: "neutro",
+      palavra: "Falta a chave da Anthropic",
+    });
+    expect(resumoDasIntegracoes(ok, [ia])).toEqual({
+      tom: "neutro",
+      palavra: "Falta a chave da fonte de preços",
+    });
+  });
+
+  it("nada falta: tudo conectado", () => {
+    for (const fonte of ["travelpayouts", "serpapi"])
+      expect(resumoDasIntegracoes(ok, [ia, { ...ok, provider: fonte }])).toEqual({
+        tom: "ok",
+        palavra: "Tudo conectado",
+      });
   });
 });
 

@@ -140,11 +140,18 @@ test("Preços com muitos monitores: placar que filtra, busca, por data e parados
     await expect(page.getByRole("link", { name: /Praia/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Reunião/ })).toHaveCount(0);
 
+    // Busca com uma situação ligada: diz em qual procurou e oferece todas.
+    await page.goto("/app/monitor?ver=perto&q=salvador");
+    await expect(page.getByText("Nada encontrado para “salvador” em “perto”.")).toBeVisible();
+    await page.getByRole("link", { name: "Buscar em todas as situações" }).click();
+    await expect(page.getByRole("link", { name: /Praia/ })).toBeVisible();
+
     // Por data: dois monitores no mesmo dia e rota viram uma linha, a mais barata.
     await page.goto("/app/monitor?por=data");
     await expect(placar.getByRole("link", { name: "5 dias acima" })).toBeVisible();
     await expect(page.getByRole("link", { name: /R\$\s390/ })).toHaveCount(1);
     await expect(page.getByRole("link", { name: /R\$\s400/ })).toHaveCount(0);
+    await expect(placar.getByRole("link", { name: "1 dia no alvo" })).toBeVisible();
     await conferirTela(page, info, "precos-muitos-por-data");
 
     await page.goto("/app/monitor");

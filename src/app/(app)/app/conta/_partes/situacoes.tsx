@@ -1,8 +1,9 @@
 import { unstable_rethrow } from "next/navigation";
-import type { ReactNode } from "react";
+import { cache, type ReactNode } from "react";
 import { Ceu } from "@/components/ceu";
 import { Estado } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { registrarFalha } from "@/lib/falhas";
 import { horaCurta, resumoDasIntegracoes, resumoDosAvisos } from "@/lib/conta/resumos";
 import { ceuDe } from "@/lib/dia-do-voo/ceu";
 import type { Situacao } from "@/lib/integrations/situacao";
@@ -16,6 +17,10 @@ import { formatBRL } from "@/lib/trips/summary";
 import { utcToLocal } from "@/lib/trips/time";
 import { carregarCanais } from "../../notificacoes/dados";
 
+// Cada resumo carrega sozinho; a pessoa e o perfil são lidos uma vez só por visita.
+const quem = cache(getCurrentUser);
+const perfil = cache(getProfile);
+
 /**
  * Como está cada ajuste, ao lado do nome, em Mais. É um resumo: se uma leitura falhar, a
  * linha fica só com o nome, e a tela do ajuste mostra o erro.
@@ -25,7 +30,7 @@ async function semDerrubar(oQue: string, ler: () => Promise<ReactNode>): Promise
     return await ler();
   } catch (e) {
     unstable_rethrow(e);
-    console.error(`Mais: não deu para resumir ${oQue}`, e instanceof Error ? e.message : "");
+    await registrarFalha(`mais:${oQue}`, e);
     return null;
   }
 }
@@ -34,8 +39,8 @@ const emEstado = (s: Situacao) => <Estado tom={s.tom}>{s.palavra}</Estado>;
 const apoio = (texto: string) => <span className="text-apagado">{texto}</span>;
 
 export async function DosAvisos() {
-  const user = await getCurrentUser();
-  return semDerrubar("os avisos", async () => {
+  const user = await quem();
+  return semDerrubar("avisos", async () => {
     const { prefs, canais } = await carregarCanais(user.id);
     return emEstado(
       resumoDosAvisos(prefs, {
@@ -48,8 +53,8 @@ export async function DosAvisos() {
 }
 
 export async function DasIntegracoes() {
-  const user = await getCurrentUser();
-  return semDerrubar("as integrações", async () => {
+  const user = await quem();
+  return semDerrubar("integracoes", async () => {
     const [gmail, chaves] = await Promise.all([
       getMailAccount(user.id),
       listIntegrationsPublic(user.id),
@@ -59,8 +64,8 @@ export async function DasIntegracoes() {
 }
 
 export async function DosCreditos() {
-  const user = await getCurrentUser();
-  return semDerrubar("os créditos", async () => {
+  const user = await quem();
+  return semDerrubar("creditos", async () => {
     const hoje = utcToLocal(new Date().toISOString(), DEFAULT_TZ).slice(0, 10);
     const { cents } = saldoTotal(await listCredits(user.id), hoje);
     return apoio(cents ? `${formatBRL(cents)} para usar` : "Nenhum crédito com saldo");
@@ -68,9 +73,9 @@ export async function DosCreditos() {
 }
 
 export async function DoPerfil() {
-  const user = await getCurrentUser();
-  return semDerrubar("o perfil", async () => {
-    const p = await getProfile(user.id);
+  const user = await quem();
+  return semDerrubar("perfil", async () => {
+    const p = await perfil(user.id);
     if (!p) return null;
     const silencio = `silêncio das ${horaCurta(p.quiet_hours_start)} às ${horaCurta(p.quiet_hours_end)}`;
     return apoio(p.home_city ? `${p.home_city}, ${silencio}` : `Sem cidade, ${silencio}`);
@@ -81,9 +86,9 @@ const AEROPORTO_DA_CENA: Record<string, string> = { "Rio de Janeiro": "SDU", "S�
 
 /** Quem está no app: o céu de agora na cidade onde mora, o nome e a conta. */
 export async function Quem() {
-  const user = await getCurrentUser();
-  const cabecalho = await semDerrubar("quem está no app", async () => {
-    const p = await getProfile(user.id);
+  const user = await quem();
+  const cabecalho = await semDerrubar("quem", async () => {
+    const p = await perfil(user.id);
     const agora = utcToLocal(new Date().toISOString(), p?.timezone ?? DEFAULT_TZ).slice(11, 16);
     return (
       <>

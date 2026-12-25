@@ -1,5 +1,6 @@
 /** As situações que a tela Mais mostra ao lado de cada ajuste, e a barra do silêncio. Lógica pura. */
 import type { Situacao } from "@/lib/integrations/situacao";
+import { PRICE_PROVIDERS } from "@/lib/prices/types";
 
 interface Canais {
   telegram: boolean;
@@ -21,10 +22,10 @@ export function resumoDosAvisos(ligados: Canais, podem: Canais): Situacao {
     : { tom: "problema", palavra: "Nenhum aviso chega agora" };
 }
 
-/** O problema primeiro; sem nenhum, a situação do Gmail. */
+/** O problema primeiro; sem nenhum, o que ainda falta conectar. */
 export function resumoDasIntegracoes(
   gmail: { status: "active" | "expired" } | null,
-  chaves: { status: "active" | "invalid" }[],
+  chaves: { provider: string; status: "active" | "invalid" }[],
 ): Situacao {
   if (gmail?.status === "expired") return { tom: "problema", palavra: "O acesso ao Gmail expirou" };
   const ruins = chaves.filter((c) => c.status === "invalid").length;
@@ -33,9 +34,12 @@ export function resumoDasIntegracoes(
       tom: "problema",
       palavra: ruins === 1 ? "Uma chave não funciona" : `${ruins} chaves não funcionam`,
     };
-  return gmail
-    ? { tom: "ok", palavra: "Gmail conectado" }
-    : { tom: "neutro", palavra: "Gmail não conectado" };
+  const tem = (...nomes: readonly string[]) => chaves.some((c) => nomes.includes(c.provider));
+  if (!gmail) return { tom: "neutro", palavra: "Gmail não conectado" };
+  if (!tem("anthropic")) return { tom: "neutro", palavra: "Falta a chave da Anthropic" };
+  if (!tem(...PRICE_PROVIDERS))
+    return { tom: "neutro", palavra: "Falta a chave da fonte de preços" };
+  return { tom: "ok", palavra: "Tudo conectado" };
 }
 
 /** "23h", "7h30". */

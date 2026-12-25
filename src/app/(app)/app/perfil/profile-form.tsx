@@ -131,7 +131,7 @@ export function ProfileForm({
   );
 }
 
-/** As horas de silêncio, com o dia desenhado: a parte escura é quando os avisos esperam. */
+/** As horas de silêncio, com o dia desenhado: o azul cheio é quando os avisos esperam. */
 function Silencio({ inicio, fim }: { inicio: string; fim: string }) {
   const [horas, setHoras] = useState({ inicio: inicio.slice(0, 5), fim: fim.slice(0, 5) });
   return (
