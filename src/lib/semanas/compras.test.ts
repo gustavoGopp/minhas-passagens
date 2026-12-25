@@ -273,6 +273,11 @@ describe("quando não há nada bom", () => {
     expect(resumo(c)).toContain("Hoje não consegui ver os preços da volta.");
   });
 
+  it("exemplo 11: com dois monitores no sentido, basta um falhar para não dizer 'nada'", () => {
+    const monitores = [...MONITORES, monitor("volta-2", { last_error: "falhou" })];
+    expect(resumo(compras([], { monitores }))[1]).toBe("Hoje não consegui ver os preços da volta.");
+  });
+
   it("exemplo 11: preço visto há mais de 3 dias não vale", () => {
     const velho = { vistoEm: "2027-01-07T11:59:00Z" };
     expect(datas(compras([preco("volta", "2027-03-18T19:05", 241, velho)]))).toEqual([]);

@@ -136,8 +136,9 @@ export function comprasDaSemana(
     });
   const mostradas = noTeto.slice(0, MAXIMO);
 
+  // Um monitor que falhou pode ser o que tinha o preço bom: todos têm de ter visto.
   const viu = (qual: Qual) =>
-    rotina[qual]?.monitores.some(({ id }) => {
+    rotina[qual]?.monitores.every(({ id }) => {
       const m = doId.get(id);
       return m?.last_checked_at && !m.last_error && idade(m.last_checked_at) <= CHECAGEM_VALE_MS;
     });

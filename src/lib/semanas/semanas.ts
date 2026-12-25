@@ -36,7 +36,7 @@ export interface Sentido {
   destination: string;
   dias: number[];
   slots: WeeklySlot[];
-  monitores: { id: string; origin: string; destination: string }[];
+  monitores: { id: string; origin: string; destination: string; slots: WeeklySlot[] }[];
 }
 
 export interface Rotina {
@@ -109,7 +109,12 @@ function sentido(
     destination: rota.destination,
     dias: [...new Set(slots.map((s) => s.weekday))],
     slots,
-    monitores: doTrecho.map(({ id, origin, destination }) => ({ id, origin, destination })),
+    monitores: doTrecho.map(({ id, origin, destination, rule }) => ({
+      id,
+      origin,
+      destination,
+      slots: rule.kind === "weekly" ? rule.slots : [],
+    })),
   };
 }
 

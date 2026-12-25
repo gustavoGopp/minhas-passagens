@@ -156,6 +156,75 @@ describe("resumo de domingo", () => {
     );
   });
 
+  /** A volta com um preço bom, já checada hoje. */
+  async function comVolta(over: object = {}) {
+    const p = await pessoa();
+    const m = await monitor(p.id, "CGH", "SDU", [4, 5]);
+    const r = await admin()
+      .from("price_monitors")
+      .update({ last_checked_at: AS_8H55, ...over })
+      .eq("id", m);
+    expect(r.error).toBeNull();
+    return { ...p, m };
+  }
+  const observacao = (p: { id: string; m: string }, over: object = {}) => ({
+    monitor_id: p.m,
+    user_id: p.id,
+    flight_date: "2027-03-11",
+    departs_local: "2027-03-11T20:10",
+    airline: "G3",
+    price_cents: 24000,
+    provider: "travelpayouts",
+    observed_at: AS_8H55,
+    ...over,
+  });
+
+  it("compras da semana: preço da rota ou do horário que o monitor tinha antes não é sugerido", async () => {
+    const slots = [4, 5].map((weekday) => ({ weekday, from: "18:00", to: "21:00" }));
+    const p = await comVolta({ rule: { kind: "weekly", slots } });
+    const r = await admin()
+      .from("price_observations")
+      .insert([
+        observacao(p, { origin: "GRU", destination: "GIG", price_cents: 15000 }),
+        observacao(p, { departs_local: "2027-03-11T23:30", price_cents: 16000 }),
+        observacao(p, { origin: "CGH", destination: "SDU" }),
+      ]);
+    expect(r.error).toBeNull();
+    await ciclo(AS_9H);
+    expect(p.resumos()[0]).toMatch(/Compras da semana\nVolta: R\$\s240, qui 11\/03 às 20:10/);
+  });
+
+  it("compras da semana: se metade da última busca falhou, não diz 'nada para comprar'", async () => {
+    const p = await comVolta();
+    const checagem = { monitor_id: p.m, user_id: p.id, provider: "travelpayouts", requests: 20 };
+    const r = await admin()
+      .from("price_checks")
+      .insert([
+        { ...checagem, checked_at: "2027-03-06T12:00:00Z", failed: 0 },
+        { ...checagem, checked_at: AS_8H55, failed: 10 },
+      ]);
+    expect(r.error).toBeNull();
+    await ciclo(AS_9H);
+    expect(p.resumos()[0]).toContain("Hoje não consegui ver os preços da volta.");
+    expect(p.resumos()[0]).not.toContain("nada para comprar");
+  });
+
+  it("compras da semana: com mais de mil preços guardados, o bom não se perde", async () => {
+    const p = await comVolta();
+    const caros = Array.from({ length: 1100 }, () => observacao(p, { price_cents: 90000 }));
+    const bom = observacao(p, {
+      flight_date: "2027-03-18",
+      departs_local: "2027-03-18T19:05",
+      observed_at: "2027-03-07T10:00:00Z",
+    });
+    const r = await admin()
+      .from("price_observations")
+      .insert([...caros, bom]);
+    expect(r.error).toBeNull();
+    await ciclo(AS_9H);
+    expect(p.resumos()[0]).toMatch(/Volta: R\$\s240, qui 18\/03 às 19:05/);
+  });
+
   it("linhas 2 e 3: se o app voltou às 11h, sai às 11h; se só voltou na segunda, não sai", async () => {
     const p = await pessoa();
     await monitor(p.id, "SDU", "CGH", [0, 1]);
