@@ -145,9 +145,9 @@ export function decidir(
         : cancelamento(tudo, dito, e, c);
     case "cancelaram_voo":
       if (["pessoa", "os dois"].includes(cancelouQuem(frase) ?? "")) return pergunta(QUEM_CANCELOU);
-      return companhiaMudou(frase, antes, dito, e, c);
+      return companhiaMudou(frase, antes, e, c);
     case "voo_atrasou":
-      return companhiaMudou(frase, antes, dito, e, c);
+      return companhiaMudou(frase, antes, e, c);
     case "preco_alvo":
       return alvo(frase, e, c);
     case "fora_do_alcance":

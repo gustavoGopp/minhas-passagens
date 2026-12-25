@@ -250,6 +250,24 @@ describe("quanto atrasou, lido sem IA", () => {
     ["o voo 4040 atrasou 5 horas", 300],
     ["a Gol atrasou meu voo em 3 horas", 180],
     ["meu voo de quinta atrasou 2 horas", 120],
+    // Quarta conferência: leitura do relógio.
+    ["passou para as 6 da tarde", null],
+    ["atrasou para meia-noite e meia", 330],
+    ["vai sair à 1h", 360],
+    ["ficou para a 1h", 360],
+    ["o voo agora é 9h", null],
+    ["novo voo 9h", null],
+    ["já são 9 horas e meu voo está atrasado", null],
+    ["já são 5 horas de atraso", 300],
+    ["o atraso já passou das 2 horas", null],
+    ["vai sair às 12 da noite", 300],
+    ["vai sair às vinte e duas", 180],
+    ["vai sair às vinte e duas e trinta", 210],
+    ["só sai depois das 23h", null],
+    ["meu voo para o Rio de 1 hora atrasou", null],
+    ["agora está no horário", null],
+    ["informaram às 20h que o voo está atrasado", null],
+    ["atrasou 4h15min", 255],
     // Contas que não fecham, ou contadas a partir de agora: pergunta.
     ["sai daqui a 2 horas", null],
     ["atrasou 1 hora, vai sair às 23h", null],
@@ -299,6 +317,8 @@ describe("auditoria de 25/12: quem cancelou e se cancelou mesmo", () => {
     "meu voo foi cancelado ou só atrasou",
     "ouvi dizer que cancelaram o voo",
     "meu voo de ontem foi cancelado",
+    "não disseram que meu voo foi cancelado",
+    "meu voo foi cancelado, agora está no horário",
     "o voo da minha irmã foi cancelado",
     "cancelaram a meu pedido",
     "o João cancelou minha passagem",
@@ -349,6 +369,50 @@ describe("auditoria de 25/12: quem cancelou e se cancelou mesmo", () => {
     expect(
       decidir("Cancelei porque a Azul cancelou meu voo de hoje", e("cancelei", "v1"), contexto()),
     ).toMatchObject({ tipo: "pergunta" });
+  });
+  it.each<[string, string, number | null]>([
+    ["sai amanhã às 8h", "2027-01-15T07:00", 60],
+    ["meu voo foi remarcado para amanhã às 7h20", "2027-01-15T07:00", 20],
+    ["meu voo que sai amanhã às 7h atrasou", "2027-01-15T07:00", null],
+    ["passou das 9h para as 8h40 da manhã", "2027-01-21T09:00", null],
+    ["meu voo passou para as 8 e 50 da noite", "2027-01-21T21:15", null],
+    ["meu voo passou para 8h50", "2027-01-21T21:15", null],
+    ["atrasou para meio-dia e meia", "2027-01-14T08:00", 270],
+    ["atrasou para meia-noite e quinze", "2027-01-14T20:00", 255],
+    ["meu voo passou para meia-noite e meia", "2027-01-21T23:45", 45],
+  ])("“amanhã” conta de hoje, e voo mais cedo não é atraso: %s", (frase, saida, minutos) => {
+    expect(atrasoDito(frase, saida, "2027-01-14")).toBe(minutos);
+  });
+  it("mostra a nova saída que entendeu", () => {
+    const c = contexto([voo("cedo", "2027-01-15T07:00")]);
+    const d = decidir("Meu voo mudou, sai amanhã às 8h", e("voo_atrasou", "v1"), c);
+    expect(d).toMatchObject({ texto: expect.stringContaining("Entendi: saída 15/01, às 8h.") });
+  });
+  it("a cidade e o dia novo não trocam o voo cancelado", () => {
+    const c = contexto([
+      HOJE,
+      voo("volta", "2027-01-17T20:00", { origin: "SDU", destination: "CGH" }),
+    ]);
+    for (const [frase, id] of [
+      ["Cancelaram meu voo e remarcaram para domingo", "hoje"],
+      ["Cancelaram meu voo do Rio para São Paulo", "volta"],
+      ["Cancelaram meu voo para o Rio", "hoje"],
+      ["O voo do Santos Dumont foi cancelado", "volta"],
+    ])
+      expect(decidir(frase, e("cancelaram_voo", "v1"), c)).toMatchObject(ajudaDe(id, "cancelado"));
+  });
+  it("“minha volta” sem rotina, e a hora de outro voo: pergunta", () => {
+    const c = contexto([HOJE, voo("outro", "2027-01-17T20:00")]);
+    expect(decidir("Cancelaram minha volta", e("cancelaram_voo"), c).tipo).toBe("pergunta");
+    const so = contexto([HOJE]);
+    expect(decidir("Meu voo das 20 horas atrasou", e("voo_atrasou", "v1"), so).tipo).toBe(
+      "pergunta",
+    );
+  });
+  it("com dois voos, “que sai amanhã” escolhe o de amanhã", () => {
+    const c = contexto([HOJE, voo("amanha", "2027-01-15T20:00")]);
+    const d = decidir("Meu voo que sai amanhã atrasou 5 horas", e("voo_atrasou", "v2"), c);
+    expect(JSON.stringify(d)).toContain("voo=amanha");
   });
   it("o dia novo não escolhe o voo", () => {
     const so = contexto([HOJE]);

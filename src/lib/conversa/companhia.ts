@@ -12,6 +12,7 @@ import {
   telaDaAjuda,
   type Caso,
 } from "@/lib/protecao/direitos";
+import { horaCurta } from "@/lib/protecao/desistencia";
 import { isBus } from "@/lib/trips/airlines";
 import type { FlightRow } from "@/lib/trips/draft";
 import { falaSoDoVoo, lerAtraso } from "./atraso";
@@ -43,14 +44,14 @@ const naoAtrasou = (frase: string) =>
 /** O que se diz em volta de "cancelaram meu voo" sem mudar o que aconteceu. */
 const EM_VOLTA = [
   /\bnao (?:acredito|creio|entendo|e possivel)(?: que)?\b/g,
-  /\bnao (?:me |nos )?(?:avisaram|avisou|disseram)(?: que)?\b/g,
+  /\bnao (?:me |nos )?(?:avisaram|avisou)(?: que)?\b/g,
   /\bnao (?:consigo|consegui) (?:embarcar|viajar|voltar)(?: porque)?\b/g,
   /\bnao (?:fui eu(?: (?:que|quem) cancel[a-z]+)?|cancelei)\b/g,
   /\b(?:e agora|(?:e )?(?:o )?que (?:eu )?(?:faco|posso fazer)|como (?:eu )?faco|(?:e )?quais (?:sao )?(?:os )?meus direitos)\b[ ?!.]*/g,
   /\b(?:me ajud[ae]|socorro|por favor)\b/g,
 ];
 /** Conhecidas no atraso, mas aqui mudam o sentido: "vai ser", "quase", "foi só atraso". */
-const MUDA_O_SENTIDO = /\b(?:vai|ser|quase|mais|previst[ao]|estimad[ao]|atras[a-z]*)\b/;
+const MUDA_O_SENTIDO = /\b(?:vai|ser|quase|mais|horario|previst[ao]|estimad[ao]|atras[a-z]*)\b/;
 const soFalaDoVoo = (t: string) => !MUDA_O_SENTIDO.test(simples(t)) && falaSoDoVoo(t);
 const CONFIRMA =
   /^(?:sim|foi|foram|ja|isso|claro|aham|cancelaram)(?:[ ,]+(?:sim|foi|ja|isso|mesmo|eles|cancelaram|cancelou|cancelado|a companhia|a azul|a gol|a latam))*[ .!]*$/;
@@ -83,13 +84,34 @@ function cancelaramMesmo(frase: string, antes: string): "sim" | "duvida" {
     : "duvida";
 }
 
+const CIDADES: [string, string[]][] = [
+  ["(?:o )?(?:rio|rj)", ["SDU", "GIG"]],
+  ["(?:sao paulo|sp)", ["CGH", "GRU", "VCP"]],
+  ["(?:o )?santos dumont", ["SDU"]],
+  ["(?:o )?galeao", ["GIG"]],
+  ["congonhas", ["CGH"]],
+  ["guarulhos", ["GRU"]],
+];
+/** "Para o Rio", "de São Paulo": a cidade dita é a do voo. */
+function combinaComACidade(frase: string, f: FlightRow): boolean {
+  const t = simples(frase);
+  return CIDADES.every(
+    ([nome, aeroportos]) =>
+      (!new RegExp(`\\b(?:para|pra|pro) ${nome}\\b`).test(t) ||
+        aeroportos.includes(f.destination)) &&
+      (!new RegExp(`\\b(?:do|de) ${nome}\\b`).test(t) || aeroportos.includes(f.origin)),
+  );
+}
+
 /** O voo de que ela fala: o do dia, se não disse outro. */
 function qualVoo(tudo: string, dito: Dito, e: Entendido, c: Contexto): FlightRow | "duvida" | null {
   const todos = [...c.recentes, ...c.viagens];
-  const servem = todos.filter((f) => combina(tudo, dito, f, c));
+  const servem = todos.filter((f) => combina(tudo, dito, f, c) && combinaComACidade(tudo, f));
   if (!servem.length) return todos.length ? "duvida" : null;
   if (servem.length === 1) return servem[0];
-  if (dito.datas.length || dito.semana !== null || dito.diasDaSemana.length) {
+  // "Minha volta", sem a rotina para dizer qual é: a IA aponta, ou o app pergunta.
+  const qualSentido = /\b(?:ida|volta)\b/.test(simples(tudo)) && !c.rotina;
+  if (qualSentido || dito.datas.length || dito.semana !== null || dito.diasDaSemana.length) {
     const daIA = apontadas(e, c).filter((f) => servem.includes(f));
     return daIA.length === 1 ? daIA[0] : "duvida";
   }
@@ -99,27 +121,30 @@ function qualVoo(tudo: string, dito: Dito, e: Entendido, c: Contexto): FlightRow
 
 /** "O voo das 19h atrasou": só a hora colada ao voo é a da saída. */
 const horaDaSaida = (frase: string, hoje: string) => {
-  const m = /\b(?:voo|onibus) (?:das|de) (\d{1,2}(?:h\d{0,2}|:\d{2}))(?! (?:para|pra|pras)\b)/.exec(
-    simples(frase),
-  );
-  return m ? oQueDisse(`às ${m[1]}`, "", hoje).horas : [];
+  const m =
+    /\b(?:voo|onibus) (?:das|de) (\d{1,2}(?:h\d{0,2}|:\d{2}| horas))(?! (?:para|pra|pras)\b)/.exec(
+      simples(frase),
+    );
+  return m ? oQueDisse(`às ${m[1].replace(" horas", "h")}`, "", hoje).horas : [];
 };
 
+/** "Que sai amanhã" diz qual é o voo; "sai amanhã às 7h", a nova saída. */
 const semODiaNovo = (frase: string) =>
   simples(frase).replace(
-    /\b(?:para|pra|saida|sai|sair|ficou)[ ,]+(?:o )?(?:(?:depois de )?amanha|dia \d|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b.*$/,
+    /(?<!\b(?:voo|aviao|onibus) que )\b(?:para|pra|saida|sai|sair|ficou)[ ,]+(?:o )?(?:(?:depois de )?amanha|dia \d|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b.*$/,
+    "",
+  );
+
+/** "Cancelaram e remarcaram para domingo": o que vem depois fala do voo novo. */
+const semOVooNovo = (frase: string) =>
+  simples(frase).replace(
+    /\b(?:remarc[a-z]*|nov[oa]|mud(?:ou|aram)|pass(?:ou|aram)|adiad[oa]|adiaram|agora|ficou|sai)\b.*$/,
     "",
   );
 
 const pergunta = (texto: string): Decisao => ({ tipo: "pergunta", texto });
 
-export function companhiaMudou(
-  frase: string,
-  antes: string,
-  dito: Dito,
-  e: Entendido,
-  c: Contexto,
-): Decisao {
+export function companhiaMudou(frase: string, antes: string, e: Entendido, c: Contexto): Decisao {
   const atraso = e.acao === "voo_atrasou";
   if (antes && NEGA.test(simples(frase)))
     return { tipo: "resposta", texto: "Certo: não mudei nada." };
@@ -127,13 +152,10 @@ export function companhiaMudou(
     return pergunta("A companhia já cancelou ou atrasou o voo? Se já, me diga o que aconteceu.");
   // "Atrasou 5 horas", "para 23h30": a hora dita não é a da saída.
   // Nem o dia novo: "só sai amanhã às 7h" fala do voo de hoje.
-  const tudo = atraso ? `${semODiaNovo(antes)} ${semODiaNovo(frase)}` : `${antes} ${frase}`;
-  const sobreOVoo = atraso
-    ? {
-        ...oQueDisse(semODiaNovo(frase), semODiaNovo(antes), c.hoje),
-        horas: horaDaSaida(tudo, c.hoje),
-      }
-    : dito;
+  const limpa = atraso ? semODiaNovo : semOVooNovo;
+  const tudo = `${limpa(antes)} ${limpa(frase)}`;
+  const semNovo = oQueDisse(limpa(frase), limpa(antes), c.hoje);
+  const sobreOVoo = atraso ? { ...semNovo, horas: horaDaSaida(tudo, c.hoje) } : semNovo;
   const voo = qualVoo(tudo, sobreOVoo, e, c);
   if (!voo)
     return {
@@ -158,8 +180,8 @@ export function companhiaMudou(
     };
   const saida = partidaLocal(voo);
   // A dúvida na frase nova não volta ao tempo dito antes.
-  const agora = lerAtraso(frase, saida);
-  const minutos = agora === undefined ? lerAtraso(antes, saida) : agora;
+  const agora = lerAtraso(frase, saida, c.hoje);
+  const minutos = agora === undefined ? lerAtraso(antes, saida, c.hoje) : agora;
   if (minutos === null || minutos === undefined)
     return pergunta(
       "Quanto atrasou? Diga o tempo, como “5 horas”, ou a nova hora, como “sai às 23h30” ou “sai amanhã às 7h”.",
@@ -181,14 +203,18 @@ export function companhiaMudou(
   if (direito) return responder(voo, { tipo: "mudou", para }, c);
   return {
     tipo: "resposta",
-    texto: "Com uma diferença pequena assim, avisada antes, a companhia não é obrigada a trocar.",
+    texto: `${entendi({ tipo: "mudou", para }, voo)}Com uma diferença pequena assim, avisada antes, a companhia não é obrigada a trocar.`,
     blocos: [viagem(voo, c.now)],
     link: { href: `/app/passagens/${voo.booking_id}`, nome: "Abrir passagem" },
   };
 }
 
 /** O que o app entendeu, à vista: se leu errado, a pessoa percebe. */
-function entendi(caso: Caso): string {
+function entendi(caso: Caso, voo: FlightRow): string {
+  if (caso.tipo === "mudou") {
+    const nova = partidaLocal({ ...voo, departs_at: caso.para });
+    return `Entendi: saída ${nova.slice(8, 10)}/${nova.slice(5, 7)}, às ${horaCurta(nova.slice(11, 16))}. `;
+  }
   if (caso.tipo !== "atrasado") return "";
   // "Mais de 4 horas" é guardado como 4 horas e 1 minuto; "quase", como 3 horas e 59.
   const sobra = caso.minutos > 60 ? caso.minutos % 60 : 0;
@@ -216,7 +242,7 @@ function responder(voo: FlightRow, caso: Caso, c: Contexto): Decisao {
   return ajuda.saidas.length
     ? {
         tipo: "resposta",
-        texto: `${entendi(caso)}Você pode escolher:`,
+        texto: `${entendi(caso, voo)}Você pode escolher:`,
         blocos,
         link: { href: telaDaAjuda(voo, caso), nome: "Ver pedido pronto e próximos voos" },
       }
@@ -224,7 +250,7 @@ function responder(voo: FlightRow, caso: Caso, c: Contexto): Decisao {
         tipo: "resposta",
         texto: isBus(voo.airline)
           ? "Com ônibus é direto com quem vendeu:"
-          : `${entendi(caso)}Por enquanto, o que a companhia deve é isto:`,
+          : `${entendi(caso, voo)}Por enquanto, o que a companhia deve é isto:`,
         blocos,
         link: { href: `/app/passagens/${voo.booking_id}`, nome: "Abrir passagem" },
       };

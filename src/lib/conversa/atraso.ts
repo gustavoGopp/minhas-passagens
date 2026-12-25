@@ -4,10 +4,12 @@
  * pessoa tem direito a outro voo ou ao dinheiro: o que não fecha, e a frase com qualquer
  * palavra que o app não conhece, vira pergunta. Lógica pura.
  */
+import { diffDays } from "@/lib/holidays/dates";
 import { simples } from "./datas-da-frase";
 
 const DIA_MIN = 1440;
 const MEIO_DIA_MIN = 720;
+const FOLGA_MIN = 180;
 
 const ATE_QUINZE =
   "zero uma duas tres quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete dezoito dezenove".split(
@@ -34,14 +36,15 @@ function preparar(frase: string): string {
         /\b(?:mais (?:do )?que|mais de|acima de|pass(?:ou|a) de)(?= \S+ (?:horas?|min))/g,
         "mais de",
       )
-      .replace(/\bmeia[- ]noite\b/g, "0h00")
-      .replace(/\bmeio[- ]dia\b/g, "12h00")
+      .replace(/\b(?:as? )?meia[- ]noite\b/g, "as 0h")
+      .replace(/\b(?:as? |ao )?meio[- ]dia\b/g, "as 12h")
       .replace(/\bmeia hora\b/g, "30 minutos")
       .replace(
         new RegExp(`\\b(${Object.keys(DEZENAS).join("|")})(?: e (${UNIDADE}))?\\b`, "g"),
         (_, dezena: string, u?: string) => String(DEZENAS[dezena] + (u ? valorDe(u) : 0)),
       )
       .replace(new RegExp(`\\b(${UNIDADE})\\b`, "g"), (p) => String(valorDe(p)))
+      .replace(/\b(d?as|pras) 20 e ([1-3])\b(?! min)/g, "$1 2$2")
       // "Às 23 e 30", "das 9 e meia", "para as 9 da noite": sempre hora do relógio.
       .replace(/\b(d?as|pras) (\d{1,2}) e (meia|\d{2})\b(?! min)/g, (_, a, h, m) =>
         [a, `${h}h${m === "meia" ? "30" : m}`].join(" "),
@@ -58,13 +61,13 @@ interface Relogio {
 }
 
 const TEMPO =
-  /\b(\d{1,2})(?::(\d{2})h?|( ?h(\d{2})?\b)| horas?\b)(?:(?: e)? (\d{1,2})(?![\d:]| ?h)(?: ?min[a-z]*)?|( e meia))?(?: da (manha|tarde|noite|madrugada))?|\b(\d{1,3}) ?min[a-z]*/g;
+  /\b(\d{1,2})(?::(\d{2})h?|( ?h(?:(\d{2})(?:min)?)?\b)| horas?\b)(?:(?: e)? (\d{1,2})(?![\d:]| ?h)(?: ?min[a-z]*)?|( e meia))?(?: da (manha|tarde|noite|madrugada))?|\b(\d{1,3}) ?min[a-z]*/g;
 const ANTES_DE_DURACAO =
   /\batras[a-z]*(?: (?:em|de|e|o|meu|nosso|voo|previsto|total|quase|uns|umas|por|ja|cerca|mais de))* $|\b(?:mais de|quase|umas|uns|cerca de) $/;
 const DEPOIS_DE_DURACAO = /^ (?:de atraso|atrasad|mais tarde|depois|a mais)/;
 const DE_DURACAO = /\batras[a-z]*\b(?!.*\b(?:voo|onibus) de $).* de $/;
 const ANTES_DE_RELOGIO =
-  /\b(?:d?as|pras|para|pra|de|sai|sair|saindo|saida|saia|horario|partida|amanha) $/;
+  /\b(?:a|d?as|pras|para|pra|de|sai|sair|saindo|saida|saia|horario|partida|amanha) $/;
 
 const DIA_DA_SEMANA = "(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)(?:[- ]feira)?";
 /** "Voo das 19h de quinta", "o do dia 14": o dia da saída, que não entra na conta. */
@@ -72,7 +75,14 @@ const DIA_DO_VOO = new RegExp(
   `(\\b(?:voo|onibus|passagem|viagem)(?: d(?:as|e) \\d{1,2}(?:h\\d{0,2}|:\\d{2}))?|^(?:e )?[ao]) d[eoa] (?:diax|hoje|amanha|${DIA_DA_SEMANA})\\b`,
   "g",
 );
+const QUE_SAI = new RegExp(
+  `\\b(voo|onibus) que sai (?:no |na )?(?:diax|amanha|${DIA_DA_SEMANA})\\b(?! (?:as )?\\d)`,
+  "g",
+);
 const OUTRO_DIA = new RegExp(`\\b(?:diax|depois de amanha|${DIA_DA_SEMANA})\\b`);
+
+/** A resposta curta: "5 horas", "umas 5h", "é 1 hora". */
+const SO_O_TEMPO = /^[ ,]*(?:(?:e|foi|foram|sim|umas|uns|quase|mais de|cerca de|ja)[ ,]+)*$/;
 
 /** As palavras que não mudam a conta. Fora daqui ("até", "menos", "chega"), o app pergunta. */
 const CONHECIDAS = new Set(
@@ -93,16 +103,23 @@ const soConhecidas = (resto: string) =>
     .every((p) => CONHECIDAS.has(p));
 
 /** Quantos minutos de atraso a frase diz; null quando não diz ou deixa dúvida. */
-export const atrasoDito = (frase: string, saida: string): number | null =>
-  lerAtraso(frase, saida) ?? null;
+export const atrasoDito = (frase: string, saida: string, hoje?: string): number | null =>
+  lerAtraso(frase, saida, hoje) ?? null;
 
 export const falaSoDoVoo = (frase: string) => soConhecidas(preparar(frase).replace(TEMPO, " "));
 
-/** null é dúvida; undefined, a frase não fala de tempo (ou só da hora da saída). */
-export function lerAtraso(frase: string, saida: string): number | null | undefined {
-  const t = preparar(frase).replace(DIA_DO_VOO, "$1");
+/**
+ * null é dúvida; undefined, a frase não fala de tempo (ou só da hora da saída). `hoje` é o dia
+ * em que a pessoa fala: é dele que "amanhã" conta.
+ */
+export function lerAtraso(
+  frase: string,
+  saida: string,
+  hoje = saida.slice(0, 10),
+): number | null | undefined {
+  const t = preparar(frase).replace(DIA_DO_VOO, "$1").replace(QUE_SAI, "$1");
   const resto = t.replace(TEMPO, " ");
-  if (!soConhecidas(resto)) return null;
+  if (!soConhecidas(resto) || /\b(?:no horario|na hora)\b/.test(t)) return null;
   if (resto === t)
     return /\b(?:para|pra|ficou|sai|sair) (?:o )?(?:diax|amanha|depois)\b/.test(t)
       ? null
@@ -129,7 +146,8 @@ export function lerAtraso(frase: string, saida: string): number | null | undefin
       tempos.push(Number(soMinutos) + ajuste);
       continue;
     }
-    const hora = Number(h);
+    const doze = Number(h) === 12 && (turno === "noite" || turno === "madrugada");
+    const hora = doze ? 0 : Number(h);
     const minutos = minDoisPontos ?? minH ?? mais ?? (meia ? "30" : undefined);
     if ((hora > 23 && (comH || minDoisPontos)) || Number(minutos ?? 0) > 59) return null;
     const porExtenso = !comH && !minDoisPontos;
@@ -145,6 +163,14 @@ export function lerAtraso(frase: string, saida: string): number | null | undefin
       !/^ (?:mais tarde|depois|atrasad|de atraso)/.test(depois)
     )
       return null;
+    // "O atraso passou das 2 horas", "só depois das 23h": não dá para saber quanto.
+    if (porExtenso && /\batraso\b/.test(t) && /\bpass(?:ou|a) das $/.test(antes)) return null;
+    // "Avisaram às 20h": a hora do aviso.
+    if (/\b(?:avis|inform|diss|fal)[a-z]+ as $/.test(antes)) return null;
+    if (/\b(?:depois|quase|cerca|mais) (?:de |d)?(?:a|as) $/.test(antes)) return null;
+    // "Meu voo para o Rio de 1 hora": a duração do voo.
+    const solta = / de $/.test(antes) && !/\batras/.test(antes) && !SO_O_TEMPO.test(antes);
+    if (cedo && porExtenso && solta && !/^ de atraso/.test(depois)) return null;
     const deParaOutra = /^ (?:para|pra|pras|ate)\b/.test(depois);
     const duracao =
       !deParaOutra &&
@@ -160,16 +186,17 @@ export function lerAtraso(frase: string, saida: string): number | null | undefin
     )
       return null;
     const relogio = Boolean(
-      minDoisPontos || turno || ANTES_DE_RELOGIO.test(antes) || (comH && hora > 12),
+      minDoisPontos || hora === 0 || turno || ANTES_DE_RELOGIO.test(antes) || (comH && hora > 12),
     );
-    if (duracao || (!relogio && (porExtenso || !minH))) {
+    const soOTempo = SO_O_TEMPO.test(antes) && /^[ .!]*$/.test(depois);
+    if (duracao || (!relogio && soOTempo && (porExtenso || !minH))) {
       tempos.push(hora * 60 + Number(minutos ?? 0) + ajuste);
       continue;
     }
-    // "2h30" sozinho: duas horas e meia, ou às 2h30 da manhã?
-    if (!relogio && hora > 0) return null;
+    // "Agora é 9h", "2h30": é o tempo, ou a hora do relógio?
+    if (!relogio) return null;
     relogios.push({
-      hora: (turno === "tarde" || turno === "noite") && hora < 12 ? hora + 12 : hora,
+      hora: (turno === "tarde" || turno === "noite") && !doze && hora < 12 ? hora + 12 : hora,
       minuto: minutos === undefined ? null : Number(minutos),
       turno,
       amanha: /\bamanha(?: (?:as|a))? $/.test(antes) || /^ (?:de )?amanha\b/.test(depois),
@@ -178,17 +205,25 @@ export function lerAtraso(frase: string, saida: string): number | null | undefin
   // "Amanhã, às 20h": um amanhã que não entrou na conta deixa dúvida.
   if ((t.match(/\bamanha\b/g) ?? []).length > relogios.filter((r) => r.amanha).length) return null;
   if (tempos.length > 1) return null;
-  return conferir(tempos, relogios, saida);
+  return conferir(tempos, relogios, saida, diffDays(saida.slice(0, 10), hoje) + 1);
 }
 
 /** Tudo o que a frase disse precisa dar a mesma conta. */
-function conferir(tempos: number[], relogios: Relogio[], saida: string): number | null | undefined {
+function conferir(
+  tempos: number[],
+  relogios: Relogio[],
+  saida: string,
+  /** Quantos dias depois da saída é o "amanhã" de quem fala. */
+  amanha: number,
+): number | null | undefined {
   const [h, min] = [Number(saida.slice(11, 13)), Number(saida.slice(14, 16))];
   const ehASaida = (r: Relogio) =>
-    !r.amanha &&
+    (!r.amanha || amanha === 0) &&
     (r.hora === h || (!r.turno && r.hora < 12 && r.hora + 12 === h)) &&
     (r.minuto === null || r.minuto === min);
-  const novas = relogios.filter((r) => !ehASaida(r)).map((r) => ateANovaHora(r, h * 60 + min));
+  const novas = relogios
+    .filter((r) => !ehASaida(r))
+    .map((r) => ateANovaHora(r, h * 60 + min, amanha));
   const contas = new Set([...tempos, ...novas]);
   if (!contas.size) return undefined;
   if (contas.size !== 1) return null;
@@ -196,13 +231,14 @@ function conferir(tempos: number[], relogios: Relogio[], saida: string): number 
   return minutos !== null && minutos > 0 ? minutos : null;
 }
 
-function ateANovaHora(r: Relogio, antes: number): number | null {
+function ateANovaHora(r: Relogio, antes: number, amanha: number): number | null {
   const nova = r.hora * 60 + (r.minuto ?? 0);
-  const claro = Boolean(r.turno) || r.amanha;
-  // "Para as 9h" de um voo das 19h: 21h de hoje ou 9h de amanhã?
-  if (!claro && r.minuto === null && r.hora < 12 && nova < antes && nova + MEIO_DIA_MIN > antes)
-    return null;
-  const diferenca = nova - antes + (r.amanha || nova <= antes ? DIA_MIN : 0);
-  // Mais de 12 horas sem dizer "amanhã": quase sempre é outra hora na frase.
-  return claro || diferenca <= MEIO_DIA_MIN ? diferenca : null;
+  if (r.amanha) return nova - antes + amanha * DIA_MIN;
+  // "Para as 9h" de um voo das 19h: 21h de hoje ou 9h de amanhã? "Para 8h50" de um das 21h15:
+  // 20h50, mais cedo, ou 8h50 de amanhã?
+  const podeSerDaTarde = !r.turno && r.hora > 0 && r.hora < 12 && nova < antes;
+  if (podeSerDaTarde && nova + MEIO_DIA_MIN > antes - FOLGA_MIN) return null;
+  const diferenca = nova - antes + (nova <= antes ? DIA_MIN : 0);
+  // Mais de 12 horas sem dizer "amanhã": é outra hora na frase, ou o voo ficou mais cedo.
+  return diferenca <= MEIO_DIA_MIN ? diferenca : null;
 }
