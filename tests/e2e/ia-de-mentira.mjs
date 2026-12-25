@@ -30,6 +30,7 @@ function responder({ frase, contexto }) {
   }
   if (/próximo voo/.test(frase)) return { ...NADA, acao: "ver_viagens", viagens: ["v1"] };
   if (/^Cancelei/.test(frase)) return { ...NADA, acao: "cancelei", viagens: ["v1"] };
+  if (/^Cancelaram/.test(frase)) return { ...NADA, acao: "cancelaram_voo", viagens: ["v1"] };
   if (/^Comprei ônibus/.test(frase))
     return {
       ...NADA,

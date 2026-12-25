@@ -20,6 +20,8 @@ export interface LinhaPendencia {
   /** Palavra da ação, à direita (no preço no alvo, o próprio preço). */
   acao: string;
   href: string;
+  /** O pedido pronto do voo que mudou, embaixo da linha. */
+  ajuda?: string;
   /** Segundo caminho, discreto: "Cheguei por outro meio" ou "Volto por outro meio". */
   outroMeio?: { qual: "trecho" | "volta"; flightId: string; rotulo: string };
 }
@@ -88,13 +90,26 @@ export function pendencias(input: {
   /** Quantas passagens estão sem valor, pela mesma conta de Gastos (issue 120). */
   semValor?: number;
   /** Voos que um e-mail ainda não conferido diz que mudaram ou foram cancelados. */
-  mudancas?: { key: string; titulo: string; texto: string }[];
+  mudancas?: {
+    key: string;
+    titulo: string;
+    texto: string;
+    direito?: string;
+    /** Só a compra no prazo de desistir mostra o fecho na tela: é a hora limite. */
+    fecho?: string;
+    expira?: string;
+    path?: string;
+    ajuda?: string;
+    cobre?: string[];
+  }[];
   /** Vouchers lidos do Gmail à espera de confirmação em Créditos. */
   vouchers?: {
     id: string;
     voucher: { companhia: string; valorCents: number; validade: string | null };
   }[];
 }): LinhaPendencia[] {
+  const cobertos = new Set(input.mudancas?.flatMap((m) => m.cobre ?? []));
+  input = { ...input, alerts: input.alerts.filter((a) => !cobertos.has(a.key)) };
   const voo = new Map(input.flights.map((f) => [f.id, f]));
   const out: LinhaPendencia[] = [];
 
@@ -183,9 +198,10 @@ export function pendencias(input: {
     ...(input.mudancas ?? []).map((m): LinhaPendencia => ({
       key: m.key,
       tipo: "problema",
-      texto: `${m.titulo}. ${m.texto}`,
-      acao: "Conferir",
-      href: "/app/passagens/importar",
+      texto: [`${m.titulo}.`, m.texto, m.direito, m.expira && m.fecho].filter(Boolean).join(" "),
+      acao: m.direito && m.path ? "Ver ajuda" : "Conferir",
+      href: m.path ?? "/app/passagens/importar",
+      ...(m.ajuda ? { ajuda: m.ajuda } : {}),
     })),
   );
 

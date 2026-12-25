@@ -1,9 +1,10 @@
 /** Das passagens para os voos da tela do dia (ver capa.ts). Lógica pura. */
-import { airportTimeZone, findAirport, findForeignAirport } from "@/lib/airports";
+import { airportTimeZone, nomeCurto } from "@/lib/airports";
 import { DEFAULT_DURATION_MIN } from "@/lib/calendar/ics";
 import { addDays } from "@/lib/holidays/dates";
-import { mudancaDoVoo, type MudancaDeVoo } from "@/lib/mail/mudancas";
+import { mudancaDoVoo, TALVEZ_CANCELADO, type MudancaDeVoo } from "@/lib/mail/mudancas";
 import { cidadeDe, emConexao, mesmasCidades } from "@/lib/prices/resolvidas";
+import { telaDaAjuda } from "@/lib/protecao/direitos";
 import { airlineName, DURACAO_DO_ONIBUS_MIN, isBus } from "@/lib/trips/airlines";
 import { checkinRule } from "@/lib/trips/checkin";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
@@ -21,12 +22,6 @@ const VOOS_GUARDADOS = 12;
 const VIAGENS_QUE_CONTAM = 6;
 const QUASE_SEMPRE = 4;
 
-/** "Galeão – Tom Jobim" vira "Galeão", como está nas placas. */
-function nomeCurto(iata: string): string {
-  const nome = findAirport(iata)?.name ?? findForeignAirport(iata)?.city ?? iata;
-  return nome.split(" – ")[0];
-}
-
 const ponta = (iata: string) => ({ codigo: iata, nome: nomeCurto(iata) });
 
 /** O aeroporto de quase todas as viagens, ou null quando não há um. */
@@ -34,7 +29,8 @@ function deSempre(aeroportos: string[]): string | null {
   return aeroportos.find((a) => aeroportos.filter((x) => x === a).length >= QUASE_SEMPRE) ?? null;
 }
 
-function costume(f: FlightRow, ativos: FlightRow[], homeCity: string | null) {
+/** O que os aeroportos deste voo têm de diferente (ou de igual) às viagens mais próximas. */
+export function costume(f: FlightRow, ativos: FlightRow[], homeCity: string | null) {
   const nada = { diferente: [], igual: null };
   if (isBus(f.airline)) return nada;
   const voos = ativos.filter((v) => !isBus(v.airline));
@@ -138,6 +134,7 @@ export function voosDoDia(input: {
     .map(({ f, quando }) => {
       const b = ativas.get(f.booking_id);
       const onibus = isBus(f.airline);
+      const mudanca = mudancaDoVoo(input.mudancas, f, ativos);
       return {
         id: f.id,
         bookingId: f.booking_id,
@@ -157,7 +154,10 @@ export function voosDoDia(input: {
               .join(" "),
         localizador: b?.locator ?? null,
         ...costume(f, ativos, input.homeCity),
-        mudanca: mudancaDoVoo(input.mudancas, f, ativos),
+        mudanca,
+        ...(mudanca === TALVEZ_CANCELADO && !onibus
+          ? { ajuda: telaDaAjuda(f, { tipo: "cancelado" }) }
+          : {}),
         checkin: checkinDe(f, quando.sai),
         ceu: ceuDe(f.origin, quando.hora),
       };

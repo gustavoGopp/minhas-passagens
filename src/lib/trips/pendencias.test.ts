@@ -343,3 +343,54 @@ describe("quando sai o próximo voo", () => {
     );
   });
 });
+
+// "Compra protegida" (tabela aprovada em 24/12/2026), linhas 1, 12 e 15.
+describe("compra no prazo de desistir e voo mudado", () => {
+  const bookings = [b("b1"), b("b2")];
+  const flights = [
+    f("v1", "b1", "CGH", "SDU", "2027-01-14T22:00:00.000Z"),
+    f("v2", "b2", "CGH", "SDU", "2027-01-15T10:00:00.000Z"),
+  ];
+  const com = (m: Partial<NonNullable<Parameters<typeof pendencias>[0]["mudancas"]>[number]>) =>
+    pendencias({
+      alerts: computeAlerts({ bookings, flights, now, homeCity: null }),
+      flights,
+      credits: [],
+      proximoId: null,
+      alvos: [],
+      mudancas: [{ key: "k", titulo: "Título", texto: "Texto.", ...m }],
+    });
+  const linha = (m: Parameters<typeof com>[0]) => com(m).find((p) => p.texto.startsWith("Título"));
+
+  it("mostra a hora limite da compra e abre a passagem", () => {
+    expect(
+      linha({ fecho: "Dá para desistir até sexta.", expira: "2026-12-02T00:00:00Z", path: "/x" }),
+    ).toMatchObject({
+      texto: "Título. Texto. Dá para desistir até sexta.",
+      acao: "Conferir",
+      href: "/x",
+    });
+  });
+  it("voo mudado ou cancelado com direito leva ao pedido pronto", () => {
+    // Mudou: a linha segue abrindo Importar, e o pedido pronto vai embaixo.
+    expect(linha({ direito: "Direito.", ajuda: "/ajuda" })).toMatchObject({
+      texto: "Título. Texto. Direito.",
+      acao: "Conferir",
+      href: "/app/passagens/importar",
+      ajuda: "/ajuda",
+    });
+    expect(linha({ direito: "Direito.", path: "/ajuda" })).toMatchObject({ acao: "Ver ajuda" });
+  });
+  it("sem direito e sem prazo, como sempre", () => {
+    expect(linha({ fecho: "Confirme no app." })).toMatchObject({
+      texto: "Título. Texto.",
+      acao: "Conferir",
+      href: "/app/passagens/importar",
+    });
+  });
+  it("esconde o aviso de repetida que a compra já diz", () => {
+    const repetida = computeAlerts({ bookings, flights, now, homeCity: null });
+    expect(repetida.length).toBeGreaterThan(0);
+    expect(com({}).length).toBe(com({ cobre: [repetida[0].key] }).length + 1);
+  });
+});

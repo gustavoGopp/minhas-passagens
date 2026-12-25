@@ -104,6 +104,10 @@ describe("regra 1: a companhia muda um voo que está sem código no app", () => 
     expect(mudancas).toEqual([
       {
         key: "voo-mudou:f1:2027-01-18T12:55",
+        // Linha 15 da tabela "Compra protegida" (24/12/2026).
+        direito:
+          "Mudou mais de 30 minutos. Se foi a companhia e não servir, você pode pedir outro voo ou todo o dinheiro de volta.",
+        ajuda: "/app/passagens/b1/ajuda?voo=f1&caso=mudou&para=2027-01-18T15%3A55%3A00.000Z",
         titulo: "Seu voo mudou? SDU → CGH",
         texto: "Antes: seg 18/01 às 06:35. Depois: seg 18/01 às 12:55.",
         urgente: false,

@@ -19,7 +19,9 @@ Ações:
 - ver_gastos: quanto gastou. Em periodo, YYYY-MM ou YYYY. Mês sem ano é o mais recente que já começou.
 - checkin_feito: a pessoa já fez o check-in. Em viagens, o voo, só se ela disse qual; senão, vazio.
 - comprei: a pessoa já comprou uma passagem. Preencha comprados, companhia, valor, milhas, localizador e vendedor só com o que foi dito.
-- cancelei: a pessoa já cancelou uma viagem. Em viagens, a viagem cancelada; se mais de uma combina com a frase, todas.
+- cancelei: a própria pessoa já cancelou uma viagem. Em viagens, a viagem cancelada; se mais de uma combina com a frase, todas.
+- cancelaram_voo: a companhia (ou a empresa de ônibus) cancelou a viagem: "cancelaram meu voo", "meu voo foi cancelado". Em viagens, a viagem, só se ela disse qual; senão, vazio.
+- voo_atrasou: a companhia atrasou ou mudou a viagem de horário. Em viagens, como acima. O tempo de atraso o app lê da frase.
 - preco_alvo: quer aviso quando o preço ficar abaixo de um valor, ou mudar o preço-alvo. Em monitores, os códigos dos trechos ditos; sem dizer o trecho, todos os da rotina. Em valor, os reais.
 - fora_do_alcance: pede para comprar, reservar, pagar, apagar, cancelar ou remarcar na companhia, ou algo que não está nesta lista. Em tela, a tela do app que mais ajuda, ou "nenhuma".
 - perguntar: falta uma informação sem a qual não dá para escolher, ou a frase tem dois pedidos (peça um de cada vez). Em pergunta, uma pergunta curta, terminada em "?".

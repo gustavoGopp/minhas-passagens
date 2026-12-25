@@ -2223,6 +2223,11 @@ test("Precisa de você: duas idas na semana e voo mudado por e-mail", async ({
   const mudou = precisa.getByRole("link", { name: /Seu voo mudou: CGH → SDU/ });
   await expect(mudou).toContainText(/Antes: qui .* às 19:00\. Depois: qui .* às 20:30\./);
   await expect(mudou).toHaveAttribute("href", "/app/passagens/importar");
+  // Mudou mais de 30 minutos: o pedido pronto fica embaixo (linha 15 da "Compra protegida").
+  await expect(precisa.getByRole("link", { name: "Ver pedido pronto" })).toHaveAttribute(
+    "href",
+    /\/ajuda\?.*caso=mudou/,
+  );
   await expect(precisa).toContainText(/Duas idas na mesma semana: dom .* e seg .*Cancele a que/);
   await expect(precisa).not.toContainText("Falta trecho");
   await conferirTela(page, info, "inicio-voo-mudou-e-duas-idas");

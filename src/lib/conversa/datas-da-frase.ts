@@ -37,7 +37,7 @@ const POR_EXTENSO = new Map<string, number>([
 const EXTENSO = [...POR_EXTENSO.keys()].sort((a, b) => b.length - a.length).join("|");
 
 /** Minúsculas, sem acento, com número e mês abreviado por inteiro. */
-function simples(s: string) {
+export function simples(s: string) {
   let t = s
     .toLowerCase()
     .replace(/(\d)[ºª°]/g, "$1")

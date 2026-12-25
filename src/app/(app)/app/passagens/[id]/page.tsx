@@ -37,6 +37,7 @@ import { utcToLocal } from "@/lib/trips/time";
 import { CreditForm } from "../../creditos/credit-form";
 import { CreditList } from "../../creditos/credit-list";
 import { PagoComCredito } from "./pago-com-credito";
+import { PrazoParaDesistir } from "./prazo-para-desistir";
 import { deleteBookingAction, setStatusAction } from "../actions";
 
 export const metadata = { title: "Passagem" };
@@ -180,6 +181,12 @@ async function Passagem({ params }: { params: Params }) {
           </div>
         </div>
       </section>
+
+      {b.status === "active" && !onibus ? (
+        <Suspense fallback={null}>
+          <PrazoParaDesistir userId={user.id} bookingId={b.id} now={now} />
+        </Suspense>
+      ) : null}
 
       <Compra b={b} />
 

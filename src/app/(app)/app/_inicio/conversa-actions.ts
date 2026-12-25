@@ -4,7 +4,13 @@ import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { carregarContexto } from "@/lib/conversa/carregar";
 import type { Bloco } from "@/lib/conversa/blocos";
-import { antesQueVale, decidir, type Decisao, type Link } from "@/lib/conversa/decidir";
+import {
+  antesQueVale,
+  decidir,
+  mesmoAssunto,
+  type Decisao,
+  type Link,
+} from "@/lib/conversa/decidir";
 import { entender, type Falado } from "@/lib/conversa/entender";
 import { MAX_FRASE } from "@/lib/conversa/schema";
 import { MENSAGEM_DO_TETO, registrarChamadas, reservarLeitura } from "@/lib/extract/consumo";
@@ -149,8 +155,9 @@ async function falar(userId: string, anterior: EstadoDaConversa, fd: FormData): 
 
 /** Dois pedidos claros e diferentes: o primeiro ficou para trás. */
 const mudouDeAssunto = (antes: string | undefined, agora: string) =>
-  antes !== agora &&
-  ![antes, agora].some((a) => a === undefined || a === "perguntar" || a === "nao_entendi");
+  antes !== undefined &&
+  !mesmoAssunto(antes, agora) &&
+  ![antes, agora].some((a) => a === "perguntar" || a === "nao_entendi");
 
 /** Faz o que vale na hora ("Não viajo", check-in) e prepara o que espera o toque. */
 async function fazer(userId: string, d: Exclude<Decisao, { tipo: "pergunta" }>): Promise<Saida> {

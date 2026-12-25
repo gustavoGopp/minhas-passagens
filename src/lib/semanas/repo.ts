@@ -142,7 +142,7 @@ export async function diasSemAviso(
 }
 
 /** Monitores ligados, com a regra conferida; o que está fora do formato fica de fora. */
-async function monitoresDaRotina(admin: SupabaseClient, userId: string) {
+export async function monitoresDaRotina(admin: SupabaseClient, userId: string) {
   const { data, error } = await admin
     .from("price_monitors")
     .select("id, active, origin, destination, rule")
