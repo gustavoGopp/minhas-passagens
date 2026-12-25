@@ -4,6 +4,7 @@
  */
 import { holidaysAround } from "@/lib/holidays";
 import { PONTE_AEREA } from "@/lib/prices/rule";
+import type { SemViagem } from "@/lib/semanas/sem-viagem";
 import { alertasDaPessoa } from "@/lib/semanas/repetidas";
 import { proximasSemanas, rotinaDe, type PrecoVisto } from "@/lib/semanas/semanas";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
@@ -13,7 +14,7 @@ import { montarContexto, SEMANAS_DA_CONVERSA, type MonitorDaConversa } from "../
 export const AGORA = "2026-12-25T14:00:00Z";
 const timeZone = "America/Sao_Paulo";
 
-const monitor = (
+export const monitor = (
   id: string,
   { origin, destination, rule }: Pick<MonitorDaConversa, "origin" | "destination" | "rule">,
 ): MonitorDaConversa => ({
@@ -27,7 +28,7 @@ const monitor = (
   margin_cents: null,
   margin_pct: null,
 });
-const MONITORES = [
+export const MONITORES = [
   monitor("monitor-ida", PONTE_AEREA.rioSp),
   monitor("monitor-volta", PONTE_AEREA.spRio),
 ];
@@ -100,11 +101,26 @@ const PRECOS = [
   preco("monitor-volta", "2027-01-22", "08:00", 271),
 ];
 
-export function cenario() {
-  const bookings = COMPRAS.map(passagem);
-  const flights = COMPRAS.map(trecho);
+/** Sem nada, é o cenário da prova; os testes tiram compras e acrescentam marcas e monitores. */
+export function cenario(
+  p: {
+    semCompras?: string[];
+    semUso?: Record<string, "nao_viajo" | "outro_jeito">;
+    marcas?: SemViagem[];
+    monitores?: MonitorDaConversa[];
+    now?: string;
+  } = {},
+) {
+  const compras = COMPRAS.filter(([id]) => !p.semCompras?.includes(id));
+  const monitores = p.monitores ?? MONITORES;
+  const now = p.now ?? AGORA;
+  const bookings = compras.map(passagem);
+  const flights = compras.map(trecho).map((f) => {
+    const sem_uso = p.semUso?.[f.id];
+    return sem_uso ? { ...f, sem_uso } : f;
+  });
   const homeCity = "Rio de Janeiro";
-  const rotina = rotinaDe(MONITORES, homeCity)!;
+  const rotina = rotinaDe(monitores, homeCity)!;
   const holidays = holidaysAround("2026-12-25", {
     uf: "RJ",
     city: "RJ-RJ",
@@ -112,22 +128,23 @@ export function cenario() {
     tambem: [{ uf: "SP", city: "SP-SP" }],
   });
   return montarContexto({
-    now: AGORA,
+    now,
     timeZone,
     bookings,
     flights,
     rotina,
-    monitores: MONITORES,
+    monitores,
     meses: spendByMonth(bookings),
     feriados: holidays,
-    avisos: alertasDaPessoa({ bookings, flights, now: AGORA, homeCity, rotina }),
+    avisos: alertasDaPessoa({ bookings, flights, now, homeCity, rotina }),
     semanas: proximasSemanas({
       rotina,
       bookings,
       flights,
       precos: PRECOS,
       holidays,
-      now: AGORA,
+      marcas: p.marcas,
+      now,
       timeZone,
       quantas: SEMANAS_DA_CONVERSA,
     }),

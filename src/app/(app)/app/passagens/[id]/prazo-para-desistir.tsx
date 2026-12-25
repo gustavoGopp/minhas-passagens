@@ -1,7 +1,6 @@
 import { bloco, Estado } from "@/components/ui";
 import { registrarFalha } from "@/lib/falhas";
-import { comprasNoPrazo } from "@/lib/mail/mudancas-repo";
-import { prazoParaDesistir, textoDoPrazo } from "@/lib/protecao/desistencia";
+import { prazosPorPassagem } from "@/lib/mail/mudancas-repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
@@ -30,8 +29,6 @@ export async function PrazoParaDesistir({
 }
 
 async function textoDaPassagem(userId: string, bookingId: string, now: string) {
-  const compras = await comprasNoPrazo(await createSupabaseServerClient(), userId, now);
-  const compra = compras.find((c) => c.bookingId === bookingId);
-  const prazo = compra && prazoParaDesistir(compra, now);
-  return prazo ? textoDoPrazo(prazo, compra.draft) : null;
+  const prazos = await prazosPorPassagem(await createSupabaseServerClient(), userId, now);
+  return prazos.get(bookingId) ?? null;
 }

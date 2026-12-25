@@ -183,6 +183,21 @@ export async function comprasNoPrazo(
   return compras;
 }
 
+/** Até quando dá para desistir de cada passagem sem custo, em palavras. */
+export async function prazosPorPassagem(
+  client: SupabaseClient,
+  userId: string,
+  now: string,
+): Promise<Map<string, string>> {
+  const compras = await comprasNoPrazo(client, userId, now);
+  return new Map(
+    compras.flatMap((c): [string, string][] => {
+      const prazo = prazoParaDesistir(c, now);
+      return c.bookingId && prazo ? [[c.bookingId, textoDoPrazo(prazo, c.draft)]] : [];
+    }),
+  );
+}
+
 /** Voos que um e-mail pendente diz que mudaram, e bilhetes em dobro, para "Precisa de você". */
 export async function mudancasPendentes(
   client: SupabaseClient,

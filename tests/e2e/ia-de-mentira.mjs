@@ -4,9 +4,9 @@
 import { createServer } from "node:http";
 
 const NADA = {
+  palavras: "",
   viagens: [],
-  semana: "",
-  trechos: "nao_dito",
+  semanas: [],
   monitores: [],
   valor: null,
   milhas: null,
@@ -14,6 +14,8 @@ const NADA = {
   localizador: "",
   vendedor: "",
   comprados: [],
+  de_outro_jeito: false,
+  proibido: "nenhum",
 };
 
 /** "seg 11/01/2027" → "2027-01-11". */
@@ -25,7 +27,7 @@ function responder({ frase, conversa, contexto }) {
   if (/^Não viajo/.test(frase)) {
     // A primeira semana com os dois trechos por comprar.
     const s = contexto.semanas.find((x) => /^falta/.test(x.ida) && /^falta/.test(x.volta));
-    return { ...NADA, acao: "nao_viajo", semana: s.codigo, trechos: "os_dois" };
+    return { ...NADA, acao: "nao_viajo", semanas: [s.codigo] };
   }
   if (/próximo voo/.test(frase)) return diz("Este:", ["v1"]);
   const falta = (s) => /^falta/.test(s.ida) && /^falta/.test(s.volta);
@@ -75,7 +77,7 @@ createServer((req, res) => {
         model: pedido.model,
         content: [
           registro
-            ? { type: "tool_use", id: "uso", name: "registrar", input: r }
+            ? { type: "tool_use", id: "uso", name: "registrar", input: { pedidos: [r] } }
             : { type: "text", text: JSON.stringify(r) },
         ],
         stop_reason: registro ? "tool_use" : "end_turn",

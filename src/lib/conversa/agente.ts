@@ -3,22 +3,22 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import type { z } from "zod";
 import { mensagemDeErro, type Chamada } from "@/lib/extract/extract";
-import { nota } from "./blocos";
 import { buscarViagens } from "./buscar";
 import { paraOModelo, type Contexto } from "./contexto";
 import { simples } from "./datas-da-frase";
-import { antesQueVale, decidir, TELAS, type Decisao } from "./decidir";
+import { TELAS, type Decisao } from "./decidir";
 import { somarGastos, type ContaDeGastos } from "./gastos";
 import { INSTRUCOES } from "./instrucoes";
 import { ESPERA_POR_PASSO_MS, ESPERA_TOTAL_MS, MAX_CORRECOES, MAX_PASSOS } from "./limites";
 import type { Fala } from "./memoria";
 import { mostrar } from "./mostrar";
+import { decidirPedidos } from "./plano";
 import {
   buscaSchema,
-  entendidoSchema,
   gastosSchema,
+  registroSchema,
   respostaSchema,
-  type Entendido,
+  type PedidoDaIA,
   type RespostaDaIA,
 } from "./schema";
 import { conferirPedido, conferirTexto } from "./verdade";
@@ -64,14 +64,14 @@ export const FERRAMENTAS: Anthropic.Tool[] = [
   {
     name: "registrar",
     description:
-      "Registra algo que a pessoa CONTOU que aconteceu, ou uma marcação que ela pediu no app (não viajo, preço-alvo). Nunca para perguntas. O app confere e pede o toque dela.",
-    input_schema: esquema(entendidoSchema),
+      "Leva ao app o que a pessoa CONTOU que aconteceu e o que ela pediu para marcar ou ligar no app. Uma chamada só, com todos os pedidos da frase. Nunca para perguntas. O app confere, monta o cartão e pede o toque dela.",
+    input_schema: esquema(registroSchema),
     strict: true,
   },
 ];
 
 /** "Já comprei para o fim de semana?" pergunta; não conta uma compra. */
-function pareceSoPergunta(frase: string, e: Entendido): boolean {
+function pareceSoPergunta(frase: string, e: PedidoDaIA): boolean {
   // "Quanto gastei?" nunca conta algo que aconteceu.
   if (/^(e |ai |ei |oi |entao )*(quanto|quando|quais|qual|que horas|o que)\b/.test(simples(frase)))
     return true;
@@ -143,17 +143,15 @@ export async function responder(
         chamada.resultado = "ok";
         const pedidos = r.content.filter((b) => b.type === "tool_use");
         const registros = pedidos.filter((p) => p.name === "registrar");
-        const primeiro = entendidoSchema.safeParse(registros[0]?.input);
-        if (primeiro.success && !pareceSoPergunta(falado.frase, primeiro.data)) {
-          const { acao } = primeiro.data;
-          const decisao = decidir(falado.frase, primeiro.data, c, antesQueVale(falado.antes, acao));
+        const contados = registros
+          .flatMap((p) => registroSchema.safeParse(p.input).data?.pedidos ?? [])
+          .filter((x) => !pareceSoPergunta(falado.frase, x));
+        if (contados.length)
           return {
             ok: true,
-            acao,
-            decisao: registros.length > 1 ? comOutro(decisao) : decisao,
+            ...decidirPedidos(falado.frase, contados, c, falado.antes),
             chamadas,
           };
-        }
         mensagens.push({
           role: "user",
           content: pedidos.map((p) => resultado(p, c, contas)),
@@ -289,10 +287,4 @@ function emDecisao(r: RespostaDaIA, m: ReturnType<typeof mostrar>): Decisao {
   // Sem cartão e com "?", é uma pergunta: a tela espera a resposta.
   if (!m.blocos.length && texto.endsWith("?")) return { tipo: "pergunta", texto };
   return { tipo: "resposta", texto, blocos: m.blocos, link };
-}
-
-const O_OUTRO = "Uma coisa de cada vez: esta primeiro. Depois me diga a outra.";
-function comOutro(d: Decisao): Decisao {
-  if (d.tipo === "pergunta") return d;
-  return { ...d, blocos: [...(("blocos" in d && d.blocos) || []), nota(O_OUTRO)] } as Decisao;
 }

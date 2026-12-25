@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cenario, codigoDa, semanaDo } from "./avaliacao/cenario";
-import { iaEnsaiada, registrar, type Lance } from "./avaliacao/ia-ensaiada";
+import { iaEnsaiada, registrar, type Lance, type PedidoCurto } from "./avaliacao/ia-ensaiada";
 import { campo } from "./blocos";
 import { MAX_PASSOS } from "./limites";
 import { conversaSchema, lembrar, type Fala } from "./memoria";
@@ -127,7 +127,7 @@ describe("registrar", () => {
   it("falou de confirmar sem registrar: volta, e o registro vale", async () => {
     const { r } = await falar("não viajo na semana do dia 21", [
       { diz: "Confirme no cartão do app para marcar." },
-      { usa: [registrar({ acao: "nao_viajo", semana: S17, trechos: "os_dois" })] },
+      { usa: [registrar({ acao: "nao_viajo", semanas: [S17] })] },
     ]);
     expect(r).toMatchObject({ acao: "nao_viajo", decisao: { tipo: "marcar" } });
   });
@@ -170,17 +170,27 @@ describe("registrar", () => {
       decisao: { tipo: "pergunta", texto: "De qual companhia? Ou foi ônibus?" },
     });
   });
-  it("duas coisas: trata a primeira e avisa da outra", async () => {
-    const { r } = await falar("já fiz o check-in e não viajo na semana do dia 21", [
-      {
-        usa: [
-          registrar({ acao: "checkin_feito", viagens: ["v1"] }),
-          registrar({ acao: "nao_viajo", semana: S17, trechos: "os_dois" }),
-        ],
-      },
-    ]);
-    expect(r).toMatchObject({ acao: "checkin_feito" });
-    expect(JSON.stringify(r)).toContain("Depois me diga a outra");
+  it("duas coisas: vão para o mesmo cartão, numa chamada ou em duas", async () => {
+    const check: PedidoCurto = {
+      acao: "checkin_feito",
+      viagens: ["v1"],
+      palavras: "já fiz o check-in",
+    };
+    const semana: PedidoCurto = {
+      acao: "nao_viajo",
+      semanas: [S17],
+      palavras: "não viajo na semana do dia 21",
+    };
+    for (const usa of [[registrar(check, semana)], [registrar(check), registrar(semana)]]) {
+      const { r } = await falar("já fiz o check-in e não viajo na semana do dia 21", [{ usa }]);
+      expect(r).toMatchObject({
+        acao: "checkin_feito",
+        decisao: {
+          tipo: "plano",
+          itens: [{ faz: { tipo: "checkin" } }, { faz: { tipo: "nao_viajo" } }],
+        },
+      });
+    }
   });
   it("cancelou, com dois voos no dia: pergunta qual, com a companhia e a hora", async () => {
     const { r } = await falar("cancelei o voo do dia 28 de janeiro", [

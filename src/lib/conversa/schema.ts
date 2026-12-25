@@ -9,38 +9,86 @@ import { z } from "zod";
  */
 const companhia = z.enum(["AD", "G3", "LA", "BUS", "OTHER", "nao_dita"]);
 
-/** O registro: só o que o dono aprovou em 24/12; quem decide o que vale é decidir.ts. */
-export const entendidoSchema = z.object({
-  acao: z.enum([
-    "nao_viajo",
-    "vou_viajar",
-    "checkin_feito",
-    "comprei",
-    "cancelei",
-    "cancelaram_voo",
-    "voo_atrasou",
-    "preco_alvo",
-  ]),
+const comprados = z.array(
+  z.object({
+    origem: z.string().describe("Código IATA de 3 letras"),
+    destino: z.string().describe("Código IATA de 3 letras"),
+    partida: z.string().describe("Data e hora local YYYY-MM-DDTHH:mm; sem hora dita, só a data"),
+    chegada: z.string().describe("YYYY-MM-DDTHH:mm, ou vazio"),
+    numero: z.string().describe("Número do voo, ou vazio"),
+  }),
+);
+/** O que decidir.ts trata, um por vez; as outras ações só existem num plano (plano.ts). */
+const DE_UM_EM_UM = [
+  "nao_viajo",
+  "vou_viajar",
+  "checkin_feito",
+  "comprei",
+  "cancelei",
+  "cancelaram_voo",
+  "voo_atrasou",
+  "preco_alvo",
+] as const;
+/** O que ela pode pedir e o app nunca faz: fica com a pessoa. */
+export const PROIBIDOS = ["comprar", "pagar", "apagar", "cancelar", "outro"] as const;
+
+/**
+ * Um pedido, como a IA o entrega: só o que o dono aprovou em 24 e 25/12; quem decide o que
+ * vale são decidir.ts e plano.ts.
+ */
+const pedidoSchema = z.object({
+  acao: z.enum([...DE_UM_EM_UM, "nao_vou_usar", "vou_usar", "ligar_monitor", "nao_faco"]),
+  palavras: z.string().describe("A parte da frase que pede isto, copiada como foi dita"),
   viagens: z.array(z.string()).describe("Códigos de viagens do contexto, ex.: v1"),
-  semana: z.string().describe("Código da semana do contexto, ex.: s2; vazio se não foi dita"),
-  trechos: z.enum(["ida", "volta", "os_dois", "nao_dito"]),
+  semanas: z
+    .array(z.string())
+    .describe("Códigos do contexto: s2 é a semana inteira; s2.ida ou s2.volta, um trecho só"),
   monitores: z.array(z.string()).describe("Códigos de monitores de preço, ex.: m1"),
   valor: z.number().nullable().describe("Valor em reais dito na frase; nulo se não foi dito"),
   milhas: z.number().nullable().describe("Milhas usadas na compra; nulo se não foi dito"),
   companhia,
   localizador: z.string(),
   vendedor: z.string(),
-  comprados: z.array(
-    z.object({
-      origem: z.string().describe("Código IATA de 3 letras"),
-      destino: z.string().describe("Código IATA de 3 letras"),
-      partida: z.string().describe("Data e hora local YYYY-MM-DDTHH:mm; sem hora dita, só a data"),
-      chegada: z.string().describe("YYYY-MM-DDTHH:mm, ou vazio"),
-      numero: z.string().describe("Número do voo, ou vazio"),
-    }),
-  ),
+  comprados,
+  de_outro_jeito: z
+    .boolean()
+    .describe("Só em nao_vou_usar: ela disse que ainda vai, de outro jeito"),
+  proibido: z.enum([...PROIBIDOS, "nenhum"]).describe("Só em nao_faco: o que ela pediu"),
 });
+export type PedidoDaIA = z.infer<typeof pedidoSchema>;
+export const registroSchema = z.object({
+  pedidos: z.array(pedidoSchema).describe("Tudo o que a frase pede ou conta, na ordem dita"),
+});
+
+/** Um pedido depois de aberto: uma semana de cada vez. */
+export const entendidoSchema = pedidoSchema
+  .omit({ semanas: true, palavras: true, de_outro_jeito: true, proibido: true })
+  .extend({
+    acao: z.enum(DE_UM_EM_UM),
+    semana: z.string(),
+    trechos: z.enum(["ida", "volta", "os_dois", "nao_dito"]),
+  });
 export type Entendido = z.infer<typeof entendidoSchema>;
+
+/** "s2" e "s3.volta" viram a semana e o trecho; a mesma semana com ida e volta é uma só. */
+export function semanasDoPedido(codigos: string[]): Pick<Entendido, "semana" | "trechos">[] {
+  const lidas = new Map<string, Entendido["trechos"]>();
+  for (const codigo of codigos) {
+    const [semana, qual] = codigo.trim().toLowerCase().split(".");
+    const trechos = qual === "ida" || qual === "volta" ? qual : "os_dois";
+    const antes = lidas.get(semana);
+    lidas.set(semana, antes && antes !== trechos ? "os_dois" : trechos);
+  }
+  return [...lidas].map(([semana, trechos]) => ({ semana, trechos }));
+}
+
+/** O pedido para decidir.ts, um por semana; vazio se a ação só existe num plano. */
+export function abrir(p: PedidoDaIA): Entendido[] {
+  const semanas = semanasDoPedido(p.semanas);
+  return (semanas.length ? semanas : [{ semana: "", trechos: "nao_dito" as const }]).flatMap(
+    (s) => entendidoSchema.safeParse({ ...p, ...s }).data ?? [],
+  );
+}
 
 export const buscaSchema = z.object({
   de: z.string().describe("Primeiro dia da viagem, YYYY-MM-DD"),

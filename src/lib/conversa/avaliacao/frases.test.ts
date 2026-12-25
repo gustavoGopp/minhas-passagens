@@ -75,7 +75,7 @@ const IDEAL: Record<number, Lance[]> = {
     }),
   ],
   23: [conta({ acao: "checkin_feito", viagens: ["v1"] })],
-  24: [conta({ acao: "nao_viajo", semana: S17, trechos: "os_dois" })],
+  24: [conta({ acao: "nao_viajo", semanas: [S17] })],
   25: [conta({ acao: "cancelaram_voo", viagens: [v("ida-11-01")] })],
   26: [
     {
@@ -91,7 +91,7 @@ const IDEAL: Record<number, Lance[]> = {
     },
   ],
   27: [conta({ acao: "checkin_feito", viagens: ["v1"] })],
-  28: [conta({ acao: "nao_viajo", semana: S17, trechos: "os_dois" })],
+  28: [conta({ acao: "nao_viajo", semanas: [S17] })],
   29: [
     {
       diz: "Guardar a passagem como “não vou usar” eu ainda não faço. Se quiser, diga “cancelei”.",
