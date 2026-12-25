@@ -136,8 +136,16 @@ test("Dia do voo: saiu, a volta numa linha e a cancelada fora", async ({
     const voo = page.getByRole("region", { name: "Voo do dia: SDU para CGH" });
     await expect(voo).toContainText(`Saída prevista ${horaDe(sai)}, chegada prevista`);
     await expect(voo).not.toContainText(/no hor[áa]rio/i);
+    // Depois das 19h, a volta de daqui a 5 horas já é do dia seguinte, e a linha diz o dia.
+    const diaDe = (iso: string) =>
+      new Date(iso).toLocaleDateString("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+        day: "2-digit",
+        month: "2-digit",
+      });
+    const quando = diaDe(volta) === diaDe(new Date().toISOString()) ? "Depois" : diaDe(volta);
     await expect(voo.getByRole("list", { name: "Também neste dia" })).toContainText(
-      `Depois${horaDe(volta)}CGH → SDU`,
+      `${quando}${horaDe(volta)}CGH → SDU`,
     );
     await expect(voo.getByRole("list", { name: "Também neste dia" })).toContainText(
       "Check-in aberto",
