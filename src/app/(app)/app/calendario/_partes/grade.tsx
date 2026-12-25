@@ -77,6 +77,7 @@ function Dia({
   foco: boolean;
 }) {
   const primeira = m?.viagens[0];
+  const voo = m?.viagens.find((v) => !v.onibus);
   const temAlgo = Boolean(m?.viagens.length || m?.feriado || m?.problema || m?.sua);
   const nomeDoFeriado = m?.feriado ?? m?.facultativo;
   return (
@@ -102,8 +103,8 @@ function Dia({
         {Number(dia.slice(8, 10))}
       </span>
       <span className="sr-only">{descricao(dia, m, hoje)}</span>
-      <span aria-hidden className="flex items-center gap-0.5 sm:hidden">
-        {primeira ? <JanelaDoDia v={primeira} /> : null}
+      <span aria-hidden className="flex flex-wrap items-center gap-0.5 sm:hidden">
+        {voo ? <JanelaDoDia v={voo} /> : null}
         {m?.viagens.some((v) => v.onibus) ? <Sinal qual="onibus" /> : null}
         {m?.problema ? <Sinal qual="problema" className={aberto ? "" : "text-erro"} /> : null}
         {nomeDoFeriado ? <Sinal qual="feriado" /> : null}
@@ -117,7 +118,9 @@ function Dia({
               {primeira.hora}
               {m!.viagens.length > 1 ? ` +${m!.viagens.length - 1}` : ""}
             </span>
-            {primeira.onibus ? <span className="text-xs leading-tight">ônibus</span> : null}
+            <span className="text-xs leading-tight whitespace-nowrap">
+              {primeira.onibus ? "ônibus" : `→ ${primeira.rota.slice(-3)}`}
+            </span>
           </span>
         </span>
       ) : null}

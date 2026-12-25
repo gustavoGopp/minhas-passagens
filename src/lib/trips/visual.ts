@@ -19,3 +19,24 @@ export function barras(cents: number[]): (number | null)[] {
   if (cents.length < 2 || maior === 0) return cents.map(() => null);
   return cents.map((c) => Math.round((Math.max(0, c) / maior) * 100));
 }
+
+/**
+ * Os meses do gráfico de Gastos, do mais antigo ao mais novo: até 12 seguidos, com o mês
+ * sem compra valendo zero. Vazio quando não há o que comparar.
+ */
+export function mesesDoGrafico(
+  meses: { month: string; netCents: number }[],
+): { month: string; netCents: number }[] {
+  if (!meses.length) return [];
+  const valor = new Map(meses.map((m) => [m.month, m.netCents]));
+  const emOrdem = [...valor.keys()].sort();
+  const indice = (mes: string) => Number(mes.slice(0, 4)) * 12 + Number(mes.slice(5, 7)) - 1;
+  const fim = indice(emOrdem[emOrdem.length - 1]);
+  const inicio = Math.max(indice(emOrdem[0]), fim - 11);
+  const seguidos = Array.from({ length: fim - inicio + 1 }, (_, i) => {
+    const n = inicio + i;
+    const month = `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
+    return { month, netCents: valor.get(month) ?? 0 };
+  });
+  return seguidos.length > 1 && seguidos.some((m) => m.netCents > 0) ? seguidos : [];
+}

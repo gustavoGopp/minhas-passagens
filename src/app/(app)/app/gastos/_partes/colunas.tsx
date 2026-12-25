@@ -1,22 +1,19 @@
 import { nomeDoMes } from "@/lib/trips/gastos";
-import type { MonthLine } from "@/lib/trips/reports";
 import { formatBRL } from "@/lib/trips/summary";
 
 const semCentavos = (cents: number) => Math.round(cents / 100).toLocaleString("pt-BR");
 
 /**
- * Os meses em colunas, do mais antigo para o mais novo: a altura é o gasto líquido. Só o
+ * Os meses de `mesesDoGrafico` em colunas: a altura é o gasto líquido. Só o
  * maior e o último levam o número em cima; os outros estão em "Ver mês a mês" e na dica.
  */
-export function Colunas({ meses }: { meses: MonthLine[] }) {
-  const emOrdem = [...meses].reverse();
+export function Colunas({ meses }: { meses: { month: string; netCents: number }[] }) {
   const maior = Math.max(...meses.map((m) => m.netCents));
-  if (meses.length < 2 || maior <= 0) return null;
-  const doMaior = emOrdem.findLastIndex((m) => m.netCents === maior);
+  const doMaior = meses.findLastIndex((m) => m.netCents === maior);
   return (
     <ol className="flex h-44 items-stretch gap-1.5 sm:gap-3">
-      {emOrdem.map((m, i) => {
-        const ultimo = i === emOrdem.length - 1;
+      {meses.map((m, i) => {
+        const ultimo = i === meses.length - 1;
         return (
           <li
             key={m.month}

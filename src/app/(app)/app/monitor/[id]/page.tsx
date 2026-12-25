@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PriceChart } from "@/components/price-chart";
 import { AvisoDoEndereco } from "@/components/aviso-do-endereco";
-import { Abridor, bloco, Esperando, SectionTitle, Voltar } from "@/components/ui";
+import { Abridor, bloco, Esperando, Estado, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
@@ -171,11 +171,12 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
         <div className={`${bloco} flex flex-col gap-1`}>
           <Situacao linha={{ ...linha, apoio: topo.apoio }} />
           <p className="text-texto-medio pt-1 text-sm">{alvoEmPalavras(m)}</p>
+          {datas.problema ? <Estado tom="confira">{datas.texto}</Estado> : null}
           <details className="group">
             <Abridor>Quando este monitor checa</Abridor>
             <div className="text-texto-medio flex flex-col gap-1 text-sm">
               <p>{frequenciaEmPalavras(m, tz)}</p>
-              <p>{datas.texto}</p>
+              {datas.problema ? null : <p>{datas.texto}</p>}
             </div>
           </details>
         </div>

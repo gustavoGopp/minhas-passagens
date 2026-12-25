@@ -139,15 +139,17 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
                   : null,
                 proximos,
               });
-              const historico = chartSeries(
-                checks.filter((c) => c.monitor_id === m.id && !c.error),
-              );
+              const historico = chartSeries(checks.filter((c) => c.monitor_id === m.id && !c.error))
+                .slice(-30)
+                .map((p) => p.cents);
+              // O ponto final é o preço escrito ao lado, que não conta voo que já saiu.
+              if (barato && historico.length) historico[historico.length - 1] = barato.price_cents;
               return (
                 <LinhaDeMonitor
                   key={m.id}
                   id={m.id}
                   linha={linha}
-                  historico={historico.slice(-30).map((p) => p.cents)}
+                  historico={historico}
                   alvo={m.target_cents}
                 />
               );
