@@ -58,7 +58,7 @@ Regras:
 - channel: airline (comprado no site/app da companhia), agency (123milhas, Zupper, Decolar, MaxMilhas...), miles (emissão com pontos/milhas), corporate (agência corporativa/empresa).
 - Só passagem aérea: bilhete, lembrete ou mudança de viagem de ônibus (Buser, ClickBus, rodoviária...) não vira reserva.
 - Devolva só voos que o texto traz com data e horário de partida. "Ida e volta", "sua volta" ou um convite para comprar a volta, sem data e horário, não é trecho: nunca complete nem invente a volta.
-- Aviso de mudança com o voo original e o voo novo: devolva só o voo novo, com status active. Só use cancelled quando o texto informa que a reserva foi cancelada; oferecer a opção de cancelar, remarcar ou pedir reembolso não é cancelamento.
+- Aviso de mudança com o voo original e o voo novo: devolva só o voo novo, com status active. Use cancelled quando o texto informa que a reserva ou o voo foi cancelado e não traz voo novo (devolva o voo cancelado); oferecer a opção de cancelar, remarcar ou pedir reembolso não é cancelamento.
 - Valores numéricos sem símbolo (459.90).
 - Compra em dinheiro: total_amount é o valor final da compra inteira, de todos os passageiros, já com tarifa, taxas e serviços ("Total", "Total da compra", "Total da viagem"); taxes_amount fica nulo, mesmo que o texto detalhe as taxas.
 - Emissão com milhas ou pontos: use miles e taxes_amount e deixe total_amount nulo.
@@ -88,8 +88,15 @@ export function entradaDoEmail(e: EmailRecebido): ExtractInput {
   return { kind: "email", email: e };
 }
 
-/** `cleanText` também corta: daqui para cima, o texto já chegou incompleto. */
-const MAX_CHARS_LIMPO = 60_000;
+/**
+ * `cleanText` também corta, em 60 mil: daqui para cima, o texto já chegou incompleto. A folga
+ * é para o corte que cai em espaços, que a segunda limpeza tira da ponta.
+ */
+const MAX_CHARS_LIMPO = 59_900;
+
+/** Endereço de link, só até onde pode ser link: o texto colado por "|", "*" ou "," fica. */
+const LINK =
+  /https?:\/\/(?:(?!&(?:zwnj|zwj|nbsp|#\d+);|,\p{Lu}\p{Ll})[^\s<>()[\]"'|*\u200b-\u200d\u2060\ufeff])+/giu;
 
 /**
  * Corpo limpo, sem os endereços dos links e cortado antes de virar JSON (o JSON continua
@@ -98,10 +105,10 @@ const MAX_CHARS_LIMPO = 60_000;
  */
 function lerCorpo(e: EmailRecebido): { corpo: string; cortado: boolean } {
   const limpo = cleanText(e.corpo);
-  const semLinks = limpo.replace(/https?:\/\/[^\s<>()[\]"']+/gi, "").replace(/\n\s*\n+/g, "\n");
+  const semLinks = limpo.replace(LINK, "").replace(/\n\s*\n+/g, "\n");
   return {
     corpo: semLinks.slice(0, MAX_CHARS_EMAIL),
-    cortado: limpo.length >= MAX_CHARS_LIMPO || semLinks.length > MAX_CHARS_EMAIL,
+    cortado: limpo.length > MAX_CHARS_LIMPO || semLinks.length > MAX_CHARS_EMAIL,
   };
 }
 

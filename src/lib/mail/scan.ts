@@ -582,12 +582,13 @@ async function processMessage(
     }
     const bookings = r.data.bookings.filter((b) => b.flights.length > 0);
     if (!bookings.length) {
-      if (vouchers.length) return await soVoucher();
       // Lido pela metade e sem voo no começo: não dá para dizer que não é passagem.
       if (r.avisos.includes(AVISO_EMAIL_CORTADO)) {
+        await guardar(dosVouchers);
         await done({ status: "error", error: AVISO_EMAIL_CORTADO });
         return "ok";
       }
+      if (vouchers.length) return await soVoucher();
       await done({ status: "not_booking", class: classify(meta.subject, text) });
       return "ok";
     }

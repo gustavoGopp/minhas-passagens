@@ -47,7 +47,9 @@ export const extractedBookingSchema = z.object({
   purchased_on: z.string().nullable().describe("Data da compra YYYY-MM-DD, se aparecer"),
   status: z
     .enum(["active", "cancelled"])
-    .describe("cancelled se o texto informa que a reserva foi cancelada; senão active"),
+    .describe(
+      "cancelled se o texto informa que a reserva ou o voo foi cancelado, sem voo novo; senão active",
+    ),
   flights: z.array(extractedFlightSchema),
 });
 

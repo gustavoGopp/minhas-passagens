@@ -101,7 +101,8 @@ function umPorVoo(flights: ExtractedBooking["flights"]): ExtractedBooking["fligh
   const nome = (f: ExtractedBooking["flights"][number]) => (f.passenger ?? "").trim().toUpperCase();
   const pessoas = new Map<string, Set<string>>();
   return flights.filter((f) => {
-    const chave = [f.origin_iata, f.destination_iata, f.departure_local, f.flight_number].join("|");
+    const { passenger: _, ...voo } = f;
+    const chave = JSON.stringify(Object.entries(voo).sort());
     const vistas = pessoas.get(chave);
     if (!vistas) {
       pessoas.set(chave, new Set([nome(f)]));

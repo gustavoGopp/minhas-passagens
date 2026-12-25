@@ -25,6 +25,7 @@ import {
   vistaDoCandidato,
   resumoDaRevisao,
 } from "@/lib/mail/revisao";
+import { todayInBrazil } from "@/lib/trips/draft";
 import { listTrips, ultimasMudancas } from "@/lib/trips/repo";
 import { Confirmar, FaltaAnthropic, Ocioso, SemGmail, Varrendo } from "./_partes/blocos";
 import { motivoDaBuscaParada } from "./_partes/busca-parada";
@@ -74,6 +75,8 @@ function view(
   passagemDaOutraLinha: Pick<Candidate["draft"], "locator" | "legs"> | undefined,
   /** A passagem cadastrada em que esta linha mexe. */
   cadastrada: { locator: string | null; status: string } | undefined,
+  /** As observações dos e-mails desta linha, sem as da passagem já cadastrada. */
+  notasDosEmails: string,
 ): CandidateView {
   // Vários e-mails da mesma passagem: a linha mostra a passagem já juntada.
   const draft = d?.junta?.draft ?? c.draft;
@@ -82,13 +85,13 @@ function view(
   const avisos = [
     d?.aviso ?? d?.junta?.aviso,
     c.receivedAt ? yearWarning(draft, c.receivedAt) : null,
-    ...avisosDaLeitura(draft.notes),
+    ...avisosDaLeitura(notasDosEmails),
   ];
   return {
     id: c.id,
     kind: d?.kind === "duplicate" && juntoComOutraLinha ? "junto" : (d?.kind ?? "new"),
     ...vistaDoCandidato(draft),
-    receivedOn: ddmmyyyy(c.receivedAt),
+    receivedOn: ddmmyyyy(c.receivedAt ? todayInBrazil(c.receivedAt) : null),
     gmailUrl: c.messageId ? gmailLink(c.messageId) : null,
     warning: avisos.filter(Boolean).join(" ") || null,
     emails: d?.junta?.de.length ?? 1,
@@ -202,6 +205,10 @@ async function Review({ userId, candidates }: { userId: string; candidates: Acha
       Boolean(d?.coveredBy && ids.has(d.coveredBy)),
       outra?.junta?.draft ?? candidates.find((x) => x.id === outra?.id)?.draft,
       cadastrada,
+      candidates
+        .filter((x) => x.id === c.id || d?.junta?.de.includes(x.id))
+        .map((x) => x.draft.notes)
+        .join("\n"),
     );
   });
   const items = todas.filter((i) => !passadas.has(i.id));

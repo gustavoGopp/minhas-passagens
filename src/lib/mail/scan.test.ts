@@ -279,9 +279,13 @@ describe("varredura do Gmail", () => {
   });
 
   /** Lê um e-mail recebido em `recebido` e devolve a linha dele. */
-  const lerUm = async (recebido: string) => {
-    META.m9 = { from: "Azul <noreply@voeazul.com.br>", subject: "Sua reserva está confirmada" };
-    BODY.m9 = BODY.m5;
+  const lerUm = async (
+    recebido: string,
+    corpo = BODY.m5,
+    from = "Azul <noreply@voeazul.com.br>",
+  ) => {
+    META.m9 = { from, subject: "Sua reserva está confirmada" };
+    BODY.m9 = corpo;
     db.rows("mail_messages").push({
       id: "msg9",
       user_id: "u1",
@@ -321,10 +325,23 @@ describe("varredura do Gmail", () => {
       avisos: [AVISO_EMAIL_CORTADO],
       chamadas: [],
     });
-    expect(await lerUm("2026-10-20T12:00:00Z")).toMatchObject({
-      status: "error",
-      error: AVISO_EMAIL_CORTADO,
+    const cortado = { status: "error", error: AVISO_EMAIL_CORTADO };
+    expect(await lerUm("2026-10-20T12:00:00Z")).toMatchObject(cortado);
+  });
+
+  it("e-mail cortado com voucher: guarda o voucher e ainda vai para os não lidos", async () => {
+    extract.mockResolvedValue({
+      ok: true,
+      data: { bookings: [], warnings: [] },
+      model: "haiku",
+      avisos: [AVISO_EMAIL_CORTADO],
+      chamadas: [],
     });
+    const corpo = `${BODY.m5}<p>Seu voo foi alterado.</p><p>Valor: R$ 200,00</p><p>N&ordm; do voucher: 100000000000000001</p>`;
+    expect(
+      await lerUm("2026-10-20T12:00:00Z", corpo, "Azul <noreply@voeazul-news.com.br>"),
+    ).toMatchObject({ status: "error" });
+    expect(db.rows("import_candidates")).toMatchObject([{ draft: { voucher: {} } }]);
   });
 
   it("duas chamadas ao mesmo tempo não extraem o mesmo e-mail duas vezes", async () => {

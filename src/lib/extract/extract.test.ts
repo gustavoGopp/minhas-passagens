@@ -243,6 +243,20 @@ describe("e-mail longo e links", () => {
     expect(lido).toContain("Fim");
   });
 
+  it.each(["|", "*", ",Localizador: ", "\u200c", "&zwnj;", "&#8203;"])(
+    "texto colado ao link por %j não some",
+    (cola) => {
+      expect(corpoEnviado(`https://click.example.com/?qs=A1b2${cola}ABC123 fim`)).toContain(
+        "ABC123",
+      );
+    },
+  );
+
+  it("corpo que já chegou cortado em 60 mil letras avisa, mesmo com o corte num espaço", async () => {
+    const corpo = `${voo} ${`${link} `.repeat(400)}`.slice(0, 59_999);
+    expect(await ler(corpo)).toEqual([expect.stringMatching(/longo/)]);
+  });
+
   it("os voos depois de 100 links de rastreio são lidos, sem aviso de corte", async () => {
     const corpo = `${`${link}\n`.repeat(100)}${voo}`;
     expect(corpo.length).toBeGreaterThan(MAX_CHARS_EMAIL);

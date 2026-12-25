@@ -320,6 +320,12 @@ describe("companhia, número do voo e trecho a mais", () => {
     expect(com("Fulano Silva", "Beltrana Souza")).toEqual([]);
     expect(com("Fulano Silva", "Fulano Silva")).toContain("estrutura");
     expect(com(null, null)).toContain("estrutura");
+    // A linha da segunda pessoa com outra chegada não é o mesmo voo: o app gravaria a errada.
+    const b = reserva();
+    const segunda = { ...b.flights[0], passenger: "Beltrana Souza", arrival_local: null };
+    const primeira = { ...b.flights[0], passenger: "Fulano Silva" };
+    const flights = [primeira, segunda, b.flights[1]];
+    expect(errados(corrigirCaso(esperado, [{ ...b, flights }]))).toContain("estrutura");
   });
 
   it("volta inventada em 2 de 40 casos reprova pelos limites aprovados do repositório", () => {
