@@ -147,7 +147,8 @@ function Achou({ opcao, visto, companhia }: { opcao: Opcao; visto: number; compa
       </div>
       {opcao.companhia ? null : (
         <p className="text-texto-medio text-sm">
-          Quem vende é uma agência ({opcao.vendedor}). O site da {companhia} não apareceu.
+          Quem vende é uma agência ({opcao.vendedor}). O site da {companhia} não apareceu. O preço
+          pode valer só no Pix. Troca e reembolso são com a agência.
         </p>
       )}
       <Risco vendedor={opcao.vendedor} />
