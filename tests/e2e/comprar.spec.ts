@@ -111,8 +111,15 @@ test("Comprar: do Início à página da companhia, com o preço de agora", async
     await agencias.getByRole("button", { name: /Abrir a compra na Kiwi\.com/ }).click();
     expect((await naAgencia).postData()).toBe("u=agencia-ficticia");
 
+    // Só agências vendem: a sem risco fica no botão principal; a 123 Milhas, embaixo, com alerta.
+    const doVoo = page.url();
+    await page.goto(doVoo.replace("G31001", "G32002"));
+    await expect(page.getByText(/Quem vende é uma agência \(Kiwi\.com\).*só no Pix/)).toBeVisible();
+    await expect(agencias.getByText(/^R\$\s35 a menos que na Kiwi\.com$/)).toBeVisible();
+    await expect(agencias.getByText("Risco: em recuperação judicial")).toBeVisible();
+
     // Um voo que o Google não vende mais: avisa antes de abrir a busca do dia.
-    await page.goto(page.url().replace("G31001", "G39999"));
+    await page.goto(doVoo.replace("G31001", "G39999"));
     await expect(page.getByText("Não achei a página de compra deste voo.")).toBeVisible();
     await conferirTela(page, info, "comprar-3-nao-achou");
 

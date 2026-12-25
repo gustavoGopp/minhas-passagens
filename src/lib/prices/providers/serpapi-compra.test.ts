@@ -125,12 +125,27 @@ describe("agência mais barata que a companhia", () => {
     ]);
     expect(agencias(617, { maxmilhas: 500, Zupper: 600 })).toEqual([["maxmilhas", 50000]]);
   });
-  it("sem a companhia não há com o que comparar; a agência já é a opção principal", () => {
-    const so = opcao({ book_with: "Zupper", airline: false, price: 200 });
-    expect(lerAgencias({ booking_options: [so] })).toEqual([]);
+  it("sem a companhia, a principal é a agência mais barata sem risco; a com risco fica embaixo", () => {
+    const so = (outras: Record<string, number>) => ({
+      booking_options: Object.entries(outras).map(([book_with, price]) =>
+        opcao({ book_with, airline: false, price }),
+      ),
+    });
+    const tres = so({ "123Milhas": 200, Zupper: 240, Decolar: 260 });
+    expect(lerOpcoesDeCompra(tres)?.vendedor).toBe("Zupper");
+    expect(lerAgencias(tres).map((x) => x.vendedor)).toEqual(["123Milhas"]);
+    const quase = so({ "123Milhas": 230, Zupper: 240 });
+    expect(lerOpcoesDeCompra(quase)?.vendedor).toBe("Zupper");
+    expect(lerAgencias(quase)).toEqual([]);
+    expect(lerOpcoesDeCompra(so({ maxmilhas: 200 }))?.vendedor).toBe("maxmilhas");
+    expect(lerAgencias(so({ Zupper: 200, Decolar: 260 }))).toEqual([]);
+  });
+  it("agência sem nome não é oferecida ao lado da companhia", () => {
+    const semNome = opcao({ book_with: " ", airline: false, price: 100 });
+    expect(lerAgencias({ booking_options: [opcao(), semNome] })).toEqual([]);
   });
   it("reconhece a 123 Milhas e a MaxMilhas como quer que venham escritas", () => {
-    for (const nome of ["123Milhas", "123 Milhas", "123milhas.com", "maxmilhas", "Max Milhas"])
+    for (const nome of ["123Milhas", "123 Milhas", "www.123milhas.com", "maxmilhas", "Max Milhas"])
       expect(emRecuperacaoJudicial(nome)).toBe(true);
     for (const nome of ["Decolar", "Zupper", "Kiwi.com", "Gol"])
       expect(emRecuperacaoJudicial(nome)).toBe(false);

@@ -43,8 +43,8 @@ export function AbrirCompra({
 
   const agencias = achado?.tipo === "achou" ? achado.agencias : [];
   return (
-    <div className="flex flex-col gap-6">
-      <section aria-live="polite" aria-busy={!achado} className={`${bloco} flex flex-col gap-3`}>
+    <div aria-live="polite" className="flex flex-col gap-6">
+      <section aria-busy={!achado} className={`${bloco} flex flex-col gap-3`}>
         {!achado ? (
           <p className="text-texto-medio">Conferindo o preço de agora…</p>
         ) : achado.tipo === "achou" ? (
@@ -69,7 +69,7 @@ export function AbrirCompra({
         )}
       </section>
       {achado?.tipo === "achou" && agencias.length ? (
-        <Agencias agencias={agencias} companhia={achado.opcao} />
+        <Agencias agencias={agencias} principal={achado.opcao} />
       ) : null}
     </div>
   );
@@ -77,8 +77,8 @@ export function AbrirCompra({
 
 type Opcao = Extract<CompraAberta, { tipo: "achou" }>["opcao"];
 
-/** As agências que custam bem menos que a companhia (regra do dono de 25/12). */
-function Agencias({ agencias, companhia }: { agencias: Opcao[]; companhia: Opcao }) {
+/** As agências que custam bem menos que a companhia (regra do dono de 25/12), ou que a agência principal. */
+function Agencias({ agencias, principal }: { agencias: Opcao[]; principal: Opcao }) {
   return (
     <section aria-labelledby="agencias" className={`${bloco} flex flex-col gap-4`}>
       <div className="flex flex-col gap-1">
@@ -97,7 +97,7 @@ function Agencias({ agencias, companhia }: { agencias: Opcao[]; companhia: Opcao
               {reaisCurtos(a.cents)}
             </span>
             <span className="text-texto-medio w-full text-sm">
-              {reaisCurtos(companhia.cents - a.cents)} a menos que na {companhia.vendedor}
+              {reaisCurtos(principal.cents - a.cents)} a menos que na {principal.vendedor}
             </span>
           </div>
           <Risco vendedor={a.vendedor} />

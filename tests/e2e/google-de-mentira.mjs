@@ -9,7 +9,6 @@ globalThis.fetch = async (entrada, init) => {
   if (url.host !== "serpapi.com") return deVerdade(entrada, init);
   if (url.pathname === "/account.json") return json({ total_searches_left: 100 });
   const voo = JSON.parse(url.searchParams.get("selected_flights_json") ?? "{}").outbound?.[0];
-  if (voo?.flight_number !== "G31001") return json({ booking_options: [] });
   const vende = (book_with, airline, price, post_data = "u=pagina-ficticia") => ({
     together: {
       book_with,
@@ -21,6 +20,12 @@ globalThis.fetch = async (entrada, init) => {
       },
     },
   });
+  const deAgencia = [
+    vende("Kiwi.com", false, 235, "u=agencia-ficticia"),
+    vende("123Milhas", false, 200),
+  ];
+  if (voo?.flight_number === "G32002") return json({ booking_options: deAgencia });
+  if (voo?.flight_number !== "G31001") return json({ booking_options: [] });
   return json({
     booking_options: [
       vende("Agência Teste", false, 260),
