@@ -4,7 +4,7 @@ import { decideCandidates } from "@/lib/mail/dedupe";
 import type { MudancaDeVoo } from "@/lib/mail/mudancas";
 import { emptyDraft, emptyLeg, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import type { TripAlert } from "@/lib/trips/rules";
-import { achadosNoEmail, lidoAte, problemasDasViagens } from "./tudo-certo-dados";
+import { achadosNoEmail, lidoAte, problemasDasViagens, semRepetir } from "./tudo-certo-dados";
 
 const voo = (id: string, departs_at: string): FlightRow => ({
   id,
@@ -78,13 +78,68 @@ describe("problemas em viagem comprada", () => {
     expect(problemas([], [mudanca("voo-mudou:v18:2027-01-18T09:00")])).toEqual([
       {
         dia: "2027-01-18",
-        motivo: "Este horário pode ter mudado.",
+        motivo: "Este horário pode ter mudado. x",
         href: "/app/passagens/importar",
+        chave: "voo-mudou:v18:2027-01-18T09:00",
       },
     ]);
     expect(problemas([], [mudanca("dois-bilhetes:CGH-SDU:2027-01-14T19:00")])).toMatchObject([
       { dia: "2027-01-14", motivo: "Parece haver dois bilhetes pagos para o mesmo voo." },
     ]);
+  });
+});
+
+describe("Precisa de você não repete a frase", () => {
+  const linhas = ["dia:2027-01-11", "return:v11", "return:v18", "outra"].map((key) => ({ key }));
+  const alertas = ["v11", "v18"].map((id) => ({
+    ...alerta("missing_return", [id]),
+    key: `return:${id}`,
+  }));
+  const ficam = (problema: string | null, antes: string[]) => {
+    const trechos = antes.map((depoisDe) => ({ depoisDe, para: "Rio de Janeiro" }));
+    return semRepetir(linhas, alertas, [V11, V18], { problema, trechos }).map((l) => l.key);
+  };
+
+  it("sai o problema contado e a falta que vem depois do voo citado; o resto fica", () => {
+    expect(ficam(null, [])).toHaveLength(4);
+    expect(ficam(null, ["v11"])).toEqual(["dia:2027-01-11", "return:v18", "outra"]);
+    const [p] = problemas([alerta("duplicate", ["v11"])]);
+    expect(ficam(p.chave, [])).toEqual(["return:v11", "return:v18", "outra"]);
+  });
+
+  it("trecho faltando para outra cidade continua no aviso", () => {
+    const falta = { ...alerta("missing_leg", ["v11", "v18"]), key: "missing" };
+    const trechos = [{ depoisDe: "v11", para: "Rio de Janeiro" }];
+    const sobra = (origin: string) =>
+      semRepetir([{ key: "missing" }], [falta], [V11, { ...V18, origin }], {
+        problema: null,
+        trechos,
+      });
+    expect(sobra("SDU")).toEqual([]);
+    expect(sobra("BSB")).toHaveLength(1);
+  });
+
+  it("duas reservas no mesmo horário são compra repetida, não horário que se cruza", () => {
+    const alerts = [alerta("conflict", ["v11"]), alerta("duplicate", ["v11"])];
+    expect(problemas(alerts)[0]).toMatchObject({
+      motivo: "Parece haver mais de uma compra para o mesmo dia.",
+      href: "/app/conferir",
+    });
+  });
+
+  it("mudança com direito e pedido pronto: a linha dela continua na lista", () => {
+    const comAjuda = { ...mudanca("voo-mudou:v18:x"), direito: "Dá reembolso.", ajuda: "/a" };
+    expect(problemas([], [comAjuda])).toMatchObject([
+      { motivo: "Este horário pode ter mudado.", chave: "" },
+    ]);
+  });
+
+  it("voo que mudou e depois foi cancelado: vale o cancelamento, sem o horário antigo", () => {
+    const [p] = problemas([], [mudanca("voo-mudou:v18:x"), mudanca("voo-cancelado:v18")]);
+    expect(p).toMatchObject({
+      motivo: "Este voo pode ter sido cancelado.",
+      chave: "voo-cancelado:v18",
+    });
   });
 });
 

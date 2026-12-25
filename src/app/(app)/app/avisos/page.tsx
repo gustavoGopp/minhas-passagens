@@ -46,7 +46,7 @@ async function Lista() {
     homeCity: feriados.profile?.home_city ?? null,
     holidays: feriados.holidays,
     proximoId: null,
-    mudancas: await mudancasDoInicio(user.id, { bookings, flights }, now),
+    mudancas: (await mudancasDoInicio(user.id, { bookings, flights }, now)) ?? [],
     now,
   });
   return <PrecisaDeVoce linhas={linhas} titulo={false} />;

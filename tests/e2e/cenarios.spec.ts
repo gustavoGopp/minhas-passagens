@@ -681,6 +681,9 @@ test("Próximas semanas", async ({ page, context, baseURL }, info) => {
   await page.goto("/app");
   const semanas = page.getByRole("region", { name: "Próximas semanas" });
   await expect(page.getByRole("region", { name: "Depois" })).toHaveCount(0);
+  // A frase fica na frente; as semanas, atrás de um toque.
+  await expect(semanas.getByRole("listitem")).toHaveCount(0);
+  await semanas.getByText("Ver as próximas semanas").click();
   await expect(semanas.getByRole("listitem")).toHaveCount(4);
   const semana = semanas.getByRole("listitem").filter({ hasText: `${curto(0)} a ${curto(6)}` });
   await expect(semana.getByRole("link", { name: /^Ida/ })).toContainText(
@@ -2219,7 +2222,11 @@ test("Precisa de você: duas idas na semana e voo mudado por e-mail", async ({
 
   await page.goto("/app");
   const precisa = page.getByRole("region", { name: "Precisa de você" });
-  await expect(precisa.getByRole("listitem")).toHaveCount(2);
+  // A frase conta o primeiro problema; a lista fica com o outro, sem repetir.
+  const frase = page.locator("section[aria-labelledby=tudo-certo]");
+  await expect(frase.getByRole("heading")).toHaveText(/^Confira o voo de /);
+  await expect(frase).toContainText(/Duas idas na mesma semana: dom .* e seg .*Cancele a que/);
+  await expect(precisa.getByRole("listitem")).toHaveCount(1);
   const mudou = precisa.getByRole("link", { name: /Seu voo mudou: CGH → SDU/ });
   await expect(mudou).toContainText(/Antes: qui .* às 19:00\. Depois: qui .* às 20:30\./);
   await expect(mudou).toHaveAttribute("href", "/app/passagens/importar");
@@ -2228,7 +2235,6 @@ test("Precisa de você: duas idas na semana e voo mudado por e-mail", async ({
     "href",
     /\/ajuda\?.*caso=mudou/,
   );
-  await expect(precisa).toContainText(/Duas idas na mesma semana: dom .* e seg .*Cancele a que/);
   await expect(precisa).not.toContainText("Falta trecho");
   await conferirTela(page, info, "inicio-voo-mudou-e-duas-idas");
 

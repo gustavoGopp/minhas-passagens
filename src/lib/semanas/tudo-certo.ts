@@ -4,8 +4,10 @@
  * Lógica pura, em cima de `proximasSemanas`.
  */
 import { addDays, diffDays } from "@/lib/holidays/dates";
+import { airportTimeZone } from "@/lib/airports";
 import { cidadeDe } from "@/lib/prices/resolvidas";
 import { isBus } from "@/lib/trips/airlines";
+import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { utcToLocal } from "@/lib/trips/time";
 import type { TrechoDaSemana } from "./sem-viagem";
 import type { Perna, Semana } from "./semanas";
@@ -23,7 +25,7 @@ const IMPORTAR = "/app/passagens/importar";
 export interface EntradaDaFrase {
   semanas: Semana[];
   /** Problemas em viagens já compradas, com o dia da viagem (YYYY-MM-DD). */
-  problemas: { dia: string; motivo: string; href: string }[];
+  problemas: { dia: string; motivo: string; href: string; chave: string }[];
   /** Trechos lidos do e-mail que esperam a confirmação da pessoa. */
   achados: { de: string; para: string; dia: string }[];
   /** `lidoAte`: até quando o app garante que leu tudo o que chegou. */
@@ -51,24 +53,53 @@ export interface FraseDoInicio {
   prova: string | null;
   acoes: AcaoDaFrase[];
   aviso: { texto: string; href: string } | null;
-  /** Os trechos pela frente, na ordem, para o desenho. */
-  trechos: ("comprado" | "falta")[];
+  /** Os trechos pela frente, na ordem, para o desenho: uma janela para cada um. */
+  trechos: TrechoDoDesenho[];
+  /** O que "Precisa de você" não precisa repetir. */
+  jaDisse: JaDisse;
 }
 
-type Falta = Extract<Perna, { tipo: "falta" }> & { qual: "ida" | "volta" };
+export type TrechoDoDesenho =
+  { tipo: "comprado"; origem: string; dia: string; hora: string } | { tipo: "falta"; dia: string };
+
+export interface JaDisse {
+  /** O problema contado na frase: a chave da linha dele em `pendencias`. */
+  problema: string | null;
+  /**
+   * Os trechos que a frase diz que faltam, ou marcados com "Não viajo": o voo que vem
+   * antes e a cidade aonde o trecho leva.
+   */
+  trechos: { depoisDe: string; para: string }[];
+}
+
+type Falta = Extract<Perna, { tipo: "falta" }> & {
+  qual: "ida" | "volta";
+  /** O voo da rotina que vem antes do trecho que falta. */
+  depoisDe: string | null;
+};
 type Comprada = Extract<Perna, { tipo: "comprada" }>;
 
 const trechoFalta = (f: Falta) => `a ${f.qual} de ${datasOu(f.datas)}`;
 
 /** Os trechos comprados que ainda não saíram e os que faltam, na ordem das semanas. */
 function pelaFrente(semanas: Semana[]): (Comprada | Falta)[] {
+  let anterior: string | null = null;
   return semanas.flatMap((s) =>
     (["ida", "volta"] as const).flatMap((qual): (Comprada | Falta)[] => {
       const p = s[qual];
+      const depoisDe = anterior;
+      anterior = p?.tipo === "comprada" ? p.voo.id : null;
       if (p?.tipo === "comprada") return p.passou ? [] : [p];
-      return p?.tipo === "falta" ? [{ ...p, qual }] : [];
+      return p?.tipo === "falta" ? [{ ...p, qual, depoisDe }] : [];
     }),
   );
+}
+
+function doDesenho(p: Comprada | Falta): TrechoDoDesenho {
+  if (p.tipo === "falta") return { tipo: "falta", dia: p.datas[0] };
+  const { origin, departs_at } = p.voo;
+  const local = utcToLocal(departs_at, airportTimeZone(origin) ?? DEFAULT_TZ);
+  return { tipo: "comprado", origem: origin, dia: local.slice(0, 10), hora: local.slice(11, 16) };
 }
 
 function quandoLeu(iso: string, now: string, timeZone: string) {
@@ -111,9 +142,29 @@ const PARADA = {
   nenhum: { texto: "Estou tentando de novo.", acoes: [] },
 } satisfies Record<string, { texto: string; acoes: AcaoDaFrase[] }>;
 
+const citadas = (...faltas: (Falta | undefined)[]): JaDisse["trechos"] =>
+  faltas.flatMap((f) => (f?.depoisDe ? [{ depoisDe: f.depoisDe, para: f.trecho.para }] : []));
+
+/** "Não viajo" conta como resolvido: os avisos não cobram o trecho na mesma tela. */
+function doNaoViajo(semanas: Semana[]): JaDisse["trechos"] {
+  const pernas = semanas.flatMap((s) => [s.ida, s.volta]);
+  return pernas.flatMap((p, i) => {
+    const antes = pernas[i - 1];
+    if (p?.tipo !== "sem-viagem" || antes?.tipo !== "comprada") return [];
+    // O trecho contrário do que veio antes: leva de volta à cidade de onde ele saiu.
+    return [{ depoisDe: antes.voo.id, para: cidadeDe(antes.voo.origin) }];
+  });
+}
+
 /** Sem semanas (quem não tem rotina), não há do que dizer "tudo certo": null. */
 export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio | null {
   if (!e.semanas.length) return null;
+  const frase = montar(e);
+  const trechos = [...frase.jaDisse.trechos, ...doNaoViajo(e.semanas)];
+  return { ...frase, jaDisse: { ...frase.jaDisse, trechos } };
+}
+
+function montar(e: EntradaDaFrase): FraseDoInicio {
   const { semanas, gmail, now, timeZone } = e;
   const hoje = utcToLocal(now, timeZone).slice(0, 10);
   const fim = semanas.at(-1)?.fim ?? hoje;
@@ -157,7 +208,8 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio | null {
     prova,
     acoes: [] as AcaoDaFrase[],
     aviso: avisoDosNaoLidos(e.naoLidos, timeZone),
-    trechos: antes.map((p) => (p.tipo === "falta" ? ("falta" as const) : ("comprado" as const))),
+    trechos: antes.map(doDesenho),
+    jaDisse: { problema: null, trechos: citadas(falta, outra) } as JaDisse,
   };
   const reconectar: AcaoDaFrase = { tipo: "reconectar", href: "/app/integracoes" };
 
@@ -175,6 +227,7 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio | null {
         ...(falta ? [tambem(falta)] : []),
         ...(semEmail ? ["Também não estou vendo seu e-mail."] : []),
       ],
+      jaDisse: { problema: problema.chave, trechos: citadas(falta) },
       acoes: [{ tipo: "conferir", href: problema.href }, ...(semEmail ? [reconectar] : [])],
     };
   }
@@ -186,6 +239,7 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio | null {
       titulo: "Não estou vendo seu e-mail.",
       linhas: ["O Gmail se desconectou. Compras e mudanças novas não chegam aqui."],
       acoes: [reconectar],
+      jaDisse: { problema: null, trechos: [] },
     };
 
   const achado = falta && achadoDe(falta);
@@ -205,6 +259,7 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio | null {
       titulo: "Ainda não li seu e-mail.",
       linhas: gmail.espera ? [parada.texto] : ["Assim que ler, digo aqui se está tudo certo."],
       acoes: parada.acoes,
+      jaDisse: { problema: null, trechos: [] },
     };
 
   if (falta && parado && leu)
@@ -245,6 +300,7 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio | null {
     .filter(Boolean)
     .join(" ");
   const linhas = linha ? [linha] : [];
+  const jaDisse: JaDisse = { problema: null, trechos: longe ? citadas(longe) : [] };
   if (parado && leu)
     return {
       ...base,
@@ -252,6 +308,7 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio | null {
       titulo: `Até ${leu.comVirgula}, tudo certo até ${ddmm(ate)}.`,
       linhas: [...linhas, `Não consigo ler seu e-mail desde então. ${parada.texto}`],
       acoes: parada.acoes,
+      jaDisse,
     };
-  return { ...base, tipo: "certo", titulo: `Tudo certo até ${ddmm(ate)}.`, linhas };
+  return { ...base, tipo: "certo", titulo: `Tudo certo até ${ddmm(ate)}.`, linhas, jaDisse };
 }
