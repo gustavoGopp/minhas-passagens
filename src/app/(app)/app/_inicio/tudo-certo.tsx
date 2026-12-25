@@ -56,12 +56,18 @@ const ROTULO = {
   "ver-voo": "Ver esse voo",
   conferir: "Conferir",
   reconectar: "Reconectar o Gmail",
+  "ja-comprei": "Já comprei",
+  "nao-viajo": "Não viajo",
+  "ja-voltei": "Já voltei",
 } as const;
 
 function Acao({ acao }: { acao: AcaoDaFrase }) {
-  if (acao.tipo !== "nao-viajo")
+  if ("href" in acao)
     return (
-      <Link href={acao.href} className={button.secondary}>
+      <Link
+        href={acao.href}
+        className={acao.tipo === "ja-comprei" ? acaoDeLinha : button.secondary}
+      >
         {ROTULO[acao.tipo]}
       </Link>
     );
@@ -74,8 +80,11 @@ function Acao({ acao }: { acao: AcaoDaFrase }) {
       {acao.soltar.map((id) => (
         <input key={id} type="hidden" name="soltar" value={id} />
       ))}
-      <PendingButton pendingLabel="Marcando…" className={acaoDeLinha}>
-        Não viajo
+      <PendingButton
+        pendingLabel="Marcando…"
+        className={acao.tipo === "ja-voltei" ? button.secondary : acaoDeLinha}
+      >
+        {ROTULO[acao.tipo]}
       </PendingButton>
     </form>
   );

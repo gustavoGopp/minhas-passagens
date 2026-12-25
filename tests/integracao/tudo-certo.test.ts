@@ -43,6 +43,7 @@ const frase = async (p: PessoaTeste) =>
   (await fraseDaPessoa(p.cliente, {
     userId: p.id,
     semanas,
+    volta: null,
     alerts: [],
     mudancas: [],
     bookings: [],
