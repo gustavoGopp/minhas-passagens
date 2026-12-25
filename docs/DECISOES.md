@@ -75,7 +75,7 @@ Uma linha por decisão, com data e motivo, separada por assunto. Decisão trocad
 
 ## Preços e compra
 
-- **03/11** Preços: Travelpayouts em todas as datas e SerpApi (Google Flights) nas duas semanas seguintes, com teto de 240 buscas por mês. **Por quê:** O Travelpayouts sozinho quase nunca tem voo na janela de horário.
+- **03/11** Preços: Travelpayouts em todas as datas e SerpApi (Google Flights), com teto de 240 buscas por mês (o que o Google olha mudou em 04/12 e 25/12, abaixo). **Por quê:** O Travelpayouts sozinho quase nunca tem voo na janela de horário.
 - **04/12** O Google Flights deixou de olhar os próximos 14 dias: uma busca de calendário por rota e por dia, de 60 a 150 dias à frente, e busca por data só nas até 4 datas mais baratas. Substitui a parte do Google da decisão de 03/11. **Por quê:** É onde os preços baixos aparecem; cabe no plano grátis (PR 155).
 - **23/12** Busca do Google repartida entre monitores da mesma rota e do mesmo filtro de conexão. O preço fica sem checagem (`check_id` nulo) até a próxima checagem do outro monitor no mesmo dia. **Por quê:** Uma busca serve aos dois sem coluna nova no banco.
 - **24/12** "Subiu" e "Caiu" em Preços comparam o preço da mesma data na checagem anterior; se a data não estava lá, a tela não diz nada. **Por quê:** O menor preço trocava de data (as datas do Google mudam todo dia) e a tela dizia "Subiu" sem nada ter subido.

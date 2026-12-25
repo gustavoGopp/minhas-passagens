@@ -55,7 +55,7 @@ Tudo está em planos gratuitos. O que pode esbarrar em limite:
 
 ## 6. O que ficou por fazer
 
-As pendências estão nas issues do GitHub, e a lista curta, em ordem, na parte "Em aberto" de `ESTADO.md`. O que cada parte do app não faz está em `LIMITES.md`.
+As pendências estão nas issues do GitHub, e a lista curta, por assunto, na parte "Em aberto" de `ESTADO.md`. Para começar: a importação do Gmail (161) e o cancelamento por e-mail (57), porque erro ali mexe na passagem. O que cada parte do app não faz está em `LIMITES.md`.
 
 Nunca foi conferido num aparelho de verdade: leitor de tela, teclado físico em iPhone ou iPad, e várias telas novas no iPhone. Se algo estiver estranho no celular, anote a tela e o que tocou.
 
