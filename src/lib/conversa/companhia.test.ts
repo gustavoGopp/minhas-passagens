@@ -409,6 +409,31 @@ describe("auditoria de 25/12: quem cancelou e se cancelou mesmo", () => {
       "pergunta",
     );
   });
+  it.each([
+    ["cancelaram o voo que sai amanhã", "amanha"],
+    ["meu voo que sai amanhã foi cancelado", "amanha"],
+    ["agora cancelaram o voo de amanhã", "amanha"],
+    ["cancelaram agora o voo de amanhã", "amanha"],
+    ["agora cancelaram meu voo do dia 21", "depois"],
+    ["meu voo que sai dia 21 foi cancelado", "depois"],
+    ["mudaram meu voo do dia 21 e cancelaram", "depois"],
+    ["cancelaram meu voo e agora é amanhã às 7h", "hoje"],
+  ])("o dia dito escolhe o voo cancelado: %s", (frase, id) => {
+    const c = contexto([HOJE, voo("amanha", "2027-01-15T07:00"), DEPOIS]);
+    const d = JSON.stringify(decidir(frase, e("cancelaram_voo", "v1"), c));
+    // Perguntar também serve; escolher outro voo, não.
+    if (d.includes("/ajuda")) expect(d).toContain(`voo=${id}&`);
+    else expect(d).toContain('"tipo":"pergunta"');
+    if (!frase.startsWith("mudaram")) expect(d).toContain("/ajuda");
+  });
+  it("“às 7h” pode ser 19h: vale o voo que a IA aponta, ou pergunta", () => {
+    const c = contexto([HOJE, voo("amanha", "2027-01-15T07:00")]);
+    const frase = "cancelaram o voo que sai às 7h";
+    expect(decidir(frase, e("cancelaram_voo", "v2"), c)).toMatchObject(
+      ajudaDe("amanha", "cancelado"),
+    );
+    expect(decidir(frase, e("cancelaram_voo"), c).tipo).toBe("pergunta");
+  });
   it("com dois voos, “que sai amanhã” escolhe o de amanhã", () => {
     const c = contexto([HOJE, voo("amanha", "2027-01-15T20:00")]);
     const d = decidir("Meu voo que sai amanhã atrasou 5 horas", e("voo_atrasou", "v2"), c);

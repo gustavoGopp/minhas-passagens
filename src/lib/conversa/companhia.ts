@@ -111,7 +111,13 @@ function qualVoo(tudo: string, dito: Dito, e: Entendido, c: Contexto): FlightRow
   if (servem.length === 1) return servem[0];
   // "Minha volta", sem a rotina para dizer qual é: a IA aponta, ou o app pergunta.
   const qualSentido = /\b(?:ida|volta)\b/.test(simples(tudo)) && !c.rotina;
-  if (qualSentido || dito.datas.length || dito.semana !== null || dito.diasDaSemana.length) {
+  if (
+    qualSentido ||
+    dito.datas.length ||
+    dito.horas.length ||
+    dito.semana !== null ||
+    dito.diasDaSemana.length
+  ) {
     const daIA = apontadas(e, c).filter((f) => servem.includes(f));
     return daIA.length === 1 ? daIA[0] : "duvida";
   }
@@ -138,8 +144,8 @@ const semODiaNovo = (frase: string) =>
 /** "Cancelaram e remarcaram para domingo": o que vem depois fala do voo novo. */
 const semOVooNovo = (frase: string) =>
   simples(frase).replace(
-    /\b(?:remarc[a-z]*|nov[oa]|mud(?:ou|aram)|pass(?:ou|aram)|adiad[oa]|adiaram|agora|ficou|sai)\b.*$/,
-    "",
+    /(\bcancel(?:aram|ou|ad[oa])\b.*?)(?<!\b(?:voo|onibus) que )\b(?:remarc[a-z]*|nov[oa]|mud(?:ou|aram)|pass(?:ou|aram)|adiad[oa]|adiaram|agora e|ficou|sai)\b.*$/,
+    "$1",
   );
 
 const pergunta = (texto: string): Decisao => ({ tipo: "pergunta", texto });
