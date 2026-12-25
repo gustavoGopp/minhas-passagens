@@ -351,7 +351,7 @@ export async function performCheck(
 
   const google = await googleDoDia(client, monitor, now, holidays);
 
-  // Datas que outro monitor da pessoa já buscou hoje no Google: entram sem gastar busca.
+  // Datas que o Google já respondeu hoje a este monitor ou a outro: entram sem gastar busca.
   const repartidas = await ofertasRepartidas(client, monitor, today, tz);
   const alvos = alvosBuscaveis(monitor, { today, holidays });
 
@@ -359,7 +359,7 @@ export async function performCheck(
   try {
     result = await runCheck({
       ...conhecido,
-      google: google.use && comRepartidas(google.use, repartidas.ofertas, alvos),
+      google: google.use && comRepartidas(google.use, repartidas, alvos),
       googleSkipped: google.skipped,
       monitor,
       provider: getProvider(monitor.provider),

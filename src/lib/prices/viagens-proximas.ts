@@ -16,11 +16,13 @@ interface Rota {
 export interface ViagemProxima extends Rota {
   datas: string[];
 }
-/** Uma busca já feita: a data do voo, o dia da busca e o menor preço que serviu à pessoa. */
+/** Uma busca pedida: a data do voo, o dia da busca e o menor preço que serviu à pessoa. */
 export interface Vista extends Rota {
   date: string;
   dia: string;
   cents: number | null;
+  /** O Google não respondeu, ou a busca nem saiu. */
+  falhou?: boolean;
 }
 
 /** Até este preço a viagem volta a ser olhada logo; acima, só quando a vez está livre. */
@@ -28,6 +30,8 @@ const VALE_ACOMPANHAR = 40_000;
 const DIAS_ATE_VOLTAR = 4;
 /** Avião comprado a até tantos dias do ônibus é a mesma viagem. */
 const MESMA_VIAGEM_DIAS = 3;
+/** Buscas por viagem. Feriado colado pode dar 3 dias possíveis: eles se revezam. */
+const DATAS_POR_VIAGEM = 2;
 
 const chave = (r: Rota, date: string) => `${r.origin.trim()}|${r.destination.trim()}|${date}`;
 
@@ -50,9 +54,15 @@ const comDatas = (viagens: ViagemProxima[], serve: (v: ViagemProxima, d: string)
     .map((v) => ({ ...v, datas: v.datas.filter((d) => serve(v, d)) }))
     .filter((v) => v.datas.length);
 
-/** De amanhã até a véspera do dia em que o calendário do Google começa. */
+/**
+ * De amanhã até a véspera do dia em que o calendário do Google começa. A viagem só entra
+ * inteira: vista pela metade, contaria como vista por 4 dias.
+ */
 export const naFaixaProxima = (viagens: ViagemProxima[], hoje: string): ViagemProxima[] =>
-  comDatas(viagens, (_, d) => d > hoje && d < addDays(hoje, CAL_DE_DIAS));
+  comDatas(
+    viagens.filter((v) => v.datas.every((d) => d < addDays(hoje, CAL_DE_DIAS))),
+    (_, d) => d > hoje,
+  );
 
 /** Só as datas que algum monitor da rota olha (`rota|data`), sem viagem repetida. */
 export function comAlvo(viagens: ViagemProxima[], alvos: ReadonlySet<string>): ViagemProxima[] {
@@ -67,18 +77,38 @@ export function comAlvo(viagens: ViagemProxima[], alvos: ReadonlySet<string>): V
 
 export const chaveDaData = chave;
 
+const maisRecente = (vistas: Vista[]) => vistas.reduce((m, x) => (x.dia > m ? x.dia : m), "");
+
 /** A última vez em que a viagem foi olhada e o menor preço daquele dia. */
 function ultimaVez(v: ViagemProxima, vistas: Vista[]) {
-  const daViagem = vistas.filter((x) => v.datas.some((d) => chave(v, d) === chave(x, x.date)));
-  const dia = daViagem.reduce((m, x) => (x.dia > m ? x.dia : m), "");
+  const pedidas = vistas.filter((x) => v.datas.some((d) => chave(v, d) === chave(x, x.date)));
+  const daViagem = pedidas.filter((x) => !x.falhou);
+  const dia = maisRecente(daViagem);
   const precos = daViagem.flatMap((x) => (x.dia === dia && x.cents !== null ? [x.cents] : []));
-  return { dia, cents: precos.length ? Math.min(...precos) : null };
+  return {
+    dia,
+    cents: precos.length ? Math.min(...precos) : null,
+    falhouEm: maisRecente(pedidas.filter((x) => x.falhou)),
+  };
+}
+
+/** As datas da viagem que cabem hoje: as que esperam há mais tempo e, no empate, a primeira. */
+function datasDeHoje(v: ViagemProxima, vistas: Vista[]): ViagemProxima {
+  if (v.datas.length <= DATAS_POR_VIAGEM) return v;
+  const olhada = (d: string) =>
+    maisRecente(vistas.filter((x) => !x.falhou && chave(v, d) === chave(x, x.date)));
+  const datas = [...v.datas]
+    .sort((a, b) => olhada(a).localeCompare(olhada(b)) || a.localeCompare(b))
+    .slice(0, DATAS_POR_VIAGEM)
+    .sort();
+  return { ...v, datas };
 }
 
 /**
  * A viagem de hoje: a que nunca foi olhada; depois a de até R$ 400 olhada há 4 dias ou
  * mais; na vez que sobra, uma das caras (ou sem voo). Em cada grupo, a que espera há mais
- * tempo e, no empate, a mais próxima.
+ * tempo e, no empate, a mais próxima. A que falhou ontem passa a vez por um dia, para uma
+ * busca que sempre falha não prender a fila.
  */
 export function escolherViagem(
   viagens: ViagemProxima[],
@@ -86,7 +116,9 @@ export function escolherViagem(
   hoje: string,
 ): ViagemProxima | null {
   const candidatas = viagens.flatMap((viagem) => {
-    const { dia, cents } = ultimaVez(viagem, vistas);
+    const { dia, cents, falhouEm } = ultimaVez(viagem, vistas);
+    if (falhouEm > dia && diffDays(falhouEm, hoje) <= 1)
+      return [{ viagem, dia: falhouEm, grupo: 2 }];
     if (!dia) return [{ viagem, dia, grupo: 0 }];
     if (cents === null || cents > VALE_ACOMPANHAR) return [{ viagem, dia, grupo: 2 }];
     return diffDays(dia, hoje) >= DIAS_ATE_VOLTAR ? [{ viagem, dia, grupo: 1 }] : [];
@@ -98,7 +130,7 @@ export function escolherViagem(
       a.viagem.datas[0].localeCompare(b.viagem.datas[0]) ||
       a.viagem.origin.localeCompare(b.viagem.origin),
   );
-  return candidatas[0]?.viagem ?? null;
+  return candidatas.length ? datasDeHoje(candidatas[0].viagem, vistas) : null;
 }
 
 // A linha da busca fica em price_calendar_pilot, como a das datas distantes. A coluna

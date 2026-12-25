@@ -26,7 +26,8 @@ const { saveIntegration } = await import("@/lib/integrations/repo");
 
 // Segunda-feira, meio-dia em São Paulo.
 const DIA_1 = "2027-03-01T15:00:00Z";
-const noDia = (n: number) => new Date(Date.parse(DIA_1) + (n - 1) * 86_400_000).toISOString();
+const noDia = (n: number, minutos = 0) =>
+  new Date(Date.parse(DIA_1) + (n - 1) * 86_400_000 + minutos * 60_000).toISOString();
 const dataDoDia = (n: number) => addDays("2027-03-01", n - 1);
 
 /** Preço do Google (em reais) por data; o resto sai a R$ 930. */
@@ -99,6 +100,9 @@ afterAll(async () => {
 
 /** Mora no Rio, com os monitores semanais dos dois sentidos (dom/seg e qui/sex). */
 async function pessoa() {
+  // O agendador roda todo mundo: as pessoas dos testes anteriores saem da conta.
+  for (const p of pessoas)
+    expect((await admin().from("price_monitors").delete().eq("user_id", p.id)).error).toBeNull();
   const p = await novaPessoa("viagem-proxima");
   pessoas.push(p);
   entrarComo(p);
@@ -170,14 +174,14 @@ async function comprouTudoMenos(userId: string, falta: string[], onibus: string[
   expect((await admin().from("flights").insert(voos)).error).toBeNull();
 }
 
-async function ciclo(userId: string, n: number) {
+async function ciclo(userId: string, n: number, minutos = 0) {
   rede.chamadas = [];
   const vence = await admin()
     .from("price_monitors")
-    .update({ next_check_at: noDia(n) })
+    .update({ next_check_at: noDia(n, minutos) })
     .eq("user_id", userId);
   expect(vence.error).toBeNull();
-  await runTick({ now: noDia(n), recordTick: false });
+  await runTick({ now: noDia(n, minutos), recordTick: false });
 }
 /** Datas buscadas no Google neste ciclo: as próximas (até 60 dias) e as distantes. */
 function buscadas(n: number) {
@@ -236,13 +240,82 @@ it("linhas 1, 2, 3 e 4: uma viagem por dia, dois dias de voo; a comprada de avi�
   ]);
 });
 
-it("no mesmo dia, outra checagem não busca outra viagem", async () => {
+it("no mesmo dia, outra checagem não busca outra viagem, e o preço do Google continua valendo", async () => {
   const id = await pessoa();
   await comprouTudoMenos(id, [FALTA], [ONIBUS]);
   await ciclo(id, 1);
   expect(buscadas(1).perto).toHaveLength(2);
-  await ciclo(id, 1);
+  await ciclo(id, 1, 5);
   expect(buscadas(1).perto).toEqual([]);
+  const obs = await admin()
+    .from("price_observations")
+    .select("flight_date, provider, price_cents, price_checks!inner(checked_at)")
+    .eq("user_id", id)
+    .eq("price_checks.checked_at", noDia(1, 5))
+    .in("flight_date", ["2027-03-21", "2027-03-22"])
+    .order("flight_date");
+  expect(obs.data?.map((o) => [o.flight_date, o.provider, o.price_cents])).toEqual([
+    ["2027-03-21", "serpapi", 93000],
+    ["2027-03-22", "serpapi", 93000],
+  ]);
+});
+
+it("sem voo nos horários dele no Google, a fonte grátis também não volta no mesmo dia", async () => {
+  const id = await pessoa();
+  await comprouTudoMenos(id, [], [ONIBUS]);
+  const janela = await admin()
+    .from("price_monitors")
+    .update({
+      // O voo do Google sai às 13h10; o da fonte grátis, às 13h.
+      rule: {
+        kind: "weekly",
+        slots: [0, 1].map((weekday) => ({ weekday, from: "12:00", to: "13:05" })),
+      },
+    })
+    .eq("user_id", id)
+    .eq("origin", "SDU");
+  expect(janela.error).toBeNull();
+  await ciclo(id, 1);
+  expect(buscadas(1).perto).toEqual(["2027-03-21", "2027-03-22"]);
+  await ciclo(id, 1, 5);
+  const obs = await admin()
+    .from("price_observations")
+    .select("flight_date, provider")
+    .eq("user_id", id)
+    .in("flight_date", ["2027-03-21", "2027-03-22"]);
+  expect(obs.data).toEqual([]);
+});
+
+it("monitor que só roda na segunda não prende a vez nos outros dias", async () => {
+  const id = await pessoa();
+  await comprouTudoMenos(id, [FALTA], [ONIBUS]);
+  const semanal = await admin()
+    .from("price_monitors")
+    .update({ frequency: "weekly" })
+    .eq("user_id", id)
+    .eq("origin", "SDU");
+  expect(semanal.error).toBeNull();
+  // Terça: a viagem mais próxima é do monitor de segunda; a vez passa para a outra.
+  await ciclo(id, 2);
+  expect(buscadas(2).perto).toEqual(["2027-04-08", "2027-04-09"]);
+});
+
+it("com as 4 distantes já feitas, ônibus cadastrado depois espera o dia seguinte", async () => {
+  const id = await pessoa();
+  await comprouTudoMenos(id, ["2027-05-06", "2027-05-13", "2027-05-09", "2027-05-16"]);
+  await ciclo(id, 1);
+  expect(buscadas(1)).toMatchObject({ perto: [] });
+  expect(buscadas(1).longe).toHaveLength(4);
+  const apagado = await admin()
+    .from("flights")
+    .delete()
+    .eq("user_id", id)
+    .eq("departs_at", "2027-04-09T01:50:00Z");
+  expect(apagado.error).toBeNull();
+  await ciclo(id, 1, 5);
+  expect(buscadas(1).perto).toEqual([]);
+  await ciclo(id, 2);
+  expect(buscadas(2).perto).toEqual(["2027-04-08", "2027-04-09"]);
 });
 
 it("o dia inteiro cabe em 7 buscas: 2 de calendário, 2 da viagem próxima e 3 distantes", async () => {

@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { registrarFalha } from "@/lib/falhas";
+import { weekday } from "@/lib/holidays/dates";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import { voosDaRotina } from "@/lib/semanas/repo";
 import { datasSemViagem } from "@/lib/semanas/sem-aviso";
@@ -98,19 +99,19 @@ const linhasSchema = z.array(
     round_date: z.string(),
     range_start: z.string(),
     fields: z.string().nullable(),
+    error: z.string().nullable(),
   }),
 );
 
-/** As buscas de viagem próxima que o Google respondeu, para voos que ainda vão sair. */
+/** As buscas de viagem próxima dos dias anteriores, para voos que ainda vão sair. */
 async function vistasAntes(e: Entrada): Promise<Vista[]> {
   const lidas = await e.client
     .from(TABELA_DO_GOOGLE)
-    .select("monitor_id, round_date, range_start, fields")
+    .select("monitor_id, round_date, range_start, fields, error")
     .eq("user_id", e.userId)
     .like("fields", `${marcaPerto(null)}%`)
     .gt("range_start", e.today)
-    .gt("requests", 0)
-    .is("error", null)
+    .lt("round_date", e.today)
     .order("round_date", { ascending: false })
     .limit(1000);
   exigir(lidas, "Falha ao ler as buscas de viagens próximas");
@@ -120,21 +121,31 @@ async function vistasAntes(e: Entrada): Promise<Vista[]> {
     if (!m) return [];
     const { origin, destination } = m;
     const { cents } = lerMarcaPerto(l.fields);
-    return [{ origin, destination, date: l.range_start, dia: l.round_date, cents }];
+    return [
+      {
+        origin,
+        destination,
+        date: l.range_start,
+        dia: l.round_date,
+        cents,
+        falhou: l.error !== null,
+      },
+    ];
   });
 }
 
 /**
  * Quem busca cada data: sempre o mesmo monitor, para duas checagens ao mesmo tempo não
  * gastarem duas buscas (o índice único da tabela recusa a segunda). O de datas escolhidas à
- * mão vem primeiro, porque tem os horários daquela viagem; o que só roda uma vez por semana
- * fica por último.
+ * mão vem primeiro, porque tem os horários daquela viagem. O que só roda na segunda não conta
+ * nos outros dias: a busca ficaria à espera e prenderia a fila; na segunda, fica por último.
  */
 function quemBusca(e: Entrada, ativos: MonitorDaViagem[]): Map<string, string> {
   const peso = (m: MonitorDaViagem) =>
     (m.frequency === "weekly" ? 2 : 0) + (m.rule.kind === "dates" ? 0 : 1);
   const dono = new Map<string, string>();
-  const emOrdem = [...ativos].sort(
+  const rodamHoje = ativos.filter((m) => m.frequency !== "weekly" || weekday(e.today) === 1);
+  const emOrdem = rodamHoje.sort(
     (a, b) =>
       peso(a) - peso(b) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
   );

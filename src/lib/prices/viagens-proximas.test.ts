@@ -87,6 +87,27 @@ describe("qual viagem olhar hoje", () => {
     );
   });
 
+  it("com 3 dias (feriado colado), 2 por vez, começando pelos que esperam há mais tempo", () => {
+    const tres = { ...RIO_SP, datas: ["2027-01-24", "2027-01-25", "2027-01-26"] };
+    expect(escolherViagem([tres], [], HOJE)?.datas).toEqual(["2027-01-24", "2027-01-25"]);
+    const vistas = vista({ ...tres, datas: tres.datas.slice(0, 2) }, "2026-12-24", 34500);
+    expect(escolherViagem([tres], vistas, HOJE)?.datas).toEqual(["2027-01-24", "2027-01-26"]);
+  });
+
+  it("busca que falhou não conta como vista: passa a vez por um dia e volta", () => {
+    const falhou = vista(ida17jan, "2026-12-27").map((x) => ({ ...x, falhou: true }));
+    expect(escolherViagem([ida17jan, volta4fev], falhou, HOJE)).toEqual(volta4fev);
+    expect(escolherViagem([ida17jan], falhou, HOJE)).toEqual(ida17jan);
+    // Vista por R$ 345 há 4 dias e falhou ontem: hoje vai a cara, amanhã ela volta.
+    const vistas = [
+      ...vista(ida17jan, "2026-12-24", 34500),
+      ...falhou,
+      ...vista(ida24jan, "2026-12-20", 93000),
+    ];
+    expect(escolherViagem([ida17jan, ida24jan], vistas, HOJE)).toEqual(ida24jan);
+    expect(escolherViagem([ida17jan, ida24jan], vistas, "2026-12-29")).toEqual(ida17jan);
+  });
+
   it("sem viagem, nada", () => expect(escolherViagem([], [], HOJE)).toBeNull());
 });
 
@@ -117,7 +138,9 @@ describe("quais viagens entram", () => {
   it("só de amanhã até antes do dia em que o calendário do Google começa (60 dias)", () => {
     const v = (...datas: string[]) => ({ ...RIO_SP, datas });
     expect(naFaixaProxima([v("2026-12-28", "2026-12-29")], HOJE)).toEqual([v("2026-12-29")]);
-    expect(naFaixaProxima([v("2027-02-25", "2027-02-26")], HOJE)).toEqual([v("2027-02-25")]);
+    // Com um dos dias ainda fora, a viagem espera: vista pela metade, contaria como vista.
+    expect(naFaixaProxima([v("2027-02-25", "2027-02-26")], HOJE)).toEqual([]);
+    expect(naFaixaProxima([v("2027-02-24", "2027-02-25")], HOJE)).toHaveLength(1);
     expect(naFaixaProxima([v("2027-02-26")], HOJE)).toEqual([]);
   });
 

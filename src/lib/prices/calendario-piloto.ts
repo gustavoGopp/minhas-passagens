@@ -578,7 +578,11 @@ async function rodada(ctx: Contexto): Promise<GoogleDoDia> {
   const jaEscolhida = hoje.some((l) => lerMarcaPerto(l.fields).perto);
   const { client, monitor, holidays, now, today } = ctx;
   const entrada = { client, userId: monitor.user_id, monitores: cadastrados, holidays, now, today };
-  const temViagemProxima = jaEscolhida || (await escolherViagemDoDia(entrada)) > 0;
+  // Com as 4 distantes já escolhidas hoje, a viagem próxima espera amanhã: 7 buscas por dia.
+  const distantes = hoje.filter((l) => lerMarca(l.fields).porData).length;
+  const temViagemProxima =
+    jaEscolhida ||
+    (distantes <= DATAS_COM_VIAGEM_PROXIMA && (await escolherViagemDoDia(entrada)) > 0);
   const motivoDaRota = await rodadaDaRota(ctx, hoje, cadastrados, temViagemProxima);
   const minhas = await minhasDatas(ctx);
   return { datas: minhas.datas, motivo: minhas.motivo ?? motivoDaRota };

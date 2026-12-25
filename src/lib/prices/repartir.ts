@@ -3,8 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarFalha } from "@/lib/falhas";
 import { exigir } from "@/lib/supabase/exigir";
 import type { HolidayEvent } from "@/lib/holidays";
+import { addDays } from "@/lib/holidays/dates";
 import { utcToLocal } from "@/lib/trips/time";
 import type { PriceAlertItem } from "./alerts";
+import { TABELA_DO_GOOGLE } from "./calendario";
 import { alvosBuscaveis } from "./calendario-piloto";
 import {
   avaliarOfertas,
@@ -160,34 +162,68 @@ export async function repartirBusca(
 }
 
 export interface Repartidas {
+  /** Cópias sem checagem, que saem quando entram em uma. */
   linhas: { id: string; date: string }[];
   ofertas: Offer[];
+  /** Datas que o Google já respondeu hoje a este monitor, mesmo sem voo que sirva. */
+  datas: string[];
 }
 
-/** Os preços que outro monitor já buscou hoje para este e que ainda não entraram em checagem. */
+/**
+ * O que o Google já respondeu hoje para este monitor: preços que outro monitor buscou e os
+ * das checagens dele mais cedo. Sem isso, a segunda checagem do dia voltaria ao preço da
+ * fonte grátis, que o Google acabou de desmentir.
+ */
 export async function ofertasRepartidas(
   client: SupabaseClient,
   monitor: MonitorRow,
   today: string,
   timeZone: string,
 ): Promise<Repartidas> {
-  const { data, error } = await client
+  const vistos = client
     .from("price_observations")
     .select(
-      "id, flight_date, departs_local, airline, flight_number, price_cents, currency, transfers, duration_min, found_at, observed_at, booking_url",
+      "id, check_id, flight_date, departs_local, airline, flight_number, price_cents, currency, transfers, duration_min, found_at, observed_at, booking_url",
     )
     .eq("monitor_id", monitor.id)
     .eq("user_id", monitor.user_id)
     .eq("provider", "serpapi")
-    .is("check_id", null)
-    .gte("flight_date", today);
-  if (error) throw new Error(`Falha ao ler os preços repartidos: ${error.message}`);
-  const deHoje = (data ?? []).filter(
+    // A rota de agora: a pessoa pode ter trocado a do monitor hoje.
+    .eq("origin", monitor.origin)
+    .eq("destination", monitor.destination)
+    .gte("flight_date", today)
+    // Um dia de folga: o dia é o do fuso da pessoa, conferido abaixo.
+    .gte("observed_at", `${addDays(today, -1)}T00:00:00Z`);
+  const respondidas = client
+    .from(TABELA_DO_GOOGLE)
+    .select("range_start, range_end")
+    .eq("monitor_id", monitor.id)
+    .eq("user_id", monitor.user_id)
+    .eq("round_date", today)
+    .eq("dates_returned", 1)
+    .is("error", null);
+  const [precos, buscas] = await Promise.all([vistos, respondidas]);
+  const deHoje = (exigir(precos, "Falha ao ler os preços do Google de hoje") ?? []).filter(
     (o) => utcToLocal(o.observed_at as string, timeZone).slice(0, 10) === today,
   );
+  // Cada checagem grava de novo o preço que reaproveitou: vale só a cópia mais nova.
+  const ultima = new Map<string, number>();
+  for (const o of deHoje) {
+    const quando = Date.parse(o.observed_at as string);
+    ultima.set(o.flight_date, Math.max(quando, ultima.get(o.flight_date) ?? 0));
+  }
+  const valem = deHoje.filter(
+    (o) => Date.parse(o.observed_at as string) === ultima.get(o.flight_date),
+  );
+  // Falha do Google nunca derruba a checagem normal.
+  if (buscas.error) await registrarFalha("precos:repartir-busca", buscas.error);
+  const porData = (buscas.data ?? []).filter((b) => b.range_start === b.range_end);
   return {
-    linhas: deHoje.map((o) => ({ id: o.id as string, date: o.flight_date as string })),
-    ofertas: deHoje.map((o) => ({
+    linhas: deHoje
+      .filter((o) => o.check_id === null)
+      .map((o) => ({ id: o.id as string, date: o.flight_date as string })),
+    datas: [...new Set([...ultima.keys(), ...porData.map((b) => b.range_start as string)])],
+    ofertas: valem.map((o) => ({
       date: o.flight_date as string,
       time: String(o.departs_local).slice(11, 16),
       origin: monitor.origin,
@@ -205,15 +241,15 @@ export async function ofertasRepartidas(
 }
 
 /**
- * Junta às buscas desta checagem as datas que outro monitor já buscou. Elas passam pelo
+ * Junta às buscas desta checagem as datas que o Google já respondeu hoje. Elas passam pelo
  * mesmo caminho do Google, sem gastar busca.
  */
 export function comRepartidas(
   google: BuscasDoGoogle,
-  repartidas: Offer[],
+  repartidas: Pick<Repartidas, "ofertas" | "datas">,
   alvos: Target[],
 ): BuscasDoGoogle {
-  const datas = new Set(repartidas.map((o) => o.date));
+  const datas = new Set(repartidas.datas);
   const novas = alvos.filter(
     (t) => datas.has(t.date) && !google.targets.some((g) => g.date === t.date),
   );
@@ -226,7 +262,7 @@ export function comRepartidas(
       ...google.provider,
       async search(q, key, f) {
         if (!q.dates.every((d) => prontas.has(d))) return google.provider.search(q, key, f);
-        const offers = repartidas.filter((o) => q.dates.includes(o.date));
+        const offers = repartidas.ofertas.filter((o) => q.dates.includes(o.date));
         return { offers, requests: 0, failedDates: [], datesWithData: q.dates };
       },
     },

@@ -151,7 +151,7 @@ describe("preço conferido na hora", () => {
 });
 
 it("só usa as buscas que sobram do calendário de preços até o fim do mês", () => {
-  // 01/03: faltam 31 dias, 6 buscas por dia ficam reservadas.
+  // 01/03: faltam 31 dias, 7 buscas por dia ficam reservadas.
   expect(sobraDoMes(240, "2027-03-01T12:00:00Z")).toBe(23);
   expect(sobraDoMes(217, "2027-03-01T12:00:00Z")).toBe(0);
   expect(sobraDoMes(100, "2027-03-01T12:00:00Z")).toBe(0);
