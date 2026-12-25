@@ -372,10 +372,12 @@ describe("compra no prazo de desistir e voo mudado", () => {
     });
   });
   it("voo mudado ou cancelado com direito leva ao pedido pronto", () => {
+    // Mudou: a linha segue abrindo Importar, e o pedido pronto vai embaixo.
     expect(linha({ direito: "Direito.", ajuda: "/ajuda" })).toMatchObject({
       texto: "Título. Texto. Direito.",
-      acao: "Ver ajuda",
-      href: "/ajuda",
+      acao: "Conferir",
+      href: "/app/passagens/importar",
+      ajuda: "/ajuda",
     });
     expect(linha({ direito: "Direito.", path: "/ajuda" })).toMatchObject({ acao: "Ver ajuda" });
   });

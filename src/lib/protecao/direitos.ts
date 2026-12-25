@@ -93,11 +93,13 @@ const HOTEL =
  * 12 horas antes dela: o voo de 0h30 cancelado às 22h é a mesma noite.
  */
 export function noDiaDoVoo(f: Pick<FlightRow, "origin" | "departs_at">, now: string): boolean {
+  return jaEODia(f, now) || Date.parse(f.departs_at) - Date.parse(now) <= 12 * 60 * MINUTO;
+}
+
+/** Já é o dia da saída, no aeroporto, sem contar a véspera. */
+export function jaEODia(f: Pick<FlightRow, "origin" | "departs_at">, now: string): boolean {
   const tz = airportTimeZone(f.origin) ?? DEFAULT_TZ;
-  return (
-    utcToLocal(now, tz).slice(0, 10) >= utcToLocal(f.departs_at, tz).slice(0, 10) ||
-    Date.parse(f.departs_at) - Date.parse(now) <= 12 * 60 * MINUTO
-  );
+  return utcToLocal(now, tz).slice(0, 10) >= utcToLocal(f.departs_at, tz).slice(0, 10);
 }
 
 export const avisadoEmCima = (f: Pick<FlightRow, "departs_at">, now: string) =>

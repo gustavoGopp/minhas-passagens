@@ -76,6 +76,11 @@ export function PrecisaDeVoce({
                   {l.acao} <span aria-hidden>›</span>
                 </span>
               </Link>
+              {l.ajuda ? (
+                <Link href={l.ajuda} className={`${acaoDeResposta} -mt-2 ml-12 self-start`}>
+                  Ver pedido pronto
+                </Link>
+              ) : null}
               {l.outroMeio ? <OutroMeio {...l.outroMeio} /> : null}
             </li>
           ))}

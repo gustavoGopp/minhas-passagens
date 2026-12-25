@@ -20,6 +20,8 @@ export interface LinhaPendencia {
   /** Palavra da ação, à direita (no preço no alvo, o próprio preço). */
   acao: string;
   href: string;
+  /** O pedido pronto do voo que mudou, embaixo da linha. */
+  ajuda?: string;
   /** Segundo caminho, discreto: "Cheguei por outro meio" ou "Volto por outro meio". */
   outroMeio?: { qual: "trecho" | "volta"; flightId: string; rotulo: string };
 }
@@ -197,8 +199,9 @@ export function pendencias(input: {
       key: m.key,
       tipo: "problema",
       texto: [`${m.titulo}.`, m.texto, m.direito, m.expira && m.fecho].filter(Boolean).join(" "),
-      acao: m.ajuda || (m.direito && m.path) ? "Ver ajuda" : "Conferir",
-      href: m.ajuda ?? m.path ?? "/app/passagens/importar",
+      acao: m.direito && m.path ? "Ver ajuda" : "Conferir",
+      href: m.path ?? "/app/passagens/importar",
+      ...(m.ajuda ? { ajuda: m.ajuda } : {}),
     })),
   );
 

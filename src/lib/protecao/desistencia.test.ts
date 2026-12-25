@@ -328,6 +328,11 @@ describe("as 24 horas para desistir", () => {
       purchased_on: COMPRA.slice(0, 10),
     });
     expect(avisos({ noApp: [nova], importados: [reconfirma] })).toHaveLength(1);
+    // Comprada na véspera do e-mail: as 24 horas podem já ter acabado.
+    const vespera = cadastrada("c", [["CGH>SDU", "2027-01-14T07:00"]], {
+      purchased_on: "2026-12-23",
+    });
+    expect(avisos({ noApp: [vespera], importados: [reconfirma] })).toEqual([]);
   });
 
   it("linha 11: de madrugada espera, a não ser que o prazo acabe antes da manhã", () => {

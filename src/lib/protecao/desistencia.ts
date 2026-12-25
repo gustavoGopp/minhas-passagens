@@ -53,9 +53,12 @@ interface EmailLido {
 
 const diaNoBrasil = (iso: string) => utcToLocal(iso, DEFAULT_TZ).slice(0, 10);
 
-/** Um dia de folga: sem a data no texto, o app guarda a do e-mail, em UTC. */
+/**
+ * A compra é do dia do e-mail. Um dia depois também vale: sem a data no texto, o app guarda a
+ * do e-mail, em UTC. Um dia antes, não: as 24 horas podem já ter acabado.
+ */
 const mesmoDia = (compradaEm: string, recebidoEm: string) =>
-  Math.abs(diffDays(compradaEm, diaNoBrasil(recebidoEm))) <= 1;
+  [0, 1].includes(diffDays(diaNoBrasil(recebidoEm), compradaEm));
 
 /**
  * O e-mail que abriu a compra: o mais antigo de todos. Se o mais antigo que o app viu é um
