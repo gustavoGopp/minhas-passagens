@@ -8,6 +8,7 @@ export const DESENHO = {
   problema: "M12 4 2.5 20h19zM12 10v4.5M12 17.2v.1",
   tendencia: "M3 17l6-6 4 4 8-8M15 7h6v6",
   calendario: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  lupa: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16.2 16.2 21 21",
   vazio: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12h8",
 } as const;
 
@@ -21,7 +22,7 @@ export function Icone({
   return (
     <svg
       viewBox="0 0 24 24"
-      className={`h-5 w-5 shrink-0 ${className}`}
+      className={`shrink-0 ${/\bh-/.test(className) ? "" : "h-5 w-5"} ${className}`}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.8}

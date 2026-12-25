@@ -178,3 +178,56 @@ body {
     radial-gradient(circle 11px at 0 50%, #0000 98%, #000) 0 / 51% 100% no-repeat,
     radial-gradient(circle 11px at 100% 50%, #0000 98%, #000) 100% / 51% 100% no-repeat;
 }
+
+/* Chave de ligar e desligar (`Chave` em src/components/ui.tsx). */
+.chave {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 48px;
+  height: 28px;
+  border: 2px solid var(--linha-forte);
+  border-radius: 14px;
+  background: var(--superficie);
+  cursor: pointer;
+}
+.chave::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--linha-forte);
+  transition: transform 0.15s;
+}
+.chave:checked {
+  border-color: var(--ceu);
+  background: var(--ceu);
+}
+.chave:checked::before {
+  background: var(--superficie);
+  transform: translateX(20px);
+}
+.chave:disabled {
+  border-style: dashed;
+  background: var(--fundo-sutil);
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chave::before {
+    transition: none;
+  }
+}
+/* Cores forçadas do sistema: volta a caixa comum. */
+@media (forced-colors: active) {
+  .chave {
+    appearance: auto;
+    width: 24px;
+    height: 24px;
+  }
+  .chave::before {
+    display: none;
+  }
+}

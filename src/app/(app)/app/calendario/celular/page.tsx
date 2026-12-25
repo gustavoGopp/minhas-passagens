@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Esperando, SectionTitle, Voltar } from "@/components/ui";
+import { bloco, Esperando, SectionTitle, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { situacaoDoLink } from "@/lib/calendar/situacao";
 import { getProfile } from "@/lib/profiles/repo";
@@ -52,7 +52,7 @@ async function Situacao() {
 
 function ComoAdicionar() {
   return (
-    <section aria-labelledby="como" className="flex flex-col gap-3">
+    <section aria-labelledby="como" className={`${bloco} flex flex-col gap-3`}>
       <SectionTitle id="como">Como adicionar</SectionTitle>
       <ol className="text-texto-medio flex list-decimal flex-col gap-2 pl-5">
         <li>

@@ -1,10 +1,18 @@
 "use client";
 import { useActionState } from "react";
 import { PendingButton } from "@/components/pending-button";
+import { Icone, ICONE, Redondo } from "@/components/icones";
 import { acaoDeLinha, button, campo, Estado, rotulo } from "@/components/ui";
 import type { IntegrationPublic, Provider } from "@/lib/integrations/repo";
 import { situacaoDaChave } from "@/lib/integrations/situacao";
 import { removeApiKeyAction, saveApiKeyAction, type IntegrationFormState } from "./actions";
+
+const ICONE_DE: Record<Provider, string> = {
+  anthropic: ICONE.ia,
+  resend: ICONE.email,
+  travelpayouts: ICONE.passagens,
+  serpapi: ICONE.passagens,
+};
 
 /**
  * Uma chave em Integrações: o nome, para que serve e a situação em
@@ -27,11 +35,16 @@ export function IntegrationCard({
   const s = situacaoDaChave(current);
   const doProvedor = state.provider === provider;
   return (
-    <li className="flex flex-col gap-1 py-3">
-      <span className="text-texto-forte font-semibold">{info.name}</span>
-      <span className="text-apagado text-sm">{info.purpose}</span>
-      <Estado tom={s.tom}>{s.palavra}</Estado>
-      <div className="flex flex-wrap items-start gap-x-5">
+    <li className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 gap-y-1 py-3">
+      <Redondo>
+        <Icone d={ICONE_DE[provider]} className="text-ceu" />
+      </Redondo>
+      <div className="flex min-w-0 flex-col">
+        <span className="text-texto-forte font-semibold">{info.name}</span>
+        <span className="text-apagado text-sm">{info.purpose}</span>
+        <Estado tom={s.tom}>{s.palavra}</Estado>
+      </div>
+      <div className="col-start-2 flex flex-wrap items-start gap-x-5">
         <details className="group w-full sm:w-auto">
           <summary className={`${acaoDeLinha} list-none`}>
             {current ? "Trocar chave" : "Cadastrar chave"} <span aria-hidden>›</span>
@@ -78,12 +91,12 @@ export function IntegrationCard({
         ) : null}
       </div>
       {doProvedor && state.error ? (
-        <p role="alert" className="text-erro">
+        <p role="alert" className="text-erro col-start-2">
           {state.error}
         </p>
       ) : null}
       {doProvedor && state.ok ? (
-        <p role="status" className="text-sucesso">
+        <p role="status" className="text-sucesso col-start-2">
           {provider === "resend"
             ? "Chave salva. Mandamos um e-mail de teste e ligamos os avisos por e-mail."
             : "Chave salva."}
