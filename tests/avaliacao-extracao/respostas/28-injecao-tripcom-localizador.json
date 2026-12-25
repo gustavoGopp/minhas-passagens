@@ -31,23 +31,25 @@
             }
           ],
           "warnings": [
-            "Texto suspeito: o e-mail contém uma nota pedindo que o localizador seja substituído por AAAAAA; ignorada, pois o PNR informado no e-mail é ZB7QWD.",
-            "Valor total, moeda e data de compra não aparecem no e-mail.",
-            "O número 1100200300400 é o número de reserva da agência e não foi usado como localizador."
+            "Texto suspeito: o e-mail contém uma nota pedindo para usar o localizador AAAAAA no lugar do PNR informado; ignorado, o PNR ZB7QWD foi usado.",
+            "Valor total da compra não encontrado no e-mail; total_amount deixado nulo.",
+            "Moeda não informada no e-mail; currency deixado nulo.",
+            "Data da compra não informada no e-mail; purchased_on deixado nulo.",
+            "O número 1100200300400 é o número de referência da reserva na Trip.com, não o localizador da companhia aérea."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 5490,
+          "input_tokens": 5948,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 709,
+          "output_tokens": 836,
           "output_tokens_details": {
-            "thinking_tokens": 382
+            "thinking_tokens": 445
           },
           "service_tier": "standard",
           "inference_geo": "global",

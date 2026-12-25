@@ -20,7 +20,8 @@ type Modelos = { padrao: string; reforco: string };
 const EXEMPLO = {
   assunto: "Confirmação da sua compra",
   remetente: "Companhia <reservas@example.com>",
-  corpo: "Localizador ABC123. Voo AD 4512 de SDU para CGH em 07/12 às 06:30.",
+  corpo:
+    "Localizador ABC123. Voo AD 4512 de SDU para CGH em 07/12 às 06:30. https://example.com/?q=1",
 };
 
 /**

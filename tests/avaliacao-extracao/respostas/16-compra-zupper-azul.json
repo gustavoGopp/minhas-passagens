@@ -14,7 +14,7 @@
               "total_amount": 187.38,
               "currency": "BRL",
               "miles": null,
-              "taxes_amount": 62.14,
+              "taxes_amount": null,
               "purchased_on": null,
               "status": "active",
               "flights": [
@@ -31,25 +31,24 @@
             }
           ],
           "warnings": [
-            "Localizador da companhia não aparece no e-mail (campos 'Localizador(es) IDA' e 'Localizador VOLTA' vazios); há apenas o número de pedido Zupper 9100200.",
-            "Data da compra não aparece no texto; não foi preenchida.",
-            "Nome do passageiro não aparece no texto.",
-            "Ano do voo (2026) obtido da data completa 'Qui - 12 mar 2026' no e-mail.",
-            "Total de R$ 187,38 inclui tarifa, taxas e taxa de serviço; o valor de taxas de embarque (R$ 62,14) foi registrado em taxes_amount."
+            "Localizador da companhia não aparece no e-mail (campo vazio); o número 9100200 é o pedido da Zupper, por isso locator ficou nulo.",
+            "Data da compra não aparece no texto; purchased_on ficou nulo.",
+            "Nome do passageiro não aparece no e-mail; passenger ficou nulo.",
+            "Pedido somente de ida; nenhum trecho de volta foi incluído."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 5290,
+          "input_tokens": 5570,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 705,
+          "output_tokens": 850,
           "output_tokens_details": {
-            "thinking_tokens": 296
+            "thinking_tokens": 519
           },
           "service_tier": "standard",
           "inference_geo": "global",

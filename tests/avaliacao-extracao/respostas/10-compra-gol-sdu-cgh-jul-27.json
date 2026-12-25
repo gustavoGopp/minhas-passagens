@@ -9,7 +9,7 @@
             {
               "locator": "DFNTQA",
               "airline_code": "G3",
-              "seller": "Site GOL Smiles",
+              "seller": "Site GOL",
               "channel": "airline",
               "total_amount": null,
               "currency": null,
@@ -31,24 +31,24 @@
             }
           ],
           "warnings": [
-            "O ano do voo não aparece no e-mail; 27 Jul deduzido como 2026 pela data de recebimento (2026-05-12).",
-            "Valor total, moeda e data da compra não aparecem no e-mail.",
-            "Assento não confirmado.",
-            "Número do bilhete informado: 1279990000110 (não extraído como localizador)."
+            "Data da compra não informada no e-mail.",
+            "Valor total e moeda da compra não informados no e-mail.",
+            "Ano do voo deduzido pelo contexto: e-mail recebido em 2026-05-12 e voo na segunda-feira, 27 de julho, portanto 2026.",
+            "Assento não confirmado no e-mail."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 4770,
+          "input_tokens": 5228,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 317,
+          "output_tokens": 749,
           "output_tokens_details": {
-            "thinking_tokens": 0
+            "thinking_tokens": 438
           },
           "service_tier": "standard",
           "inference_geo": "global",

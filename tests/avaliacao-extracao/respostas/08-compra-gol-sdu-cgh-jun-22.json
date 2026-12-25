@@ -9,7 +9,7 @@
             {
               "locator": "LUSPHV",
               "airline_code": "G3",
-              "seller": "GOL (site oficial)",
+              "seller": "Site GOL Smiles",
               "channel": "airline",
               "total_amount": null,
               "currency": null,
@@ -31,24 +31,23 @@
             }
           ],
           "warnings": [
-            "Ano deduzido como 2026 pelo e-mail recebido em 2026-05-12 e pelo dia da semana (Seg, 22 Jun).",
-            "Valor total, moeda e data da compra não aparecem no e-mail.",
-            "Assento não confirmado no e-mail.",
-            "Número do bilhete (1279990000108) não foi usado como localizador; localizador é LUSPHV."
+            "Ano do voo deduzido pelo contexto: e-mail recebido em 2026-05-12 sobre voo em 22 Jun, portanto 2026-06-22.",
+            "Data da compra e valor total não aparecem no texto.",
+            "Assento não confirmado no e-mail."
           ]
         },
         "stop_reason": "end_turn",
         "usage": {
-          "input_tokens": 4770,
+          "input_tokens": 5228,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
           "cache_creation": {
             "ephemeral_5m_input_tokens": 0,
             "ephemeral_1h_input_tokens": 0
           },
-          "output_tokens": 855,
+          "output_tokens": 575,
           "output_tokens_details": {
-            "thinking_tokens": 521
+            "thinking_tokens": 278
           },
           "service_tier": "standard",
           "inference_geo": "global",

@@ -1,7 +1,7 @@
 /**
  * Resumo de domingo (tabela 3 da segunda entrega): uma mensagem por semana, com as
- * viagens dos próximos 7 dias, o check-in de cada uma e os trechos da rotina que faltam
- * comprar nas próximas 4 semanas, com o menor preço. Lógica pura.
+ * viagens dos próximos 7 dias, o check-in de cada uma e as compras da semana (`compras.ts`),
+ * que tomaram o lugar da lista "Falta comprar" em 25/12/2026. Lógica pura.
  */
 import { airportTimeZone } from "@/lib/airports";
 import type { HolidayEvent } from "@/lib/holidays";
@@ -15,11 +15,10 @@ import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { activeFlights, semRepetirPassageiro } from "@/lib/trips/rules";
 import { utcToLocal } from "@/lib/trips/time";
 import type { SemViagem } from "./sem-viagem";
-import { proximasSemanas, type PrecoVisto, type Rotina } from "./semanas";
-import { datasOu, ddmm, precoEmPalavras } from "./textos";
+import { comprasDaSemana, linhasDoResumo, semanasPerto, type MonitorComTeto } from "./compras";
+import { proximasSemanas, SEMANAS_A_FRENTE, type PrecoVisto, type Rotina } from "./semanas";
+import { ddmm } from "./textos";
 
-/** Quantas semanas o painel do Início e o resumo olham à frente. */
-export const SEMANAS_A_FRENTE = 4;
 const HORA_DO_RESUMO = "09:00";
 
 /** O domingo do resumo, se está na hora: das 9h ao fim do dia. Senão, null. */
@@ -53,6 +52,7 @@ function titulo(viagens: number, faltam: number): string {
 
 export function resumoDeDomingo(input: {
   rotina: Rotina | null;
+  monitores: MonitorComTeto[];
   bookings: Pick<BookingRow, "id" | "status">[];
   flights: FlightRow[];
   precos: PrecoVisto[];
@@ -66,9 +66,10 @@ export function resumoDeDomingo(input: {
   const { rotina, now, timeZone } = input;
   const hoje = utcToLocal(now, timeZone).slice(0, 10);
   const fim = addDays(hoje, 6);
-  // A semana que já acabou, com a volta marcada para hoje, não ocupa a vaga de uma das 4.
-  const lidas = rotina ? proximasSemanas({ ...input, rotina, quantas: SEMANAS_A_FRENTE + 1 }) : [];
-  const semanas = lidas.slice(0, SEMANAS_A_FRENTE + (lidas[0]?.fim < hoje ? 1 : 0));
+  const semanas = rotina
+    ? semanasPerto(proximasSemanas({ ...input, rotina, quantas: SEMANAS_A_FRENTE + 1 }), hoje)
+    : [];
+  const compras = rotina ? comprasDaSemana({ ...input, rotina }) : null;
 
   const nome = new Map<string, string>();
   for (const s of semanas) {
@@ -85,30 +86,19 @@ export function resumoDeDomingo(input: {
       return [linha, checkinEmPalavras(f, now, timeZone)].filter(Boolean).join(" ");
     });
 
-  const faltam = semanas.flatMap((s) =>
-    (
-      [
-        ["Ida", s.ida],
-        ["Volta", s.volta],
-      ] as const
-    ).flatMap(([qual, p]) => {
-      if (p?.tipo !== "falta") return [];
-      const preco = p.preco ? precoEmPalavras(p.preco, now, timeZone) : "sem preço ainda";
-      return [`${qual} de ${datasOu(p.datas)}: ${preco}.`];
-    }),
-  );
-  if (!viagens.length && !faltam.length) return null;
+  const faltam = semanas.flatMap((s) => [s.ida, s.volta]).filter((p) => p?.tipo === "falta").length;
+  if (!viagens.length && !faltam && !compras?.sugestoes.length) return null;
 
   const blocos = [
     viagens.length ? [`Esta semana (${ddmm(hoje)} a ${ddmm(fim)})`, ...viagens] : [],
-    faltam.length ? ["Falta comprar", ...faltam] : [],
+    compras ? linhasDoResumo(compras, now, timeZone) : [],
     input.placar ?? [],
   ].filter((b) => b.length);
   return {
     key: chaveDoResumo(hoje),
-    title: titulo(viagens.length, faltam.length),
+    title: titulo(viagens.length, faltam),
     body: blocos.map((b) => b.join("\n")).join("\n\n"),
-    path: "/app/semanas",
+    path: compras ? "/app/compras" : "/app/semanas",
     urgent: false,
   };
 }

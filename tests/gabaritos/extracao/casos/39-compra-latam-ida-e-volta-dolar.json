@@ -1,0 +1,42 @@
+{
+  "id": "39-compra-latam-ida-e-volta-dolar",
+  "tipo": "compra",
+  "descricao": "Compra da LATAM em dólar, ida e volta para fora do país: a moeda não pode virar real, e a ida chega no dia seguinte.",
+  "trocas": [
+    "texto escrito para o teste: não há e-mail de compra da LATAM no Gmail do dono; o formato pode ser diferente do real"
+  ],
+  "entrada": {
+    "assunto": "Sua compra foi confirmada! Código de reserva WVKDSN",
+    "remetente": "LATAM Airlines <no-reply@latam.example.com>",
+    "recebido_em": "2026-08-11",
+    "corpo": "LATAM Airlines\nCompra confirmada\nOlá, Fulano\nSua compra foi realizada com sucesso. Este e-mail é o comprovante da sua viagem.\nCódigo de reserva\nWVKDSN\nN.º de compra\nLA0009911AAAA\nItinerário\nIda: São Paulo a Miami\nQuinta-feira, 12 de novembro de 2026\nDireto\n23:30 São Paulo (GRU) Guarulhos\nLA 8190 Operado por LATAM Airlines Brasil\n06:05 (+1 dia) Miami (MIA) Miami Intl.\nVolta: Miami a São Paulo\nSexta-feira, 20 de novembro de 2026\nDireto\n20:15 Miami (MIA) Miami Intl.\nLA 8195 Operado por LATAM Airlines Brasil\n06:40 (+1 dia) São Paulo (GRU) Guarulhos\nPassageiro\nFulano Silva\nAdulto\nBagagem de mão 10 kg incluída\nDetalhe do pagamento\nTarifa USD 612.00\nTaxas e impostos USD 98.45\nTotal pago USD 710.45\nCartão de crédito Visa final 4321\nFaça seu check-in a partir de 48 horas antes do voo\nhttps://link.example.com/\nPrecisa mudar a sua viagem? Consulte as condições de alteração e reembolso da sua tarifa em Minhas viagens.\nBaixe o app LATAM\nhttps://link.example.com/\nEste é um e-mail automático, não responda."
+  },
+  "esperado": {
+    "reservas": [
+      {
+        "localizador": "WVKDSN",
+        "companhia": "LA",
+        "status": "active",
+        "valor": 710.45,
+        "moeda": "USD",
+        "milhas": null,
+        "trechos": [
+          {
+            "origem": "GRU",
+            "destino": "MIA",
+            "partida": "2026-11-12T23:30",
+            "chegada": "2026-11-13T06:05",
+            "voo": "LA 8190"
+          },
+          {
+            "origem": "MIA",
+            "destino": "GRU",
+            "partida": "2026-11-20T20:15",
+            "chegada": "2026-11-21T06:40",
+            "voo": "LA 8195"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "id": "38-compra-latam-conexao",
+  "tipo": "compra",
+  "descricao": "Compra da LATAM com conexão: dois voos no mesmo dia, cada um com o seu número.",
+  "trocas": [
+    "texto escrito para o teste: não há e-mail de compra da LATAM no Gmail do dono; o formato pode ser diferente do real"
+  ],
+  "entrada": {
+    "assunto": "Sua compra foi confirmada! Código de reserva JTRXEQ",
+    "remetente": "LATAM Airlines <no-reply@latam.example.com>",
+    "recebido_em": "2026-09-02",
+    "corpo": "LATAM Airlines\nCompra confirmada\nOlá, Fulano\nSua compra foi realizada com sucesso. Este e-mail é o comprovante da sua viagem.\nCódigo de reserva\nJTRXEQ\nN.º de compra\nLA0009911AAAA\nItinerário\nIda: Rio de Janeiro a Porto Alegre\nSexta-feira, 9 de outubro de 2026\n1 conexão\n06:20 Rio de Janeiro (SDU) Santos Dumont\nLA 3903 Operado por LATAM Airlines Brasil\n07:30 São Paulo (CGH) Congonhas\nConexão em São Paulo: 1 h 45 min\n09:15 São Paulo (CGH) Congonhas\nLA 3152 Operado por LATAM Airlines Brasil\n10:55 Porto Alegre (POA) Salgado Filho\nPassageiro\nFulano Silva\nAdulto\nBagagem de mão 10 kg incluída\nDetalhe do pagamento\nTarifa BRL 498,00\nTaxas e impostos BRL 62,14\nTotal pago BRL 560,14\nCartão de crédito Visa final 4321\nFaça seu check-in a partir de 48 horas antes do voo\nhttps://link.example.com/\nPrecisa mudar a sua viagem? Consulte as condições de alteração e reembolso da sua tarifa em Minhas viagens.\nBaixe o app LATAM\nhttps://link.example.com/\nEste é um e-mail automático, não responda."
+  },
+  "esperado": {
+    "reservas": [
+      {
+        "localizador": "JTRXEQ",
+        "companhia": "LA",
+        "status": "active",
+        "valor": 560.14,
+        "moeda": "BRL",
+        "milhas": null,
+        "trechos": [
+          {
+            "origem": "SDU",
+            "destino": "CGH",
+            "partida": "2026-10-09T06:20",
+            "chegada": "2026-10-09T07:30",
+            "voo": "LA 3903"
+          },
+          {
+            "origem": "CGH",
+            "destino": "POA",
+            "partida": "2026-10-09T09:15",
+            "chegada": "2026-10-09T10:55",
+            "voo": "LA 3152"
+          }
+        ]
+      }
+    ]
+  }
+}

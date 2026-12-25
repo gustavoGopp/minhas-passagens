@@ -74,6 +74,7 @@ const inicio = (comPassagens: boolean): Item => ({
       "/app/conferir",
       "/app/avisos",
       "/app/semanas",
+      "/app/compras",
       ...(comPassagens ? ["/app/passagens"] : []),
     ),
 });
