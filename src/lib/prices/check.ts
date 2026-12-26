@@ -1,5 +1,6 @@
 import type { HolidayEvent } from "@/lib/holidays/types";
 import {
+  dentroDoTeto,
   evaluateAlerts,
   nearHolidayDates,
   type HistoryPoint,
@@ -139,7 +140,7 @@ export function avaliarOfertas(
     lastAlerted: ctx.lastAlerted,
     outros: ctx.outros,
     now: ctx.now,
-  });
+  }).filter((a) => dentroDoTeto(a.offer.priceCents, m));
   return { observations, best, alerts, nearHoliday };
 }
 

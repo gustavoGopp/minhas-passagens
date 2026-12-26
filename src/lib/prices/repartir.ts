@@ -74,7 +74,7 @@ export async function gravarPrecos(
 
 /**
  * O voo está no alvo deste monitor, e outro da mesma rota tem na fila um aviso mais fraco do
- * mesmo voo ("menor já visto", por exemplo): sai só o do alvo (tabela 2, linha 3). Aviso que
+ * mesmo voo ("perto do alvo", por exemplo): sai só o do alvo (tabela 2, linha 3). Aviso que
  * já saiu ou está saindo fica como está.
  */
 async function trocarAvisoFraco(
