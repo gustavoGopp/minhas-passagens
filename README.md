@@ -9,7 +9,7 @@ Organize as passagens aéreas que você comprou, acompanhe preços de rotas que 
 Três funcionalidades, pensadas para quem viaja com frequência (o caso de origem é a ponte aérea Rio–São Paulo semanal):
 
 1. **Minhas passagens.** Registre compras colando o e-mail de confirmação, enviando print/PDF ou cadastrando à mão. O app extrai voo, localizador, horários e valor com a API da Anthropic e pede sua revisão. Mostra o próximo voo em destaque e avisa sobre check-in, conflito de horário, trecho faltando, compra duplicada, cancelamentos, reembolsos e créditos. Gastos por mês, companhia, canal de compra e rota.
-2. **Monitor de preços.** Defina rotas, período (regra recorrente como "toda segunda até 8h", datas fixas, janelas flexíveis ou feriado prolongado) e preço-alvo. O sistema consulta periodicamente uma API de preços e avisa por Telegram, push ou e-mail quando o preço atinge ou se aproxima do alvo. Histórico por rota.
+2. **Monitor de preços.** Defina rotas, período (regra recorrente como "toda segunda até 8h", datas fixas, janelas flexíveis ou feriado prolongado) e preço-alvo. O sistema consulta periodicamente uma API de preços e avisa por push, Telegram ou e-mail quando o preço atinge ou se aproxima do alvo. Histórico por rota.
 3. **Feriados.** Nacionais (fixos e móveis), estaduais e municipais selecionáveis, e religiosos (judaicos, com início ao pôr do sol). O app destaca feriados perto de viagens e de datas monitoradas e sugere emendas.
 
 ## Como usar
