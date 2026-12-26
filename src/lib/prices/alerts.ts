@@ -91,6 +91,15 @@ export function nearThreshold(
   return m.target_cents + margin;
 }
 
+/**
+ * O preço cabe no que o monitor promete avisar ("Avisa até")? Acima disso, "menor já visto" e
+ * "abaixo da média" não geram aviso: o dono não quer saber deles (pedido de 26/12/2026).
+ */
+export const dentroDoTeto = (
+  price: number,
+  m: Pick<MonitorConfig, "target_cents" | "margin_cents" | "margin_pct">,
+) => price <= nearThreshold(m);
+
 export function signalsFor(
   price: number,
   monitor: Pick<MonitorConfig, "target_cents" | "margin_cents" | "margin_pct">,
@@ -250,8 +259,12 @@ export function evaluateAlerts(input: {
     const signals = signalsFor(offer.priceCents, input.monitor, stats);
     if (!signals.length) continue;
     const noAlvo = signals.includes("at_target");
+    // Aviso deste monitor acima do teto (saíam até 26/12) não cala o primeiro dentro dele.
+    const ultimo = input.lastAlerted.get(date);
+    const entrouNoTeto =
+      ultimo && ultimo.price_cents > faixa && dentroDoTeto(offer.priceCents, input.monitor);
     const anteriores = [
-      input.lastAlerted.get(date),
+      entrouNoTeto ? undefined : ultimo,
       avisoDoMesmoVoo(input.outros ?? [], date, offer, input.monitor.target_cents),
     ].filter((a) => a !== undefined);
     if (!anteriores.every((a) => temNovidade(a, date, offer, noAlvo, faixa, porChecagem))) continue;
