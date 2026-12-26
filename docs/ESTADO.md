@@ -8,6 +8,7 @@ Atualizado em 26/12/2026.
 
 - O app está em produção com passagens (e importação do Gmail), monitor de preços e feriados, mais o que veio em dezembro: próximas semanas, dia do voo, "Tudo certo até", compra protegida, tela de compra, compras da semana e "Fale com o app". Uma conta, do dono; o cadastro de contas novas está fechado.
 - **"Fale com o app":** a etapa 1 (consultar e conversar) está no ar desde 25/12. A 2 (fazer várias coisas num cartão só, e "comprei, mas não vou usar") está no ar desde 25/12, 17h51 (prova com a IA de verdade: 42 de 42 armadilhas, 135 de 138 outras). A 3 (falar primeiro) está sendo desenhada; a tabela de exemplos vai ao dono antes do código.
+- **Preço pelo histórico (26/12):** o app guarda tudo o que o Google mostra e diz se cada preço é barato, normal ou caro no trecho, em Preços, Comprar e Compras da semana. Falta ver se o Google informa a faixa típica na ponte (`google-do-dia.sql`) e juntar base para voos a até 60 dias.
 - **Por dentro (25/12), sem mudar regra nem tela:** testes de feriados, avisos, gastos e e-mails repetidos pegam 90% dos erros plantados de propósito (eram 77%); a passageira inventada ganhou o dia do banco fora do ar e a semana de "Não viajo"; o agendador e a leitura do Gmail foram divididos em partes menores; pacotes atualizados.
 - **Aviso de preço (26/12):** só sai dentro do teto do monitor; antes, "abaixo da média de 30 dias" avisava com qualquer preço.
 - **Compra de mentira:** conta 4 semanas a partir de 25/12 e mostra o placar no resumo de domingo. Depois disso, o dono decide se o app compra sozinho.

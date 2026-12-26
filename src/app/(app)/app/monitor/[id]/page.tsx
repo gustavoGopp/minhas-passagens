@@ -10,12 +10,15 @@ import type { Signal } from "@/lib/prices/alerts";
 import { googleFlightsUrlFor } from "@/lib/prices/buy-link";
 import { alvoEmPalavras, frequenciaEmPalavras } from "@/lib/prices/detalhe";
 import { datasParaChecar } from "@/lib/prices/formulario";
+import { nearThreshold } from "@/lib/prices/alerts";
+import { carregarComparador } from "@/lib/prices/historico";
 import { linhaDoMonitor } from "@/lib/prices/lista";
 import { erroDaChecagem } from "../erro-da-checagem";
 import { datasComOnibus } from "@/lib/prices/onibus-no-dia";
 import {
   getMonitor,
   listChecks,
+  listMonitors,
   listObservations,
   precosDasChecagens,
   type MonitorRow,
@@ -114,27 +117,39 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   // As checagens só dependem do id do endereço: vão junto com o primeiro lote (uma espera a menos).
-  const [m, ctx, integrations, checks] = await Promise.all([
+  const [m, ctx, integrations, checks, monitores] = await Promise.all([
     getMonitor(user.id, id),
     loadHolidayContext(user.id, 52),
     listIntegrationsPublic(user.id),
     listChecks(user.id, [id], 90),
+    listMonitors(user.id),
   ]);
   if (!m) notFound();
   const tz = ctx.profile?.timezone ?? "America/Sao_Paulo";
   const ok = checks.filter((c) => !c.error);
   const now = new Date().toISOString();
   const checagens = ok.slice(0, 2);
-  const [precos, avisos, vistos] = await Promise.all([
+  const [precos, avisos, vistos, comparador] = await Promise.all([
     precosPorData(user.id, m, ok[0]?.id, now),
     avisosDo(id),
     precosDasChecagens(
       user.id,
       checagens.map((c) => c.id),
     ),
+    carregarComparador(await createSupabaseServerClient(), user.id, { monitores, ctx }),
   ]);
   const { ultima, maisBarato } = ultimoPreco({ checagens, precos: vistos, origin: m.origin, now });
   const barato = [...precos].sort((a, b) => a.o.price_cents - b.o.price_cents)[0];
+  const opiniao =
+    barato && comparador && m.active
+      ? comparador.opiniao({
+          trecho: m,
+          data: barato.o.flight_date,
+          cents: barato.o.price_cents,
+          tetoCents: nearThreshold(m),
+          confirmado: barato.o.provider === "serpapi",
+        })
+      : null;
   const datas = datasParaChecar({
     rule: m.rule,
     horizonWeeks: m.horizon_weeks,
@@ -196,7 +211,7 @@ async function Detalhe({ params }: { params: Promise<{ id: string }> }) {
             tz,
           )}
         </p>
-        {barato ? <MaisBarato p={barato} /> : null}
+        {barato ? <MaisBarato p={barato} opiniao={opiniao} /> : null}
       </section>
       {precos.length ? <PrecosPorData precos={precos} alvo={m.target_cents} /> : null}
 

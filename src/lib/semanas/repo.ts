@@ -55,6 +55,7 @@ const observacaoSchema = z.object({
   observed_at: z.string(),
   origin: z.string().nullable(),
   destination: z.string().nullable(),
+  provider: z.string(),
 });
 type Observacao = z.infer<typeof observacaoSchema>;
 
@@ -104,7 +105,7 @@ export async function precosVistos(
     let busca = client
       .from("price_observations")
       .select(
-        "monitor_id, flight_date, departs_local, airline, flight_number, transfers, price_cents, observed_at, origin, destination",
+        "monitor_id, flight_date, departs_local, airline, flight_number, transfers, price_cents, observed_at, origin, destination, provider",
       )
       .eq("user_id", userId)
       .in("monitor_id", [...monitores.keys()])
@@ -136,6 +137,7 @@ export async function precosVistos(
       cents: o.price_cents,
       vistoEm: o.observed_at,
       airline: o.airline,
+      confirmado: o.provider === "serpapi",
       // Com conexão, um número de voo só não diz a viagem inteira.
       comprar:
         rota && o.transfers === 0

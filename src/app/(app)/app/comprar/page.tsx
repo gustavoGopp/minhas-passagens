@@ -5,10 +5,14 @@ import { acaoDeLinha, bloco, button, Esperando, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { lerVoo, type VooParaAbrir } from "@/lib/comprar/link";
 import { cidadeCurta } from "@/lib/dia-do-voo/janela";
+import { loadHolidayContext } from "@/lib/holidays/context";
 import { googleFlightsSearchUrl } from "@/lib/prices/buy-link";
 import { formatFlightDate } from "@/lib/prices/alerts";
+import { carregarComparador, tetoPara } from "@/lib/prices/historico";
+import { listMonitors } from "@/lib/prices/repo";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { airlineName } from "@/lib/trips/airlines";
-import { AbrirCompra } from "./abrir";
+import { AbrirCompra, type Comparacao } from "./abrir";
 
 export const metadata = { title: "Comprar" };
 
@@ -28,8 +32,29 @@ export default function ComprarPage({ searchParams }: { searchParams: Busca }) {
   );
 }
 
+/** O que a tela precisa para opinar sobre o preço de agora, que só chega depois. */
+async function comparacaoDe(userId: string, voo: VooParaAbrir): Promise<Comparacao | null> {
+  const [supabase, monitores, ctx] = await Promise.all([
+    createSupabaseServerClient(),
+    listMonitors(userId),
+    loadHolidayContext(userId),
+  ]);
+  const tetoCents = tetoPara(monitores, voo, voo.monitorId);
+  if (tetoCents === null) return null;
+  const comparador = await carregarComparador(supabase, userId, { monitores, ctx });
+  return (
+    comparador && {
+      data: voo.date,
+      hoje: ctx.today,
+      tetoCents,
+      pertoDeFeriado: comparador.pertoDeFeriado(voo.date),
+      historico: comparador.historico(voo),
+    }
+  );
+}
+
 async function Voo({ busca }: { busca: Busca }) {
-  await getCurrentUser();
+  const user = await getCurrentUser();
   const params = Object.fromEntries(
     Object.entries(await busca).filter((e): e is [string, string] => typeof e[1] === "string"),
   );
@@ -44,6 +69,7 @@ async function Voo({ busca }: { busca: Busca }) {
       </div>
     );
   const companhia = airlineName(voo.airline);
+  const comparacao = await comparacaoDe(user.id, voo);
   return (
     <>
       <Cabecalho voo={voo} companhia={companhia} />
@@ -52,6 +78,7 @@ async function Voo({ busca }: { busca: Busca }) {
         visto={voo.cents}
         companhia={companhia}
         buscaDoDia={googleFlightsSearchUrl(voo)}
+        comparacao={comparacao}
       />
       {voo.monitorId ? (
         <Link href={`/app/monitor/${voo.monitorId}`} className={`${acaoDeLinha} self-start`}>

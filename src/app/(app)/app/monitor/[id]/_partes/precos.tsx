@@ -1,7 +1,9 @@
+import { OpiniaoDoPreco } from "@/components/opiniao-do-preco";
 import { lista, button, SectionTitle } from "@/components/ui";
 import { diaEHora, notasDoPreco } from "@/lib/prices/detalhe";
 import { normalizeAirline } from "@/lib/prices/filter";
 import { reaisCurtos } from "@/lib/prices/lista";
+import type { Opiniao } from "@/lib/prices/opiniao";
 import type { ObservationView } from "@/lib/prices/repo";
 import { airlineName } from "@/lib/trips/airlines";
 
@@ -14,7 +16,7 @@ export interface PrecoDoDia {
 const voo = (o: ObservationView) => diaEHora(o.flight_date, o.departs_local.slice(11, 16));
 
 /** O voo mais barato da última checagem: o bloco principal, com o único botão cheio. */
-export function MaisBarato({ p }: { p: PrecoDoDia }) {
+export function MaisBarato({ p, opiniao }: { p: PrecoDoDia; opiniao: Opiniao | null }) {
   return (
     <div className="bg-superficie flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
       <div className="flex flex-col">
@@ -25,6 +27,7 @@ export function MaisBarato({ p }: { p: PrecoDoDia }) {
         <span className="font-placa text-texto-forte text-2xl font-semibold tabular-nums">
           {reaisCurtos(p.o.price_cents)}
         </span>
+        {opiniao ? <OpiniaoDoPreco opiniao={opiniao} comBase /> : null}
       </div>
       <a href={p.url} target="_blank" rel="noopener noreferrer" className={button.primary}>
         Ver onde comprar <span aria-hidden="true">↗</span>

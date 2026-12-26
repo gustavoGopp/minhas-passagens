@@ -2,8 +2,16 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Esperando, acaoDeLinha, LinkButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { loadHolidayContext } from "@/lib/holidays/context";
+import { addDays } from "@/lib/holidays/dates";
+import { carregarComparador } from "@/lib/prices/historico";
+import { reaisCurtos } from "@/lib/prices/lista";
+import { HISTORICO_DIAS } from "@/lib/prices/opiniao";
+import { listMonitors } from "@/lib/prices/repo";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { listCreditUses, listCredits } from "@/lib/trips/credits-repo";
-import { DEFAULT_TZ } from "@/lib/trips/draft";
+import { economiaDoAno } from "@/lib/trips/economia";
+import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import {
   apoioDoMes,
   foraDaSoma,
@@ -141,6 +149,66 @@ function SemValor({ lista }: { lista: PassagemSemValor[] }) {
   );
 }
 
+/** Quanto as compras do ano ficaram abaixo (ou acima) do preço do meio de cada trecho. */
+async function Economia({
+  userId,
+  ano,
+  bookings,
+  flights,
+}: {
+  userId: string;
+  ano: string;
+  bookings: BookingRow[];
+  flights: FlightRow[];
+}) {
+  const [supabase, monitores, ctx] = await Promise.all([
+    createSupabaseServerClient(),
+    listMonitors(userId),
+    loadHolidayContext(userId),
+  ]);
+  if (!monitores.length) return null;
+  const comparador = await carregarComparador(supabase, userId, {
+    monitores,
+    ctx,
+    desde: addDays(`${ano}-01-01`, -HISTORICO_DIAS),
+  });
+  if (!comparador) return null;
+  const { totalCents, compras } = economiaDoAno(ano, bookings, flights, comparador);
+  if (!compras.length)
+    return (
+      <p className="text-texto-medio text-sm">
+        Economia: ainda não dá para dizer. Nenhuma compra de {ano} tem preços vistos que bastem para
+        comparar.
+      </p>
+    );
+  return (
+    <Grupo
+      id="economia"
+      titulo={
+        totalCents >= 0
+          ? `Você economizou ${reaisCurtos(totalCents)} em ${ano}`
+          : `Você pagou ${reaisCurtos(-totalCents)} a mais em ${ano}`
+      }
+      nota="Compara o que você pagou com o preço do meio do trecho no dia da compra. Compra sem preços vistos que bastem fica fora."
+    >
+      {compras.map((c) => (
+        <li key={c.id}>
+          <Link
+            href={`/app/passagens/${c.id}`}
+            className="flex min-h-12 flex-wrap items-baseline justify-between gap-x-3 py-3"
+          >
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span className="font-placa text-texto-forte text-lg font-semibold">{c.rota}</span>
+              <span className="text-apagado text-sm">{c.data}</span>
+            </span>
+            <span className="text-texto-medio">{c.frase}</span>
+          </Link>
+        </li>
+      ))}
+    </Grupo>
+  );
+}
+
 async function Reports() {
   const user = await getCurrentUser();
   const [{ bookings, flights }, credits, usos] = await Promise.all([
@@ -164,6 +232,9 @@ async function Reports() {
   return (
     <>
       <DoAno ano={ano} resumo={resumoDoAno(months, ano)} />
+      <Suspense fallback={null}>
+        <Economia userId={user.id} ano={ano} bookings={bookings} flights={flights} />
+      </Suspense>
       {fora ? <p className="text-texto-medio text-sm">{fora}</p> : null}
       <Grupo
         id="por-mes"
