@@ -25,22 +25,6 @@ export type Database = {
         };
         Relationships: [];
       };
-      app_migrations: {
-        Row: {
-          applied_at: string;
-          name: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          applied_at?: string;
-          name: string;
-        };
-        Update: {
-          applied_at?: string;
-          name?: string;
-        };
-        Relationships: [];
-      };
       bookings: {
         Row: {
           airline: string;
