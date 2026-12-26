@@ -48,7 +48,10 @@ describe("dueEvents", () => {
     expect(last.map((e) => [e.key, e.urgent])).toEqual([
       ["checkin-24h:f1:2026-11-10T21:00:00.000Z", true],
     ]);
-    expect(last[0].body).toContain("voegol.com.br");
+    expect(last[0].botoes).toEqual([
+      { rotulo: "Fazer check-in", href: expect.stringContaining("voegol.com.br") },
+      { rotulo: "Ver a passagem", href: "/app/passagens/b1" },
+    ]);
   });
 
   it("remarcação (novo horário) gera aviso novo; o mesmo horário mantém a chave", () => {

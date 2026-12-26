@@ -9,7 +9,7 @@ import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { ultimasMudancas } from "@/lib/trips/repo";
 import type { TripAlert } from "@/lib/trips/rules";
 import type { Semana } from "./semanas";
-import { fraseDoInicio, type EntradaDaFrase, type FraseDoInicio } from "./tudo-certo";
+import { fraseDoInicio, type Achado, type EntradaDaFrase, type FraseDoInicio } from "./tudo-certo";
 import { achadosNoEmail, lidoAte, problemasDasViagens } from "./tudo-certo-dados";
 import type { VoltaAtrasada } from "./volta-atrasada";
 
@@ -87,6 +87,23 @@ async function naoLidosDe(
   };
 }
 
+/** Os trechos comprados que o Gmail trouxe e que esperam a confirmação em Importar. */
+export async function achadosDaPessoa(
+  client: SupabaseClient,
+  userId: string,
+  viagens: { bookings: BookingRow[]; flights: FlightRow[] },
+): Promise<Achado[]> {
+  const pendentes = await client
+    .from("import_candidates")
+    .select(COLUNAS_DO_CANDIDATO)
+    .eq("user_id", userId)
+    .eq("status", "pending");
+  const candidates = passagensDe(exigir(pendentes, "Falha ao ler as passagens encontradas") ?? []);
+  if (!candidates.length) return [];
+  const alteradaEm = await ultimasMudancas(userId, client);
+  return achadosNoEmail(candidates, decideCandidates({ candidates, ...viagens, alteradaEm }));
+}
+
 /** A frase do Início, com o que o banco diz do Gmail e do que espera em Importar. */
 export async function fraseDaPessoa(
   client: SupabaseClient,
@@ -103,29 +120,17 @@ export async function fraseDaPessoa(
     timeZone: string;
   },
 ): Promise<FraseDoInicio | null> {
-  const [gmail, naoLidos, pendentes] = await Promise.all([
+  const { bookings, flights } = p;
+  const [gmail, naoLidos, achados] = await Promise.all([
     gmailDe(client, p.userId),
     naoLidosDe(client, p.userId, p.now),
-    client
-      .from("import_candidates")
-      .select(COLUNAS_DO_CANDIDATO)
-      .eq("user_id", p.userId)
-      .eq("status", "pending"),
+    achadosDaPessoa(client, p.userId, { bookings, flights }),
   ]);
-  const candidates = passagensDe(exigir(pendentes, "Falha ao ler as passagens encontradas") ?? []);
-  const decisoes = candidates.length
-    ? decideCandidates({
-        candidates,
-        bookings: p.bookings,
-        flights: p.flights,
-        alteradaEm: await ultimasMudancas(p.userId, client),
-      })
-    : [];
   return fraseDoInicio({
     semanas: p.semanas,
     volta: p.volta,
     problemas: problemasDasViagens(p),
-    achados: achadosNoEmail(candidates, decisoes),
+    achados,
     gmail,
     naoLidos,
     now: p.now,

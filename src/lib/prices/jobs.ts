@@ -6,7 +6,7 @@ import { MAX_ATTEMPTS, type AttemptState } from "@/lib/notify/delivery";
 import type { NotifyEvent } from "@/lib/notify/events";
 import type { Profile } from "@/lib/profiles/repo";
 import { utcToLocal } from "@/lib/trips/time";
-import { alertMessage, type PriceAlertItem, type Signal } from "./alerts";
+import { avisoDosPrecos, type PrecosDoMonitor, type PriceAlertItem, type Signal } from "./alerts";
 import { lerLinhaDoMonitor } from "./linha";
 import { datasComOnibus, type TrechoDeOnibus } from "./onibus-no-dia";
 import { performCheck } from "./repo";
@@ -91,6 +91,8 @@ export interface PendingPriceEvent {
   alertas: { id: string; tentadoEm: string | null }[];
   /** Alerta que dá a chave do aviso no registro. */
   alertaDaChave: string;
+  /** Outro monitor da pessoa checa logo: espera, para a manhã virar uma mensagem só. */
+  espera: boolean;
   /** Data do voo já passou: marca como resolvido sem enviar. */
   expired: boolean;
   /** Tentativas anteriores (canais que falharam), para a espera crescente. */
@@ -99,10 +101,103 @@ export interface PendingPriceEvent {
 }
 
 const trechoDoMonitorSchema = z
-  .object({ origin: z.string(), destination: z.string(), allow_connections: z.boolean() })
+  .object({
+    kind: z.string(),
+    origin: z.string(),
+    destination: z.string(),
+    allow_connections: z.boolean(),
+  })
   .nullable();
 
-/** Avisos de preço ainda não enviados, agrupados num aviso por monitor. */
+type LinhaDeAlerta = Record<string, unknown>;
+
+/** Quanto a fila espera, no máximo, pelos outros monitores da manhã (eles saem das 7h às 7h24). */
+export const ESPERA_DA_MANHA_MIN = 40;
+/** Monitor que checa até aqui ainda entra na mesma mensagem. */
+const LOGO_MIN = 30;
+
+/** Quem tem outro monitor para checar agora ou daqui a pouco. */
+async function comChecagemLogo(
+  admin: SupabaseClient,
+  pessoas: string[],
+  now: string,
+): Promise<Set<string>> {
+  if (!pessoas.length) return new Set();
+  const { data, error } = await admin
+    .from("price_monitors")
+    .select("user_id")
+    .in("user_id", pessoas)
+    .eq("active", true)
+    .lte("next_check_at", new Date(Date.parse(now) + LOGO_MIN * 60_000).toISOString());
+  if (error) throw new Error(error.message);
+  return new Set((data ?? []).map((m) => String(m.user_id)));
+}
+
+function agrupar(linhas: LinhaDeAlerta[], coluna: "user_id" | "monitor_id") {
+  const grupos = new Map<string, LinhaDeAlerta[]>();
+  for (const l of linhas) {
+    const k = String(l[coluna]);
+    grupos.set(k, [...(grupos.get(k) ?? []), l]);
+  }
+  return grupos;
+}
+
+/** O que ainda vale do monitor: o aviso mais recente de cada data que não passou. */
+function doMonitor(
+  monitorId: string,
+  rows: LinhaDeAlerta[],
+  today: string,
+): PrecosDoMonitor | null {
+  // Monitor apagado ou fora do formato: o aviso é encerrado sem envio.
+  const lido = trechoDoMonitorSchema.safeParse(rows[0].price_monitors);
+  if (!lido.success || !lido.data) return null;
+  const rota = {
+    id: monitorId,
+    origin: lido.data.origin.trim(),
+    destination: lido.data.destination.trim(),
+    conexoes: lido.data.allow_connections,
+    daRotina: lido.data.kind === "weekly",
+  };
+  const latest = new Map(rows.map((r) => [r.flight_date as string, r]));
+  const items = [...latest.values()]
+    .filter((r) => (r.flight_date as string) >= today)
+    .map((r): PriceAlertItem => ({
+      date: r.flight_date as string,
+      signals: r.signals as Signal[],
+      offer: {
+        date: r.flight_date as string,
+        time: String(r.departs_local).slice(11, 16),
+        origin: rota.origin,
+        destination: rota.destination,
+        airline: r.airline as string,
+        flightNumber: (r.flight_number as string | null) ?? null,
+        priceCents: Number(r.price_cents),
+        currency: "BRL",
+        transfers: 0,
+        durationMin: null,
+        foundAt: null,
+        bookingUrl: (r.booking_url as string | null) ?? null,
+      },
+    }));
+  return items.length ? { rota, items } : null;
+}
+
+/** As tentativas que as linhas já tiveram, para a espera crescente. */
+function tentativas(rows: LinhaDeAlerta[]): AttemptState | undefined {
+  const attempts = Math.max(0, ...rows.map((r) => Number(r.attempts ?? 0)));
+  if (!attempts) return undefined;
+  const ultima = rows
+    .map((r) => r.last_attempt_at as string | null)
+    .filter((v): v is string => Boolean(v))
+    .sort()
+    .pop();
+  return { status: "failed", attempts, last_attempt_at: ultima ?? null };
+}
+
+/**
+ * Avisos de preço ainda não enviados, numa mensagem só por pessoa (exemplo 3, aprovado pelo dono
+ * em 26/12/2026: três preços na mesma manhã, em monitores diferentes, são uma mensagem).
+ */
 export async function pendingPriceEvents(
   admin: SupabaseClient,
   now: string,
@@ -115,7 +210,7 @@ export async function pendingPriceEvents(
   const { data, error } = await admin
     .from("price_alerts")
     .select(
-      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(origin, destination, allow_connections)",
+      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(kind, origin, destination, allow_connections)",
     )
     .is("sent_at", null)
     .order("flight_date")
@@ -123,84 +218,49 @@ export async function pendingPriceEvents(
     .order("id")
     .limit(200);
   if (error) throw new Error(error.message);
-  const alertRows: Record<string, unknown>[] = data ?? [];
-
-  const groups = new Map<string, typeof alertRows>();
-  for (const a of alertRows) {
-    const k = a.monitor_id as string;
-    groups.set(k, [...(groups.get(k) ?? []), a]);
-  }
+  const porPessoa = agrupar(data ?? [], "user_id");
+  const checaLogo = await comChecagemLogo(admin, [...porPessoa.keys()], now);
 
   const out: PendingPriceEvent[] = [];
-  for (const [monitorId, rows] of groups) {
-    const userId = rows[0].user_id as string;
+  for (const [userId, daPessoa] of porPessoa) {
     const today = utcToLocal(now, timeZoneOf(userId)).slice(0, 10);
-    // Monitor apagado ou fora do formato: o aviso é encerrado sem envio, como antes.
-    const lido = trechoDoMonitorSchema.safeParse(rows[0].price_monitors);
-    const mon = lido.success ? lido.data : null;
-    // Só o aviso mais recente de cada data vale.
-    const latest = new Map<string, (typeof rows)[number]>();
-    for (const r of rows) latest.set(r.flight_date as string, r);
-    const live = [...latest.values()].filter((r) => (r.flight_date as string) >= today);
-    const items: PriceAlertItem[] = live.map((r) => ({
-      date: r.flight_date as string,
-      signals: r.signals as Signal[],
-      offer: {
-        date: r.flight_date as string,
-        time: String(r.departs_local).slice(11, 16),
-        origin: mon?.origin.trim() ?? "",
-        destination: mon?.destination.trim() ?? "",
-        airline: r.airline as string,
-        flightNumber: (r.flight_number as string | null) ?? null,
-        priceCents: Number(r.price_cents),
-        currency: "BRL",
-        transfers: 0,
-        durationMin: null,
-        foundAt: null,
-        bookingUrl: (r.booking_url as string | null) ?? null,
-      },
-    }));
-    const ids = rows.map((r) => r.id as string);
-    const alertas = rows.map((r) => ({
-      id: r.id as string,
-      tentadoEm: (r.last_attempt_at as string | null) ?? null,
-    }));
-    const alertaDaChave = donoDaChave(rows);
-    const attempts = Math.max(0, ...rows.map((r) => Number(r.attempts ?? 0)));
-    const lastAttempt = rows
-      .map((r) => r.last_attempt_at as string | null)
-      .filter((v): v is string => Boolean(v))
-      .sort()
-      .pop();
-    const attempt: AttemptState | undefined = attempts
-      ? { status: "failed", attempts, last_attempt_at: lastAttempt ?? null }
-      : undefined;
-    if (!items.length || !mon) {
-      out.push({
-        userId,
-        alertIds: ids,
-        alertas,
-        alertaDaChave,
-        expired: true,
-        event: emptyEvent(monitorId),
-      });
-      continue;
-    }
-    const rota = {
-      id: monitorId,
-      origin: mon.origin.trim(),
-      destination: mon.destination.trim(),
-      conexoes: mon.allow_connections,
-    };
-    const msg = alertMessage(rota, items, datasComOnibus(trechosDe(userId), rota, now));
-    out.push({
+    const comum = (rows: LinhaDeAlerta[]) => ({
       userId,
-      alertIds: ids,
-      alertas,
-      alertaDaChave,
+      alertIds: rows.map((r) => r.id as string),
+      alertas: rows.map((r) => ({
+        id: r.id as string,
+        tentadoEm: (r.last_attempt_at as string | null) ?? null,
+      })),
+      alertaDaChave: donoDaChave(rows),
+    });
+    const vivas: LinhaDeAlerta[] = [];
+    const precos: PrecosDoMonitor[] = [];
+    for (const [monitorId, rows] of agrupar(daPessoa, "monitor_id")) {
+      const vale = doMonitor(monitorId, rows, today);
+      if (vale) {
+        vivas.push(...rows);
+        precos.push(vale);
+      } else
+        out.push({ ...comum(rows), espera: false, expired: true, event: emptyEvent(monitorId) });
+    }
+    if (!precos.length) continue;
+    const grupo = comum(vivas);
+    const attempt = tentativas(vivas);
+    const maisVelho = Math.min(...vivas.map((r) => Date.parse(String(r.created_at))));
+    const onibus = trechosDe(userId);
+    out.push({
+      ...grupo,
+      espera:
+        !vivas.some((r) => r.last_attempt_at) &&
+        checaLogo.has(userId) &&
+        Date.parse(now) - maisVelho < ESPERA_DA_MANHA_MIN * 60_000,
       expired: false,
       attempt,
-      event: { key: `price:${alertaDaChave}`, ...msg, urgent: false },
+      event: {
+        key: `price:${grupo.alertaDaChave}`,
+        ...avisoDosPrecos(precos, (rota) => datasComOnibus(onibus, rota, now)),
+        urgent: false,
+      },
     });
   }
   return out;
@@ -211,8 +271,8 @@ export async function pendingPriceEvents(
  * antigo, com o id como desempate. Assim um alerta novo, mesmo com voo mais cedo, não
  * troca a chave de um aviso que já saiu (o que faria ele sair de novo).
  */
-function donoDaChave(rows: Record<string, unknown>[]): string {
-  const criado = (r: Record<string, unknown>) => Date.parse(String(r.created_at ?? "")) || 0;
+function donoDaChave(rows: LinhaDeAlerta[]): string {
+  const criado = (r: LinhaDeAlerta) => Date.parse(String(r.created_at ?? "")) || 0;
   const primeiro = [...rows].sort(
     (a, b) =>
       Number(!a.last_attempt_at) - Number(!b.last_attempt_at) ||

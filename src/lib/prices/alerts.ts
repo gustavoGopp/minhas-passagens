@@ -322,6 +322,44 @@ export function alertMessage(
   return { title, body: lines.join("\n"), path, buyUrl, ...(buyPath ? { buyPath } : {}) };
 }
 
+/** Os preços que um monitor tem para avisar. */
+export interface PrecosDoMonitor {
+  /** `daRotina`: monitor semanal, em que "Não viajo" tem efeito. */
+  rota: { id: string; origin: string; destination: string; conexoes?: boolean; daRotina: boolean };
+  items: PriceAlertItem[];
+}
+
+/**
+ * A mensagem de preço da pessoa. De um monitor só, a de sempre; de vários, uma só, do mais
+ * barato para o mais caro, com o botão Comprar no mais barato.
+ */
+export function avisoDosPrecos(
+  precos: PrecosDoMonitor[],
+  onibusDe: (rota: PrecosDoMonitor["rota"]) => ReadonlySet<string> = () => new Set(),
+) {
+  const menor = (p: PrecosDoMonitor) => Math.min(...p.items.map((i) => i.offer.priceCents));
+  const [primeiro, ...outros] = [...precos]
+    .sort((a, b) => menor(a) - menor(b))
+    .map((p) => ({ ...p, menor: menor(p), msg: alertMessage(p.rota, p.items, onibusDe(p.rota)) }));
+  if (!outros.length) {
+    const { rota, items, msg } = primeiro;
+    const semana = `/app/semanas?dia=${items[0].date}`;
+    return {
+      ...msg,
+      botoes: rota.daRotina ? [{ rotulo: "Não viajo", href: semana }] : [],
+    };
+  }
+  const todos = [primeiro, ...outros];
+  const quantos = todos.reduce((n, p) => n + p.items.length, 0);
+  return {
+    ...primeiro.msg,
+    title: `${quantos} preços no seu teto, a partir de ${formatBRL(primeiro.menor)}`,
+    body: todos.map((p) => `${p.rota.origin} → ${p.rota.destination}\n${p.msg.body}`).join("\n"),
+    path: "/app/monitor",
+    botoes: [{ rotulo: "Ver todos", href: "/app/monitor" }],
+  };
+}
+
 /** Datas a até `days` dias de um feriado (via holidaysNear); ficam fora da média. */
 export function nearHolidayDates(dates: string[], holidays: HolidayEvent[], days = 2): Set<string> {
   return new Set(dates.filter((d) => holidaysNear(holidays, d, days).length > 0));

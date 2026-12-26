@@ -1,21 +1,14 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { NotifyEvent } from "@/lib/notify/events";
-import {
-  avisoDoGoogleParado,
-  COTA_DO_MES,
-  googleParado,
-  type EventoDoGoogle,
-  type GoogleParado,
-} from "./google-parado";
+import { googleParado, type EventoDoGoogle, type GoogleParado } from "./google-parado";
 import { monthStart } from "./hybrid";
 
 /** Teto de linhas por leitura: bem acima do que um mês de checagens grava. */
 const LIMITE = 1000;
 
 /**
- * Situação do Google Flights para uma pessoa. Funciona com o cliente dela (tela Preços)
- * ou com o do servidor (agendador). Sem chave da SerpApi não há o que avisar.
+ * Situação do Google Flights para uma pessoa, para a tela Preços. Sem chave da SerpApi não há
+ * o que dizer.
  */
 export async function situacaoDoGoogle(
   client: SupabaseClient,
@@ -62,37 +55,4 @@ export async function situacaoDoGoogle(
     })),
   ];
   return googleParado({ eventos, now, chaveSalvaEm: String(chave.data.updated_at) });
-}
-
-/** Avisos "Google Flights parado" devidos agora, por pessoa (um por mês cada). */
-export async function avisosDoGoogleParado(
-  admin: SupabaseClient,
-  now: string,
-): Promise<Map<string, NotifyEvent[]>> {
-  const inicio = monthStart(now);
-  const [piloto, checagens] = await Promise.all([
-    admin
-      .from("price_calendar_pilot")
-      .select("user_id")
-      .eq("error", COTA_DO_MES)
-      .gte("checked_at", inicio)
-      .limit(LIMITE),
-    admin
-      .from("price_checks")
-      .select("user_id")
-      .eq("near_skipped", COTA_DO_MES)
-      .gte("checked_at", inicio)
-      .limit(LIMITE),
-  ]);
-  for (const r of [piloto, checagens])
-    if (r.error) throw new Error(`Falha ao ler a cota do Google: ${r.error.message}`);
-  const pessoas = new Set(
-    [...(piloto.data ?? []), ...(checagens.data ?? [])].map((l) => String(l.user_id)),
-  );
-  const avisos = new Map<string, NotifyEvent[]>();
-  for (const userId of pessoas) {
-    const aviso = avisoDoGoogleParado(await situacaoDoGoogle(admin, userId, now), now);
-    if (aviso) avisos.set(userId, [aviso]);
-  }
-  return avisos;
 }

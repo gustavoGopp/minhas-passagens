@@ -40,40 +40,41 @@ self.addEventListener("push", (event) => {
   } catch {
     if (event.data) data.body = event.data.text();
   }
-  // Aviso de preço: botão "Ver onde comprar" (aparece no Android; no iPhone, o
-  // toque abre o monitor, que tem o mesmo botão).
-  const buyUrl =
-    typeof data.buyUrl === "string" && /^https:\/\//.test(data.buyUrl) ? data.buyUrl : null;
+  // Os botões do aviso (no Android; no iPhone, o toque abre a tela que tem os mesmos). Só abrem
+  // telas do app ou endereços https.
+  const botoes = (Array.isArray(data.botoes) ? data.botoes : [])
+    .filter((b) => typeof b?.href === "string" && /^(https:\/\/|\/(?!\/))/.test(b.href))
+    .slice(0, 2);
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      data: { url: data.url, buyUrl },
-      ...(buyUrl
-        ? { actions: [{ action: "buy", title: data.buyLabel || "Ver onde comprar" }] }
-        : {}),
+      data: { url: data.url, botoes: botoes.map((b) => b.href) },
+      actions: botoes.map((b, i) => ({ action: `botao-${i}`, title: b.rotulo })),
     }),
   );
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const buyUrl = event.notification.data?.buyUrl;
-  if (event.action === "buy" && buyUrl) {
-    event.waitUntil(self.clients.openWindow(buyUrl));
+  const { url: tela = "/app", botoes = [] } = event.notification.data ?? {};
+  const doBotao = botoes[Number(/^botao-(\d)$/.exec(event.action)?.[1])];
+  const url = new URL(doBotao ?? tela, self.location.origin);
+  // Site de fora abre em outra aba; tela do app usa a que já estiver aberta.
+  if (url.origin !== self.location.origin) {
+    event.waitUntil(self.clients.openWindow(url.href));
     return;
   }
-  const url = new URL(event.notification.data?.url ?? "/app", self.location.origin).href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       for (const c of list) {
         if ("focus" in c) {
-          c.navigate(url);
+          c.navigate(url.href);
           return c.focus();
         }
       }
-      return self.clients.openWindow(url);
+      return self.clients.openWindow(url.href);
     }),
   );
 });

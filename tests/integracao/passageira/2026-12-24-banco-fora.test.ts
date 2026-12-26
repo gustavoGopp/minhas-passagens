@@ -32,8 +32,8 @@ describe("24/12: o banco cai na hora em que o vigia passa", () => {
       comeca: "2026-12-24T07:00",
       bancoFora: { de: "2026-12-24T08:15", ate: "2026-12-24T11:15" },
       emails: [
-        compra("LIAUM1", "2026-12-24T07:10", "2027-01-11T07:00"),
-        compra("LIADOI", "2026-12-24T09:10", "2027-01-18T07:00"),
+        compra("LIAUM1", "2026-12-24T07:10", "2026-12-28T07:00"),
+        compra("LIADOI", "2026-12-24T09:10", "2026-12-30T07:00"),
       ],
     });
   });

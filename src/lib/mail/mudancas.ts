@@ -359,6 +359,7 @@ export function mudancaDoVoo(
 export const TALVEZ_CANCELADO = "Este voo pode ter sido cancelado.";
 
 export function eventoDaMudanca(m: MudancaDeVoo): NotifyEvent {
+  const path = m.path ?? TELA_DE_IMPORTAR;
   return {
     key: m.key,
     title: m.titulo,
@@ -370,8 +371,9 @@ export function eventoDaMudanca(m: MudancaDeVoo): NotifyEvent {
     ]
       .filter(Boolean)
       .join(" "),
-    path: m.path ?? TELA_DE_IMPORTAR,
+    path,
     urgent: m.urgente,
+    botoes: [{ rotulo: "Conferir", href: path }],
     ...(m.expira ? { expira: m.expira } : {}),
     ...(m.jaDito?.length ? { jaDito: m.jaDito } : {}),
     ...(m.cobre?.length ? { cobre: m.cobre } : {}),

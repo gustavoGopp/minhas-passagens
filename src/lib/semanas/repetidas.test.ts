@@ -193,7 +193,7 @@ describe("onde o aviso aparece", () => {
     });
   });
 
-  it("no celular e no e-mail, uma vez por par de passagens", () => {
+  it("aviso na hora só a até 14 dias (exemplos 9 e 10 de 26/12), uma vez por par de passagens", () => {
     const evento = (now: string) =>
       dueEvents({
         bookings: passagens(flights),
@@ -203,8 +203,9 @@ describe("onde o aviso aparece", () => {
         homeCity: "Rio de Janeiro",
         rotina: ROTINA,
       }).filter((e) => e.title.startsWith("Duas idas"));
-    const [e] = evento(AGORA);
+    expect(evento(AGORA)).toEqual([]);
+    const [e] = evento("2027-01-17T15:00:00Z");
     expect(e.urgent).toBe(false);
-    expect(evento("2026-12-28T15:00:00Z")[0].key).toBe(e.key);
+    expect(evento("2027-01-20T15:00:00Z")[0].key).toBe(e.key);
   });
 });

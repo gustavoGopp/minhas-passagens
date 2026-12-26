@@ -1,5 +1,6 @@
 import "server-only";
 import webpush from "web-push";
+import type { Botao } from "./events";
 import { endpointDePushConhecido } from "./push-endpoint";
 
 export async function sendTelegram(
@@ -32,7 +33,7 @@ export interface PushSub {
 export async function sendPush(
   vapid: { publicKey: string; privateKey: string; subject: string },
   sub: PushSub,
-  payload: { title: string; body: string; url: string; buyUrl?: string; buyLabel?: string },
+  payload: { title: string; body: string; url: string; botoes?: Botao[] },
 ): Promise<"ok" | "gone" | "error"> {
   // Inscrição gravada antes da conferência (B3): não sai nada para endereço desconhecido.
   if (!endpointDePushConhecido(sub.endpoint)) return "error";

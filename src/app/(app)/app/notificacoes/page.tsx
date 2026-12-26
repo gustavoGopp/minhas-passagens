@@ -227,10 +227,19 @@ async function Settings() {
         </button>
         <details className="group">
           <Abridor>Sobre o que o app avisa</Abridor>
-          <p className="text-texto-medio pt-1 text-sm">
-            Do check-in (na abertura e 24 horas antes do voo), de conflito, trecho faltando, compra
-            repetida, crédito vencendo e preço no alvo.
-          </p>
+          <div className="text-texto-medio flex flex-col gap-2 pt-1 text-sm">
+            <p>
+              Na hora: check-in, voo mudado ou cancelado, preço dentro do teto, trecho sem passagem
+              a 7 dias, viagens que se chocam a até 14 dias, passagem nova no Gmail com voo em até 7
+              dias, crédito na última semana e Gmail desconectado.
+            </p>
+            <p>No resumo de domingo, às 9h: o que ainda pode esperar.</p>
+            <p>Só no app: feriados e preço acima do teto.</p>
+            <p>
+              Cada aviso chega por um lugar só: o celular. Se ele falhar, vai pelo Telegram ou por
+              e-mail.
+            </p>
+          </div>
         </details>
       </section>
 
@@ -243,7 +252,8 @@ async function Settings() {
           />
           <p className="text-texto-medio text-sm">
             Das {profile?.quiet_hours_start?.slice(0, 5)} às {profile?.quiet_hours_end?.slice(0, 5)}{" "}
-            só chega o aviso de check-in de 24 horas antes.
+            só chega o que não pode esperar a manhã, como o check-in de 24 horas antes e o voo
+            mudado em cima da hora.
           </p>
           <Link href="/app/perfil" className={`${acaoDeLinha} self-start`}>
             Mudar o horário de silêncio <span aria-hidden>›</span>
