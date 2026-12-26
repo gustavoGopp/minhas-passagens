@@ -1,10 +1,24 @@
 // A exportação da conta traz todas as linhas da pessoa, mesmo acima das 1.000 que o Supabase
 // devolve por leitura, e só as dela.
-import { afterAll, beforeAll, expect, it } from "vitest";
-import { EXTRA_EXPORT_COLUMNS } from "@/lib/account/export-tables";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { CORE_EXPORT_TABLES, EXTRA_EXPORT_COLUMNS } from "@/lib/account/export-tables";
 import { lerTudo } from "@/lib/account/ler-tudo";
 import { addDays } from "@/lib/holidays/dates";
-import { admin, novaPessoa, type PessoaTeste } from "./apoio";
+import { admin, entrarComo, novaPessoa, type PessoaTeste } from "./apoio";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/supabase/server", async () => {
+  const { pessoaDaSessao } = await import("./apoio");
+  return { createSupabaseServerClient: async () => pessoaDaSessao().cliente };
+});
+vi.mock("@/lib/auth/current-user", async () => {
+  const { usuarioDaSessao } = await import("./apoio");
+  return {
+    getOptionalUser: async () => usuarioDaSessao(),
+    getCurrentUser: async () => usuarioDaSessao(),
+  };
+});
+const { GET } = await import("@/app/api/conta/exportar/route");
 
 let ana: PessoaTeste;
 let bia: PessoaTeste;
@@ -41,4 +55,13 @@ it("2.001 preços: nenhum fica de fora, nenhum se repete e nenhum é de outra pe
 it("a própria pessoa consegue ler todas as tabelas da exportação", async () => {
   for (const [tabela, colunas] of Object.entries(EXTRA_EXPORT_COLUMNS))
     expect(Array.isArray(await lerTudo(ana.cliente, tabela, colunas, ana.id)), tabela).toBe(true);
+});
+
+it("o arquivo da conta traz todas as tabelas prometidas", async () => {
+  entrarComo(ana);
+  const arquivo = (await (await GET()).json()) as Record<string, unknown>;
+  const nomes: Record<string, string> = { profiles: "profile", user_integrations: "integrations" };
+  for (const t of [...CORE_EXPORT_TABLES, ...Object.keys(EXTRA_EXPORT_COLUMNS)])
+    expect(arquivo, t).toHaveProperty(nomes[t] ?? t);
+  expect(arquivo.google_do_dia).toHaveLength(2001);
 });
