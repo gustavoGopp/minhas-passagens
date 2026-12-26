@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
 import { getHolidays } from "@/lib/holidays";
+import { nearThreshold } from "./alerts";
 import {
   alvoParaOTeto,
   nosHorarios,
   precosDoTrecho,
+  quemMuda,
   tetoDoTrecho,
   type LinhaDoGoogle,
   type LinhaObservada,
@@ -133,7 +135,7 @@ describe("os preços que valem para comparar", () => {
 });
 
 describe("o teto do trecho", () => {
-  test("o maior entre os monitores ligados, com quem usa ele; feriadão fica fora", () => {
+  test("o maior entre os monitores ligados; feriadão fica fora", () => {
     const t = tetoDoTrecho([
       monitor({ id: "a" }),
       monitor({ id: "b" }),
@@ -146,9 +148,27 @@ describe("o teto do trecho", () => {
         rule: { kind: "holiday", leg: "outbound", window: { from: "00:00", to: "23:59" } },
       }),
     ]);
-    expect(t?.cents).toBe(26000);
-    expect(t?.monitores.map((m) => m.id)).toEqual(["a", "b"]);
+    expect(t).toBe(26000);
     expect(tetoDoTrecho([monitor({ active: false })])).toBeNull();
+  });
+
+  test("a margem em % nunca deixa o teto abaixo do pedido, nem por um centavo", () => {
+    const m = monitor({ margin_cents: null, margin_pct: 15 });
+    for (let teto = 15000; teto <= 40000; teto += 100)
+      expect(nearThreshold({ ...m, target_cents: alvoParaOTeto(m, teto) })).toBeGreaterThanOrEqual(
+        teto,
+      );
+  });
+
+  test("baixar alcança todo monitor acima do teto novo; subir, só quem usa o maior", () => {
+    const lista = [
+      monitor({ id: "a" }),
+      monitor({ id: "b", target_cents: 24000 }),
+      monitor({ id: "c", target_cents: 15000 }),
+      monitor({ id: "d", active: false }),
+    ];
+    expect(quemMuda(lista, "baixar", 20000).map((m) => m.id)).toEqual(["a", "b"]);
+    expect(quemMuda(lista, "subir", 37600).map((m) => m.id)).toEqual(["a"]);
   });
 
   test("o alvo novo deixa o teto exatamente no pedido, com margem em reais, em % ou sem", () => {

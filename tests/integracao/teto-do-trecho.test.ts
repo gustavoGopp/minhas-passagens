@@ -16,7 +16,7 @@ vi.mock("@/lib/auth/current-user", async () => {
   const { usuarioDaSessao } = await import("./apoio");
   return { getCurrentUser: async () => usuarioDaSessao() };
 });
-const { carregarComparador } = await import("@/lib/prices/historico");
+const { carregarComparador, perguntasDoTeto } = await import("@/lib/prices/historico");
 const { listMonitors } = await import("@/lib/prices/repo");
 const { responderTetoAction } = await import("@/app/(app)/app/monitor/_lista/teto-actions");
 
@@ -146,4 +146,17 @@ it("sim: o teto vira o sugerido só nos monitores ligados que usavam o teto do t
   expect(r?.texto.replace(/\u00a0/g, " ")).toBe("Teto de Rio → São Paulo agora é R$ 320.");
   expect(await alvos(ana)).toEqual({ ...INICIAIS, Um: 31000, Dois: 31000 });
   expect(await respostas(ana)).toHaveLength(1);
+});
+
+it("se a leitura das respostas falha, a tela segue sem a pergunta", async () => {
+  const ctx = { today: HOJE, holidays: feriados, prefs: {} };
+  entrarComo(bia);
+  const monitores = await listMonitors(bia.id);
+  const comparador = await carregarComparador(bia.cliente, bia.id, { monitores, ctx });
+  const semTabela = {
+    from: () => bia.cliente.from("tabela_que_nao_existe"),
+  } as unknown as typeof bia.cliente;
+  expect(
+    await perguntasDoTeto(semTabela, bia.id, { monitores, ctx, comparador: comparador! }),
+  ).toEqual([]);
 });

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Esperando, acaoDeLinha, LinkButton } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { registrarFalha } from "@/lib/falhas";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { addDays } from "@/lib/holidays/dates";
 import { carregarComparador } from "@/lib/prices/historico";
@@ -149,31 +150,41 @@ function SemValor({ lista }: { lista: PassagemSemValor[] }) {
   );
 }
 
-/** Quanto as compras do ano ficaram abaixo (ou acima) do preço do meio de cada trecho. */
-async function Economia({
-  userId,
-  ano,
-  bookings,
-  flights,
-}: {
+interface DaEconomia {
   userId: string;
   ano: string;
   bookings: BookingRow[];
   flights: FlightRow[];
-}) {
-  const [supabase, monitores, ctx] = await Promise.all([
-    createSupabaseServerClient(),
-    listMonitors(userId),
-    loadHolidayContext(userId),
-  ]);
-  if (!monitores.length) return null;
-  const comparador = await carregarComparador(supabase, userId, {
-    monitores,
-    ctx,
-    desde: addDays(`${ano}-01-01`, -HISTORICO_DIAS),
-  });
-  if (!comparador) return null;
-  const { totalCents, compras } = economiaDoAno(ano, bookings, flights, comparador);
+}
+
+/** A conta é um extra: se a leitura falha, Gastos segue sem ela. */
+async function lerEconomia({ userId, ano, bookings, flights }: DaEconomia) {
+  try {
+    const [supabase, monitores, ctx] = await Promise.all([
+      createSupabaseServerClient(),
+      listMonitors(userId),
+      loadHolidayContext(userId),
+    ]);
+    if (!monitores.length) return null;
+    const comparador = await carregarComparador(supabase, userId, {
+      // Monitor pausado (o de datas para sozinho quando elas passam) ainda diz os horários da época.
+      monitores: monitores.map((m) => ({ ...m, active: true })),
+      ctx,
+      desde: addDays(`${ano}-01-01`, -HISTORICO_DIAS),
+    });
+    return comparador && economiaDoAno(ano, bookings, flights, comparador);
+  } catch (e) {
+    await registrarFalha("gastos:economia", e);
+    return null;
+  }
+}
+
+/** Quanto as compras do ano ficaram abaixo (ou acima) do preço do meio de cada trecho. */
+async function Economia(props: DaEconomia) {
+  const economia = await lerEconomia(props);
+  if (!economia) return null;
+  const { totalCents, compras } = economia;
+  const { ano } = props;
   if (!compras.length)
     return (
       <p className="text-texto-medio text-sm">

@@ -5,6 +5,7 @@ import { acaoDeLinha, bloco, button, Esperando, Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { lerVoo, type VooParaAbrir } from "@/lib/comprar/link";
 import { cidadeCurta } from "@/lib/dia-do-voo/janela";
+import { registrarFalha } from "@/lib/falhas";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { googleFlightsSearchUrl } from "@/lib/prices/buy-link";
 import { formatFlightDate } from "@/lib/prices/alerts";
@@ -69,7 +70,11 @@ async function Voo({ busca }: { busca: Busca }) {
       </div>
     );
   const companhia = airlineName(voo.airline);
-  const comparacao = await comparacaoDe(user.id, voo);
+  // Sem esperar: a opinião é um extra e não pode atrasar nem derrubar a compra.
+  const comparacao = comparacaoDe(user.id, voo).catch(async (e) => {
+    await registrarFalha("comprar:opiniao", e);
+    return null;
+  });
   return (
     <>
       <Cabecalho voo={voo} companhia={companhia} />

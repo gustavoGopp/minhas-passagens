@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, use, useEffect, useRef, useState } from "react";
 import { OpiniaoDoPreco } from "@/components/opiniao-do-preco";
 import { bloco, button, Estado } from "@/components/ui";
 import type { CompraAberta } from "@/lib/comprar/abrir";
@@ -36,7 +36,7 @@ export function AbrirCompra({
   companhia: string;
   /** A busca do Google Flights na data, para quando o voo não abre direto. */
   buscaDoDia: string;
-  comparacao: Comparacao | null;
+  comparacao: Promise<Comparacao | null>;
 }) {
   const [achado, setAchado] = useState<CompraAberta | null>(null);
   const pediu = useRef(false);
@@ -142,6 +142,18 @@ function Formulario({ opcao, className }: { opcao: Opcao; className: string }) {
   );
 }
 
+/** O preço acabou de vir do Google: está confirmado. */
+function OpiniaoDeAgora({
+  cents,
+  comparacao,
+}: {
+  cents: number;
+  comparacao: Promise<Comparacao | null>;
+}) {
+  const c = use(comparacao);
+  return c && <OpiniaoDoPreco opiniao={opinar({ ...c, cents, confirmado: true })} comBase />;
+}
+
 function Achou({
   opcao,
   visto,
@@ -151,7 +163,7 @@ function Achou({
   opcao: Opcao;
   visto: number;
   companhia: string;
-  comparacao: Comparacao | null;
+  comparacao: Promise<Comparacao | null>;
 }) {
   return (
     <>
@@ -161,13 +173,9 @@ function Achou({
           {reaisCurtos(opcao.cents)}
         </span>
         <span className="text-texto-medio">{precoMudou(visto, opcao.cents)}</span>
-        {comparacao ? (
-          <OpiniaoDoPreco
-            // O preço acabou de vir do Google.
-            opiniao={opinar({ ...comparacao, cents: opcao.cents, confirmado: true })}
-            comBase
-          />
-        ) : null}
+        <Suspense fallback={null}>
+          <OpiniaoDeAgora cents={opcao.cents} comparacao={comparacao} />
+        </Suspense>
       </div>
       {opcao.companhia ? null : (
         <p className="text-texto-medio text-sm">

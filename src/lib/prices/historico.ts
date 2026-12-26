@@ -5,12 +5,15 @@ import { registrarFalha } from "@/lib/falhas";
 import { getHolidays } from "@/lib/holidays";
 import type { HolidayContext } from "@/lib/holidays/context";
 import { addDays } from "@/lib/holidays/dates";
+import { DEFAULT_TZ } from "@/lib/trips/draft";
+import { utcToLocal } from "@/lib/trips/time";
 import { exigir } from "@/lib/supabase/exigir";
 import { nearHolidayDates, nearThreshold } from "./alerts";
 import {
   alvoParaOTeto,
   doTrecho,
   precosDoTrecho,
+  quemMuda,
   tetoDoTrecho,
   type LinhaDoGoogle,
   type LinhaObservada,
@@ -181,8 +184,19 @@ export interface PerguntaDoTrecho extends PerguntaDoTeto, Trecho {
   tetoCents: number;
 }
 
-/** As perguntas sobre o teto que valem hoje, uma por trecho no máximo. */
+/** As perguntas sobre o teto que valem hoje, uma por trecho no máximo; se a leitura falha, nenhuma. */
 export async function perguntasDoTeto(
+  ...args: Parameters<typeof lerPerguntas>
+): Promise<PerguntaDoTrecho[]> {
+  try {
+    return await lerPerguntas(...args);
+  } catch (e) {
+    await registrarFalha(ORIGEM_DA_FALHA, e);
+    return [];
+  }
+}
+
+async function lerPerguntas(
   client: SupabaseClient,
   userId: string,
   {
@@ -214,19 +228,18 @@ export async function perguntasDoTeto(
       perguntaDoTeto({
         precos: comparador.precos(t),
         hoje: ctx.today,
-        tetoCents: teto.cents,
+        tetoCents: teto,
         respostas: doTrecho(t, respostas).map((r): RespostaDoTeto => ({
           ...r,
-          dia: r.created_at.slice(0, 10),
+          dia: utcToLocal(r.created_at, DEFAULT_TZ).slice(0, 10),
         })),
       });
-    return pergunta ? [{ ...pergunta, ...t, tetoCents: teto.cents }] : [];
+    return pergunta ? [{ ...pergunta, ...t, tetoCents: teto }] : [];
   });
 }
 
 /**
- * Guarda a resposta e, no sim, muda o teto dos monitores ligados do trecho que usavam o teto
- * antigo. Os valores são os da pergunta refeita agora no servidor, nunca os do navegador.
+ * Guarda a resposta e, no sim, muda o teto dos monitores do trecho (`quemMuda`). Os valores são os da pergunta refeita agora no servidor, nunca os do navegador.
  */
 export async function responderAoTeto(
   client: SupabaseClient,
@@ -236,8 +249,10 @@ export async function responderAoTeto(
   monitores: MonitorDoTrecho[],
 ): Promise<void> {
   if (aceitou) {
-    const doTeto = tetoDoTrecho(doTrecho(p, monitores))?.monitores ?? [];
-    const alvos = doTeto.map((m) => ({ id: m.id, cents: alvoParaOTeto(m, p.sugeridoCents) }));
+    const alvos = quemMuda(doTrecho(p, monitores), p.pergunta, p.sugeridoCents).map((m) => ({
+      id: m.id,
+      cents: alvoParaOTeto(m, p.sugeridoCents),
+    }));
     if (!alvos.length || alvos.some((a) => a.cents <= 0))
       throw new Error("Nenhum preço-alvo possível para o teto pedido.");
     for (const { id, cents } of alvos)
@@ -271,5 +286,5 @@ export function tetoPara(
   monitorId: string | null,
 ): number | null {
   const m = doTrecho(t, monitores).find((x) => x.id === monitorId);
-  return m ? nearThreshold(m) : (tetoDoTrecho(doTrecho(t, monitores))?.cents ?? null);
+  return m ? nearThreshold(m) : tetoDoTrecho(doTrecho(t, monitores));
 }

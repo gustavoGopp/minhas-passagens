@@ -8,7 +8,7 @@ import { weekday } from "@/lib/holidays/dates";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { utcToLocal } from "@/lib/trips/time";
 import { nearHolidayDates, nearThreshold } from "./alerts";
-import type { PrecoGuardado } from "./opiniao";
+import type { PrecoGuardado, TipoDePergunta } from "./opiniao";
 import { inWindows } from "./rule";
 import type { MonitorConfig, MonitorKind } from "./types";
 
@@ -126,14 +126,26 @@ export function precosDoTrecho(
     .map(({ data, vistoEm, cents }) => ({ data, vistoEm, cents }));
 }
 
-/** O teto do trecho: o maior entre os monitores ligados que não são de feriadão, e quem o usa. */
-export function tetoDoTrecho<T extends MonitorDoTrecho>(
+/** Os monitores que dão teto a um trecho: ligados e que não são de feriadão. */
+const comTeto = <T extends MonitorDoTrecho>(monitores: T[]) =>
+  monitores.filter((m) => m.active && m.kind !== "holiday");
+
+/** O teto do trecho: o maior entre os monitores dele. */
+export function tetoDoTrecho<T extends MonitorDoTrecho>(monitores: T[]): number | null {
+  const valem = comTeto(monitores);
+  return valem.length ? Math.max(...valem.map(nearThreshold)) : null;
+}
+
+/** Baixar vale para todo monitor acima do teto novo; subir, só para os que usam o maior teto. */
+export function quemMuda<T extends MonitorDoTrecho>(
   monitores: T[],
-): { cents: number; monitores: T[] } | null {
-  const valem = monitores.filter((m) => m.active && m.kind !== "holiday");
-  if (!valem.length) return null;
-  const cents = Math.max(...valem.map(nearThreshold));
-  return { cents, monitores: valem.filter((m) => nearThreshold(m) === cents) };
+  pergunta: TipoDePergunta,
+  tetoCents: number,
+): T[] {
+  const maior = tetoDoTrecho(monitores);
+  return comTeto(monitores).filter((m) =>
+    pergunta === "baixar" ? nearThreshold(m) > tetoCents : nearThreshold(m) === maior,
+  );
 }
 
 /** O preço-alvo que, com a margem do monitor, põe o teto em `tetoCents`. */
@@ -142,6 +154,6 @@ export function alvoParaOTeto(
   tetoCents: number,
 ): number {
   if (m.margin_cents != null) return tetoCents - m.margin_cents;
-  if (m.margin_pct != null) return Math.round(tetoCents / (1 + m.margin_pct / 100));
+  if (m.margin_pct != null) return Math.ceil(tetoCents / (1 + m.margin_pct / 100));
   return tetoCents;
 }
