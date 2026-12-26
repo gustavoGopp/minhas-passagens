@@ -238,6 +238,17 @@ describe("tabela 2: dois monitores no mesmo voo", () => {
     expect(p.avisos().filter((t) => t.includes("03/05"))).toHaveLength(1);
   });
 
+  it("linha 3 com voo a R$ 260: perto do alvo de um e no alvo do outro; sai só o do alvo", async () => {
+    fonte.google = 260;
+    const p = await pessoa();
+    const baixo = await monitor(p.id, "weekly", 25000);
+    const alto = await monitor(p.id, "dates", 30000);
+    await ciclo();
+    expect([await alertas(baixo), await alertas(alto)]).toEqual([0, 1]);
+    await ciclo(5);
+    expect(p.avisos().filter((t) => t.includes("03/05"))).toHaveLength(1);
+  });
+
   it("linha 4: um aceita conexão e o outro só voo direto: duas buscas", async () => {
     const p = await pessoa();
     await monitor(p.id, "weekly", 25000);
