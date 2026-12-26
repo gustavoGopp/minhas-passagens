@@ -102,7 +102,6 @@ export interface PendingPriceEvent {
 
 const trechoDoMonitorSchema = z
   .object({
-    kind: z.string(),
     origin: z.string(),
     destination: z.string(),
     allow_connections: z.boolean(),
@@ -147,6 +146,7 @@ function doMonitor(
   monitorId: string,
   rows: LinhaDeAlerta[],
   today: string,
+  daRotina: boolean,
 ): PrecosDoMonitor | null {
   // Monitor apagado ou fora do formato: o aviso é encerrado sem envio.
   const lido = trechoDoMonitorSchema.safeParse(rows[0].price_monitors);
@@ -156,7 +156,7 @@ function doMonitor(
     origin: lido.data.origin.trim(),
     destination: lido.data.destination.trim(),
     conexoes: lido.data.allow_connections,
-    daRotina: lido.data.kind === "weekly",
+    daRotina,
   };
   const latest = new Map(rows.map((r) => [r.flight_date as string, r]));
   const items = [...latest.values()]
@@ -204,13 +204,15 @@ export async function pendingPriceEvents(
   timeZoneOf: (userId: string) => string,
   /** Trechos da própria pessoa (nunca de outra), para o destaque "você tem ônibus nesse dia". */
   trechosDe: (userId: string) => TrechoDeOnibus[] = () => [],
+  /** Os monitores da ida e da volta de toda semana da pessoa. */
+  rotinaDaPessoa: (userId: string) => ReadonlySet<string> = () => new Set(),
 ): Promise<PendingPriceEvent[]> {
   // A leitura de reserva sem booking_url (app publicado antes da migração) saiu:
   // desde a etapa 2b a migração sempre roda antes da publicação.
   const { data, error } = await admin
     .from("price_alerts")
     .select(
-      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(kind, origin, destination, allow_connections)",
+      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(origin, destination, allow_connections)",
     )
     .is("sent_at", null)
     .order("flight_date")
@@ -233,10 +235,11 @@ export async function pendingPriceEvents(
       })),
       alertaDaChave: donoDaChave(rows),
     });
+    const daRotina = rotinaDaPessoa(userId);
     const vivas: LinhaDeAlerta[] = [];
     const precos: PrecosDoMonitor[] = [];
     for (const [monitorId, rows] of agrupar(daPessoa, "monitor_id")) {
-      const vale = doMonitor(monitorId, rows, today);
+      const vale = doMonitor(monitorId, rows, today, daRotina.has(monitorId));
       if (vale) {
         vivas.push(...rows);
         precos.push(vale);

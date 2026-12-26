@@ -58,6 +58,21 @@ export function botoesDoAviso(
   ];
 }
 
+/** O serviço de push recusa mensagem acima de uns 4.000 bytes, já com os botões. */
+const BYTES_NO_CELULAR = 2_500;
+
+/** O corpo que cabe no celular; o que passar fica para a tela do aviso. */
+export function corpoDoCelular(body: string): string {
+  const bytes = (t: string) => new TextEncoder().encode(t).length;
+  if (bytes(body) <= BYTES_NO_CELULAR) return body;
+  const linhas = body.split("\n");
+  while (linhas.length > 1 && bytes(linhas.join("\n")) > BYTES_NO_CELULAR) linhas.pop();
+  // Uma linha só, comprida demais: um caractere tem no máximo 4 bytes.
+  const cabe = linhas.join("\n");
+  const texto = bytes(cabe) > BYTES_NO_CELULAR ? cabe.slice(0, BYTES_NO_CELULAR / 4) : cabe;
+  return `${texto.trimEnd()}\nO resto está no app.`;
+}
+
 /** Texto dos canais de texto (e-mail, Telegram): o corpo, os botões e o link do app. */
 export function eventText(body: string, botoes: Botao[], appLink: string): string {
   if (!botoes.length) return `${body}\n\n${appLink}`;

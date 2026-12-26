@@ -5,7 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendEmailDetailed, sendPush, sendTelegram, type PushSub } from "./channels";
 import { getConfig } from "./config";
 import { availableChannels, emOrdem, type Channel, type DeliveryResult } from "./delivery";
-import { botoesDoAviso, eventText, type NotifyEvent } from "./events";
+import { botoesDoAviso, corpoDoCelular, eventText, type NotifyEvent } from "./events";
 
 /** O Android mostra no máximo dois. */
 const BOTOES_NO_CELULAR = 2;
@@ -96,7 +96,7 @@ export async function deliver(
         for (const sub of r.pushSubs) {
           const res = await sendPush(cfg.vapid!, sub, {
             title: e.title,
-            body: e.body,
+            body: corpoDoCelular(e.body),
             url: e.path,
             botoes: botoes.slice(0, BOTOES_NO_CELULAR),
           });

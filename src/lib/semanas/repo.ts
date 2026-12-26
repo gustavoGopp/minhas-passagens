@@ -7,6 +7,7 @@ import { holidaysAround, overridesFromRows, type HolidayEvent } from "@/lib/holi
 import { addDays, weekday } from "@/lib/holidays/dates";
 import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import { placarDoDomingo } from "@/lib/mentira/repo";
+import { MAX_ATTEMPTS } from "@/lib/notify/delivery";
 import type { NotifyEvent } from "@/lib/notify/events";
 import { lerLinhaDoMonitor, MONITOR_COLS } from "@/lib/prices/linha";
 import { inWindows } from "@/lib/prices/rule";
@@ -364,7 +365,7 @@ export async function dadosDaRotina(admin: SupabaseClient, p: PerfilDaRotina, no
   };
 }
 
-/** Destes avisos, os que ainda não saíram. */
+/** Destes avisos, os que ainda podem sair: nem entregues, nem com as tentativas esgotadas. */
 export async function aindaNaoSairam(
   admin: SupabaseClient,
   userId: string,
@@ -372,13 +373,41 @@ export async function aindaNaoSairam(
 ): Promise<Set<string>> {
   const { data, error } = await admin
     .from("notification_log")
-    .select("event_key")
+    .select("event_key, status, attempts")
     .eq("user_id", userId)
-    .in("event_key", chaves)
-    .eq("status", "sent");
+    .in("event_key", chaves);
   if (error) throw new Error(`notification_log: ${error.message}`);
-  const sairam = new Set((data ?? []).map((l) => String(l.event_key)));
-  return new Set(chaves.filter((c) => !sairam.has(c)));
+  const acabaram = new Set(
+    (data ?? [])
+      .filter((l) => l.status === "sent" || Number(l.attempts) >= MAX_ATTEMPTS)
+      .map((l) => String(l.event_key)),
+  );
+  return new Set(chaves.filter((c) => !acabaram.has(c)));
+}
+
+/** Até esta hora, falha nos preços espera o ciclo seguinte; depois, o resumo sai sem eles. */
+const HORA_SEM_PRECO = "12:00";
+
+async function precosDoResumo(
+  admin: SupabaseClient,
+  userId: string,
+  d: { rotina: Rotina | null; monitores: MonitorComTeto[]; timeZone: string },
+  now: string,
+) {
+  try {
+    return {
+      monitores: await comFalhaParcial(admin, userId, d.monitores, now),
+      precos: await precosDasCompras(admin, userId, d.rotina, now),
+    };
+  } catch (e) {
+    if (utcToLocal(now, d.timeZone).slice(11, 16) < HORA_SEM_PRECO) throw e;
+    await registrarFalha("agendador:precos-do-resumo", e);
+    // Com o erro em cada monitor, o resumo diz que não viu os preços, e não "nada para comprar".
+    return {
+      monitores: d.monitores.map((m) => ({ ...m, last_error: "leitura dos preços falhou" })),
+      precos: [],
+    };
+  }
 }
 
 async function resumoDe(
@@ -396,8 +425,7 @@ async function resumoDe(
   const { rotina, monitores, timeZone } = dados;
   return resumoDeDomingo({
     ...dados,
-    monitores: await comFalhaParcial(admin, p.id, monitores, now),
-    precos: await precosDasCompras(admin, p.id, rotina, now),
+    ...(await precosDoResumo(admin, p.id, { rotina, monitores, timeZone }, now)),
     // Falha nas pendências ou no placar não tira o resumo.
     pendencias: await pendenciasDe(p.id).catch(async (e) => {
       await registrarFalha("agendador:pendencias-do-resumo", e);

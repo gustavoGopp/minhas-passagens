@@ -144,12 +144,12 @@ const alerta = (userId: string, monitor_id: string, dia: string, cents: number, 
 async function noGmail(userId: string, em: string, locator: string, departure_local: string) {
   const db = admin();
   await certo(
-    db.from("mail_accounts").insert({
-      user_id: userId,
-      provider: "gmail",
-      email: "fulano@example.com",
-      status: "active",
-    }),
+    db
+      .from("mail_accounts")
+      .upsert(
+        { user_id: userId, provider: "gmail", email: "fulano@example.com", status: "active" },
+        { onConflict: "user_id" },
+      ),
   );
   const scan = await db
     .from("mail_scans")
@@ -390,6 +390,47 @@ describe("o que espera o domingo", () => {
     expect(p.noCelular()).toMatchObject([
       { title: "Passagens novas no Gmail", botoes: [{ rotulo: "Conferir" }] },
     ]);
+  });
+
+  it("duas leituras seguidas, a primeira só com voo longe: um aviso, o da segunda", async () => {
+    const p = await pessoa("leituras");
+    await noGmail(p.id, SABADO, "LONGE2", "2027-04-08T07:00");
+    await noGmail(p.id, depois(SABADO, 60), "PERTO2", "2027-03-09T07:00");
+    await ciclo(depois(SABADO, 65));
+    expect(p.noCelular().map((m) => m.title)).toEqual(["Passagens novas no Gmail"]);
+  });
+
+  it("falha nos preços: espera até o meio-dia; depois o resumo sai com as pendências", async () => {
+    const p = await pessoa("sem-preco");
+    await monitor(p.id, "SDU", "CGH");
+    await certo(
+      admin().from("refunds_credits").insert({
+        user_id: p.id,
+        kind: "credit",
+        provider: "Gol",
+        amount_cents: 10000,
+        issued_on: "2026-04-01",
+        expires_on: "2027-03-30",
+      }),
+    );
+    const resumos = () => p.noCelular().filter((m) => m.title.startsWith("Sua semana"));
+    const daRede = globalThis.fetch;
+    vi.stubGlobal("fetch", (entrada: RequestInfo | URL, init?: RequestInit) =>
+      String(entrada instanceof Request ? entrada.url : entrada).includes("/price_checks")
+        ? Promise.resolve(json({ message: "falha plantada pelo teste" }, 500))
+        : daRede(entrada, init),
+    );
+    try {
+      await ciclo(DOMINGO);
+      expect(resumos()).toEqual([]);
+      await ciclo(depois(DOMINGO, 180));
+    } finally {
+      vi.stubGlobal("fetch", daRede);
+    }
+    expect(resumos()).toHaveLength(1);
+    expect(resumos()[0].body).toContain("Crédito vence em 23 dias");
+    expect(resumos()[0].body).toContain("Hoje não consegui ver os preços");
+    expect(resumos()[0].body).not.toContain("nada para comprar");
   });
 
   it("exemplo 13: na última semana do crédito, na hora, mesmo que o de 30 dias já tenha saído", async () => {

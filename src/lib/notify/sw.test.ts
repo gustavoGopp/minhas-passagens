@@ -82,9 +82,17 @@ describe("botões do aviso no celular", () => {
 
   it("endereço estranho não vira botão, e aviso sem botão funciona", () => {
     const { receber } = navegador();
-    const ruins = ["javascript:alert(1)", "http://exemplo.com", "//exemplo.com", 3, null];
+    const ruins = [
+      "javascript:alert(1)",
+      "http://exemplo.com",
+      "//exemplo.com",
+      "/\\exemplo.com",
+      3,
+      null,
+    ];
     const n = receber({ ...AVISO, botoes: ruins.map((href) => ({ rotulo: "x", href })) });
     expect(n.actions).toEqual([]);
+    expect(receber({ ...AVISO, url: "/\\exemplo.com" }).data.url).toBe("/app");
     expect(receber({ title: "t", body: "b", url: "/app" }).actions).toEqual([]);
   });
 });

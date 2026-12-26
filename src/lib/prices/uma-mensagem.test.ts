@@ -41,6 +41,17 @@ describe("mensagem de preço", () => {
     expect(m.botoes).toEqual([{ rotulo: "Não viajo", href: "/app/semanas?dia=2027-02-11" }]);
   });
 
+  it("duas datas no mesmo monitor: Comprar e Não viajo falam do mesmo voo, o mais barato", () => {
+    const m = avisoDosPrecos([
+      monitor("m1", "CGH>SDU", [
+        ["2027-02-11", 24900],
+        ["2027-02-18", 23000],
+      ]),
+    ]);
+    expect(m.buyPath).toContain("dia=2027-02-18");
+    expect(m.botoes[0].href).toBe("/app/semanas?dia=2027-02-18");
+  });
+
   it("monitor de datas soltas não tem semana para marcar", () => {
     const m = avisoDosPrecos([monitor("m1", "CGH>SDU", [["2027-02-11", 24800]], false)]);
     expect(m.botoes).toEqual([]);

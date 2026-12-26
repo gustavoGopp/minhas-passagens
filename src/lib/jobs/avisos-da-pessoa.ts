@@ -94,7 +94,11 @@ async function pendenciasDoDomingo(
   dados: DadosDasViagens,
   now: string,
 ): Promise<string[]> {
-  const novas = await novasPorConferir(admin, p.id, now);
+  // Falha no Gmail não esconde o crédito que vence nem os voos que se chocam.
+  const novas = await novasPorConferir(admin, p.id, now).catch(async (e) => {
+    await registrarFalha("agendador:pendencias-do-gmail", e);
+    return 0;
+  });
   return [
     ...(novas
       ? [

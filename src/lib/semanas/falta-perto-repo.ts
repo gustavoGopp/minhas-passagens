@@ -51,12 +51,11 @@ async function daPessoa(
   if (!chaves.length) return [];
   const faltam = await aindaNaoSairam(admin, p.id, chaves);
   if (!faltam.size) return [];
-  const [precos, achados] = await Promise.all([
-    precosVistos(admin, p.id, rotina, now, addDays(now.slice(0, 10), SEMANAS * 7), {
-      paraComprar: true,
-    }),
-    listTrips(p.id, admin).then((viagens) => achadosDaPessoa(admin, p.id, viagens)),
-  ]);
+  const achados = await achadosDaPessoa(admin, p.id, await listTrips(p.id, admin));
+  // A passagem que já está no Gmail, à espera da confirmação, dispensa os preços.
+  if (!avisos(montar([]), achados).some((a) => faltam.has(a.key))) return [];
+  const ate = addDays(now.slice(0, 10), SEMANAS * 7);
+  const precos = await precosVistos(admin, p.id, rotina, now, ate, { paraComprar: true });
   return avisos(montar(precos), achados).filter((a) => faltam.has(a.key));
 }
 

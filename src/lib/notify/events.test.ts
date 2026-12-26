@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
-import { dueEvents, isQuietHours } from "./events";
+import { corpoDoCelular, dueEvents, isQuietHours } from "./events";
 
 const b: BookingRow = {
   id: "b1",
@@ -62,6 +62,18 @@ describe("dueEvents", () => {
 
   it("não avisa se o check-in já foi feito", () => {
     expect(run("2026-11-10T00:00:00.000Z", { ...f, checkin_done: true })).toEqual([]);
+  });
+});
+
+describe("texto que cabe no celular", () => {
+  it("o comum passa inteiro; o comprido perde as últimas linhas e diz onde está o resto", () => {
+    expect(corpoDoCelular("Voo às 07:00.\nPortão 3.")).toBe("Voo às 07:00.\nPortão 3.");
+    const linhas = Array.from({ length: 80 }, (_, i) => `${i} · ação às 07:00 por R$ 240 · Gol`);
+    const r = corpoDoCelular(linhas.join("\n")).split("\n");
+    expect(r.at(-1)).toBe("O resto está no app.");
+    expect(linhas.slice(0, r.length - 1)).toEqual(r.slice(0, -1));
+    expect(Buffer.byteLength(r.join("\n"))).toBeLessThan(2_600);
+    expect(Buffer.byteLength(corpoDoCelular("ã".repeat(5_000)))).toBeLessThan(2_600);
   });
 });
 

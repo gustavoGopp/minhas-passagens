@@ -324,7 +324,7 @@ export function alertMessage(
 
 /** Os preços que um monitor tem para avisar. */
 export interface PrecosDoMonitor {
-  /** `daRotina`: monitor semanal, em que "Não viajo" tem efeito. */
+  /** `daRotina`: monitor da ida ou da volta de toda semana, em que "Não viajo" tem efeito. */
   rota: { id: string; origin: string; destination: string; conexoes?: boolean; daRotina: boolean };
   items: PriceAlertItem[];
 }
@@ -342,8 +342,10 @@ export function avisoDosPrecos(
     .sort((a, b) => menor(a) - menor(b))
     .map((p) => ({ ...p, menor: menor(p), msg: alertMessage(p.rota, p.items, onibusDe(p.rota)) }));
   if (!outros.length) {
-    const { rota, items, msg } = primeiro;
-    const semana = `/app/semanas?dia=${items[0].date}`;
+    const { rota, items, msg, menor: barato } = primeiro;
+    // O mesmo voo do botão Comprar.
+    const voo = items.find((i) => i.offer.priceCents === barato) ?? items[0];
+    const semana = `/app/semanas?dia=${voo.date}`;
     return {
       ...msg,
       botoes: rota.daRotina ? [{ rotulo: "Não viajo", href: semana }] : [],

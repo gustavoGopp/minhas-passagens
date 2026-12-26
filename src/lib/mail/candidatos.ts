@@ -4,7 +4,7 @@ import { voucherGuardado, type VoucherAchado } from "./voucher";
 
 /** Colunas de import_candidates que os leitores abaixo usam. */
 export const COLUNAS_DO_CANDIDATO =
-  "id, received_at, created_at, draft, mail_messages(class, provider_message_id)";
+  "id, received_at, created_at, draft, mail_messages(class, provider_message_id, scan_id)";
 
 interface LinhaCandidata {
   id: unknown;
@@ -14,13 +14,25 @@ interface LinhaCandidata {
   mail_messages?: unknown;
 }
 
-export type Achado = EmailPendente & { criadoEm: string; messageId: string | null };
+export type Achado = EmailPendente & {
+  criadoEm: string;
+  messageId: string | null;
+  /** A leitura do Gmail que trouxe o e-mail. */
+  scanId: string | null;
+};
 
 /** Sem os tipos do banco, o vínculo pode vir como lista ou como uma linha só. */
 function mensagemDe(vinculo: unknown) {
   const linha = Array.isArray(vinculo) ? vinculo[0] : vinculo;
-  const m = linha as { class?: string | null; provider_message_id?: string } | null | undefined;
-  return { classe: m?.class ?? null, messageId: m?.provider_message_id ?? null };
+  const m = linha as
+    | { class?: string | null; provider_message_id?: string; scan_id?: string | null }
+    | null
+    | undefined;
+  return {
+    classe: m?.class ?? null,
+    messageId: m?.provider_message_id ?? null,
+    scanId: m?.scan_id ?? null,
+  };
 }
 
 /** As passagens encontradas; os vouchers, guardados na mesma tabela, ficam de fora. */

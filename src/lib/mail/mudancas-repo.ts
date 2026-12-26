@@ -224,9 +224,8 @@ function novasComQuando(
   const novas = new Set(novasParaAvisar(decisions, mudancas));
   return candidates
     .filter((c) => novas.has(c.id))
-    .map(({ id, criadoEm, draft }) => ({
-      id,
-      criadoEm: Date.parse(criadoEm),
+    .map(({ scanId, draft }) => ({
+      scanId,
       quando: quandoAvisarDaNova(
         draft.legs.map((l) => l.departure_local),
         now,
@@ -262,7 +261,7 @@ export async function avisosDoGmail(
     admin.from("mail_accounts").select("user_id"),
     admin
       .from("mail_scans")
-      .select("id, user_id, created_at")
+      .select("id, user_id")
       .eq("kind", "sync")
       .eq("status", "review")
       .gte("finished_at", inicio)
@@ -291,7 +290,7 @@ export async function avisosDoGmail(
           .filter((m) => !m.calada && (m.expira || m.emails.some((id) => depoisDe(id, inicio))))
           .map(eventoDaMudanca),
         ...daPessoa.flatMap((l) => {
-          const n = novas.filter((x) => x.criadoEm >= Date.parse(String(l.created_at))).length;
+          const n = novas.filter((x) => x.scanId === String(l.id)).length;
           return n ? [syncFoundEvent(String(l.id), n)] : [];
         }),
       ]);

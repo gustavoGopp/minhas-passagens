@@ -41,7 +41,8 @@ export async function sendPush(
     await webpush.sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       JSON.stringify(payload),
-      { vapidDetails: vapid, TTL: 6 * 3600, timeout: 10_000 },
+      // Celular desligado a noite toda: nenhum outro canal cobre, então o serviço guarda um dia.
+      { vapidDetails: vapid, TTL: 24 * 3600, timeout: 10_000 },
     );
     return "ok";
   } catch (e) {

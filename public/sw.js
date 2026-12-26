@@ -33,6 +33,9 @@ self.addEventListener("fetch", (event) => {
     ),
   );
 });
+/** Tela do app ("/app/…", sem "//" nem "/\\", que levam a outro site) ou endereço https. */
+const enderecoCerto = (href) => typeof href === "string" && /^(https:\/\/|\/(?![/\\]))/.test(href);
+
 self.addEventListener("push", (event) => {
   let data = { title: "Minhas Passagens", body: "", url: "/app" };
   try {
@@ -43,14 +46,14 @@ self.addEventListener("push", (event) => {
   // Os botões do aviso (no Android; no iPhone, o toque abre a tela que tem os mesmos). Só abrem
   // telas do app ou endereços https.
   const botoes = (Array.isArray(data.botoes) ? data.botoes : [])
-    .filter((b) => typeof b?.href === "string" && /^(https:\/\/|\/(?!\/))/.test(b.href))
+    .filter((b) => enderecoCerto(b?.href))
     .slice(0, 2);
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: "/icons/icon-192.png",
       badge: "/icons/icon-192.png",
-      data: { url: data.url, botoes: botoes.map((b) => b.href) },
+      data: { url: enderecoCerto(data.url) ? data.url : "/app", botoes: botoes.map((b) => b.href) },
       actions: botoes.map((b, i) => ({ action: `botao-${i}`, title: b.rotulo })),
     }),
   );
