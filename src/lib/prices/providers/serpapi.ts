@@ -7,6 +7,7 @@ import {
   searchByDate,
   splitLocal,
   toCents,
+  type OpiniaoDoGoogle,
   type FetchLike,
   type PriceProvider,
   type PriceSearch,
@@ -90,12 +91,52 @@ export function parseSerpApi(json: unknown, q: PriceSearch): Offer[] {
   return out;
 }
 
+const reais = z.number().positive().finite();
+const opiniaoSchema = z.object({
+  price_level: z
+    .string()
+    .regex(/^[a-z]{1,20}$/i)
+    .nullish()
+    .catch(null),
+  typical_price_range: z
+    .tuple([reais, reais])
+    .refine(([de, ate]) => de <= ate)
+    .nullish()
+    .catch(null),
+  // [segundos desde 1970, preço]. Um ponto fora do formato derruba só a lista.
+  price_history: z
+    .array(z.tuple([z.number().int().min(1_000_000_000).max(9_999_999_999), reais]))
+    .max(400)
+    .nullish()
+    .catch(null),
+});
+
+/**
+ * `price_insights`: vem quando o Google tem o que dizer. É um extra: ausente ou fora do
+ * formato fica sem opinião, e nunca atrapalha a leitura dos preços.
+ */
+export function lerOpiniao(json: unknown): OpiniaoDoGoogle | null {
+  const lido = z.object({ price_insights: opiniaoSchema }).safeParse(json);
+  if (!lido.success) return null;
+  const { price_level, typical_price_range: faixa, price_history } = lido.data.price_insights;
+  if (!price_level && !faixa && !price_history?.length) return null;
+  return {
+    faixa: faixa ? { deCents: toCents(faixa[0]), ateCents: toCents(faixa[1]) } : null,
+    nivel: price_level?.toLowerCase() ?? null,
+    historico: (price_history ?? []).map(([s, preco]) => ({
+      dia: new Date(s * 1000).toISOString().slice(0, 10),
+      centavos: toCents(preco),
+    })),
+  };
+}
+
 export function serpapi(): PriceProvider {
   return {
     id: "serpapi",
     name: "SerpApi (Google Flights)",
     async search(q, key, f: FetchLike = fetch) {
-      return searchByDate(
+      const opinioes = new Map<string, OpiniaoDoGoogle>();
+      const r = await searchByDate(
         q.dates,
         async (date) => {
           const res = await f(serpUrl({ ...q, date }, key), {
@@ -104,10 +145,15 @@ export function serpapi(): PriceProvider {
           if (res.status === 401 || res.status === 403)
             throw new ProviderAuthError("Chave inválida");
           if (!res.ok) throw new Error(`SerpApi respondeu ${res.status}`);
-          return parseSerpApi(await res.json(), q);
+          const json: unknown = await res.json();
+          const offers = parseSerpApi(json, q);
+          const opiniao = lerOpiniao(json);
+          if (opiniao) opinioes.set(date, opiniao);
+          return offers;
         },
         2,
       );
+      return { ...r, opinioes };
     },
     async validateKey(key, f: FetchLike = fetch) {
       // account.json não consome buscas.

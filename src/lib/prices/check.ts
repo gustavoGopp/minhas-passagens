@@ -13,6 +13,7 @@ import { MAX_TARGET_DATES } from "./hybrid";
 import {
   ProviderAuthError,
   type FetchLike,
+  type OpiniaoDoGoogle,
   type PriceProvider,
   type SearchResult,
 } from "./providers";
@@ -74,6 +75,8 @@ export interface CheckResult {
   google: DataDoGoogle[] | null;
   /** As ofertas do Google nas datas em que ele respondeu, antes dos filtros do monitor. */
   ofertasDoGoogle: Offer[];
+  /** A faixa típica e o nível que o Google informou, por data. */
+  opinioesDoGoogle?: Map<string, OpiniaoDoGoogle>;
 }
 
 /** O que um monitor conhece antes de avaliar ofertas novas. */
@@ -180,7 +183,8 @@ async function buscarNoGoogle(
         // Sem busca nova (requests 0), a data já foi respondida hoje, mesmo sem voo que sirva.
         const jaRespondida = r.requests === 0 && r.datesWithData.includes(date);
         const respondeu = offers.length > 0 || jaRespondida;
-        return { date, offers, respondeu, falhou: r.failedDates.includes(date) };
+        const opiniao = r.opinioes?.get(date);
+        return { date, offers, respondeu, falhou: r.failedDates.includes(date), opiniao };
       }),
     );
     return {
@@ -189,6 +193,7 @@ async function buscarNoGoogle(
         requests: partes.length,
         failedDates: partes.filter((p) => p.falhou).map((p) => p.date),
         datesWithData: partes.filter((p) => p.respondeu).map((p) => p.date),
+        opinioes: new Map(partes.flatMap((p) => (p.opiniao ? [[p.date, p.opiniao] as const] : []))),
       },
       motivo: null,
     };
@@ -299,6 +304,7 @@ export async function runCheck(
     alerts,
     google,
     ofertasDoGoogle: result.offers.filter((o) => doGoogle.has(o.date)),
+    opinioesDoGoogle: extra?.opinioes,
     summary: {
       provider: input.provider.id,
       target_dates: targets.length,

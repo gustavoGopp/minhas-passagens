@@ -107,6 +107,12 @@ function serpapiFalsa(url: URL) {
     best_flights: [voo("07:10", "G3 1001")],
     other_flights: [voo("19:10", "G3 1002")],
     search_metadata: { google_flights_url: LINK(data) },
+    price_insights: {
+      lowest_price: 255,
+      price_level: "low",
+      typical_price_range: [280, 420],
+      price_history: [[Date.parse("2027-02-27T03:00:00Z") / 1000, 310]],
+    },
   });
 }
 
@@ -292,6 +298,44 @@ describe("Google de 2 a 5 meses: calendário e buscas por data", () => {
       ["2027-05-24", 1, "busca por data; calendario_centavos=27000", -1500, null],
     ]);
     for (const l of datas) expect(l).toMatchObject({ dates_returned: 1, dates_priced: 1 });
+  });
+
+  it("o que o Google mostrou fica guardado por trecho: os 91 preços e, nas 4 datas buscadas, os voos e a faixa típica", async () => {
+    const { data, error } = await admin()
+      .from("google_do_dia")
+      .select("*")
+      .eq("user_id", bia.id)
+      .order("flight_date");
+    expect(error).toBeNull();
+    expect(data).toHaveLength(91);
+    for (const l of data!)
+      expect(l).toMatchObject({
+        origin: "SDU",
+        destination: "CGH",
+        visto_em: "2027-03-01",
+        so_direto: true,
+      });
+    const da = (dia: string) => data!.find((l) => l.flight_date === dia);
+    expect(da("2027-05-09")).toMatchObject({ menor_cents: 20000, voos: null, nivel: null });
+    // O preço do calendário não é apagado pela busca por data, e entram os dois voos, não só o
+    // da janela do monitor.
+    expect(da("2027-05-03")).toMatchObject({
+      menor_cents: 25000,
+      voos: [
+        { hora: "07:10", cia: "G3", centavos: 25500, paradas: 0 },
+        { hora: "19:10", cia: "G3", centavos: 25500, paradas: 0 },
+      ],
+      faixa_de_cents: 28000,
+      faixa_ate_cents: 42000,
+      nivel: "low",
+      historico: [{ dia: "2027-02-27", centavos: 31000 }],
+    });
+    expect(data!.filter((l) => l.voos).map((l) => l.flight_date)).toEqual([
+      "2027-05-03",
+      "2027-05-10",
+      "2027-05-17",
+      "2027-05-24",
+    ]);
   });
 
   it("linha 6: nas datas que ganharam busca por data, o preço visto, o aviso e o link são os do Google; nas outras, o Travelpayouts", async () => {

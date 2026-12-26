@@ -36,4 +36,5 @@ export const EXTRA_EXPORT_COLUMNS = {
   compras_de_mentira: "*",
   buscas_de_compra: "*",
   precos_do_dia: "*",
+  google_do_dia: "*",
 } as const;

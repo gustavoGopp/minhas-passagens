@@ -25,6 +25,22 @@ export type Database = {
         };
         Relationships: [];
       };
+      app_migrations: {
+        Row: {
+          applied_at: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          applied_at?: string;
+          name: string;
+        };
+        Update: {
+          applied_at?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
       bookings: {
         Row: {
           airline: string;
@@ -348,6 +364,55 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      google_do_dia: {
+        Row: {
+          destination: string;
+          faixa_ate_cents: number | null;
+          faixa_de_cents: number | null;
+          flight_date: string;
+          historico: Json | null;
+          id: number;
+          menor_cents: number | null;
+          nivel: string | null;
+          origin: string;
+          so_direto: boolean | null;
+          user_id: string;
+          visto_em: string;
+          voos: Json | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          destination: string;
+          faixa_ate_cents?: number | null;
+          faixa_de_cents?: number | null;
+          flight_date: string;
+          historico?: Json | null;
+          id?: never;
+          menor_cents?: number | null;
+          nivel?: string | null;
+          origin: string;
+          so_direto?: boolean | null;
+          user_id: string;
+          visto_em: string;
+          voos?: Json | null;
+        };
+        Update: {
+          destination?: string;
+          faixa_ate_cents?: number | null;
+          faixa_de_cents?: number | null;
+          flight_date?: string;
+          historico?: Json | null;
+          id?: never;
+          menor_cents?: number | null;
+          nivel?: string | null;
+          origin?: string;
+          so_direto?: boolean | null;
+          user_id?: string;
+          visto_em?: string;
+          voos?: Json | null;
+        };
+        Relationships: [];
       };
       holiday_overrides: {
         Row: {
