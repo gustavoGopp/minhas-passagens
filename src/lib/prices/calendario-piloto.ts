@@ -26,6 +26,7 @@ import {
 } from "./calendario";
 import type { DataDoGoogle } from "./check";
 import { buscasDeCompraNoMes } from "./cota";
+import { guardarCalendario } from "./google-do-dia";
 import { COTA_DO_MES, CHAVE_RECUSADA } from "./google-parado";
 import { monthStart, serpapiAllowance } from "./hybrid";
 import { regraGravadaSchema } from "./linha";
@@ -369,7 +370,8 @@ async function calendarioDaRota(
       .eq("user_id", ctx.monitor.user_id);
     falhou(marca.error);
   }
-  let lido = await buscarCalendario({ ...q, directOnly: comFiltro }, ctx.key, ctx.f);
+  let direto = comFiltro;
+  let lido = await buscarCalendario({ ...q, directOnly: direto }, ctx.key, ctx.f);
   if (
     semResultado(lido) &&
     comFiltro &&
@@ -384,7 +386,8 @@ async function calendarioDaRota(
       .eq("id", id)
       .eq("user_id", ctx.monitor.user_id);
     falhou(conta.error);
-    lido = await buscarCalendario({ ...q, directOnly: false }, ctx.key, ctx.f);
+    direto = false;
+    lido = await buscarCalendario({ ...q, directOnly: direto }, ctx.key, ctx.f);
   }
   // O saldo depois da busca é só medição do custo: sem tempo, fica sem.
   const depois = ctx.relogio() - ctx.inicio <= PRAZO_DAS_DATAS_MS ? await saldoDe(ctx) : null;
@@ -398,8 +401,11 @@ async function calendarioDaRota(
     .eq("id", id)
     .eq("user_id", ctx.monitor.user_id);
   falhou(grava.error);
-  if (lido.tipo === "ok")
+  if (lido.tipo === "ok") {
+    const trecho = { userId: ctx.monitor.user_id, origin: q.origin, destination: q.destination };
+    await guardarCalendario(ctx.client, { ...trecho, hoje: ctx.today }, lido.precos, direto);
     return { precos: new Map(lido.precos.map((p) => [p.date, p.priceCents])), motivo: null };
+  }
   const recusou = lido.tipo === "erro" && lido.mensagem === CHAVE_RECUSADA;
   if (!recusou && (lido.tipo === "formato" || !lido.semResultado))
     await registrarFalha(

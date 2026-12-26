@@ -121,6 +121,22 @@ export const TABELAS: Tabela[] = [
     dono: { ler: true, criar: true, alterar: false, apagar: true },
   },
   {
+    // Resposta à pergunta "Quer mudar o teto deste trecho?".
+    nome: "respostas_do_teto",
+    pk: "id",
+    linha: (c) => ({
+      user_id: c.user,
+      origin: "SDU",
+      destination: "CGH",
+      pergunta: "subir",
+      teto_cents: 26000,
+      sugerido_cents: 37600,
+      aceitou: false,
+    }),
+    alterar: { coluna: "aceitou", valor: true },
+    dono: { ler: true, criar: true, alterar: false, apagar: true },
+  },
+  {
     nome: "app_config",
     pk: "key",
     linha: (_c, n) => ({ key: `teste_${n}`, value: "valor fictício" }),
@@ -248,6 +264,22 @@ export const TABELAS: Tabela[] = [
       flight_date: "2027-03-01",
     }),
     alterar: { coluna: "motivo", valor: "conferir" },
+    dono: soLer,
+  },
+  {
+    // O que o Google mostrou em cada dia, por trecho, sem prazo para apagar.
+    nome: "google_do_dia",
+    pk: "id",
+    linha: (c, n) => ({
+      user_id: c.user,
+      origin: "SDU",
+      destination: "CGH",
+      // Um dia diferente a cada chamada: a chave é o trecho, o voo e o dia da busca.
+      flight_date: `2027-06-${String(1 + ((Number.parseInt(n.slice(0, 4), 16) || 0) % 28)).padStart(2, "0")}`,
+      visto_em: n === "semente" ? "2027-01-07" : "2027-01-08",
+      menor_cents: 30000,
+    }),
+    alterar: { coluna: "menor_cents", valor: 1 },
     dono: soLer,
   },
   {

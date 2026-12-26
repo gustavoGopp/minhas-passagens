@@ -26,6 +26,7 @@ A e B são duas pessoas com conta. "Visitante" é quem usa só a chave pública,
 - `holiday_overrides` (feriados ajustados): A vê, cria e apaga os próprios. Ninguém altera.
 - `credit_uses` (crédito usado para pagar uma passagem, aprovado pelo dono em 16/12): A vê, cria e apaga os próprios, sempre com um crédito e uma passagem dela. Ninguém altera: para corrigir, desfaz e usa de novo. O saldo do crédito desce ao usar e volta ao desfazer; usar mais do que o saldo, ou um reembolso, é recusado.
 - `trechos_sem_viagem` (trecho que a pessoa marcou com "Não viajo"): A vê, cria e apaga os próprios. Ninguém altera: para corrigir, desfaz e marca de novo.
+- `respostas_do_teto` (o que a pessoa respondeu quando o app perguntou se quer mudar o teto de um trecho): A vê, cria e apaga as próprias. Ninguém altera.
 - `telegram_links`: A vê e desfaz o próprio vínculo. Ninguém cria vínculo pelo navegador.
 - `calendar_feeds` (link do calendário no celular, aprovado pelo dono em 01/12): A vê quando criou o próprio link e quando ele foi lido, e desliga o link. Ninguém cria, troca nem altera link pelo navegador. O link em si não fica guardado, só a impressão digital dele.
 
@@ -35,6 +36,7 @@ A e B são duas pessoas com conta. "Visitante" é quem usa só a chave pública,
 - `mail_accounts`, `mail_scans`, `mail_messages` e `import_candidates` (Gmail e importação).
 - `price_checks`, `price_observations` e `price_alerts` (histórico de preço). Impede forjar preço ou alerta; o "Verificar agora" grava pelo servidor.
 - `precos_do_dia` (o menor preço de cada voo em cada dia, guardado além dos 180 dias do histórico). Mesma regra do histórico de preço.
+- `google_do_dia` (os preços que o Google mostrou em cada dia, por trecho, guardados sem prazo). Mesma regra do histórico de preço.
 - `price_calendar_pilot` (piloto do calendário de preços, aprovado pelo dono em 03/12): só contagens das buscas de calendário. Impede apagar o registro para fugir do teto de buscas.
 - `compras_de_mentira` (o que o app compraria, sem comprar nada). Impede mudar o placar depois.
 - `buscas_de_compra` (buscas no Google para conferir um preço ou abrir a compra). Impede apagar o registro para fugir do teto de buscas.

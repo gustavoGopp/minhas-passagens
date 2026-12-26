@@ -20,6 +20,7 @@ import {
 import { erroDaChecagemInteira, runCheck, type BuscasDoGoogle, type CheckResult } from "./check";
 import { contextoDoMonitor } from "./contexto";
 import { buscasDeCompraNoMes } from "./cota";
+import { guardarBuscasPorData } from "./google-do-dia";
 import { monthStart } from "./hybrid";
 import { getProvider, ProviderAuthError } from "./providers";
 import { lerLinhaDoMonitor, MONITOR_COLS } from "./linha";
@@ -438,6 +439,13 @@ export async function performCheck(
   await apagarRepartidas(client, repartidas, result.google);
   await finish(erro);
   const buscadas = google.datas.map((d) => d.target.date);
+  const trecho = {
+    userId: monitor.user_id,
+    origin: monitor.origin,
+    destination: monitor.destination,
+    hoje: utcToLocal(now, airportTimeZone(monitor.origin) ?? "America/Sao_Paulo").slice(0, 10),
+  };
+  await guardarBuscasPorData(client, trecho, buscadas, !monitor.allow_connections, result);
   await repartirBusca(client, monitor, buscadas, result, { now, today, holidays });
   return { ok: true, result, checkId };
 }

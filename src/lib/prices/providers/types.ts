@@ -19,6 +19,15 @@ export interface SearchResult {
   failedDates: string[];
   /** Datas que voltaram com pelo menos uma oferta, antes de qualquer filtro. */
   datesWithData: string[];
+  /** O que o Google diz do preço de cada data, quando diz (só na SerpApi). */
+  opinioes?: Map<string, OpiniaoDoGoogle>;
+}
+
+/** Faixa de preço típica, nível de hoje e preços dos dias anteriores, segundo o Google. */
+export interface OpiniaoDoGoogle {
+  faixa: { deCents: number; ateCents: number } | null;
+  nivel: string | null;
+  historico: { dia: string; centavos: number }[];
 }
 
 export type KeyCheck = { ok: true } | { ok: false; invalid: boolean; message: string };

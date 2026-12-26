@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PriceSearch } from "./types";
-import { parseSerpApi } from "./serpapi";
+import { lerOpiniao, parseSerpApi } from "./serpapi";
 import { parseTravelpayouts } from "./travelpayouts";
 
 // PR 2 do plano de 02/12 (M6): resposta de fora é conferida na entrada.
@@ -95,5 +95,41 @@ describe("Travelpayouts: resposta conferida", () => {
   });
   it("sem preço: o voo é pulado", () => {
     expect(parseTravelpayouts(tp(undefined), q)).toEqual([]);
+  });
+});
+
+describe("SerpApi: o que o Google diz do preço (price_insights)", () => {
+  const com = (extra: object) => ({
+    price_insights: {
+      price_level: "low",
+      typical_price_range: [280, 420],
+      price_history: [[1798081200, 310]],
+      ...extra,
+    },
+  });
+
+  it("lê a faixa típica, o nível e o histórico, em centavos", () => {
+    expect(lerOpiniao(com({}))).toEqual({
+      faixa: { deCents: 28000, ateCents: 42000 },
+      nivel: "low",
+      historico: [{ dia: "2026-12-24", centavos: 31000 }],
+    });
+  });
+
+  it.each([
+    ["faixa invertida", { typical_price_range: [420, 280] }, { faixa: null }],
+    ["faixa em texto", { typical_price_range: ["280", "420"] }, { faixa: null }],
+    ["nível que não é palavra", { price_level: "R$ 300" }, { nivel: null }],
+    ["histórico com preço zero", { price_history: [[1798081200, 0]] }, { historico: [] }],
+    ["histórico em milissegundos", { price_history: [[1798081200000, 310]] }, { historico: [] }],
+  ])("%s: só essa parte fica de fora", (_nome, extra, esperado) => {
+    expect(lerOpiniao(com(extra))).toMatchObject(esperado);
+  });
+
+  it("sem price_insights, ou fora do formato, não há opinião", () => {
+    expect(lerOpiniao({})).toBeNull();
+    expect(lerOpiniao({ price_insights: "x" })).toBeNull();
+    expect(lerOpiniao({ price_insights: {} })).toBeNull();
+    expect(lerOpiniao(null)).toBeNull();
   });
 });
