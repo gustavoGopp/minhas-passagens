@@ -58,10 +58,11 @@ export const guardarCalendario = (
   );
 
 /** Todos os voos das datas buscadas agora, e o que o Google diz do preço delas. */
-export function guardarBuscasPorData(
+export async function guardarBuscasPorData(
   client: SupabaseClient,
   t: Trecho,
   buscadas: string[],
+  soDireto: boolean,
   r: Pick<CheckResult, "google" | "ofertasDoGoogle" | "opinioesDoGoogle">,
 ) {
   const responderam = new Set((r.google ?? []).filter((g) => g.respondeu).map((g) => g.date));
@@ -71,7 +72,7 @@ export function guardarBuscasPorData(
       const opiniao = r.opinioesDoGoogle?.get(date);
       return {
         flight_date: date,
-        voos: r.ofertasDoGoogle
+        [soDireto ? "voos" : "voos_com_conexao"]: r.ofertasDoGoogle
           .filter((o) => o.date === date && o.currency === "BRL")
           .map((o) => ({
             hora: o.time,
@@ -79,11 +80,15 @@ export function guardarBuscasPorData(
             centavos: o.priceCents,
             paradas: o.transfers,
           })),
-        faixa_de_cents: opiniao?.faixa?.deCents ?? null,
-        faixa_ate_cents: opiniao?.faixa?.ateCents ?? null,
-        nivel: opiniao?.nivel ?? null,
-        historico: opiniao?.historico.length ? opiniao.historico : null,
+        // Só o que veio: a busca do outro filtro, no mesmo dia, não é trocada por vazio.
+        ...(opiniao?.faixa && {
+          faixa_de_cents: opiniao.faixa.deCents,
+          faixa_ate_cents: opiniao.faixa.ateCents,
+        }),
+        ...(opiniao?.nivel && { nivel: opiniao.nivel }),
+        ...(opiniao?.historico.length && { historico: opiniao.historico }),
       };
     });
-  return gravar(client, t, linhas);
+  // Uma gravação por data: juntas, a coluna que falta numa linha iria como vazia.
+  await Promise.all(linhas.map((l) => gravar(client, t, [l])));
 }

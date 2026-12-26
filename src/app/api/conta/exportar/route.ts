@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { EXTRA_EXPORT_COLUMNS } from "@/lib/account/export-tables";
+import { lerTudo } from "@/lib/account/ler-tudo";
 import { getOptionalUser } from "@/lib/auth/current-user";
 import { listOverrides } from "@/lib/holidays/repo";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
@@ -24,9 +25,7 @@ export async function GET() {
     listTrips(user.id),
     listCredits(user.id),
     ...Object.entries(EXTRA_EXPORT_COLUMNS).map(async ([table, cols]) => {
-      const { data, error } = await supabase.from(table).select(cols).eq("user_id", user.id);
-      if (error) throw new Error(`Falha ao exportar ${table}: ${error.message}`);
-      return [table, data ?? []] as const;
+      return [table, await lerTudo(supabase, table, cols, user.id)] as const;
     }),
   ]);
 

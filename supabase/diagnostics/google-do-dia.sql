@@ -13,7 +13,7 @@ select json_build_object(
         round(min(menor_cents) / 100.0) as menor_reais,
         round((percentile_cont(0.5) within group (order by menor_cents) / 100)::numeric)
           as meio_reais,
-        count(voos) as datas_com_voos,
+        count(coalesce(voos, voos_com_conexao)) as datas_com_voos,
         count(faixa_de_cents) as com_faixa_tipica,
         count(nivel) as com_nivel,
         count(historico) as com_historico,

@@ -20,8 +20,10 @@ create table if not exists public.google_do_dia (
   menor_cents bigint check (menor_cents > 0),
   -- A busca de calendário pediu só voo direto? (CGH-SDU às vezes só responde sem o filtro.)
   so_direto boolean,
-  -- Da busca por data: os voos que vieram, [{"hora":"07:10","cia":"G3","centavos":25500,"paradas":0}].
+  -- Da busca por data só com voo direto: os voos que vieram, [{"hora":"07:10","cia":"G3","centavos":25500,"paradas":0}].
   voos jsonb check (jsonb_typeof(voos) = 'array'),
+  -- O mesmo, da busca por data que aceita conexão (outro filtro, outra resposta).
+  voos_com_conexao jsonb check (jsonb_typeof(voos_com_conexao) = 'array'),
   -- Da busca por data, quando o Google informa: a faixa de preço típica e o nível de hoje.
   faixa_de_cents bigint check (faixa_de_cents > 0),
   faixa_ate_cents bigint check (faixa_ate_cents >= faixa_de_cents),

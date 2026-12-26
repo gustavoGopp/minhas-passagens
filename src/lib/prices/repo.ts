@@ -445,7 +445,7 @@ export async function performCheck(
     destination: monitor.destination,
     hoje: utcToLocal(now, airportTimeZone(monitor.origin) ?? "America/Sao_Paulo").slice(0, 10),
   };
-  await guardarBuscasPorData(client, trecho, buscadas, result);
+  await guardarBuscasPorData(client, trecho, buscadas, !monitor.allow_connections, result);
   await repartirBusca(client, monitor, buscadas, result, { now, today, holidays });
   return { ok: true, result, checkId };
 }

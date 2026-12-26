@@ -25,22 +25,6 @@ export type Database = {
         };
         Relationships: [];
       };
-      app_migrations: {
-        Row: {
-          applied_at: string;
-          name: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          applied_at?: string;
-          name: string;
-        };
-        Update: {
-          applied_at?: string;
-          name?: string;
-        };
-        Relationships: [];
-      };
       bookings: {
         Row: {
           airline: string;
@@ -380,6 +364,7 @@ export type Database = {
           user_id: string;
           visto_em: string;
           voos: Json | null;
+          voos_com_conexao: Json | null;
         };
         ComputedFields: never;
         Insert: {
@@ -396,6 +381,7 @@ export type Database = {
           user_id: string;
           visto_em: string;
           voos?: Json | null;
+          voos_com_conexao?: Json | null;
         };
         Update: {
           destination?: string;
@@ -411,6 +397,7 @@ export type Database = {
           user_id?: string;
           visto_em?: string;
           voos?: Json | null;
+          voos_com_conexao?: Json | null;
         };
         Relationships: [];
       };
