@@ -121,6 +121,22 @@ export const TABELAS: Tabela[] = [
     dono: { ler: true, criar: true, alterar: false, apagar: true },
   },
   {
+    // Resposta à pergunta "Quer mudar o teto deste trecho?".
+    nome: "respostas_do_teto",
+    pk: "id",
+    linha: (c) => ({
+      user_id: c.user,
+      origin: "SDU",
+      destination: "CGH",
+      pergunta: "subir",
+      teto_cents: 26000,
+      sugerido_cents: 37600,
+      aceitou: false,
+    }),
+    alterar: { coluna: "aceitou", valor: true },
+    dono: { ler: true, criar: true, alterar: false, apagar: true },
+  },
+  {
     nome: "app_config",
     pk: "key",
     linha: (_c, n) => ({ key: `teste_${n}`, value: "valor fictício" }),

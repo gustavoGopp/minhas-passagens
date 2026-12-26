@@ -25,6 +25,22 @@ export type Database = {
         };
         Relationships: [];
       };
+      app_migrations: {
+        Row: {
+          applied_at: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          applied_at?: string;
+          name: string;
+        };
+        Update: {
+          applied_at?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
       bookings: {
         Row: {
           airline: string;
@@ -1297,6 +1313,43 @@ export type Database = {
           id?: never;
           mensagem?: string;
           origem?: string;
+        };
+        Relationships: [];
+      };
+      respostas_do_teto: {
+        Row: {
+          aceitou: boolean;
+          created_at: string;
+          destination: string;
+          id: string;
+          origin: string;
+          pergunta: string;
+          sugerido_cents: number;
+          teto_cents: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          aceitou: boolean;
+          created_at?: string;
+          destination: string;
+          id?: string;
+          origin: string;
+          pergunta: string;
+          sugerido_cents: number;
+          teto_cents: number;
+          user_id: string;
+        };
+        Update: {
+          aceitou?: boolean;
+          created_at?: string;
+          destination?: string;
+          id?: string;
+          origin?: string;
+          pergunta?: string;
+          sugerido_cents?: number;
+          teto_cents?: number;
+          user_id?: string;
         };
         Relationships: [];
       };
