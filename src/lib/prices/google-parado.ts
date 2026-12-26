@@ -1,4 +1,3 @@
-import type { NotifyEvent } from "@/lib/notify/events";
 import { SERPAPI_MONTHLY_CAP } from "./hybrid";
 
 // Quando o Google Flights (SerpApi) está parado, e o que dizer à pessoa (tabela 1,
@@ -48,21 +47,9 @@ export function googleParado(input: {
   return motivos.includes(COTA_DO_MES) ? cota : null;
 }
 
-/** A frase da tela Preços. */
+/** A frase da tela Preços. É só ela: a parada não vira aviso (exemplo 16 de 26/12/2026). */
 export function fraseDoGoogleParado(g: NonNullable<GoogleParado>): string {
   return g.tipo === "cota"
     ? `Google Flights parado até ${g.volta}: acabaram as buscas do mês. A fonte grátis continua.`
     : "O Google Flights recusou a chave. Confira em Mais → Integrações.";
-}
-
-/** O aviso da cota, um por mês (a chave do aviso leva o mês). Chave recusada fica só na tela. */
-export function avisoDoGoogleParado(g: GoogleParado, nowIso: string): NotifyEvent | null {
-  if (g?.tipo !== "cota") return null;
-  return {
-    key: `google-cota:${nowIso.slice(0, 7)}`,
-    title: `Google Flights parado até ${g.volta}`,
-    body: "Acabaram as buscas do mês. A fonte grátis continua, e os avisos de preço dela também.",
-    path: "/app/monitor",
-    urgent: false,
-  };
 }

@@ -16,7 +16,7 @@ const ida = emailComVoo({
   de: "Azul <noreply@voeazul.com.br>",
   assunto: "Confirmação da sua reserva LIAIDA",
   chegou: "2026-12-22T09:10",
-  voo: { origem: "SDU", destino: "CGH", partida: "2027-01-11T07:00" },
+  voo: { origem: "SDU", destino: "CGH", partida: "2026-12-28T07:00" },
   reserva: { locator: "LIAIDA", total_amount: 250 },
 });
 const volta = emailComVoo({
@@ -24,7 +24,7 @@ const volta = emailComVoo({
   de: "Azul <noreply@voeazul.com.br>",
   assunto: "Confirmação da sua reserva LIAVOL",
   chegou: "2026-12-22T14:10",
-  voo: { origem: "CGH", destino: "SDU", partida: "2027-01-14T19:00" },
+  voo: { origem: "CGH", destino: "SDU", partida: "2026-12-29T19:00" },
   reserva: { locator: "LIAVOL", total_amount: 250 },
 });
 const apagado = {

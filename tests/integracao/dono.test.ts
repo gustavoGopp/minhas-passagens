@@ -8,11 +8,9 @@ import { admin, instalarRedeFalsa, json, novaPessoa, rede, type PessoaTeste } fr
 
 vi.mock("server-only", () => ({}));
 
-const { registrarFalha } = await import("@/lib/falhas");
 const { GET: vigia } = await import("@/app/api/jobs/watchdog/route");
 
 const SEGREDO = "segredo-do-vigia-de-teste";
-const ORIGEM = `teste-dono:${Date.now()}`;
 
 let nova: PessoaTeste;
 
@@ -28,10 +26,26 @@ function destinatarios() {
   return rede.para("api.resend.com").flatMap((c) => (JSON.parse(c.corpo) as { to: string[] }).to);
 }
 
-/** Uma falha recente e o alerta de falhas ainda não enviado hoje: o vigia vai avisar o dono. */
+/** GitHub falso: a cópia de hoje existe, mas a última execução do backup falhou. */
+const backupQueFalhou = (url: URL) => {
+  const created_at = new Date().toISOString();
+  return url.pathname.endsWith("/artifacts")
+    ? json({ artifacts: [{ name: "supabase-backup", expired: false, created_at }] })
+    : json({
+        workflow_runs: [
+          {
+            status: "completed",
+            conclusion: "failure",
+            created_at,
+            html_url: "https://github.com/dono-ficticio/repo/actions/runs/1",
+          },
+        ],
+      });
+};
+
+/** O alerta do backup que falhou ainda não saiu hoje: o vigia vai avisar o dono. */
 async function prepararAlerta() {
-  await admin().from("app_config").delete().eq("key", "falhas_alert_at");
-  await registrarFalha(ORIGEM, new Error("falha de teste"));
+  await admin().from("app_config").delete().in("key", ["backup_falha_alert_at", "backup_alert_at"]);
 }
 
 async function falhasDe(origem: string) {
@@ -52,23 +66,28 @@ async function contaMaisAntiga() {
 beforeAll(async () => {
   vi.stubEnv("CRON_SECRET", SEGREDO);
   vi.stubEnv("RESEND_API_KEY", "chave-resend-ficticia");
-  vi.stubEnv("BACKUP_GITHUB_REPO", "");
+  vi.stubEnv("BACKUP_GITHUB_REPO", "dono-ficticio/repo");
   await admin().from("app_config").upsert({ key: "last_tick_at", value: new Date().toISOString() });
   // A conta nova é a mais recente: pela regra antiga, ela nunca seria o dono.
   nova = await novaPessoa("dono-novo");
 });
 
 beforeEach(() => {
-  instalarRedeFalsa({ "api.resend.com": () => json({ id: "email-ficticio" }) });
+  instalarRedeFalsa({
+    "api.github.com": backupQueFalhou,
+    "api.resend.com": () => json({ id: "email-ficticio" }),
+  });
 });
 
 afterAll(async () => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
-  await admin().from("registro_falhas").delete().like("origem", "teste-dono:%");
   await admin().from("registro_falhas").delete().eq("origem", "vigia:dono");
   await admin().from("registro_falhas").delete().eq("origem", "vigia:envio");
-  await admin().from("app_config").delete().eq("key", "falhas_alert_at");
+  await admin()
+    .from("app_config")
+    .delete()
+    .in("key", ["backup_falha_alert_at", "backup_alert_at", "backup_checked_at"]);
 });
 
 describe("dono da instância por configuração", () => {
@@ -119,20 +138,21 @@ describe("dono da instância por configuração", () => {
     vi.stubEnv("RESEND_API_KEY", "chave-resend-ficticia");
     expect(destinatarios()).toEqual([]);
     const falhas = await falhasDe("vigia:envio");
-    expect(falhas).toContain("Alerta falhas_alert_at não enviado: unavailable");
+    expect(falhas).toContain("Alerta backup_falha_alert_at não enviado: unavailable");
     expect(falhas.join(" ")).not.toContain("@");
   });
 
   it("Resend só entrega ao e-mail da própria conta: a recusa fica no registro, sem o e-mail", async () => {
     vi.stubEnv("DONO_EMAIL", nova.email);
     instalarRedeFalsa({
+      "api.github.com": backupQueFalhou,
       "api.resend.com": () =>
         json({ message: "You can only send testing emails to your own email address" }, 403),
     });
     await prepararAlerta();
     await chamarVigia();
     const falhas = await falhasDe("vigia:envio");
-    expect(falhas).toContain("Alerta falhas_alert_at não enviado: own_email_only");
+    expect(falhas).toContain("Alerta backup_falha_alert_at não enviado: own_email_only");
     expect(falhas.join(" ")).not.toContain("@");
   });
 });

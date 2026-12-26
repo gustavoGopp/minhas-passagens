@@ -23,6 +23,20 @@ export const HORAS_DA_LEITURA = 12;
 const DIAS_PERTO = 3;
 const IMPORTAR = "/app/passagens/importar";
 
+/** Um trecho lido do e-mail que espera a confirmação da pessoa. */
+export interface Achado {
+  de: string;
+  para: string;
+  dia: string;
+}
+
+/** A passagem deste trecho já está no e-mail? */
+export const achadoDoTrecho = (
+  achados: Achado[],
+  t: TrechoDaSemana,
+  naJanela = (dia: string) => Math.abs(diffDays(t.dia, dia)) <= DIAS_PERTO,
+) => achados.find((a) => naJanela(a.dia) && cidadeDe(a.de) === t.de && cidadeDe(a.para) === t.para);
+
 export interface EntradaDaFrase {
   semanas: Semana[];
   /** A volta cujos dias passaram sem compra. */
@@ -30,7 +44,7 @@ export interface EntradaDaFrase {
   /** Problemas em viagens já compradas, com o dia da viagem (YYYY-MM-DD). */
   problemas: { dia: string; motivo: string; href: string; chave: string }[];
   /** Trechos lidos do e-mail que esperam a confirmação da pessoa. */
-  achados: { de: string; para: string; dia: string }[];
+  achados: Achado[];
   /** `lidoAte`: até quando o app garante que leu tudo o que chegou. */
   gmail: {
     estado: "sem-gmail" | "desconectado" | "ligado";
@@ -210,16 +224,14 @@ function montar(e: EntradaDaFrase): FraseDoInicio {
   const { semanas, gmail, now, timeZone } = e;
   const hoje = utcToLocal(now, timeZone).slice(0, 10);
   const fim = semanas.at(-1)?.fim ?? hoje;
-  const achadoDe = (f: Falta) =>
-    e.achados.find(
-      (a) =>
-        // A volta que passou pode ser comprada para qualquer dia até a da semana seguinte.
-        (f.passou
-          ? a.dia >= f.passou.desde && diffDays(f.trecho.dia, a.dia) < 7
-          : Math.abs(diffDays(f.trecho.dia, a.dia)) <= DIAS_PERTO) &&
-        cidadeDe(a.de) === f.trecho.de &&
-        cidadeDe(a.para) === f.trecho.para,
-    );
+  const achadoDe = (f: Falta) => {
+    const { passou } = f;
+    // A volta que passou pode ser comprada para qualquer dia até a da semana seguinte.
+    const depois = passou
+      ? (dia: string) => dia >= passou.desde && diffDays(f.trecho.dia, dia) < 7
+      : undefined;
+    return achadoDoTrecho(e.achados, f.trecho, depois);
+  };
   const tambem = (f: Falta) => {
     const a = achadoDe(f);
     // O mesmo e-mail não serve às duas voltas.

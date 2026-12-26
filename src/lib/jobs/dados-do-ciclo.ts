@@ -2,11 +2,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarFalha } from "@/lib/falhas";
 import { listDecryptedKeys } from "@/lib/integrations/repo";
-import type { overridesFromRows } from "@/lib/holidays";
 import type { Recipient } from "@/lib/notify/dispatch";
-import type { HolidayMonitor } from "@/lib/notify/holiday-events";
 import { lerRegraGravada } from "@/lib/prices/linha";
 import type { Profile } from "@/lib/profiles/repo";
+import type { MonitorDaRotina } from "@/lib/semanas/semanas";
 import { todayInBrazil, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import type { CreditRow } from "@/lib/trips/rules";
 
@@ -16,8 +15,7 @@ export interface DadosDoCiclo {
   voosDe: PorPessoa<FlightRow>;
   passagensDe: PorPessoa<BookingRow>;
   creditosDe: PorPessoa<CreditRow>;
-  monitoresDe: PorPessoa<HolidayMonitor>;
-  ajustesDe: PorPessoa<AjusteDeFeriado>;
+  monitoresDe: PorPessoa<MonitorDaRotina>;
   /** Gmail com o acesso vencido. */
   gmailVencidoDe: (userId: string) => { connected_at: string } | undefined;
   /** Para onde os avisos da pessoa vão. */
@@ -25,7 +23,6 @@ export interface DadosDoCiclo {
 }
 /** As linhas de uma pessoa; vazio se ela não tem nenhuma. */
 type PorPessoa<T> = (userId: string) => T[];
-type AjusteDeFeriado = Parameters<typeof overridesFromRows>[0][number];
 
 /** Separa as linhas por dono, na ordem em que vieram. */
 export function porPessoa<T extends { user_id: string }>(linhas: T[] | null): PorPessoa<T> {
@@ -43,7 +40,7 @@ export async function lerDadosDoCiclo(admin: SupabaseClient, now: string): Promi
   const today = todayInBrazil(now);
   const since = new Date(Date.parse(now) - 2 * 86_400_000).toISOString();
 
-  const [profiles, links, subs, flights, credits, monitors, overrides, mail] = await Promise.all([
+  const [profiles, links, subs, flights, credits, monitors, mail] = await Promise.all([
     admin.from("profiles").select("*"),
     admin.from("telegram_links").select("user_id, chat_id").not("chat_id", "is", null),
     admin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth"),
@@ -62,14 +59,11 @@ export async function lerDadosDoCiclo(admin: SupabaseClient, now: string): Promi
       .gte("expires_on", today),
     admin
       .from("price_monitors")
-      .select(
-        "id, user_id, name, kind, origin, destination, rule, horizon_weeks, active, long_weekend, created_at",
-      )
+      .select("id, user_id, origin, destination, rule, active, created_at")
       .eq("active", true),
-    admin.from("holiday_overrides").select("user_id, action, date, event_key, name, kind"),
     admin.from("mail_accounts").select("user_id, status, connected_at").eq("status", "expired"),
   ]);
-  for (const r of [profiles, links, subs, flights, credits, monitors, overrides, mail]) {
+  for (const r of [profiles, links, subs, flights, credits, monitors, mail]) {
     if (r.error) throw new Error(r.error.message);
   }
 
@@ -99,7 +93,6 @@ export async function lerDadosDoCiclo(admin: SupabaseClient, now: string): Promi
     passagensDe: porPessoa(bookingsRes.data as (BookingRow & DonoDaLinha)[]),
     creditosDe: porPessoa(credits.data as (CreditRow & DonoDaLinha)[]),
     monitoresDe,
-    ajustesDe: porPessoa(overrides.data as (AjusteDeFeriado & DonoDaLinha)[]),
     gmailVencidoDe: (userId) => vencidos.get(userId),
     destinoDe: (p) => {
       const canais = p as Profile & {
@@ -123,17 +116,17 @@ export async function lerDadosDoCiclo(admin: SupabaseClient, now: string): Promi
 type DonoDaLinha = { user_id: string };
 
 /**
- * Monitores para os avisos de feriado, com a regra conferida (P27). Regra fora do
+ * Monitores que dizem qual é a rotina, com a regra conferida (P27). Regra fora do
  * formato: o monitor fica de fora dos avisos e a falha vai para o registro.
  */
 async function monitoresDosAvisos(
-  linhas: (Omit<HolidayMonitor, "rule"> & {
+  linhas: (Omit<MonitorDaRotina, "rule"> & {
     rule: unknown;
     user_id: string;
     created_at: string;
   })[],
-): Promise<(HolidayMonitor & { user_id: string })[]> {
-  const lidos: (HolidayMonitor & { user_id: string })[] = [];
+): Promise<(MonitorDaRotina & { user_id: string })[]> {
+  const lidos: (MonitorDaRotina & { user_id: string })[] = [];
   // Do mais antigo ao mais novo, como nas telas: o primeiro diz qual é a rotina.
   for (const m of [...linhas].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     try {

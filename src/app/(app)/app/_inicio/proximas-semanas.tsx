@@ -68,12 +68,15 @@ export function ListaDeSemanas({
   now,
   timeZone,
   marcar = false,
+  aberta = false,
 }: {
   semanas: Semana[];
   now: string;
   timeZone: string;
   /** Mostra "Não viajo" e "Desfazer" (só na tela das 8 semanas). */
   marcar?: boolean;
+  /** As escolhas de "Não viajo" já à vista (vindo do aviso). */
+  aberta?: boolean;
 }) {
   return (
     <ol className={lista}>
@@ -105,7 +108,7 @@ export function ListaDeSemanas({
               <Viagem key={f.id} nome="Outra" f={f} nota={`${f.origin} → ${f.destination}`} />
             ))}
           </div>
-          {marcar ? <NaoViajo semana={s} /> : null}
+          {marcar ? <NaoViajo semana={s} aberta={aberta} /> : null}
         </li>
       ))}
     </ol>

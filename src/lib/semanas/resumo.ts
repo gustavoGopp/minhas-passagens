@@ -58,12 +58,14 @@ export function resumoDeDomingo(input: {
   precos: PrecoVisto[];
   holidays: HolidayEvent[];
   marcas?: SemViagem[];
+  /** O que não era para agora: problema em viagem longe, crédito, passagem por conferir. */
+  pendencias?: string[];
   /** As linhas da compra de mentira (src/lib/mentira/placar.ts), a primeira é o título. */
   placar?: string[] | null;
   now: string;
   timeZone: string;
 }): NotifyEvent | null {
-  const { rotina, now, timeZone } = input;
+  const { rotina, now, timeZone, pendencias = [] } = input;
   const hoje = utcToLocal(now, timeZone).slice(0, 10);
   const fim = addDays(hoje, 6);
   const semanas = rotina
@@ -87,18 +89,25 @@ export function resumoDeDomingo(input: {
     });
 
   const faltam = semanas.flatMap((s) => [s.ida, s.volta]).filter((p) => p?.tipo === "falta").length;
-  if (!viagens.length && !faltam && !compras?.sugestoes.length) return null;
+  const daRotina = Boolean(viagens.length || faltam || compras?.sugestoes.length);
+  if (!daRotina && !pendencias.length) return null;
 
   const blocos = [
     viagens.length ? [`Esta semana (${ddmm(hoje)} a ${ddmm(fim)})`, ...viagens] : [],
+    pendencias.length ? ["Para resolver", ...pendencias] : [],
     compras ? linhasDoResumo(compras, now, timeZone) : [],
     input.placar ?? [],
   ].filter((b) => b.length);
+  const path = !daRotina ? "/app" : compras ? "/app/compras" : "/app/semanas";
   return {
     key: chaveDoResumo(hoje),
     title: titulo(viagens.length, faltam),
     body: blocos.map((b) => b.join("\n")).join("\n\n"),
-    path: compras ? "/app/compras" : "/app/semanas",
+    path,
     urgent: false,
+    botoes: [
+      ...(path === "/app/compras" ? [{ rotulo: "Ver as compras", href: path }] : []),
+      ...(pendencias.length ? [{ rotulo: "Resolver", href: "/app" }] : []),
+    ],
   };
 }

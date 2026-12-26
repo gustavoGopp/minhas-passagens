@@ -40,6 +40,7 @@ test("Não viajo: marca a semana, aparece no Início e desfaz", async ({
     await page.goto("/app/semanas");
     // A segunda semana da lista: ida e volta por comprar, seja qual for o dia de hoje.
     const semana = page.getByRole("main").getByRole("listitem").nth(1);
+    const semanaDoAviso = page.getByRole("main").getByRole("listitem").first();
     await expect(semana.getByText(/^Falta,/)).toHaveCount(2);
     await semana.getByText("Não viajo", { exact: false }).first().click();
     await conferirTela(page, info, "nao-viajo-1-escolha");
@@ -54,6 +55,22 @@ test("Não viajo: marca a semana, aparece no Início e desfaz", async ({
     await expect(noInicio.getByText("Não viajo")).toHaveCount(2);
     await expect(noInicio.getByRole("button")).toHaveCount(0);
     await conferirTela(page, info, "nao-viajo-3-inicio");
+
+    await page.goto("/app/semanas");
+    // O botão "Não viajo" de um aviso abre só a semana dele, com as escolhas à vista.
+    const domingo = new Date();
+    domingo.setUTCDate(domingo.getUTCDate() + 21 - domingo.getUTCDay());
+    await page.goto(`/app/semanas?dia=${domingo.toISOString().slice(0, 10)}`);
+    await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(1);
+    await expect(semanaDoAviso.getByRole("button", { name: /^Nos dois trechos/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Já comprei a ida" })).toBeVisible();
+    await conferirTela(page, info, "nao-viajo-4-do-aviso");
+    await semanaDoAviso.getByRole("button", { name: /^Só na volta/ }).click();
+    await expect(semanaDoAviso.getByRole("button", { name: /^Desfazer a volta/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Já comprei a volta" })).toHaveCount(0);
+    // Dia sem sentido no endereço: a lista de sempre.
+    await page.goto("/app/semanas?dia=2020-01-01");
+    await expect(page.getByRole("main").getByRole("listitem").nth(1)).toBeVisible();
 
     await page.goto("/app/semanas");
     await semana.getByRole("button", { name: /^Desfazer a volta/ }).click();

@@ -160,7 +160,8 @@ function Silencio({ inicio, fim }: { inicio: string; fim: string }) {
         </label>
       </div>
       <p className={ajuda}>
-        Nesse horário só chega o aviso de check-in de 24 horas antes; o resto espera a manhã.
+        Nesse horário só chega o que não pode esperar, como o check-in de 24 horas antes e o voo
+        mudado em cima da hora.
       </p>
     </Grupo>
   );

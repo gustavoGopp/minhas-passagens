@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { eventText, linkDaCompra } from "@/lib/notify/events";
+import { botoesDoAviso, eventText, linkDaCompra } from "@/lib/notify/events";
 import { alertMessage } from "./alerts";
 import {
   aviasalesUrl,
@@ -236,12 +236,17 @@ describe("avisos com o link", () => {
     expect(linkDaCompra({ buyUrl: GF }, "https://app")).toBe(GF);
   });
 
-  it("texto de e-mail e Telegram: link da oferta e do app, rotulados", () => {
-    expect(eventText({ body: "b", buyUrl: GF }, "https://app/x")).toBe(
-      `b\n\nVer onde comprar: ${GF}\n\nAbrir no app: https://app/x`,
+  it("texto de e-mail e Telegram: os botões viram links rotulados, com o do app no fim", () => {
+    const naoViajo = { rotulo: "Não viajo", href: "/app/semanas" };
+    const botoes = botoesDoAviso({ buyUrl: GF, botoes: [naoViajo] }, "https://app");
+    expect(eventText("b", botoes, "https://app/x")).toBe(
+      `b\n\nComprar: ${GF}\n\nNão viajo: https://app/app/semanas\n\nAbrir no app: https://app/x`,
     );
-    // Outros avisos ficam como antes.
-    expect(eventText({ body: "b" }, "https://app/x")).toBe("b\n\nhttps://app/x");
+    // O botão que já é a tela do aviso não se repete, e aviso sem botão fica como antes.
+    expect(eventText("b", [{ rotulo: "Ver", href: "https://app/x" }], "https://app/x")).toBe(
+      "b\n\nVer: https://app/x",
+    );
+    expect(eventText("b", [], "https://app/x")).toBe("b\n\nhttps://app/x");
   });
 });
 

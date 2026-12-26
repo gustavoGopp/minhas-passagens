@@ -152,6 +152,7 @@ describe("compras que esperam confirmação", () => {
     receivedAt: `2027-01-0${id}T12:00:00Z`,
     criadoEm: "",
     messageId: null,
+    scanId: null,
     classe: over.status === "cancelled" ? "cancellation" : "confirmation",
     draft: {
       ...emptyDraft(),
