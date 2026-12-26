@@ -1,5 +1,6 @@
 "use client";
 import { useEffect } from "react";
+import { PREFIXO_DO_CARTAO, vencidos } from "@/lib/cartao-de-embarque";
 import { OFFLINE_KEY, type OfflineSnapshot } from "@/lib/offline";
 
 /**
@@ -14,6 +15,14 @@ export function OfflineSync({ snapshot }: { snapshot: OfflineSnapshot | null }) 
     }
   }, []);
   useEffect(() => {
+    try {
+      for (const k of vencidos(Object.entries(localStorage), Date.now()))
+        localStorage.removeItem(k);
+    } catch {
+      // sem armazenamento, não há cartão vencido
+    }
+  }, []);
+  useEffect(() => {
     if (!snapshot) return;
     try {
       localStorage.setItem(OFFLINE_KEY, JSON.stringify(snapshot));
@@ -24,10 +33,12 @@ export function OfflineSync({ snapshot }: { snapshot: OfflineSnapshot | null }) 
   return null;
 }
 
-/** Apaga do aparelho os voos guardados (ao sair ou apagar a conta). */
+/** Apaga do aparelho os voos e os cartões de embarque guardados (ao sair ou apagar a conta). */
 export function clearOfflineData() {
   try {
     localStorage.removeItem(OFFLINE_KEY);
+    for (const k of Object.keys(localStorage))
+      if (k.startsWith(PREFIXO_DO_CARTAO)) localStorage.removeItem(k);
   } catch {
     // nada a fazer
   }

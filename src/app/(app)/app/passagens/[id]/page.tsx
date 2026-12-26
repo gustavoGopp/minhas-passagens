@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { Ceu } from "@/components/ceu";
+import { CartaoDeEmbarque } from "@/components/cartao-de-embarque";
 import { Checkin } from "@/components/checkin";
 import { CopiarLocalizador } from "@/components/copiar-localizador";
 import { PendingButton } from "@/components/pending-button";
@@ -15,6 +16,7 @@ import {
   acaoDePerigo,
   Abridor,
 } from "@/components/ui";
+import { apagaCartaoEm, cabeCartao } from "@/lib/cartao-de-embarque";
 import { airportTimeZone } from "@/lib/airports";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { ceuDe } from "@/lib/dia-do-voo/ceu";
@@ -137,6 +139,7 @@ async function Passagem({ params }: { params: Params }) {
   const nomes = nomesDosTrechos(trechos);
   const now = new Date().toISOString();
   const proximo = trechos.findIndex((f) => f.departs_at > now && !f.sem_uso);
+  const doCartao = trechos.find((f) => !f.sem_uso && cabeCartao(f, now));
   const onibus = isBus(b.airline);
   // O céu é o do próximo trecho; na passagem que já passou, o do último.
   const capa = trechos[proximo] ?? trechos.at(-1);
@@ -183,6 +186,14 @@ async function Passagem({ params }: { params: Params }) {
                 tz={airportTimeZone(trechos[proximo].origin) ?? DEFAULT_TZ}
                 now={now}
                 de={dePara(nomes[proximo], trechos.length)}
+              />
+            ) : null}
+            {doCartao && b.status === "active" ? (
+              <CartaoDeEmbarque
+                key={doCartao.id}
+                flightId={doCartao.id}
+                apaga={apagaCartaoEm(doCartao)}
+                principal={doCartao.checkin_done}
               />
             ) : null}
             {b.locator ? (

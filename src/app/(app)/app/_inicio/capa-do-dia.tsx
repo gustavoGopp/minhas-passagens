@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { CartaoDeEmbarque } from "@/components/cartao-de-embarque";
 import { Checkin } from "@/components/checkin";
 import { CopiarLocalizador } from "@/components/copiar-localizador";
 import { lista, acaoDeLinha, Estado } from "@/components/ui";
 import { airportTimeZone } from "@/lib/airports";
+import { apagaCartaoEm, cabeCartao } from "@/lib/cartao-de-embarque";
 import type { Capa, OutroVoo, VooDoDia } from "@/lib/dia-do-voo/capa";
 import { TELA_DE_IMPORTAR } from "@/lib/mail/mudancas";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
@@ -66,6 +68,14 @@ export function CapaDoDia({ capa, f, now }: { capa: Capa; f: FlightRow; now: str
               <Checkin f={f} tz={airportTimeZone(f.origin) ?? DEFAULT_TZ} now={now} />
             </div>
           )}
+          {cabeCartao(f, now) ? (
+            <CartaoDeEmbarque
+              key={f.id}
+              flightId={f.id}
+              apaga={apagaCartaoEm(f)}
+              principal={capa.checkin !== "aberto"}
+            />
+          ) : null}
           {capa.igual ? <p className="text-texto-forte">{capa.igual}</p> : null}
           <p className="text-apagado text-sm">
             {voo.onibus

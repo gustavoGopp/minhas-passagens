@@ -1,3 +1,4 @@
+import { cartaoValido, PREFIXO_DO_CARTAO } from "@/lib/cartao-de-embarque";
 import { capaEm, textoGuardado } from "@/lib/dia-do-voo/capa";
 import { CENAS, LUZES } from "@/lib/dia-do-voo/ceu";
 import { OFFLINE_KEY } from "@/lib/offline";
@@ -65,6 +66,8 @@ const HTML = `<!doctype html>
   .capa .ponto { font-size:22px; font-weight:600; }
   .capa .aviso { background:var(--card); border:1px solid var(--forte); border-radius:12px; padding:12px; font-weight:600; }
   .capa .junto { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
+  .cartao { max-width:none; max-height:none; width:100vw; height:100vh; height:100dvh; margin:0; border:0; padding:16px; background:var(--card); color:var(--fg); }
+  .cartao img { display:block; width:100%; max-width:512px; margin:16px auto; }
   button:focus-visible { outline:2px solid var(--foco); outline-offset:2px; }
 </style>
 </head>
@@ -83,6 +86,7 @@ const HTML = `<!doctype html>
   var CENAS = ${noScript(CENAS)};
   var LUZES = ${noScript(LUZES)};
   var capaEm = ${capaEm.toString()};
+  var cartaoValido = ${cartaoValido.toString()};
   var textoGuardado = ${textoGuardado.toString()};
   var box = document.getElementById("conteudo");
   function el(tag, cls, text) {
@@ -100,6 +104,28 @@ const HTML = `<!doctype html>
   try { data = JSON.parse(localStorage.getItem(${JSON.stringify(OFFLINE_KEY)}) || "null"); } catch (e) {}
   var todos = data && Array.isArray(data.flights) ? data.flights.filter(function (f) { return f && typeof f.when === "string"; }) : [];
   var salvoEm = data ? Date.parse(data.savedAt) : 0;
+
+  /* O cartão de embarque guardado neste aparelho, que abre grande. */
+  function porCartao(alvo, id) {
+    var imagem = null;
+    try { imagem = cartaoValido(localStorage.getItem(${JSON.stringify(PREFIXO_DO_CARTAO)} + id), Date.now()); } catch (e) {}
+    if (!imagem) return;
+    var janela = el("dialog", "cartao");
+    janela.setAttribute("aria-label", "Cartão de embarque");
+    var fechar = el("button", null, "Fechar");
+    fechar.type = "button";
+    fechar.onclick = function () { janela.close(); };
+    var img = el("img");
+    img.alt = "Cartão de embarque que você guardou";
+    img.src = imagem;
+    janela.appendChild(fechar);
+    janela.appendChild(img);
+    var abrir = el("button", null, "Abrir cartão de embarque");
+    abrir.type = "button";
+    abrir.onclick = function () { janela.showModal(); };
+    alvo.appendChild(abrir);
+    alvo.appendChild(janela);
+  }
 
   /* A tela do dia do voo, na mesma ordem da do Início. */
   function desenharCapa(c) {
@@ -155,6 +181,7 @@ const HTML = `<!doctype html>
     }
     var checkin = { feito: "Check-in feito.", aberto: "Check-in aberto. Precisa de internet.", encerrado: "Check-in encerrado." }[c.checkin];
     if (checkin && !c.saiu) alvo.appendChild(el("p", null, checkin));
+    porCartao(alvo, v.id);
     if (c.igual) alvo.appendChild(el("p", null, c.igual));
     alvo.appendChild(el("p", "muted", v.onibus ? "Horário da passagem. Confirme na rodoviária." : "Horário da passagem. Confirme no painel do aeroporto."));
     if (c.depois.length) {
@@ -218,6 +245,7 @@ const HTML = `<!doctype html>
       loc.appendChild(el("b", null, f.locator));
       bloco.appendChild(loc);
     }
+    if (f.voo) porCartao(bloco, f.voo.id);
     box.appendChild(bloco);
     if (voos.length > 1) {
       box.appendChild(el("h2", null, "Depois"));
