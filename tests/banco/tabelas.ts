@@ -121,6 +121,19 @@ export const TABELAS: Tabela[] = [
     dono: { ler: true, criar: true, alterar: false, apagar: true },
   },
   {
+    // Quais telas a pessoa abre, por dia: só o nome da tela, por 90 dias.
+    nome: "telas_abertas",
+    pk: "id",
+    linha: (c, n) => ({
+      user_id: c.user,
+      tela: n === "semente" ? "inicio" : `tela-${n.replace(/[^a-z]/g, "") || "x"}`,
+      // Longe no futuro: a limpeza de 90 dias roda em testes com o relógio adiantado.
+      dia: "2099-01-14",
+    }),
+    alterar: { coluna: "dia", valor: "2099-01-21" },
+    dono: { ler: true, criar: true, alterar: false, apagar: false },
+  },
+  {
     // Resposta à pergunta "Quer mudar o teto deste trecho?".
     nome: "respostas_do_teto",
     pk: "id",
