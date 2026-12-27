@@ -10,6 +10,7 @@ Atualizado em 26/12/2026.
 - **"Fale com o app":** a etapa 1 (consultar e conversar) está no ar desde 25/12. A 2 (fazer várias coisas num cartão só, e "comprei, mas não vou usar") está no ar desde 25/12, 17h51 (prova com a IA de verdade: 42 de 42 armadilhas, 135 de 138 outras). A 3 (falar primeiro) está sendo desenhada; a tabela de exemplos vai ao dono antes do código.
 - **Por dentro (25/12), sem mudar regra nem tela:** testes de feriados, avisos, gastos e e-mails repetidos pegam 90% dos erros plantados de propósito (eram 77%); a passageira inventada ganhou o dia do banco fora do ar e a semana de "Não viajo"; o agendador e a leitura do Gmail foram divididos em partes menores; pacotes atualizados.
 - **Aviso de preço (26/12):** só sai dentro do teto do monitor; antes, "abaixo da média de 30 dias" avisava com qualquer preço.
+- **Cartão de embarque no aparelho (26/12):** pronto; falta ver num Android de verdade. Voo ao vivo ficou de fora, por decisão do dono (custo).
 - **Compra de mentira:** conta 4 semanas a partir de 25/12 e mostra o placar no resumo de domingo. Depois disso, o dono decide se o app compra sozinho.
 - **Leitura com IA:** 42 de 42 casos certos na rodada de 25/12. Falta um e-mail real de cancelamento (issue 57).
 
@@ -18,7 +19,7 @@ Atualizado em 26/12/2026.
 - Na primeira importação grande do Gmail, ler as linhas desmarcadas antes de marcar; anotar qualquer linha marcada que esteja errada.
 - Guardar a `BYOK_MASTER_KEY` num cofre de senhas.
 - Escolher onde fica a segunda cópia do backup, fora do GitHub.
-- Decidir, quando quiser: checar o voo de hoje, ponto de embarque do ônibus no calendário, e "Volta não comprada" em semana marcada com "Não viajo".
+- Decidir, quando quiser: ponto de embarque do ônibus no calendário, e "Volta não comprada" em semana marcada com "Não viajo".
 
 ## Em aberto
 

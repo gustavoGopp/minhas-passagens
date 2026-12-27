@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   apagaCartaoEm,
+  cartoesDe,
   cabeCartao,
   cartaoValido,
   chaveDoCartao,
@@ -21,7 +22,9 @@ const voo = (sai: string, mais = {}) => ({
   ...mais,
 });
 const IMAGEM = "data:image/jpeg;base64,AAAA";
-const guardado = (apaga: number, imagem = IMAGEM) => JSON.stringify({ imagem, apaga });
+const guardado = (apaga: number, imagem = IMAGEM) =>
+  JSON.stringify({ imagem, apaga, rotulo: "SDU → CGH" });
+const valido = { imagem: IMAGEM, apaga: 1000, rotulo: "SDU → CGH" };
 
 describe("cartão de embarque guardado no aparelho", () => {
   it("23. apaga no dia seguinte ao voo, ao meio-dia do aeroporto", () => {
@@ -33,7 +36,7 @@ describe("cartão de embarque guardado no aparelho", () => {
 
   it("22. a imagem guardada vale até a hora de apagar", () => {
     const raw = guardado(1000);
-    expect(cartaoValido(raw, 999)).toBe(IMAGEM);
+    expect(cartaoValido(raw, 999)).toEqual(valido);
     expect(cartaoValido(raw, 1000)).toBeNull();
   });
 
@@ -46,7 +49,8 @@ describe("cartão de embarque guardado no aparelho", () => {
       "3",
       JSON.stringify({ imagem: IMAGEM }),
       JSON.stringify({ imagem: IMAGEM, apaga: "9999" }),
-      JSON.stringify({ apaga: 9999 }),
+      JSON.stringify({ apaga: 9999, rotulo: "x" }),
+      JSON.stringify({ imagem: IMAGEM, apaga: 9999 }),
       guardado(9999, "https://exemplo.com/x.jpg"),
       guardado(9999, "data:image/svg+xml;base64,AAAA"),
       guardado(9999, "data:text/html;base64,AAAA"),
@@ -56,7 +60,7 @@ describe("cartão de embarque guardado no aparelho", () => {
 
   it("a página sem internet leva a mesma função, copiada como texto", () => {
     const copia = new Function(`return ${cartaoValido.toString()}`)() as typeof cartaoValido;
-    expect(copia(guardado(1000), 999)).toBe(IMAGEM);
+    expect(copia(guardado(1000), 999)).toEqual(valido);
     expect(copia(guardado(1000), 1000)).toBeNull();
     expect(copia("{", 0)).toBeNull();
   });
@@ -78,6 +82,40 @@ describe("cartão de embarque guardado no aparelho", () => {
     expect(cabeCartao({ ...f, checkin_done: true }, em("2027-01-09T06:59"))).toBe(true);
     expect(cabeCartao(f, em("2027-01-11T06:30"))).toBe(true);
     expect(cabeCartao(f, em("2027-01-12T12:00"))).toBe(false);
+  });
+
+  it("um cartão por trecho, com nome só quando há mais de um", () => {
+    const trecho = (id: string, sai: string, mais = {}) => ({
+      ...voo(sai),
+      id,
+      destination: "CGH",
+      passenger: null,
+      sem_uso: null,
+      ...mais,
+    });
+    const ida = trecho("ida", "2027-01-11T07:00");
+    const volta = trecho("volta", "2027-01-11T19:00", { origin: "CGH", destination: "SDU" });
+    const longe = trecho("longe", "2027-02-11T19:00");
+    const now = em("2027-01-11T05:00");
+    expect(cartoesDe([ida, longe], now)).toEqual([
+      {
+        flightId: "ida",
+        apaga: ms("2027-01-12T12:00"),
+        rotulo: "SDU → CGH",
+        varios: false,
+        checkinFeito: false,
+      },
+    ]);
+    expect(cartoesDe([volta, ida], now).map((c) => [c.rotulo, c.varios])).toEqual([
+      ["SDU → CGH", true],
+      ["CGH → SDU", true],
+    ]);
+    // Duas pessoas no mesmo voo: o nome separa os cartões.
+    const outra = { ...ida, id: "outra", passenger: "Bia Fictícia" };
+    expect(
+      cartoesDe([{ ...ida, passenger: "Ana Fictícia" }, outra], now).map((c) => c.rotulo),
+    ).toEqual(["SDU → CGH, Ana Fictícia", "SDU → CGH, Bia Fictícia"]);
+    expect(cartoesDe([{ ...ida, sem_uso: "outro_jeito" }], now)).toEqual([]);
   });
 
   it("20. ônibus fica como está: sem cartão", () => {

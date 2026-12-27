@@ -2,6 +2,7 @@ import { airportTimeZone } from "@/lib/airports";
 import { addDays } from "@/lib/holidays/dates";
 import { checkinState } from "@/lib/trips/checkin";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
+import { emUso } from "@/lib/trips/sem-uso";
 import { localToUtc, utcToLocal } from "@/lib/trips/time";
 
 /**
@@ -17,6 +18,8 @@ export interface CartaoGuardado {
   imagem: string;
   /** Instante, em ms, em que ela deixa de valer. */
   apaga: number;
+  /** "SDU → CGH": com mais de um cartão, a página sem internet precisa dizer qual é qual. */
+  rotulo: string;
 }
 
 type Trecho = Pick<FlightRow, "airline" | "origin" | "departs_at" | "checkin_done">;
@@ -34,11 +37,40 @@ export function cabeCartao(f: Trecho, now: string): boolean {
   return state !== "none" && state !== "not_open" && Date.parse(now) < apagaCartaoEm(f);
 }
 
+export interface CartaoDoTrecho {
+  flightId: string;
+  apaga: number;
+  rotulo: string;
+  /** Há mais de um na tela: o botão diz o trecho. */
+  varios: boolean;
+  checkinFeito: boolean;
+}
+
+type TrechoInteiro = Trecho & Pick<FlightRow, "id" | "destination" | "passenger" | "sem_uso">;
+
+/** Os trechos que podem ter cartão agora, na ordem da saída; no mesmo voo, o nome separa. */
+export function cartoesDe(flights: TrechoInteiro[], now: string): CartaoDoTrecho[] {
+  const cabem = flights
+    .filter((f) => emUso(f) && cabeCartao(f, now))
+    .sort((a, b) => Date.parse(a.departs_at) - Date.parse(b.departs_at));
+  const rota = (f: TrechoInteiro) => `${f.origin} → ${f.destination}`;
+  return cabem.map((f) => {
+    const repetida = cabem.some((o) => o !== f && rota(o) === rota(f));
+    return {
+      flightId: f.id,
+      apaga: apagaCartaoEm(f),
+      rotulo: repetida && f.passenger ? `${rota(f)}, ${f.passenger}` : rota(f),
+      varios: cabem.length > 1,
+      checkinFeito: f.checkin_done,
+    };
+  });
+}
+
 /**
- * A imagem guardada, se ainda vale. Não pode usar nada de fora dela mesma: a página sem
+ * O cartão guardado, se ainda vale. Não pode usar nada de fora dela mesma: a página sem
  * internet (src/app/offline/route.ts) a leva copiada como texto.
  */
-export function cartaoValido(raw: string | null, agora: number): string | null {
+export function cartaoValido(raw: string | null, agora: number): CartaoGuardado | null {
   try {
     const c = JSON.parse(raw || "null");
     const serve =
@@ -46,8 +78,9 @@ export function cartaoValido(raw: string | null, agora: number): string | null {
       typeof c.imagem === "string" &&
       c.imagem.startsWith("data:image/jpeg;base64,") &&
       typeof c.apaga === "number" &&
+      typeof c.rotulo === "string" &&
       agora < c.apaga;
-    return serve ? c.imagem : null;
+    return serve ? c : null;
   } catch {
     return null;
   }

@@ -91,6 +91,10 @@ test("Dia do voo: só o voo, check-in, aeroporto diferente e sem internet", asyn
     const cartao = page.getByRole("dialog", { name: "Cartão de embarque" });
     await expect(cartao.getByRole("img")).toBeVisible();
     await conferirTela(page, info, "dia-do-voo-cartao-2-aberto");
+    // Trocar por algo que não é imagem: o aviso aparece ali, e o cartão guardado fica.
+    await imagem.setInputFiles({ name: "x.png", mimeType: "image/png", buffer: Buffer.from("x") });
+    await expect(cartao.getByRole("alert")).toContainText("Não consegui abrir esta imagem");
+    await expect(cartao.getByRole("img")).toBeVisible();
     await cartao.getByRole("button", { name: "Fechar" }).click();
     await expect(cartao).toBeHidden();
 
@@ -123,6 +127,8 @@ test("Dia do voo: só o voo, check-in, aeroporto diferente e sem internet", asyn
     await page.goto("/app");
     await expect(voo).toBeHidden();
     await expect(page.getByText(/já passaram/)).toBeVisible();
+    // Voo muito atrasado: a tela do voo já saiu, o cartão não.
+    await expect(page.getByRole("button", { name: "Abrir cartão de embarque" })).toBeVisible();
 
     // No dia seguinte ao voo, o cartão sai do aparelho (exemplo 23).
     const cartoes = () =>
@@ -198,6 +204,28 @@ test("Dia do voo: saiu, a volta numa linha e a cancelada fora", async ({
     await expect(voo).not.toContainText("TESTEX");
     await expect(voo.getByRole("link", { name: /Fazer check-in/ })).toHaveCount(0);
     await conferirTela(page, info, "dia-do-voo-3-saiu");
+
+    // Dois voos no dia: cada um com o seu cartão, dizendo qual é; sem internet também.
+    const ponto = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    for (const rota of ["SDU → CGH", "CGH → SDU"]) {
+      await page
+        .getByLabel(`Imagem do cartão de embarque: ${rota}`)
+        .setInputFiles({ name: "p.png", mimeType: "image/png", buffer: ponto });
+      await expect(
+        page.getByRole("button", { name: `Abrir cartão de embarque: ${rota}` }),
+      ).toBeVisible();
+    }
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
+    await context.setOffline(true);
+    await page.goto("/app");
+    for (const rota of ["SDU → CGH", "CGH → SDU"])
+      await expect(
+        page.getByRole("button", { name: `Abrir cartão de embarque: ${rota}` }),
+      ).toBeVisible();
+    await context.setOffline(false);
   } finally {
     await apagarPessoa(ana);
   }

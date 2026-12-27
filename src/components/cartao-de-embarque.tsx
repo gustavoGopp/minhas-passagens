@@ -1,10 +1,11 @@
 "use client";
-import { useId, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import { acaoDePerigo, acaoDeLinha, button } from "@/components/ui";
 import {
   cartaoValido,
   chaveDoCartao,
   tamanhoDoCartao,
+  type CartaoDoTrecho,
   type CartaoGuardado,
 } from "@/lib/cartao-de-embarque";
 
@@ -21,11 +22,14 @@ function ouvir(mudou: () => void) {
 
 function ler(chave: string): string | null {
   try {
-    return cartaoValido(localStorage.getItem(chave), Date.now());
+    return cartaoValido(localStorage.getItem(chave), Date.now())?.imagem ?? null;
   } catch {
     return null; // sem armazenamento no aparelho
   }
 }
+
+/** Cabem vários no aparelho (o navegador dá uns 5 MB ao app inteiro). */
+const MAIOR_IMAGEM = 900_000;
 
 /** A foto ou o print em JPEG, sobre branco (print transparente ficaria preto). */
 async function emJpeg(arquivo: File): Promise<string> {
@@ -40,7 +44,12 @@ async function emJpeg(arquivo: File): Promise<string> {
   c.fillRect(0, 0, largura, altura);
   c.drawImage(foto, 0, 0, largura, altura);
   foto.close();
-  return tela.toDataURL("image/jpeg", 0.9);
+  let imagem = "";
+  for (const qualidade of [0.9, 0.7, 0.5]) {
+    imagem = tela.toDataURL("image/jpeg", qualidade);
+    if (imagem.length <= MAIOR_IMAGEM) break;
+  }
+  return imagem;
 }
 
 /**
@@ -48,17 +57,18 @@ async function emJpeg(arquivo: File): Promise<string> {
  * ao servidor. A página sem internet (src/app/offline/route.ts) lê a mesma chave.
  */
 export function CartaoDeEmbarque({
-  flightId,
-  apaga,
+  trecho: { flightId, apaga, rotulo, varios },
   principal = false,
+  soGuardado = false,
 }: {
-  flightId: string;
-  /** Instante, em ms, em que a imagem some do aparelho. */
-  apaga: number;
+  trecho: CartaoDoTrecho;
   /** Com o check-in feito, abrir o cartão é o botão cheio da tela. */
   principal?: boolean;
+  /** Só aparece se já houver cartão guardado. */
+  soGuardado?: boolean;
 }) {
   const chave = chaveDoCartao(flightId);
+  const qual = varios ? `: ${rotulo}` : "";
   const imagem = useSyncExternalStore(
     ouvir,
     () => ler(chave),
@@ -70,6 +80,17 @@ export function CartaoDeEmbarque({
   const aberto = useRef<HTMLDialogElement>(null);
   const titulo = useId();
 
+  // O voo mudou de dia depois de guardado: a imagem segue a data nova.
+  useEffect(() => {
+    try {
+      const c = cartaoValido(localStorage.getItem(chave), Date.now());
+      if (!c || (c.apaga === apaga && c.rotulo === rotulo)) return;
+      localStorage.setItem(chave, JSON.stringify({ ...c, apaga, rotulo }));
+    } catch {
+      // sem armazenamento, não há cartão para acertar
+    }
+  }, [chave, apaga, rotulo]);
+
   async function guardar(e: ChangeEvent<HTMLInputElement>) {
     const arquivo = e.target.files?.[0];
     e.target.value = ""; // escolher a mesma imagem de novo também conta
@@ -80,11 +101,11 @@ export function CartaoDeEmbarque({
     try {
       nova = await emJpeg(arquivo);
     } catch {
-      setErro("Não consegui abrir esta imagem. Escolha uma foto ou um print.");
+      setErro("Não consegui abrir esta imagem. Tente um print da tela do cartão.");
     }
     if (nova) {
       try {
-        const cartao: CartaoGuardado = { imagem: nova, apaga };
+        const cartao: CartaoGuardado = { imagem: nova, apaga, rotulo };
         localStorage.setItem(chave, JSON.stringify(cartao));
       } catch {
         setErro("Não coube neste aparelho. Deixe o cartão também na galeria.");
@@ -104,6 +125,12 @@ export function CartaoDeEmbarque({
     window.dispatchEvent(new Event(MUDOU));
   }
 
+  if (soGuardado && !imagem) return null;
+  const problema = (
+    <p role="alert" className="text-erro text-sm empty:hidden">
+      {erro}
+    </p>
+  );
   return (
     <div className="flex flex-col items-start gap-1">
       <input
@@ -111,7 +138,7 @@ export function CartaoDeEmbarque({
         type="file"
         accept="image/*"
         onChange={guardar}
-        aria-label="Imagem do cartão de embarque"
+        aria-label={`Imagem do cartão de embarque${qual}`}
         className="sr-only"
         tabIndex={-1}
       />
@@ -121,7 +148,7 @@ export function CartaoDeEmbarque({
           onClick={() => aberto.current?.showModal()}
           className={principal ? button.primary : button.secondary}
         >
-          Abrir cartão de embarque
+          Abrir cartão de embarque{qual}
         </button>
       ) : (
         <button
@@ -130,7 +157,7 @@ export function CartaoDeEmbarque({
           disabled={guardando}
           className={button.secondary}
         >
-          {guardando ? "Guardando…" : "Guardar cartão de embarque"}
+          {guardando ? "Guardando…" : `Guardar cartão de embarque${qual}`}
         </button>
       )}
       {imagem ? null : (
@@ -138,9 +165,7 @@ export function CartaoDeEmbarque({
           Uma foto ou um print. Fica só neste aparelho e abre sem internet.
         </p>
       )}
-      <p role="alert" className="text-erro text-sm empty:hidden">
-        {erro}
-      </p>
+      {imagem ? null : problema}
       {imagem ? (
         <dialog
           ref={aberto}
@@ -150,7 +175,7 @@ export function CartaoDeEmbarque({
           <div className="flex min-h-full flex-col gap-3 p-4">
             <div className="flex items-center justify-between gap-3">
               <h2 id={titulo} className="font-placa text-xl font-semibold">
-                Cartão de embarque
+                Cartão de embarque{qual}
               </h2>
               <button
                 type="button"
@@ -171,14 +196,16 @@ export function CartaoDeEmbarque({
               <button
                 type="button"
                 onClick={() => escolher.current?.click()}
+                disabled={guardando}
                 className={acaoDeLinha}
               >
-                Trocar imagem
+                {guardando ? "Guardando…" : "Trocar imagem"}
               </button>
               <button type="button" onClick={apagar} className={acaoDePerigo}>
                 Apagar
               </button>
             </div>
+            {problema}
             <p className="text-apagado text-sm">Some sozinho no dia seguinte ao voo.</p>
           </div>
         </dialog>

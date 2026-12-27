@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { AppNav, NavList } from "@/components/app-nav";
+import { LimpaCartoes } from "@/components/offline-sync";
 import { UserProvider } from "@/components/user-provider";
 import { getCurrentUser } from "@/lib/auth/current-user";
 
@@ -13,6 +14,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       >
         Pular para o conteúdo
       </a>
+      <LimpaCartoes />
       <Suspense fallback={<NavList pathname={null} />}>
         <AppNav />
       </Suspense>

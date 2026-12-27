@@ -15,14 +15,6 @@ export function OfflineSync({ snapshot }: { snapshot: OfflineSnapshot | null }) 
     }
   }, []);
   useEffect(() => {
-    try {
-      for (const k of vencidos(Object.entries(localStorage), Date.now()))
-        localStorage.removeItem(k);
-    } catch {
-      // sem armazenamento, não há cartão vencido
-    }
-  }, []);
-  useEffect(() => {
     if (!snapshot) return;
     try {
       localStorage.setItem(OFFLINE_KEY, JSON.stringify(snapshot));
@@ -30,6 +22,24 @@ export function OfflineSync({ snapshot }: { snapshot: OfflineSnapshot | null }) 
       // sem armazenamento: o app só não abre offline
     }
   }, [snapshot]);
+  return null;
+}
+
+/** Tira do aparelho os cartões de embarque vencidos, ao abrir qualquer tela e ao voltar ao app. */
+export function LimpaCartoes() {
+  useEffect(() => {
+    const limpar = () => {
+      try {
+        for (const k of vencidos(Object.entries(localStorage), Date.now()))
+          localStorage.removeItem(k);
+      } catch {
+        // sem armazenamento, não há cartão vencido
+      }
+    };
+    limpar();
+    document.addEventListener("visibilitychange", limpar);
+    return () => document.removeEventListener("visibilitychange", limpar);
+  }, []);
   return null;
 }
 
