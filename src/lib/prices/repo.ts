@@ -46,6 +46,10 @@ export interface MonitorRow extends MonitorConfig {
   created_at: string;
   /** 1º dia do feriadão, nos monitores criados por "Monitorar este feriadão". */
   long_weekend: string | null;
+  /** De quem é a busca (aba Pessoas); null, de quem usa o app. */
+  para: string | null;
+  /** O toque em "Já comprei", nas buscas de outras pessoas. */
+  comprada_em: string | null;
 }
 
 export interface CheckRow {
@@ -86,12 +90,17 @@ function toRow(r: unknown): MonitorRow {
   return lerLinhaDoMonitor(r);
 }
 
+/**
+ * As buscas de quem usa o app. As de outras pessoas ficam de fora de tudo o que parte daqui
+ * (rotina, teto, economia, Início, conversa): elas têm leitura própria, em `lib/pessoas`.
+ */
 export async function listMonitors(userId: string): Promise<MonitorRow[]> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("price_monitors")
     .select(MONITOR_COLS)
     .eq("user_id", userId)
+    .is("para", null)
     .order("created_at");
   if (error) throw new Error(`Falha ao listar monitores: ${error.message}`);
   return (data ?? []).map(toRow);
@@ -177,6 +186,35 @@ function numOrNull(v: unknown): number | null {
   return v == null ? null : Number(v);
 }
 
+/** O que o formulário diz de um monitor, nas colunas do banco. */
+export const colunasDoMonitor = (userId: string, input: MonitorInput) => ({
+  user_id: userId,
+  name: input.name || null,
+  kind: input.kind,
+  origin: input.origin,
+  destination: input.destination,
+  rule: input.rule,
+  horizon_weeks: input.horizon_weeks,
+  target_cents: input.target_cents,
+  margin_cents: input.margin_cents,
+  margin_pct: input.margin_pct,
+  airlines: input.airlines,
+  allow_connections: input.allow_connections,
+  max_duration_min: input.max_duration_min,
+  frequency: input.frequency,
+  provider: input.provider,
+  active: input.active,
+});
+
+/** Outra rota ou outros dias: o preço já visto não vale para a busca nova. */
+export const mudouABusca = (
+  antes: Pick<MonitorInput, "origin" | "destination" | "rule">,
+  input: MonitorInput,
+) =>
+  antes.origin !== input.origin ||
+  antes.destination !== input.destination ||
+  !isDeepStrictEqual(antes.rule, input.rule);
+
 export async function saveMonitor(
   userId: string,
   input: MonitorInput,
@@ -185,31 +223,10 @@ export async function saveMonitor(
   extra: { long_weekend?: string | null } = {},
 ): Promise<string> {
   const supabase = await createSupabaseServerClient();
-  const row = {
-    user_id: userId,
-    name: input.name || null,
-    kind: input.kind,
-    origin: input.origin,
-    destination: input.destination,
-    rule: input.rule,
-    horizon_weeks: input.horizon_weeks,
-    target_cents: input.target_cents,
-    margin_cents: input.margin_cents,
-    margin_pct: input.margin_pct,
-    airlines: input.airlines,
-    allow_connections: input.allow_connections,
-    max_duration_min: input.max_duration_min,
-    frequency: input.frequency,
-    provider: input.provider,
-    active: input.active,
-  };
+  const row = colunasDoMonitor(userId, input);
   if (id) {
     const antes = await getMonitor(userId, id);
-    const outraBusca =
-      antes &&
-      (antes.origin !== input.origin ||
-        antes.destination !== input.destination ||
-        !isDeepStrictEqual(antes.rule, input.rule));
+    const outraBusca = antes && mudouABusca(antes, input);
     const { error } = await supabase
       .from("price_monitors")
       .update({
@@ -302,7 +319,8 @@ export async function holidaysFor(
       .select(MONITOR_COLS)
       .eq("user_id", userId)
       .eq("active", true)
-      .eq("kind", "weekly"),
+      .eq("kind", "weekly")
+      .is("para", null),
   ]);
   exigir(semanais, "Falha ao ler os monitores da rotina");
   exigir(ajustes, "Falha ao ler os ajustes do calendário");
@@ -465,6 +483,8 @@ async function googleDoDia(
 ): Promise<{ use: BuscasDoGoogle | null; skipped: string | null; datas: DataEscolhida[] }> {
   const nada = { use: null, skipped: null, datas: [] };
   if (monitor.provider !== "travelpayouts") return nada;
+  // As buscas do Google são todas de quem usa o app (aba Pessoas, exemplo 13).
+  if (monitor.para !== null) return nada;
   const key = await getDecryptedKeyWith(client, monitor.user_id, "serpapi").catch(() => null);
   if (!key) return nada;
   // Buscas por data do piloto antigo (até 04/12) ficaram em price_checks e contam no teto.

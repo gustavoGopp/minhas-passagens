@@ -40,7 +40,7 @@ async function avisosDosOutros(
   m: MonitorRow,
   today: string,
 ): Promise<AvisoDeOutroMonitor[]> {
-  const { data, error } = await client
+  const daRota = client
     .from("price_alerts")
     .select(
       "flight_date, departs_local, airline, price_cents, signals, created_at, sent_at, channels, last_error, price_monitors!inner(origin, destination)",
@@ -50,7 +50,13 @@ async function avisosDosOutros(
     .eq("price_monitors.origin", m.origin)
     .eq("price_monitors.destination", m.destination)
     .gte("flight_date", today)
-    .gte("created_at", m.created_at)
+    .gte("created_at", m.created_at);
+  // O mesmo voo para outra pessoa é outro aviso (aba Pessoas, exemplo 8).
+  const { data, error } = await (
+    m.para === null
+      ? daRota.is("price_monitors.para", null)
+      : daRota.eq("price_monitors.para", m.para)
+  )
     .order("created_at", { ascending: false })
     .limit(1000);
   if (error) throw new Error(`Falha ao ler os avisos da rota: ${error.message}`);
@@ -84,6 +90,8 @@ async function resolvidoNoTrecho(
   today: string,
   holidays: HolidayEvent[],
 ) {
+  // O que quem usa o app comprou ou não viaja não cala a busca de outra pessoa (exemplo 7).
+  if (m.para !== null) return {};
   const [voos, rotina, marcas] = await Promise.all([
     client
       .from("flights")

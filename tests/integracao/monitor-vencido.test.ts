@@ -45,6 +45,8 @@ it("pausa só o de datas passadas", async () => {
       // Nasceu de um feriadão, mas a pessoa trocou as datas: não é pausado.
       { ...monitor("era feriadão", datas("2027-04-02")), long_weekend: "2027-02-06" },
       monitor("passou", datas("2027-02-10", "2027-02-12")),
+      // A busca para outra pessoa também se encerra sozinha (aba Pessoas, exemplo 12).
+      { ...monitor("passou, da mãe", datas("2027-02-12")), para: "Mãe" },
       monitor("ainda vem", datas("2027-02-10", "2027-04-02")),
       monitor("semanal", { kind: "weekly", slots: [{ weekday: 1, ...janela }] }, "weekly"),
     ]);
@@ -64,6 +66,7 @@ it("pausa só o de datas passadas", async () => {
     ["ainda vem", true, true],
     ["era feriadão", true, true],
     ["passou", false, false],
+    ["passou, da mãe", false, false],
     ["semanal", true, true],
   ]);
 });

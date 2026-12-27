@@ -10,7 +10,7 @@ import { loadHolidayContext } from "@/lib/holidays/context";
 import { googleFlightsSearchUrl } from "@/lib/prices/buy-link";
 import { formatFlightDate } from "@/lib/prices/alerts";
 import { carregarComparador, tetoPara } from "@/lib/prices/historico";
-import { listMonitors } from "@/lib/prices/repo";
+import { getMonitor, listMonitors } from "@/lib/prices/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { airlineName } from "@/lib/trips/airlines";
 import { AbrirCompra, type Comparacao } from "./abrir";
@@ -35,11 +35,14 @@ export default function ComprarPage({ searchParams }: { searchParams: Busca }) {
 
 /** O que a tela precisa para opinar sobre o preço de agora, que só chega depois. */
 async function comparacaoDe(userId: string, voo: VooParaAbrir): Promise<Comparacao | null> {
-  const [supabase, monitores, ctx] = await Promise.all([
+  const [supabase, monitores, ctx, doVoo] = await Promise.all([
     createSupabaseServerClient(),
     listMonitors(userId),
     loadHolidayContext(userId),
+    voo.monitorId ? getMonitor(userId, voo.monitorId) : null,
   ]);
+  // Para outra pessoa, o teto e o histórico de quem usa o app não dizem nada.
+  if (doVoo && doVoo.para !== null) return null;
   const tetoCents = tetoPara(monitores, voo, voo.monitorId);
   if (tetoCents === null) return null;
   const comparador = await carregarComparador(supabase, userId, { monitores, ctx });

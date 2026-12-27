@@ -61,6 +61,7 @@ async function monitoresSemanais(admin: SupabaseClient, userId: string) {
     .eq("user_id", userId)
     .eq("active", true)
     .eq("kind", "weekly")
+    .is("para", null)
     .order("created_at");
   exigir(lidos, "Falha ao ler os monitores da compra de mentira");
   const monitores: LinhaDoMonitor[] = [];

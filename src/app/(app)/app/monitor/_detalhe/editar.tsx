@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Voltar } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { loadHolidayContext } from "@/lib/holidays/context";
@@ -16,6 +16,7 @@ export async function EditarMonitor({ id }: { id: string }) {
     loadHolidayContext(user.id),
   ]);
   if (!m) notFound();
+  if (m.para !== null) redirect(`/app/pessoas/${id}?editar=1`);
   const providers = integrations
     .map((i) => i.provider)
     .filter((p): p is PriceProviderId => (PRICE_PROVIDERS as readonly string[]).includes(p));

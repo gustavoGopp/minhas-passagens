@@ -226,7 +226,9 @@ async function monitoresDaPessoa(ctx: Contexto): Promise<MonitorDaRota[]> {
       "id, origin, destination, rule, horizon_weeks, allow_connections, frequency, created_at, active",
     )
     .eq("user_id", ctx.monitor.user_id)
-    .eq("provider", "travelpayouts");
+    .eq("provider", "travelpayouts")
+    // Rota de outra pessoa não divide as vagas do dia (aba Pessoas, exemplo 13).
+    .is("para", null);
   if (error) throw new Error(`price_monitors: ${error.message}`);
   // Monitor com a regra fora do formato fica de fora, sem travar os outros.
   return (data ?? [])
