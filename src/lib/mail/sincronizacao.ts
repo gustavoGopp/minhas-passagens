@@ -327,13 +327,14 @@ async function unseen(admin: SupabaseClient, userId: string, ids: string[]): Pro
   return ids.filter((id) => !seen.has(id));
 }
 
-/** Aviso "Passagens novas no Gmail" (um por sincronização que achou algo). */
+/** Aviso "Passagens novas no Gmail" (um por sincronização que achou voo a até 7 dias). */
 export function syncFoundEvent(scanId: string, count: number) {
   return {
     key: `mail-sync:${scanId}`,
     title: "Passagens novas no Gmail",
-    body: `Encontramos ${count} passagem(ns) nova(s) no seu e-mail. Confira e importe.`,
+    body: `Achei ${count === 1 ? "1 passagem nova" : `${count} passagens novas`} no seu e-mail, com voo nos próximos 7 dias. Confira para entrar no app.`,
     path: "/app/passagens/importar",
     urgent: false,
+    botoes: [{ rotulo: "Conferir", href: "/app/passagens/importar" }],
   };
 }

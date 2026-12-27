@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarFalha } from "@/lib/falhas";
 import type { NotifyEvent } from "@/lib/notify/events";
+import { quandoAvisarDaNova } from "@/lib/notify/quando";
 import { avisosDeCompra } from "@/lib/protecao/avisos";
 import {
   comprasDoGmail,
@@ -214,10 +215,41 @@ export async function mudancasPendentes(
 const desde = (dias: number, now: string) =>
   new Date(Date.parse(now) - dias * 86_400_000).toISOString();
 
+/** Os achados novos, com quando avisar de cada um pela data do voo. */
+function novasComQuando(
+  candidates: Achado[],
+  { decisions, mudancas }: Pick<Awaited<ReturnType<typeof decidir>>, "decisions" | "mudancas">,
+  now: string,
+) {
+  const novas = new Set(novasParaAvisar(decisions, mudancas));
+  return candidates
+    .filter((c) => novas.has(c.id))
+    .map(({ scanId, draft }) => ({
+      scanId,
+      quando: quandoAvisarDaNova(
+        draft.legs.map((l) => l.departure_local),
+        now,
+      ),
+    }));
+}
+
+/** Quantas passagens do Gmail, com voo pela frente, esperam a pessoa conferir. */
+export async function novasPorConferir(
+  client: SupabaseClient,
+  userId: string,
+  now: string,
+): Promise<number> {
+  const candidates = await pendentes(client, userId);
+  if (!candidates.length) return 0;
+  const viagens = await listTrips(userId, client);
+  const decidido = await decidir(client, userId, candidates, viagens, now);
+  return novasComQuando(candidates, decidido, now).filter((n) => n.quando !== "app").length;
+}
+
 /**
  * Avisos do que a leitura automática achou nos últimos 2 dias, por pessoa: um por voo que
  * mudou, foi cancelado ou tem dois bilhetes, e um "Passagens novas no Gmail" por leitura
- * terminada. A mudança não espera a leitura terminar: com a fila no teto do dia, isso
+ * terminada, só com voo a até 7 dias (os outros vão no resumo de domingo). A mudança não espera a leitura terminar: com a fila no teto do dia, isso
  * levaria dias.
  */
 export async function avisosDoGmail(
@@ -229,7 +261,7 @@ export async function avisosDoGmail(
     admin.from("mail_accounts").select("user_id"),
     admin
       .from("mail_scans")
-      .select("id, user_id, created_at")
+      .select("id, user_id")
       .eq("kind", "sync")
       .eq("status", "review")
       .gte("finished_at", inicio)
@@ -246,19 +278,19 @@ export async function avisosDoGmail(
       const recentes = candidates.some((c) => Date.parse(c.criadoEm) >= Date.parse(inicio));
       if (!recentes && !(await importouAgora(admin, userId, now))) continue;
       const viagens = await listTrips(userId, admin);
-      const { decisions, mudancas } = await decidir(admin, userId, candidates, viagens, now);
+      const decidido = await decidir(admin, userId, candidates, viagens, now);
       const criadoEm = new Map(candidates.map((c) => [c.id, Date.parse(c.criadoEm)]));
       const depoisDe = (id: string, quando: string) =>
         (criadoEm.get(id) ?? 0) >= Date.parse(quando);
-      const novas = novasParaAvisar(decisions, mudancas);
+      const novas = novasComQuando(candidates, decidido, now).filter((n) => n.quando === "hora");
       const daPessoa = (leituras.data ?? []).filter((l) => String(l.user_id) === userId);
       avisos.set(userId, [
-        ...mudancas
+        ...decidido.mudancas
           // A compra já importada não tem e-mail por conferir; o prazo dela é de 24 horas.
           .filter((m) => !m.calada && (m.expira || m.emails.some((id) => depoisDe(id, inicio))))
           .map(eventoDaMudanca),
         ...daPessoa.flatMap((l) => {
-          const n = novas.filter((id) => depoisDe(id, String(l.created_at))).length;
+          const n = novas.filter((x) => x.scanId === String(l.id)).length;
           return n ? [syncFoundEvent(String(l.id), n)] : [];
         }),
       ]);

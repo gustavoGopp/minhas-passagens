@@ -41,7 +41,7 @@ function github(conclusao: string) {
   });
 }
 
-/** Assuntos dos e-mails de backup (o resumo de falhas do vigia é outro aviso). */
+/** Assuntos dos e-mails de backup. */
 const assuntos = () =>
   rede
     .para("api.resend.com")
@@ -58,10 +58,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await admin()
-    .from("app_config")
-    .delete()
-    .in("key", ["backup_falha_alert_at", "backup_alert_at", "falhas_alert_at"]);
+  await admin().from("app_config").delete().in("key", ["backup_falha_alert_at", "backup_alert_at"]);
 });
 
 afterAll(async () => {

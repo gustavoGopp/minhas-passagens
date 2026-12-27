@@ -3,8 +3,16 @@ import { checkinReminderTimes, checkinRule, checkinState } from "@/lib/trips/che
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { alertasDaPessoa } from "@/lib/semanas/repetidas";
 import type { Rotina } from "@/lib/semanas/semanas";
-import { activeFlights, type CreditRow } from "@/lib/trips/rules";
+import { activeFlights, type CreditRow, type TripAlert } from "@/lib/trips/rules";
 import { formatInZone } from "@/lib/trips/time";
+import { quandoAvisar } from "./quando";
+
+/** O próximo passo, num botão do aviso. */
+export interface Botao {
+  rotulo: string;
+  /** Tela do app ("/app/…") ou endereço de fora ("https://…"). */
+  href: string;
+}
 
 export interface NotifyEvent {
   key: string;
@@ -14,7 +22,9 @@ export interface NotifyEvent {
   path: string;
   /** Ignora a janela silenciosa (lembrete de check-in de 24h). */
   urgent: boolean;
-  /** Link externo da oferta ("Ver onde comprar"), nos avisos de preço. */
+  /** O próximo passo. O celular mostra dois botões, contando o de comprar. */
+  botoes?: Botao[];
+  /** Link externo da oferta ("Comprar"), nos avisos de preço. */
   buyUrl?: string;
   /** A tela do app que abre a compra daquele voo; quando existe, vale no lugar de `buyUrl`. */
   buyPath?: string;
@@ -34,23 +44,69 @@ export function linkDaCompra(
   return e.buyPath && appUrl ? `${appUrl}${e.buyPath}` : e.buyUrl;
 }
 
-/** Rótulo do link da oferta nos avisos (texto e ação do push). */
-export const BUY_LABEL = "Ver onde comprar";
-
-/**
- * Texto dos canais de texto (e-mail, Telegram): corpo e link do app; nos avisos
- * de preço, também o link da oferta, com rótulos para separar os dois.
- */
-export function eventText(e: Pick<NotifyEvent, "body" | "buyUrl">, appLink: string): string {
-  if (!e.buyUrl) return `${e.body}\n\n${appLink}`;
-  return `${e.body}\n\n${BUY_LABEL}: ${e.buyUrl}\n\nAbrir no app: ${appLink}`;
+/** Todos os botões do aviso, o de comprar primeiro, com o endereço do app nos de dentro. */
+export function botoesDoAviso(
+  e: Pick<NotifyEvent, "buyUrl" | "buyPath" | "botoes">,
+  appUrl: string | null | undefined,
+): Botao[] {
+  const comprar = linkDaCompra(e, appUrl);
+  return [
+    ...(comprar ? [{ rotulo: "Comprar", href: comprar }] : []),
+    ...(e.botoes ?? []).map((b) =>
+      b.href.startsWith("/") ? { ...b, href: `${appUrl ?? ""}${b.href}` } : b,
+    ),
+  ];
 }
 
-/**
- * Avisos devidos agora para um usuário. O chamador remove os que já foram
- * enviados (notification_log) e aplica a janela silenciosa.
- */
-export function dueEvents(input: {
+/** O serviço de push recusa mensagem acima de uns 4.000 bytes, já com os botões. */
+const BYTES_NO_CELULAR = 2_500;
+
+/** O corpo que cabe no celular; o que passar fica para a tela do aviso. */
+export function corpoDoCelular(body: string): string {
+  const bytes = (t: string) => new TextEncoder().encode(t).length;
+  if (bytes(body) <= BYTES_NO_CELULAR) return body;
+  const linhas = body.split("\n");
+  while (linhas.length > 1 && bytes(linhas.join("\n")) > BYTES_NO_CELULAR) linhas.pop();
+  // Uma linha só, comprida demais: um caractere tem no máximo 4 bytes.
+  const cabe = linhas.join("\n");
+  const texto = bytes(cabe) > BYTES_NO_CELULAR ? cabe.slice(0, BYTES_NO_CELULAR / 4) : cabe;
+  return `${texto.trimEnd()}\nO resto está no app.`;
+}
+
+/** Texto dos canais de texto (e-mail, Telegram): o corpo, os botões e o link do app. */
+export function eventText(body: string, botoes: Botao[], appLink: string): string {
+  if (!botoes.length) return `${body}\n\n${appLink}`;
+  const linhas = botoes.map((b) => `${b.rotulo}: ${b.href}`);
+  if (!botoes.some((b) => b.href === appLink)) linhas.push(`Abrir no app: ${appLink}`);
+  return [body, ...linhas].join("\n\n");
+}
+
+const BOTAO_DO_PROBLEMA: Partial<Record<TripAlert["type"], string>> = {
+  credit_expiring: "Ver o crédito",
+  missing_leg: "Ver as viagens",
+  missing_return: "Ver as viagens",
+};
+
+function avisoDoAlerta(a: TripAlert): NotifyEvent {
+  const credito = a.type === "credit_expiring";
+  const falta = a.type === "missing_leg" || a.type === "missing_return";
+  const path = credito
+    ? "/app/creditos"
+    : a.bookingIds[0] && !falta
+      ? `/app/passagens/${a.bookingIds[0]}`
+      : "/app";
+  return {
+    // O crédito já foi avisado com 30 dias, antes de 26/12/2026: a última semana é outro recado.
+    key: `alert:${a.key}${credito ? ":ultima-semana" : ""}`,
+    title: a.title,
+    body: a.detail,
+    path,
+    urgent: false,
+    botoes: [{ rotulo: BOTAO_DO_PROBLEMA[a.type] ?? "Ver a passagem", href: path }],
+  };
+}
+
+interface Viagens {
   bookings: BookingRow[];
   flights: FlightRow[];
   credits: CreditRow[];
@@ -58,7 +114,24 @@ export function dueEvents(input: {
   homeCity?: string | null;
   /** Sem ela, não há aviso de passagem repetida na semana. */
   rotina?: Rotina | null;
-}): NotifyEvent[] {
+}
+
+const alertasPara = (quando: "hora" | "domingo", input: Viagens) => {
+  const rotina = input.rotina ?? null;
+  return alertasDaPessoa({ ...input, rotina }).filter(
+    (a) => quandoAvisar(a, { flights: input.flights, now: input.now, rotina }) === quando,
+  );
+};
+
+/** O que ainda pode esperar, uma linha cada, para o resumo de domingo. */
+export const paraODomingo = (input: Viagens): string[] =>
+  alertasPara("domingo", input).map((a) => `${a.title}. ${a.detail}`);
+
+/**
+ * Avisos devidos agora para um usuário. O chamador remove os que já foram
+ * enviados (notification_log) e aplica a janela silenciosa.
+ */
+export function dueEvents(input: Viagens): NotifyEvent[] {
   const now = Date.parse(input.now);
   const bookings = new Map(input.bookings.map((b) => [b.id, b]));
   const events: NotifyEvent[] = [];
@@ -71,41 +144,32 @@ export function dueEvents(input: {
     const url = checkinRule(f.airline).url;
     const { dayBefore } = checkinReminderTimes(f);
     const path = `/app/passagens/${f.booking_id}`;
+    const botoes = [
+      ...(url ? [{ rotulo: "Fazer check-in", href: url }] : []),
+      { rotulo: "Ver a passagem", href: path },
+    ];
     if (now >= Date.parse(dayBefore)) {
       events.push({
         key: `checkin-24h:${f.id}:${f.departs_at}`,
         title: `Check-in pendente: ${f.origin} → ${f.destination}`,
-        body: `Voo ${when}. Faltam menos de 24 horas.${url ? ` ${url}` : ""}`,
+        body: `Voo ${when}. Faltam menos de 24 horas.`,
         path,
         urgent: true,
+        botoes,
       });
     } else {
       events.push({
         key: `checkin-open:${f.id}:${f.departs_at}`,
         title: `Check-in aberto: ${f.origin} → ${f.destination}`,
-        body: `Voo ${when}.${url ? ` ${url}` : ""}`,
+        body: `Voo ${when}.`,
         path,
         urgent: false,
+        botoes,
       });
     }
   }
 
-  for (const a of alertasDaPessoa({ ...input, rotina: input.rotina ?? null })) {
-    if (a.type === "checkin") continue; // coberto acima
-    if (a.type === "check_date") continue; // conferência de dados: só na tela, sem e-mail
-    events.push({
-      key: `alert:${a.key}`,
-      title: a.title,
-      body: a.detail,
-      path:
-        a.type === "credit_expiring"
-          ? "/app/creditos"
-          : a.bookingIds[0]
-            ? `/app/passagens/${a.bookingIds[0]}`
-            : "/app",
-      urgent: false,
-    });
-  }
+  events.push(...alertasPara("hora", input).map(avisoDoAlerta));
   return events;
 }
 

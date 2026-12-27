@@ -1,21 +1,23 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { registrarFalha } from "@/lib/falhas";
-import { holidaysAround, overridesFromRows } from "@/lib/holidays";
-import { lugaresDaRotina } from "@/lib/holidays/lugares";
-import { avisosDoGmail } from "@/lib/mail/mudancas-repo";
+import { avisosDoGmail, novasPorConferir } from "@/lib/mail/mudancas-repo";
 import { gmailExpirado } from "@/lib/mail/status";
 import { retryDecision, type AttemptState } from "@/lib/notify/delivery";
 import type { loadChannelConfig, Recipient } from "@/lib/notify/dispatch";
-import { dueEvents, isQuietHours, prontosParaEnviar, type NotifyEvent } from "@/lib/notify/events";
-import { holidayEvents, type HolidayMonitor } from "@/lib/notify/holiday-events";
+import {
+  dueEvents,
+  isQuietHours,
+  paraODomingo,
+  prontosParaEnviar,
+  type NotifyEvent,
+} from "@/lib/notify/events";
 import { enviarUmaVez } from "@/lib/notify/registro";
-import { avisosDoGoogleParado } from "@/lib/prices/google-situacao";
-import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
+import type { Profile } from "@/lib/profiles/repo";
+import { avisosDaFalta } from "@/lib/semanas/falta-perto-repo";
 import { avisosDoResumo } from "@/lib/semanas/repo";
 import { rotinaDe } from "@/lib/semanas/semanas";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
-import { utcToLocal } from "@/lib/trips/time";
 import type { DadosDoCiclo } from "./dados-do-ciclo";
 
 /** Avisos enviados, adiados pela janela silenciosa e que falharam em todos os canais. */
@@ -40,10 +42,10 @@ export async function enviarAvisosDasPessoas(
   now: string,
 ): Promise<Contagem & { userErrors: number }> {
   const conta = { sent: 0, deferred: 0, failed: 0, userErrors: 0 };
-  const extrasDe = await avisosExtras(admin, now);
+  const extrasDe = await avisosExtras(admin, dados, now);
   for (const p of dados.perfis) {
     try {
-      const avisos = [...(await avisosDaPessoa(p, dados, now)), ...extrasDe(p.id)];
+      const avisos = [...avisosDaPessoa(p, dados, now), ...extrasDe(p.id)];
       if (!avisos.length) continue;
       const prontos = prontosParaEnviar(avisos, now, p.timezone || DEFAULT_TZ, p.quiet_hours_end);
       const destino = dados.destinoDe(p);
@@ -59,38 +61,54 @@ export async function enviarAvisosDasPessoas(
   return conta;
 }
 
-/** O que há para avisar a esta pessoa agora: viagens, feriados e Gmail desconectado. */
-export async function avisosDaPessoa(
-  p: Profile,
-  dados: Pick<
-    DadosDoCiclo,
-    "voosDe" | "passagensDe" | "creditosDe" | "monitoresDe" | "ajustesDe" | "gmailVencidoDe"
-  >,
-  now: string,
-): Promise<NotifyEvent[]> {
-  const bookings = dados.passagensDe(p.id);
-  const flights = dados.voosDe(p.id);
-  const monitors = dados.monitoresDe(p.id);
-  const avisos = dueEvents({
-    bookings,
-    flights,
+type DadosDasViagens = Pick<
+  DadosDoCiclo,
+  "voosDe" | "passagensDe" | "creditosDe" | "monitoresDe" | "gmailVencidoDe"
+>;
+
+const viagensDe = (p: Pick<Profile, "id" | "home_city">, dados: DadosDasViagens, now: string) => {
+  const casa = p.home_city ?? null;
+  return {
+    bookings: dados.passagensDe(p.id),
+    flights: dados.voosDe(p.id),
     credits: dados.creditosDe(p.id),
     now,
-    ...casaERotina(p.home_city, monitors),
+    homeCity: casa,
+    rotina: rotinaDe(dados.monitoresDe(p.id), casa),
+  };
+};
+
+/**
+ * O que há para avisar a esta pessoa na hora: viagens, crédito e Gmail desconectado. Feriado não
+ * vira aviso, só aparece no app (exemplo 14 de 26/12/2026).
+ */
+export const avisosDaPessoa = (p: Profile, dados: DadosDasViagens, now: string): NotifyEvent[] => [
+  ...dueEvents(viagensDe(p, dados, now)),
+  ...gmailExpirado(dados.gmailVencidoDe(p.id), now),
+];
+
+/** O que esperou para entrar no resumo de domingo desta pessoa, uma linha cada. */
+async function pendenciasDoDomingo(
+  admin: SupabaseClient,
+  p: Profile,
+  dados: DadosDasViagens,
+  now: string,
+): Promise<string[]> {
+  // Falha no Gmail não esconde o crédito que vence nem os voos que se chocam.
+  const novas = await novasPorConferir(admin, p.id, now).catch(async (e) => {
+    await registrarFalha("agendador:pendencias-do-gmail", e);
+    return 0;
   });
-  try {
-    const today = utcToLocal(now, p.timezone || DEFAULT_TZ).slice(0, 10);
-    const holidays = holidaysAround(
-      today,
-      holidayPreferences(p, lugaresDaRotina(monitors)),
-      overridesFromRows(dados.ajustesDe(p.id)),
-    );
-    avisos.push(...holidayEvents({ bookings, flights, monitors, holidays, today, now }));
-  } catch (e) {
-    // Feriados nunca derrubam os demais avisos.
-    await registrarFalha("agendador:feriados", e);
-  }
-  return [...avisos, ...gmailExpirado(dados.gmailVencidoDe(p.id), now)];
+  return [
+    ...(novas
+      ? [
+          novas === 1
+            ? "1 passagem nova do Gmail espera você conferir."
+            : `${novas} passagens novas do Gmail esperam você conferir.`,
+        ]
+      : []),
+    ...paraODomingo(viagensDe(p, dados, now)),
+  ];
 }
 
 /**
@@ -149,28 +167,21 @@ async function deliverNew(
   return { sent, deferred, failed };
 }
 
-/** Avisos com leitura própria: achados do Gmail, Google Flights parado e resumo de domingo. */
-async function avisosExtras(admin: SupabaseClient, now: string) {
-  const nenhum = () => new Map<string, NotifyEvent[]>();
-  const [gmail, google, resumo] = await Promise.all([
-    avisosDoGmail(admin, now).catch(async (e) => {
-      await registrarFalha("agendador:gmail-avisos", e);
-      return nenhum();
-    }),
-    avisosDoGoogleParado(admin, now).catch(async (e) => {
-      await registrarFalha("agendador:google-parado", e);
-      return nenhum();
-    }),
-    avisosDoResumo(admin, now).catch(async (e) => {
-      await registrarFalha("agendador:resumo-de-domingo", e);
-      return nenhum();
-    }),
+/** Avisos com leitura própria: achados do Gmail, trecho perto sem passagem e resumo de domingo. */
+async function avisosExtras(admin: SupabaseClient, dados: DadosDoCiclo, now: string) {
+  const semCair = (origem: string) => async (e: unknown) => {
+    await registrarFalha(origem, e);
+    return new Map<string, NotifyEvent[]>();
+  };
+  const perfis = new Map(dados.perfis.map((p) => [p.id, p]));
+  const pendencias = async (userId: string) => {
+    const p = perfis.get(userId);
+    return p ? pendenciasDoDomingo(admin, p, dados, now) : [];
+  };
+  const extras = await Promise.all([
+    avisosDoGmail(admin, now).catch(semCair("agendador:gmail-avisos")),
+    avisosDaFalta(admin, now).catch(semCair("agendador:falta-perto")),
+    avisosDoResumo(admin, now, pendencias).catch(semCair("agendador:resumo-de-domingo")),
   ]);
-  return (userId: string) => [gmail, google, resumo].flatMap((a) => a.get(userId) ?? []);
-}
-
-/** A cidade de casa e a rotina (monitores semanais) da pessoa, para os avisos de viagem. */
-function casaERotina(homeCity: string | null | undefined, monitores: HolidayMonitor[] = []) {
-  const casa = homeCity ?? null;
-  return { homeCity: casa, rotina: rotinaDe(monitores, casa) };
+  return (userId: string) => extras.flatMap((a) => a.get(userId) ?? []);
 }

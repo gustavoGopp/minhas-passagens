@@ -225,7 +225,8 @@ describe("voo mudado por e-mail", () => {
     await emailLido(p.id, DE_MANHA, {
       locator: "TESTE4",
       rota: "SDU>CGH",
-      partida: "2027-03-22T07:00",
+      // Voo a até 7 dias; o de mais longe espera o domingo (exemplos 11 e 12 de 26/12/2026).
+      partida: "2027-03-14T19:00",
     });
     await ciclo(DE_MANHA);
     expect(p.recebidos("Passagens novas no Gmail")).toHaveLength(1);

@@ -10,11 +10,12 @@ import {
   markPriceAlertsSent,
   pendingPriceEvents,
 } from "@/lib/prices/jobs";
+import { rotinaDe } from "@/lib/semanas/semanas";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { emSilencio, type Contagem } from "./avisos-da-pessoa";
 import type { DadosDoCiclo } from "./dados-do-ciclo";
 
-/** Os avisos de preço que esperam na fila, um por monitor. Falha num não segura os outros. */
+/** Os avisos de preço que esperam na fila, um por pessoa. Falha num não segura os outros. */
 export async function enviarAvisosDePreco(
   admin: SupabaseClient,
   dados: DadosDoCiclo,
@@ -28,6 +29,10 @@ export async function enviarAvisosDePreco(
     now,
     (id) => perfis.get(id)?.timezone ?? DEFAULT_TZ,
     (id) => trechosComSituacao(dados, id),
+    (id) => {
+      const r = rotinaDe(dados.monitoresDe(id), perfis.get(id)?.home_city ?? null);
+      return new Set([r?.ida, r?.volta].flatMap((s) => s?.monitores.map((m) => m.id) ?? []));
+    },
   );
   for (const pe of pendentes) {
     try {
@@ -37,7 +42,7 @@ export async function enviarAvisosDePreco(
         continue;
       }
       if (retryDecision(pe.attempt, now) !== "attempt") continue;
-      if (emSilencio(p, now)) {
+      if (pe.espera || emSilencio(p, now)) {
         conta.deferred++;
         continue;
       }

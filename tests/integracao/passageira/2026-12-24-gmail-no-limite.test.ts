@@ -17,7 +17,7 @@ const compra = emailComVoo({
   de: "Azul <noreply@voeazul.com.br>",
   assunto: "Confirmação da sua reserva LIANOI",
   chegou: "2026-12-23T23:20",
-  voo: { origem: "SDU", destino: "CGH", partida: "2027-01-11T07:00" },
+  voo: { origem: "SDU", destino: "CGH", partida: "2026-12-28T07:00" },
   reserva: { locator: "LIANOI", total_amount: 250 },
 });
 

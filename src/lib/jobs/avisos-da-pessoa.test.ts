@@ -1,24 +1,10 @@
 // O agendador dividido em partes (issue 63): o que cada pessoa tem para receber, sem banco.
 // O caminho inteiro, com envio e registro, está em tests/integracao/agendador.test.ts.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Profile } from "@/lib/profiles/repo";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 
 vi.mock("server-only", () => ({}));
-const registrarFalha = vi.fn();
-vi.mock("@/lib/falhas", () => ({ registrarFalha: (...a: unknown[]) => registrarFalha(...a) }));
-const { feriadoQuebrado } = vi.hoisted(() => ({ feriadoQuebrado: { valor: false } }));
-vi.mock("@/lib/notify/holiday-events", async (original) => {
-  const real = await original<typeof import("@/lib/notify/holiday-events")>();
-  return {
-    ...real,
-    holidayEvents: (e: Parameters<typeof real.holidayEvents>[0]) => {
-      if (feriadoQuebrado.valor) throw new Error("feriado quebrado");
-      return real.holidayEvents(e);
-    },
-  };
-});
-
 const { avisosDaPessoa, emSilencio } = await import("./avisos-da-pessoa");
 const { porPessoa } = await import("./dados-do-ciclo");
 
@@ -46,42 +32,30 @@ const dados = (o: { gmailVencido?: string } = {}) => ({
   passagensDe: porPessoa([passagem]),
   creditosDe: () => [],
   monitoresDe: () => [],
-  ajustesDe: () => [],
   gmailVencidoDe: () => (o.gmailVencido ? { connected_at: o.gmailVencido } : undefined),
 });
-const chaves = async (...a: Parameters<typeof avisosDaPessoa>) =>
-  (await avisosDaPessoa(...a)).map((e) => e.key.split(":")[0]);
-
-beforeEach(() => {
-  feriadoQuebrado.valor = false;
-  registrarFalha.mockReset();
-});
+const chaves = (...a: Parameters<typeof avisosDaPessoa>) =>
+  avisosDaPessoa(...a).map((e) => e.key.split(":")[0]);
 
 describe("avisos de uma pessoa", () => {
-  it("check-in aberto e feriado perto do voo, só para a dona da passagem", async () => {
-    const r = await chaves(perfil(), dados(), NOW);
-    expect(r).toContain("checkin-open");
-    expect(r.some((k) => k.startsWith("holiday"))).toBe(true);
+  it("check-in aberto, só para a dona da passagem", () => {
+    expect(chaves(perfil(), dados(), NOW)).toContain("checkin-open");
     // A Bia não tem viagem: nada do voo da Ana chega a ela.
-    const bia = await avisosDaPessoa(perfil({ id: "bia" }), dados(), NOW);
-    expect(bia.filter((e) => /checkin|holiday|f1|b1/.test(e.key))).toEqual([]);
+    expect(avisosDaPessoa(perfil({ id: "bia" }), dados(), NOW)).toEqual([]);
   });
 
-  it("erro nos feriados não segura o check-in, e fica registrado", async () => {
-    feriadoQuebrado.valor = true;
-    const r = await chaves(perfil(), dados(), NOW);
-    expect(r).toContain("checkin-open");
-    expect(r.some((k) => k.startsWith("holiday"))).toBe(false);
-    expect(registrarFalha).toHaveBeenCalledExactlyOnceWith(
-      "agendador:feriados",
-      expect.objectContaining({ message: "feriado quebrado" }),
-    );
+  it("feriado perto do voo não vira aviso (exemplo 14, aprovado em 26/12/2026)", () => {
+    const r = chaves(perfil(), dados(), NOW);
+    expect(r.filter((k) => /holiday|weekend/.test(k))).toEqual([]);
   });
 
-  it("Gmail desconectado também avisa", async () => {
-    const semNada = await chaves(perfil(), dados(), NOW);
-    const r = await chaves(perfil(), dados({ gmailVencido: "2027-04-01T00:00:00Z" }), NOW);
-    expect(r).toHaveLength(semNada.length + 1);
+  it("Gmail desconectado também avisa, com o botão para religar (exemplo 15)", () => {
+    const [aviso] = avisosDaPessoa(
+      perfil({ id: "ana" }),
+      dados({ gmailVencido: "2027-04-01T00:00:00Z" }),
+      NOW,
+    ).filter((e) => e.key.startsWith("gmail-expired"));
+    expect(aviso.botoes).toEqual([{ rotulo: "Reconectar", href: "/app/integracoes" }]);
   });
 
   it("janela silenciosa: vale a hora da pessoa, não a do servidor", () => {

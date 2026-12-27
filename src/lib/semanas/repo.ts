@@ -7,6 +7,7 @@ import { holidaysAround, overridesFromRows, type HolidayEvent } from "@/lib/holi
 import { addDays, weekday } from "@/lib/holidays/dates";
 import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import { placarDoDomingo } from "@/lib/mentira/repo";
+import { MAX_ATTEMPTS } from "@/lib/notify/delivery";
 import type { NotifyEvent } from "@/lib/notify/events";
 import { lerLinhaDoMonitor, MONITOR_COLS } from "@/lib/prices/linha";
 import { inWindows } from "@/lib/prices/rule";
@@ -25,8 +26,9 @@ import {
 import { datasSemViagem } from "./sem-aviso";
 import { lerMarcas } from "./sem-viagem-repo";
 import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
-import type { BookingRow, FlightRow } from "@/lib/trips/draft";
+import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { semUsoSchema } from "@/lib/trips/sem-uso";
+import { utcToLocal } from "@/lib/trips/time";
 import {
   proximasSemanas,
   rotinaDe,
@@ -330,25 +332,15 @@ export async function voosDaRotina(client: SupabaseClient, userId: string, now: 
   return z.array(vooSchema).parse(data ?? []);
 }
 
-async function resumoDe(
-  admin: SupabaseClient,
-  p: PerfilDosFeriados & { id: string; timezone: string | null; home_city: string | null },
-  now: string,
-): Promise<NotifyEvent | null> {
-  const timeZone = p.timezone || "America/Sao_Paulo";
-  const dia = diaDoResumo(now, timeZone);
-  if (!dia) return null;
-  // O agendador roda a cada 5 minutos: depois que o resumo saiu, não refaz a conta.
-  const saiu = await admin
-    .from("notification_log")
-    .select("id")
-    .eq("user_id", p.id)
-    .eq("event_key", chaveDoResumo(dia))
-    .eq("status", "sent")
-    .limit(1);
-  if (saiu.error) throw new Error(`notification_log: ${saiu.error.message}`);
-  if (saiu.data?.length) return null;
+export type PerfilDaRotina = PerfilDosFeriados & {
+  id: string;
+  timezone: string | null;
+  home_city: string | null;
+};
 
+/** O que o agendador lê para montar as semanas da pessoa, menos os preços. */
+export async function dadosDaRotina(admin: SupabaseClient, p: PerfilDaRotina, now: string) {
+  const timeZone = p.timezone || DEFAULT_TZ;
   const [flights, monitores, ajustes, marcas] = await Promise.all([
     voosDaRotina(admin, p.id, now),
     monitoresDaRotina(admin, p.id),
@@ -359,21 +351,88 @@ async function resumoDe(
     lerMarcas(admin, p.id),
   ]);
   if (ajustes.error)
-    throw new Error(`Falha ao ler os feriados do resumo: ${ajustes.error.message}`);
-  const rotina = rotinaDe(monitores, p.home_city);
-  return resumoDeDomingo({
-    rotina,
-    bookings: flights.map((f) => f.bookings),
+    throw new Error(`Falha ao ler os feriados da rotina: ${ajustes.error.message}`);
+  return {
+    timeZone,
     flights,
-    monitores: await comFalhaParcial(admin, p.id, monitores, now),
-    precos: await precosDasCompras(admin, p.id, rotina, now),
+    bookings: flights.map((f) => f.bookings),
+    monitores,
+    marcas,
+    rotina: rotinaDe(monitores, p.home_city),
     holidays: holidaysAround(
-      dia,
+      utcToLocal(now, timeZone).slice(0, 10),
       holidayPreferences(p, lugaresDaRotina(monitores)),
       overridesFromRows(ajustes.data ?? []),
     ),
-    marcas,
-    // Falha no placar não tira o resumo.
+  };
+}
+
+/** Destes avisos, os que ainda podem sair: nem entregues, nem com as tentativas esgotadas. */
+export async function aindaNaoSairam(
+  admin: SupabaseClient,
+  userId: string,
+  chaves: string[],
+): Promise<Set<string>> {
+  const { data, error } = await admin
+    .from("notification_log")
+    .select("event_key, status, attempts")
+    .eq("user_id", userId)
+    .in("event_key", chaves);
+  if (error) throw new Error(`notification_log: ${error.message}`);
+  const acabaram = new Set(
+    (data ?? [])
+      .filter((l) => l.status === "sent" || Number(l.attempts) >= MAX_ATTEMPTS)
+      .map((l) => String(l.event_key)),
+  );
+  return new Set(chaves.filter((c) => !acabaram.has(c)));
+}
+
+/** Até esta hora, falha nos preços espera o ciclo seguinte; depois, o resumo sai sem eles. */
+const HORA_SEM_PRECO = "12:00";
+
+async function precosDoResumo(
+  admin: SupabaseClient,
+  userId: string,
+  d: { rotina: Rotina | null; monitores: MonitorComTeto[]; timeZone: string },
+  now: string,
+) {
+  try {
+    return {
+      monitores: await comFalhaParcial(admin, userId, d.monitores, now),
+      precos: await precosDasCompras(admin, userId, d.rotina, now),
+    };
+  } catch (e) {
+    if (utcToLocal(now, d.timeZone).slice(11, 16) < HORA_SEM_PRECO) throw e;
+    await registrarFalha("agendador:precos-do-resumo", e);
+    // Com o erro em cada monitor, o resumo diz que não viu os preços, e não "nada para comprar".
+    return {
+      monitores: d.monitores.map((m) => ({ ...m, last_error: "leitura dos preços falhou" })),
+      precos: [],
+    };
+  }
+}
+
+async function resumoDe(
+  admin: SupabaseClient,
+  p: PerfilDaRotina,
+  now: string,
+  pendenciasDe: PendenciasDe,
+): Promise<NotifyEvent | null> {
+  const dia = diaDoResumo(now, p.timezone || DEFAULT_TZ);
+  if (!dia) return null;
+  // O agendador roda a cada 5 minutos: depois que o resumo saiu, não refaz a conta.
+  if (!(await aindaNaoSairam(admin, p.id, [chaveDoResumo(dia)])).size) return null;
+
+  const dados = await dadosDaRotina(admin, p, now);
+  const { rotina, monitores, timeZone } = dados;
+  return resumoDeDomingo({
+    ...dados,
+    ...(await precosDoResumo(admin, p.id, { rotina, monitores, timeZone }, now)),
+    // Falha nas pendências ou no placar não tira o resumo.
+    pendencias: await pendenciasDe(p.id).catch(async (e) => {
+      await registrarFalha("agendador:pendencias-do-resumo", e);
+      return [];
+    }),
     placar: await placarDoDomingo(admin, p.id, { rotina, domingo: dia, timeZone }).catch(
       async (e) => {
         await registrarFalha("agendador:placar-da-mentira", e);
@@ -381,24 +440,32 @@ async function resumoDe(
       },
     ),
     now,
-    timeZone,
   });
+}
+
+/** O que esperou a semana inteira para entrar no resumo, uma linha cada. */
+export type PendenciasDe = (userId: string) => Promise<string[]>;
+
+/** Os perfis com o que a rotina precisa: a cidade de casa e os feriados que valem. */
+export async function perfisDaRotina(admin: SupabaseClient): Promise<PerfilDaRotina[]> {
+  const { data, error } = await admin
+    .from("profiles")
+    .select(`id, timezone, home_city, ${COLUNAS_DOS_FERIADOS}`);
+  if (error) throw new Error(`Falha ao ler os perfis da rotina: ${error.message}`);
+  return data ?? [];
 }
 
 /** O resumo de domingo devido agora, por pessoa. Falha de uma não tira o das outras. */
 export async function avisosDoResumo(
   admin: SupabaseClient,
   now: string,
+  pendenciasDe: PendenciasDe,
 ): Promise<Map<string, NotifyEvent[]>> {
   const avisos = new Map<string, NotifyEvent[]>();
-  const { data, error } = await admin
-    .from("profiles")
-    .select(`id, timezone, home_city, ${COLUNAS_DOS_FERIADOS}`);
-  if (error) throw new Error(`Falha ao ler os perfis do resumo: ${error.message}`);
-  for (const p of data ?? []) {
+  for (const p of await perfisDaRotina(admin)) {
     try {
-      const resumo = await resumoDe(admin, p, now);
-      if (resumo) avisos.set(String(p.id), [resumo]);
+      const resumo = await resumoDe(admin, p, now, pendenciasDe);
+      if (resumo) avisos.set(p.id, [resumo]);
     } catch (e) {
       await registrarFalha("agendador:resumo-de-domingo", e);
     }

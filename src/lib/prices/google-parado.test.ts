@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  avisoDoGoogleParado,
   CHAVE_RECUSADA,
   COTA_DO_MES,
   fraseDoGoogleParado,
@@ -24,16 +23,12 @@ describe("tabela 1: limite do Google", () => {
     expect(situacao([])).toBeNull();
   });
 
-  it("linha 2: as 240 acabaram no dia 20: frase em Preços e um aviso, com chave do mês", () => {
+  it("linha 2: as 240 acabaram no dia 20: frase em Preços, sem aviso (exemplo 16 de 26/12)", () => {
     for (const eventos of [[ev(20, 240)], [ev(19, 239), ev(20, 0, COTA_DO_MES)]]) {
       const g = situacao(eventos);
       expect(g && fraseDoGoogleParado(g)).toBe(
         "Google Flights parado até 01/01: acabaram as buscas do mês. A fonte grátis continua.",
       );
-      expect(avisoDoGoogleParado(g, AGORA)).toMatchObject({
-        key: "google-cota:2026-12",
-        title: "Google Flights parado até 01/01",
-      });
     }
   });
 
@@ -46,12 +41,11 @@ describe("tabela 1: limite do Google", () => {
     expect(situacao([ev(10, 0, COTA_DO_MES), ev(15, 1)])).toBeNull();
   });
 
-  it("linha 4: chave recusada: frase em Preços e nenhum aviso; some com uma chave nova", () => {
+  it("linha 4: chave recusada: frase em Preços; some com uma chave nova", () => {
     const g = situacao([ev(18, 1), ev(19, 0, CHAVE_RECUSADA)]);
     expect(g && fraseDoGoogleParado(g)).toBe(
       "O Google Flights recusou a chave. Confira em Mais → Integrações.",
     );
-    expect(avisoDoGoogleParado(g, AGORA)).toBeNull();
     expect(situacao([ev(19, 0, CHAVE_RECUSADA)], AGORA, "2026-12-19T12:00:00Z")).toBeNull();
   });
 

@@ -7,6 +7,10 @@
 
 export type Channel = "telegram" | "push" | "email";
 
+const ORDEM: Channel[] = ["push", "telegram", "email"];
+/** Por onde o aviso tenta sair primeiro: o celular; o e-mail por último. */
+export const emOrdem = (canais: Channel[]): Channel[] => ORDEM.filter((c) => canais.includes(c));
+
 /** Tentativas antes de desistir (5, 10, 20, 40 e 80 min: cerca de 2,5 h no total). */
 export const MAX_ATTEMPTS = 6;
 export const FIRST_RETRY_MINUTES = 5;

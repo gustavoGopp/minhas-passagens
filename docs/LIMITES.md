@@ -33,6 +33,10 @@ Limites conhecidos, por assunto. Leia o do assunto antes de mexer nele. Mudar um
 - **"Não viajo":** exemplos em `src/lib/semanas/sem-viagem.test.ts`. A busca do Google (2 a 5 meses à frente) não olha a marca; aviso de preço que já estava na fila ainda sai; "Volta não comprada" continua em "Precisa de você"; se a passagem comprada numa semana marcada for cancelada, a marca volta a valer.
 - **"Tudo certo até":** regras em `src/lib/semanas/tudo-certo.ts`. O vigia do GitHub para se o repositório ficar 60 dias sem mudança; o alerta de banco fora pelo app só sai com `DONO_EMAIL` e `RESEND_API_KEY` na Vercel.
 - **Volta sem compra em alerta:** exemplos em `src/lib/semanas/volta-atrasada.test.ts`. Só vale se a ida está no app.
+- **O que avisa e quando:** 16 exemplos aprovados em 26/12/2026 (https://claude.ai/artifact/2UkzxgzW7s6Yntf2BASCss), em `src/lib/notify/quando.test.ts`, `src/lib/semanas/falta-perto.test.ts`, `src/lib/prices/uma-mensagem.test.ts` e `tests/integracao/avisos-importantes.test.ts`. O que entra no resumo de domingo volta todo domingo até ser resolvido.
+- **Trecho sem passagem a 7 dias:** só na rotina (monitores semanais), a partir das 8h, um por semana de viagem. Na semana em que a ida e a volta faltam, a volta não é avisada de novo. Se a passagem está no Gmail à espera da confirmação, ele não sai. Quando os 7 dias caem no domingo, o resumo das 9h repete o trecho na lista.
+- **Mensagem de preço:** espera até 40 minutos pelos outros monitores que checam logo. Com vários preços, "Comprar" abre o mais barato.
+- **Um canal só:** celular, depois Telegram, depois e-mail. "Entregue" no celular quer dizer que o serviço do Google aceitou; se o aparelho estiver com as notificações do app bloqueadas, o app não fica sabendo e não manda o e-mail. "Não viajo" no aviso abre a semana no app; marcar pede mais um toque.
 - Avisos são anotados como "enviando" antes de sair; 5 testes de envio por dia.
 
 ## Feriados

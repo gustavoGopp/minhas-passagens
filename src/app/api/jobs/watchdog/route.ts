@@ -17,7 +17,6 @@ import {
 import { comPrazo } from "@/lib/jobs/prazo";
 import { runTick } from "@/lib/jobs/tick";
 import { falhasDesde, registrarFalha } from "@/lib/falhas";
-import { resumoDasFalhas } from "@/lib/falhas-resumo";
 import { getDecryptedKeyWith } from "@/lib/integrations/repo";
 import { sendEmailDetailed } from "@/lib/notify/email";
 import { claimInterval, getConfig, safeEqual, setConfig } from "@/lib/notify/config";
@@ -32,8 +31,8 @@ export const maxDuration = 60;
  * mais de 30 minutos: roda um tick de reconciliação (no máximo 1 por hora) e
  * manda e-mail ao dono da instância com a chave Resend dele (no máximo 1 a cada 20 h).
  * Se o banco não responder, avisa só com o que está nas variáveis da Vercel.
- * Também confere a data do último backup no GitHub e avisa se passar de 8 dias,
- * e manda o resumo das falhas do servidor das últimas 24 horas, se houver (P23).
+ * Também confere a data do último backup no GitHub e avisa se passar de 8 dias, e conta as
+ * falhas do servidor das últimas 24 horas (P23).
  * Exige CRON_SECRET na Vercel (o cron envia "Authorization: Bearer <CRON_SECRET>"):
  * sem ele, ninguém de fora consegue disparar ticks pelo vigia.
  */
@@ -67,7 +66,7 @@ async function vigiar() {
   const minutes = minutesSince(cfg.last_tick_at, now);
   if (!isTickStale(cfg.last_tick_at, now)) {
     const backup = await checkBackup(now);
-    const falhas = await checkFalhas(now, appUrl);
+    const falhas = await checkFalhas(now);
     return NextResponse.json({ ok: true, stale: false, minutes, backup, falhas });
   }
 
@@ -92,7 +91,7 @@ async function vigiar() {
   // O backup é conferido por último: nada aqui pode atrasar ou derrubar o
   // ciclo de reconciliação e o alerta de agendador parado.
   const backup = await checkBackup(now);
-  const falhas = await checkFalhas(now, appUrl);
+  const falhas = await checkFalhas(now);
   return NextResponse.json({ ok: true, stale: true, minutes, reconciled, emailed, backup, falhas });
 }
 
@@ -112,16 +111,14 @@ async function avisarBancoFora(erro: unknown): Promise<boolean> {
 }
 
 /**
- * Resumo das falhas das últimas 24 horas no e-mail do dono (decisão de 27/11).
- * Sem falha, nada sai. Nunca lança: o resumo não derruba o resto do vigia.
+ * Quantas falhas o servidor registrou nas últimas 24 horas. Não vira e-mail: com o app de pé,
+ * a falha técnica não depende do dono (exemplo 16, aprovado em 26/12/2026). O registro fica
+ * para o diagnóstico (docs/EMERGENCIA.md). Nunca lança.
  */
-async function checkFalhas(now: string, appUrl: string) {
+async function checkFalhas(now: string) {
   try {
     const desde = new Date(Date.parse(now) - 24 * 3_600_000).toISOString();
-    const linhas = await falhasDesde(desde);
-    const mail = resumoDasFalhas(linhas, now, appUrl);
-    if (!mail) return { total: 0 };
-    return { total: linhas.length, emailed: await alertOwner("falhas_alert_at", now, mail) };
+    return { total: (await falhasDesde(desde)).length };
   } catch (e) {
     return { erro: e instanceof Error ? e.message : String(e) };
   }
@@ -165,7 +162,7 @@ async function contaDoDono(
  * ALERT_EVERY_HOURS.
  */
 async function alertOwner(
-  claimKey: "watchdog_alert_at" | "backup_alert_at" | "backup_falha_alert_at" | "falhas_alert_at",
+  claimKey: "watchdog_alert_at" | "backup_alert_at" | "backup_falha_alert_at",
   now: string,
   mail: { subject: string; text: string },
 ): Promise<boolean> {
