@@ -84,6 +84,22 @@ describe("workflows do GitHub", () => {
     for (const job of Object.values(w.yaml.jobs)) expect(job.environment).toBeUndefined();
   });
 
+  it("o vigia mantém ligados ele mesmo e o backup, sem religar o que o dono desligou", () => {
+    const { jobs, permissions } = workflows.find((w) => w.arquivo === "vigia.yml").yaml;
+    expect(permissions).toEqual({});
+    // Só o job que renova pode mexer nos workflows; o que confere o app segue sem permissão.
+    expect(jobs.saude.permissions).toBeUndefined();
+    expect(jobs.manter.permissions).toEqual({ actions: "write" });
+    const passo = jobs.manter.steps[0];
+    const agendadosDeProducao = ["vigia.yml", "supabase-backup.yml"];
+    expect(passo.env.WORKFLOWS.split(" ")).toEqual(agendadosDeProducao);
+    for (const arquivo of agendadosDeProducao)
+      expect(workflows.find((w) => w.arquivo === arquivo).yaml.on.schedule).toBeTruthy();
+    expect(passo.run).toContain("active | disabled_inactivity)");
+    // O ramo do desligado à mão só avisa: nada de "enable" nele.
+    expect(passo.run).toMatch(/disabled_manually\) echo "::warning::[^"\n]*" ;;/);
+  });
+
   it("o diagnóstico não altera a configuração de login", () => {
     const w = workflows.find((x) => x.arquivo === "supabase-diagnostico.yml");
     expect(w.texto).not.toMatch(/supabase-auth-(urls|signup)\.mjs/);

@@ -12,6 +12,7 @@ Nada disto depende de sessão. Roda no Supabase, na Vercel e no GitHub.
 | Vigia: e-mail com as falhas do servidor      | Todo dia, 8h17 de Brasília         | Vercel                        |
 | Backup cifrado do banco                      | Domingo, 3h23 de Brasília          | GitHub (workflow do backup)   |
 | Ensaio de restauração                        | Dia 1º, 4h17 de Brasília           | GitHub (workflow do backup)   |
+| Renovação do backup e do vigia               | Todo dia, 7h23 de Brasília         | GitHub (workflow Vigia)       |
 | Testes a cada mudança (CI)                   | A cada pull request e a cada merge | GitHub                        |
 | Publicação do app                            | Depois da CI verde na main         | GitHub chama a Vercel         |
 | Propostas de atualização de pacotes          | Quando há versão nova              | Dependabot, como pull request |
