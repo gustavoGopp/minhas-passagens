@@ -77,6 +77,7 @@ export interface ObservationView {
   near_holiday: boolean;
   observed_at: string;
   booking_url: string | null;
+  provider: string;
 }
 
 const CHECK_COLS =
@@ -142,7 +143,7 @@ export async function precosDasChecagens(
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("price_observations")
-    .select("check_id, flight_date, departs_local, airline, price_cents")
+    .select("check_id, flight_date, departs_local, airline, price_cents, provider")
     .eq("user_id", userId)
     .in("check_id", checkIds)
     .order("price_cents")
@@ -162,7 +163,7 @@ export async function listObservations(
   const { data, error } = await supabase
     .from("price_observations")
     .select(
-      "check_id, flight_date, departs_local, airline, flight_number, price_cents, transfers, duration_min, near_holiday, observed_at, booking_url",
+      "check_id, flight_date, departs_local, airline, flight_number, price_cents, transfers, duration_min, near_holiday, observed_at, booking_url, provider",
     )
     .eq("user_id", userId)
     .eq("monitor_id", monitorId)

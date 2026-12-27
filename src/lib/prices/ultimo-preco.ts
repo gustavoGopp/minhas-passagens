@@ -13,6 +13,8 @@ export interface PrecoVisto {
   departs_local: string;
   airline: string;
   price_cents: number;
+  /** A fonte que viu o preço; só o Google (`serpapi`) confirma. */
+  provider?: string | null;
 }
 
 export function aindaVaiSair(departsLocal: string, origin: string, now: string): boolean {

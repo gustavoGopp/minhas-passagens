@@ -8,7 +8,7 @@ import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { getProfile } from "@/lib/profiles/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { listTrips } from "@/lib/trips/repo";
-import { listCredits } from "@/lib/trips/credits-repo";
+import { listCredits, listCreditUses } from "@/lib/trips/credits-repo";
 
 /** Exporta todos os dados do usuário em JSON (sem chaves nem segredos). */
 export async function GET() {
@@ -18,16 +18,18 @@ export async function GET() {
   // As tabelas extras variam no laço abaixo; o cliente sem tipos por tabela aceita
   // o nome dinâmico. As colunas vêm de uma lista fixa (export-tables.ts).
   const supabase: SupabaseClient = await createSupabaseServerClient();
-  const [profile, integrations, holidayOverrides, trips, credits, ...extra] = await Promise.all([
-    getProfile(user.id),
-    listIntegrationsPublic(user.id),
-    listOverrides(user.id),
-    listTrips(user.id),
-    listCredits(user.id),
-    ...Object.entries(EXTRA_EXPORT_COLUMNS).map(async ([table, cols]) => {
-      return [table, await lerTudo(supabase, table, cols, user.id)] as const;
-    }),
-  ]);
+  const [profile, integrations, holidayOverrides, trips, credits, usos, ...extra] =
+    await Promise.all([
+      getProfile(user.id),
+      listIntegrationsPublic(user.id),
+      listOverrides(user.id),
+      listTrips(user.id),
+      listCredits(user.id),
+      listCreditUses(user.id),
+      ...Object.entries(EXTRA_EXPORT_COLUMNS).map(async ([table, cols]) => {
+        return [table, await lerTudo(supabase, table, cols, user.id)] as const;
+      }),
+    ]);
 
   const payload = {
     exported_at: new Date().toISOString(),
@@ -39,11 +41,13 @@ export async function GET() {
     bookings: trips.bookings,
     flights: trips.flights,
     refunds_credits: credits,
+    credit_uses: usos,
     ...Object.fromEntries(extra),
   };
 
   const stamp = new Date().toISOString().slice(0, 10);
-  return new NextResponse(JSON.stringify(payload, null, 2), {
+  // Aos pedaços: a Vercel recusa resposta inteira acima de 4,5 MB, e o histórico só cresce.
+  return new NextResponse(new Blob([JSON.stringify(payload)]).stream(), {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "content-disposition": `attachment; filename="minhas-passagens-${stamp}.json"`,

@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Janela } from "@/components/ceu";
 import { MiniHistorico } from "@/components/mini-historico";
+import { OpiniaoDoPreco } from "@/components/opiniao-do-preco";
 import { Abridor, acaoDeLinha, bloco, lista, SectionTitle } from "@/components/ui";
 import { reaisCurtos } from "@/lib/prices/lista";
 import {
@@ -326,7 +327,8 @@ function NoAlvo({ m }: { m: MonitorNaTela }) {
           <span className="text-sucesso flex items-center gap-1 text-sm font-semibold">
             <Icone desenho="ok" className="text-sucesso" />
             {m.precoCents != null ? comparado(m.precoCents, m.alvoCents) : "No alvo"}
-          </span>
+          </span>{" "}
+          {m.opiniao ? <OpiniaoDoPreco opiniao={m.opiniao} /> : null}
         </span>{" "}
         <span className="font-placa text-texto-forte shrink-0 text-3xl font-bold tabular-nums">
           {m.linha.preco}
@@ -344,7 +346,7 @@ function LinhaCurta({ m, comAeroportos }: { m: MonitorNaTela; comAeroportos: boo
     <li>
       <Link
         href={`/app/monitor/${m.id}`}
-        className="hover:bg-fundo-sutil -mx-2 flex min-h-14 items-center gap-3 rounded-lg px-2 py-2.5"
+        className="hover:bg-fundo-sutil -mx-2 flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-2.5"
       >
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-texto-forte leading-snug font-medium">{m.titulo}</span>{" "}
@@ -379,6 +381,11 @@ function LinhaCurta({ m, comAeroportos }: { m: MonitorNaTela; comAeroportos: boo
               <Distancia tipo={m.tipo} preco={m.precoCents} alvo={m.alvoCents} />
             </span>
           </>
+        ) : null}{" "}
+        {m.opiniao ? (
+          <span className="flex w-full">
+            <OpiniaoDoPreco opiniao={m.opiniao} />
+          </span>
         ) : null}
       </Link>
     </li>

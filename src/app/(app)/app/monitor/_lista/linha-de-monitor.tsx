@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { MiniHistorico } from "@/components/mini-historico";
+import { OpiniaoDoPreco } from "@/components/opiniao-do-preco";
 import type { LinhaDoMonitor } from "@/lib/prices/lista";
+import type { Opiniao } from "@/lib/prices/opiniao";
 import { ESTADO, Icone } from "./icone";
 
 /** Um monitor na lista: nome e preço grande, a situação, o histórico em miniatura e o apoio. */
@@ -9,12 +11,14 @@ export function LinhaDeMonitor({
   linha,
   historico,
   alvo,
+  opiniao,
 }: {
   id: string;
   linha: LinhaDoMonitor;
   /** O menor preço de cada checagem, do mais antigo para o mais novo. */
   historico: number[];
   alvo: number;
+  opiniao: Opiniao | null;
 }) {
   const e = ESTADO[linha.estado.tipo];
   return (
@@ -43,7 +47,8 @@ export function LinhaDeMonitor({
           ) : null}
         </span>
         {linha.preco ? <MiniHistorico cents={historico} alvo={alvo} /> : null}{" "}
-        {linha.apoio ? <span className="text-apagado text-sm">{linha.apoio}</span> : null}
+        {linha.apoio ? <span className="text-apagado text-sm">{linha.apoio}</span> : null}{" "}
+        {opiniao ? <OpiniaoDoPreco opiniao={opiniao} /> : null}
       </Link>
     </li>
   );

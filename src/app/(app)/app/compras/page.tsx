@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
+import { OpiniaoDoPreco } from "@/components/opiniao-do-preco";
 import { Janela } from "@/components/ceu";
 import {
   acaoDeLinha,
@@ -14,6 +15,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { cidadeCurta } from "@/lib/dia-do-voo/janela";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { diaEHora } from "@/lib/prices/detalhe";
+import { carregarComparador, tetoPara } from "@/lib/prices/historico";
 import { reaisCurtos } from "@/lib/prices/lista";
 import { listMonitors, type MonitorRow } from "@/lib/prices/repo";
 import {
@@ -60,26 +62,41 @@ async function Compras() {
   ]);
   const homeCity = feriados.profile?.home_city ?? null;
   const timeZone = feriados.profile?.timezone || DEFAULT_TZ;
-  const compras = await comprasDaPessoa(await createSupabaseServerClient(), {
-    userId: user.id,
-    monitores,
-    bookings,
-    flights,
-    holidays: feriados.holidays,
-    homeCity,
-    timeZone,
-    now,
-  });
+  const supabase = await createSupabaseServerClient();
+  const [compras, comparador] = await Promise.all([
+    comprasDaPessoa(supabase, {
+      userId: user.id,
+      monitores,
+      bookings,
+      flights,
+      holidays: feriados.holidays,
+      homeCity,
+      timeZone,
+      now,
+    }),
+    carregarComparador(supabase, user.id, { monitores, ctx: feriados }),
+  ]);
   if (!compras) return <SemRotina homeCity={homeCity} />;
   const visto = (p: PrecoVisto) => quandoFoiVisto(p.vistoEm, now, timeZone);
   const rotas = new Map(monitores.map((m) => [m.id, m]));
-  const linha = (preco: PrecoVisto, notas: (string | null)[]) => (
+  const opiniaoDe = (p: PrecoVisto) => {
+    const rota = rotas.get(p.monitorId);
+    const tetoCents = rota ? tetoPara(monitores, rota, rota.id) : null;
+    if (!rota || !comparador || tetoCents === null) return null;
+    const { cents, date: data, confirmado = false } = p;
+    return comparador.opiniao({ trecho: rota, data, cents, tetoCents, confirmado });
+  };
+  const comOpiniao = (p: PrecoVisto) => {
+    const opiniao = opiniaoDe(p);
+    return opiniao && <OpiniaoDoPreco opiniao={opiniao} />;
+  };
+  const linha = (preco: PrecoVisto, notas: ReactNode[]) => (
     <Passagem
       key={`${preco.monitorId}-${preco.date}`}
       preco={preco}
       rota={rotas.get(preco.monitorId)}
       dentro={compras.tipo === "compras"}
-      notas={[...notas, visto(preco) && `Preço ${visto(preco)}.`]}
+      notas={[comOpiniao(preco), ...notas, visto(preco) && `Preço ${visto(preco)}.`]}
     />
   );
   const mais = maisNoTeto(compras);
@@ -101,7 +118,12 @@ async function Compras() {
         <section aria-labelledby="perto" className="flex flex-col gap-2">
           <SectionTitle id="perto">O mais perto do teto</SectionTitle>
           <ul className={lista}>
-            {linha(perto.preco, [`${reaisCurtos(perto.acimaCents)} acima do teto.`])}
+            {linha(perto.preco, [
+              // A opinião já diz quanto passou do teto, menos quando não há opinião ou é caro.
+              ["barato", "normal"].includes(opiniaoDe(perto.preco)?.nivel ?? "")
+                ? null
+                : `${reaisCurtos(perto.acimaCents)} acima do teto.`,
+            ])}
           </ul>
         </section>
       ) : null}

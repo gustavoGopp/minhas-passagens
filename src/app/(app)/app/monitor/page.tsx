@@ -5,6 +5,7 @@ import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { fraseDoGoogleParado } from "@/lib/prices/google-parado";
 import { situacaoDoGoogle } from "@/lib/prices/google-situacao";
+import { carregarComparador, perguntasDoTeto } from "@/lib/prices/historico";
 import { proximosFeriadoes, sugerirFeriadoes } from "@/lib/prices/feriadoes";
 import { listChecks, listMonitors, type MonitorRow } from "@/lib/prices/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -13,6 +14,7 @@ import { monitoresNaTela, type MonitorNaTela } from "./_lista/dados";
 import { FeriadoesCriados } from "./_lista/feriadoes-criados";
 import { LinhaDeMonitor } from "./_lista/linha-de-monitor";
 import { Painel } from "./_lista/painel";
+import { PerguntasDoTeto } from "./_lista/pergunta-do-teto";
 import { Sugestoes } from "./_lista/sugestoes";
 
 export const metadata = { title: "Preços" };
@@ -62,13 +64,27 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
     searchParams,
     createSupabaseServerClient().then((supabase) => situacaoDoGoogle(supabase, user.id)),
   ]);
-  const checks = await listChecks(
-    user.id,
-    monitors.map((m) => m.id),
-  );
+  const supabase = await createSupabaseServerClient();
+  const [checks, comparador] = await Promise.all([
+    listChecks(
+      user.id,
+      monitors.map((m) => m.id),
+    ),
+    carregarComparador(supabase, user.id, { monitores: monitors, ctx }),
+  ]);
   const { holidays, today } = ctx;
   const chaves = new Set<string>(integrations.map((i) => i.provider));
-  const naTela = await monitoresNaTela({ userId: user.id, monitors, checks, chaves, ctx });
+  const naTela = await monitoresNaTela({
+    userId: user.id,
+    monitors,
+    checks,
+    chaves,
+    ctx,
+    comparador,
+  });
+  const perguntas = comparador
+    ? await perguntasDoTeto(supabase, user.id, { monitores: monitors, ctx, comparador })
+    : [];
   const criados = recemCriados(params.feriadoes, monitors);
 
   const semChave = !chaves.has("travelpayouts");
@@ -92,6 +108,7 @@ async function Monitores({ searchParams }: { searchParams: Params }) {
         </Estado>
       ) : null}
       {emCima ? sugestoes : null}
+      <PerguntasDoTeto perguntas={perguntas} />
       {naTela.length > POUCOS_MONITORES ? (
         <Painel monitores={naTela} filtro={filtroDoEndereco(params)} />
       ) : (
@@ -116,6 +133,7 @@ function UmPorUm({ monitores }: { monitores: MonitorNaTela[] }) {
               linha={m.linha}
               historico={m.historico}
               alvo={m.alvoCents}
+              opiniao={m.opiniao}
             />
           ))}
         </ul>

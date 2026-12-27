@@ -57,6 +57,8 @@ export interface PrecoVisto {
   airline?: string;
   /** O caminho que abre a compra deste voo; null ou ausente se a fonte não disse o número. */
   comprar?: string | null;
+  /** O preço veio do Google, e não da fonte grátis. */
+  confirmado?: boolean;
 }
 
 export type Perna =

@@ -1,11 +1,16 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, use, useEffect, useRef, useState } from "react";
+import { OpiniaoDoPreco } from "@/components/opiniao-do-preco";
 import { bloco, button, Estado } from "@/components/ui";
 import type { CompraAberta } from "@/lib/comprar/abrir";
 import { precoMudou } from "@/lib/comprar/mudou";
 import { emRecuperacaoJudicial } from "@/lib/comprar/risco";
 import { reaisCurtos } from "@/lib/prices/lista";
+import { opinar } from "@/lib/prices/opiniao";
 import { abrirCompraAction } from "./actions";
+
+/** O histórico do trecho, já resumido no servidor. */
+export type Comparacao = Omit<Parameters<typeof opinar>[0], "cents" | "confirmado">;
 
 const SEM_COMPRA: Record<Exclude<CompraAberta["tipo"], "achou">, string> = {
   "sem-opcao": "Não achei a página de compra deste voo.",
@@ -24,12 +29,14 @@ export function AbrirCompra({
   visto,
   companhia,
   buscaDoDia,
+  comparacao,
 }: {
   params: Record<string, string>;
   visto: number;
   companhia: string;
   /** A busca do Google Flights na data, para quando o voo não abre direto. */
   buscaDoDia: string;
+  comparacao: Promise<Comparacao | null>;
 }) {
   const [achado, setAchado] = useState<CompraAberta | null>(null);
   const pediu = useRef(false);
@@ -48,7 +55,7 @@ export function AbrirCompra({
         {!achado ? (
           <p className="text-texto-medio">Conferindo o preço de agora…</p>
         ) : achado.tipo === "achou" ? (
-          <Achou opcao={achado.opcao} visto={visto} companhia={companhia} />
+          <Achou opcao={achado.opcao} visto={visto} companhia={companhia} comparacao={comparacao} />
         ) : (
           <>
             <p className="text-texto-forte">{SEM_COMPRA[achado.tipo]}</p>
@@ -135,7 +142,29 @@ function Formulario({ opcao, className }: { opcao: Opcao; className: string }) {
   );
 }
 
-function Achou({ opcao, visto, companhia }: { opcao: Opcao; visto: number; companhia: string }) {
+/** O preço acabou de vir do Google: está confirmado. */
+function OpiniaoDeAgora({
+  cents,
+  comparacao,
+}: {
+  cents: number;
+  comparacao: Promise<Comparacao | null>;
+}) {
+  const c = use(comparacao);
+  return c && <OpiniaoDoPreco opiniao={opinar({ ...c, cents, confirmado: true })} comBase />;
+}
+
+function Achou({
+  opcao,
+  visto,
+  companhia,
+  comparacao,
+}: {
+  opcao: Opcao;
+  visto: number;
+  companhia: string;
+  comparacao: Promise<Comparacao | null>;
+}) {
   return (
     <>
       <div className="flex flex-col">
@@ -144,6 +173,9 @@ function Achou({ opcao, visto, companhia }: { opcao: Opcao; visto: number; compa
           {reaisCurtos(opcao.cents)}
         </span>
         <span className="text-texto-medio">{precoMudou(visto, opcao.cents)}</span>
+        <Suspense fallback={null}>
+          <OpiniaoDeAgora cents={opcao.cents} comparacao={comparacao} />
+        </Suspense>
       </div>
       {opcao.companhia ? null : (
         <p className="text-texto-medio text-sm">
