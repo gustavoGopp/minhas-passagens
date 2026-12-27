@@ -15,12 +15,12 @@ Três funcionalidades, pensadas para quem viaja com frequência (o caso de orige
 ## Como usar
 
 1. Abra o app e clique em **Entrar com Google**.
-2. Em **Mais → Perfil**, confira fuso horário, estado (para feriados estaduais) e janela de silêncio dos avisos.
-3. Em **Mais → Integrações**, cole sua chave da Anthropic (necessária para extrair passagens de e-mails, textos e prints).
+2. Em **Ajustes → Perfil**, confira fuso horário, estado (para feriados estaduais) e janela de silêncio dos avisos.
+3. Em **Ajustes → Integrações**, cole sua chave da Anthropic (necessária para extrair passagens de e-mails, textos e prints).
 4. Em **Calendário**, veja os feriados do ano, oculte os que não importam e adicione os da sua cidade.
 5. Em **Passagens → + Nova**, cole o e-mail de confirmação, envie um print/PDF ou preencha à mão; confira e salve. O próximo voo aparece em destaque.
-6. Em **Mais → Notificações**, conecte o Telegram e/ou ative o push no celular (no iPhone, primeiro adicione o app à Tela de Início).
-7. Em **Preços**, crie os monitores (há um atalho para a ponte aérea semanal) e cole em **Mais → Integrações** a chave da fonte de preços. Os avisos chegam pelos canais de Notificações.
+6. Em **Ajustes → Notificações**, conecte o Telegram e/ou ative o push no celular (no iPhone, primeiro adicione o app à Tela de Início).
+7. Em **Ajustes → Sua rotina**, escreva os dias e o teto da sua ponte aérea e cole em **Ajustes → Integrações** a chave da fonte de preços. Os avisos chegam pelos canais de Notificações.
 
 ## Como rodar localmente
 
@@ -95,7 +95,7 @@ openssl rand -base64 32
 ```
 
 3. A main não é publicada sozinha (`vercel.json`): quem publica é o workflow de migrações, depois de aplicar o banco. Em **Settings → Git → Deploy Hooks**, crie um gancho para o branch `main` e guarde o endereço como segredo `PROD_VERCEL_DEPLOY_HOOK` no ambiente `producao-rotina` do GitHub. Na primeira vez, faça um deploy à mão.
-4. Abra a URL, clique em **Entrar com Google** e, em **Mais → Integrações**, cole sua chave da Anthropic.
+4. Abra a URL, clique em **Entrar com Google** e, em **Ajustes → Integrações**, cole sua chave da Anthropic.
 
 Guarde a `BYOK_MASTER_KEY` com cuidado: ela cifra as chaves de API de todos os usuários. Se mudar, as chaves salvas deixam de ser legíveis e cada pessoa precisa colar a sua de novo.
 
@@ -120,7 +120,7 @@ O app lê o Gmail com permissão só de leitura (`gmail.readonly`), num passo se
 3. Em **Público**, deixe o app **Em produção**. No status "Teste", o Google encerra o acesso a cada 7 dias.
 4. Em **Clientes**, no cliente Web do login, adicione o URI de redirecionamento `https://<seu-app>.vercel.app/api/gmail/callback` (e `http://localhost:3000/api/gmail/callback` para rodar localmente). Se o secret atual não estiver visível, crie um novo.
 5. Na Vercel, cadastre `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET` e faça um deploy.
-6. No app, em **Mais → Integrações → Gmail**, clique em **Conectar o Gmail**.
+6. No app, em **Ajustes → Integrações → Gmail**, clique em **Conectar o Gmail**.
 
 O acesso fica cifrado no banco (AES-256-GCM, preso ao seu usuário). "Desconectar" revoga no Google e apaga. Apagar a conta também revoga.
 
