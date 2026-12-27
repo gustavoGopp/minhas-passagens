@@ -86,27 +86,55 @@ describe("a aba Pessoas", () => {
     });
   });
 
-  it("mudar os dias muda só aquele sentido e esquece o preço dos dias antigos", async () => {
+  it("mudar os dias vira uma busca nova, no mesmo lugar, sem o preço nem o aviso da antiga", async () => {
     const [ida, volta] = await listarBuscas(ana.id);
-    await admin().from("price_monitors").update({ last_checked_at: new Date() }).eq("id", ida.id);
+    const aviso = await admin()
+      .from("price_alerts")
+      .insert({
+        user_id: ana.id,
+        monitor_id: ida.id,
+        flight_date: IDA,
+        departs_local: `${IDA}T13:00`,
+        airline: "G3",
+        price_cents: 43000,
+        signals: ["at_target"],
+      });
+    expect(aviso.error).toBeNull();
     const novo = addDays(IDA, 3);
-    await expect(
-      salvar(campos({ id: ida.id, para: "Mamãe", ida: novo, volta: "", teto: "500" })),
-    ).rejects.toThrow(`redirect:/app/pessoas/${ida.id}?salvo=1`);
+    const edicao = { para: "Mamãe", ida: novo, volta: "" };
+    await expect(salvar(campos({ ...edicao, id: ida.id }))).rejects.toThrow(
+      /^redirect:\/app\/pessoas\/.+\?salvo=1$/,
+    );
     const depois = await listarBuscas(ana.id);
+    expect(depois).toHaveLength(3);
     expect(depois[0]).toMatchObject({
       para: "Mamãe",
-      target_cents: 50000,
+      active: true,
       last_checked_at: null,
       rule: { ranges: [{ start: novo, end: novo }] },
     });
-    expect(depois[1]).toMatchObject({ para: "Mãe", rule: volta.rule });
-    // Só o teto: os dias são os mesmos, e o preço visto continua valendo.
-    await admin().from("price_monitors").update({ last_checked_at: new Date() }).eq("id", ida.id);
-    await expect(
-      salvar(campos({ id: ida.id, para: "Mamãe", ida: novo, volta: "", teto: "510" })),
-    ).rejects.toThrow("redirect:");
-    expect((await listarBuscas(ana.id))[0].last_checked_at).not.toBeNull();
+    expect(depois[0].id).not.toBe(ida.id);
+    expect(depois[1]).toMatchObject({ id: volta.id, para: "Mãe", rule: volta.rule });
+    const fila = await admin().from("price_alerts").select("id").eq("user_id", ana.id);
+    expect(fila.data).toEqual([]);
+
+    // Só o teto: é a mesma busca, e o preço visto continua valendo.
+    const { id } = depois[0];
+    await admin().from("price_monitors").update({ last_checked_at: new Date() }).eq("id", id);
+    await expect(salvar(campos({ ...edicao, id, teto: "510" }))).rejects.toThrow("redirect:");
+    const [mesma] = await listarBuscas(ana.id);
+    expect(mesma).toMatchObject({ id, target_cents: 51000 });
+    expect(mesma.last_checked_at).not.toBeNull();
+  });
+
+  it("a comprada não se edita: continua comprada", async () => {
+    const [, { id }] = await listarBuscas(ana.id);
+    await admin()
+      .from("price_monitors")
+      .update({ active: false, comprada_em: new Date() })
+      .eq("id", id);
+    expect((await salvar(campos({ id, para: "Mamãe" }))).erro).toContain("já foi comprada");
+    expect((await listarBuscas(ana.id))[1]).toMatchObject({ id, para: "Mãe", active: false });
   });
 
   it("as ações da aba não tocam numa busca de quem usa o app, nem o contrário", async () => {

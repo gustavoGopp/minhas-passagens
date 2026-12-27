@@ -54,10 +54,14 @@ export async function salvarBuscaAction(
   if (id) {
     const antes = buscas.find((b) => b.id === id);
     if (!antes) return { erro: "Esta busca não existe mais." };
-    await mudarBusca(user.id, antes, { para: lida.para, trecho: lida.trechos[0] });
-  } else await criarBuscas(user.id, lida.para, lida.trechos);
+    if (antes.comprada_em) return { erro: "Esta passagem já foi comprada." };
+    const ficou = await mudarBusca(user.id, antes, { para: lida.para, trecho: lida.trechos[0] });
+    atualizarTelas();
+    redirect(`/app/pessoas/${ficou}?salvo=1`);
+  }
+  await criarBuscas(user.id, lida.para, lida.trechos);
   atualizarTelas();
-  redirect(id ? `/app/pessoas/${id}?salvo=1` : "/app/pessoas?salvo=1");
+  redirect("/app/pessoas?salvo=1");
 }
 
 /** "Já comprei" (`comprada=true`) e "Voltar a olhar" (`false`). */

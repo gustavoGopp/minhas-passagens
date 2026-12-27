@@ -129,7 +129,7 @@ Conta sem passagem vê o convite e "Comece por aqui". A barra de passos fica em 
 
 - **A lista:** um grupo por pessoa, uma linha por sentido: a rota por extenso, o dia, a hora e a companhia do mais barato, "Dentro do teto" (verde) ou "R$ 60 acima do teto", e o preço grande à direita. "Ver 2 encerradas" fica recolhido no fim.
 - **Nova busca** (`/app/pessoas/nova`): um bloco só, com "Acompanhar o preço". O nome e os aeroportos sugerem enquanto se escreve.
-- **A busca** (`/app/pessoas/{id}`): o preço grande diante do teto e um botão cheio, "Comprar" ("Ver onde comprar ↗" quando o voo tem conexão ou não se sabe o número). Discreto: "Já comprei", que vira "Voltar a olhar". Depois "Verificar agora", "Editar" (cada sentido sozinho), os preços por dia, o histórico e "Apagar".
+- **A busca** (`/app/pessoas/{id}`): o preço grande diante do teto e um botão cheio, "Comprar" ("Ver onde comprar ↗" quando o voo tem conexão ou não se sabe o número). Discreto: "Já comprei", que vira "Voltar a olhar". Depois "Verificar agora", "Editar" (cada sentido sozinho; some na comprada), os preços por dia, o histórico e "Apagar".
 
 ## Dia do voo
 

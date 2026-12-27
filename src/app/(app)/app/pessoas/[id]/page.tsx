@@ -61,7 +61,8 @@ async function Busca({ params, searchParams }: Props) {
   const user = await getCurrentUser();
   const busca = await getMonitor(user.id, id);
   if (!dePessoa(busca)) notFound();
-  if (editar) return <Editar userId={user.id} busca={busca} />;
+  // A comprada não se edita: "Voltar a olhar" vem antes.
+  if (editar && !busca.comprada_em) return <Editar userId={user.id} busca={busca} />;
   return (
     <>
       <Voltar solto href="/app/pessoas">
@@ -148,12 +149,14 @@ async function Detalhe({ userId, busca }: { userId: string; busca: BuscaDePessoa
           <Comprada id={id} valor={false} texto="Voltar a olhar" />
         )}
       </section>
-      <div className="flex flex-wrap items-start gap-2">
-        {aberta ? <CheckNowButton id={id} /> : null}
-        <LinkButton href={`/app/pessoas/${id}?editar=1`} variant="secondary">
-          Editar
-        </LinkButton>
-      </div>
+      {busca.comprada_em ? null : (
+        <div className="flex flex-wrap items-start gap-2">
+          {aberta ? <CheckNowButton id={id} /> : null}
+          <LinkButton href={`/app/pessoas/${id}?editar=1`} variant="secondary">
+            Editar
+          </LinkButton>
+        </div>
+      )}
       {aberta && precos.length > 1 ? (
         <PrecosPorData precos={precos} alvo={busca.target_cents} />
       ) : null}

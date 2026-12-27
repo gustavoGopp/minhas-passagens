@@ -2,7 +2,7 @@ import "server-only";
 import { exigir } from "@/lib/supabase/exigir";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { lerLinhaDoMonitor, MONITOR_COLS } from "@/lib/prices/linha";
-import { colunasDoMonitor, mudouABusca, type MonitorRow } from "@/lib/prices/repo";
+import { colunasDoMonitor, deleteMonitor, mudouABusca, type MonitorRow } from "@/lib/prices/repo";
 import type { MonitorInput } from "@/lib/prices/schema";
 
 /** A busca de outra pessoa: `para` sempre preenchido. */
@@ -43,28 +43,49 @@ export async function criarBuscas(
   exigir(await supabase.from("price_monitors").insert(linhas), "Falha ao criar a busca");
 }
 
-/** Muda uma busca, que checa no próximo ciclo. A que estava encerrada volta a olhar. */
+/**
+ * Muda uma busca, que checa no próximo ciclo. Só com outro teto, continua a mesma. Com outra
+ * pessoa, rota, dias ou conexão, vira uma busca nova no lugar da antiga: os preços, os avisos
+ * já dados e os da fila eram da outra. Devolve o id que ficou.
+ */
 export async function mudarBusca(
   userId: string,
   antes: BuscaDePessoa,
   p: { para: string; trecho: MonitorInput },
-): Promise<void> {
+): Promise<string> {
   const supabase = await createSupabaseServerClient();
-  exigir(
+  const colunas = {
+    ...colunasDoMonitor(userId, p.trecho),
+    para: p.para,
+    next_check_at: new Date().toISOString(),
+  };
+  const mesma =
+    antes.para === p.para &&
+    antes.allow_connections === p.trecho.allow_connections &&
+    !mudouABusca(antes, p.trecho);
+  if (mesma) {
+    exigir(
+      await supabase
+        .from("price_monitors")
+        .update(colunas)
+        .eq("user_id", userId)
+        .eq("id", antes.id)
+        .not("para", "is", null),
+      "Falha ao mudar a busca",
+    );
+    return antes.id;
+  }
+  const nova = exigir(
     await supabase
       .from("price_monitors")
-      .update({
-        ...colunasDoMonitor(userId, p.trecho),
-        para: p.para,
-        comprada_em: null,
-        next_check_at: new Date().toISOString(),
-        ...(mudouABusca(antes, p.trecho) || !antes.active ? { last_checked_at: null } : {}),
-      })
-      .eq("user_id", userId)
-      .eq("id", antes.id)
-      .not("para", "is", null),
+      // A hora de criação dá a ordem na aba: a nova fica onde a antiga estava.
+      .insert({ ...colunas, created_at: antes.created_at })
+      .select("id")
+      .single(),
     "Falha ao mudar a busca",
   );
+  await deleteMonitor(userId, antes.id);
+  return nova!.id;
 }
 
 /** "Já comprei" e o caminho de volta. Só mexe em busca de outra pessoa. */

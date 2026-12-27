@@ -108,6 +108,7 @@ const trechoDoMonitorSchema = z
     allow_connections: z.boolean(),
     para: z.string().nullable(),
     active: z.boolean(),
+    target_cents: z.number(),
   })
   .nullable();
 
@@ -163,7 +164,8 @@ function doMonitor(
   const lido = trechoDoMonitorSchema.safeParse(rows[0].price_monitors);
   if (!lido.success || !lido.data) return null;
   // Já comprada para a outra pessoa: o preço que estava na fila não interessa mais.
-  if (lido.data.para !== null && !lido.data.active) return null;
+  const { para, active, target_cents: teto } = lido.data;
+  if (para !== null && !active) return null;
   const rota = {
     id: monitorId,
     origin: lido.data.origin.trim(),
@@ -174,6 +176,8 @@ function doMonitor(
   const latest = new Map(rows.map((r) => [r.flight_date as string, r]));
   const items = [...latest.values()]
     .filter((r) => (r.flight_date as string) >= today)
+    // O teto pode ter baixado com o aviso na fila.
+    .filter((r) => para === null || Number(r.price_cents) <= teto)
     .map((r): PriceAlertItem => ({
       date: r.flight_date as string,
       signals: r.signals as Signal[],
@@ -192,7 +196,7 @@ function doMonitor(
         bookingUrl: (r.booking_url as string | null) ?? null,
       },
     }));
-  return items.length ? { rota, items, para: lido.data.para } : null;
+  return items.length ? { rota, items, para } : null;
 }
 
 /** As tentativas que as linhas já tiveram, para a espera crescente. */
@@ -225,7 +229,7 @@ export async function pendingPriceEvents(
   const { data, error } = await admin
     .from("price_alerts")
     .select(
-      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(origin, destination, allow_connections, para, active)",
+      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(origin, destination, allow_connections, para, active, target_cents)",
     )
     .is("sent_at", null)
     .order("flight_date")

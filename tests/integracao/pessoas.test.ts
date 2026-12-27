@@ -98,14 +98,15 @@ async function dono(opcoes: { google?: boolean } = {}) {
       .from("push_subscriptions")
       .insert({ user_id: p.id, endpoint, p256dh: "chave", auth: "segredo" }),
   );
+  const todas = () =>
+    enviarPush.mock.calls
+      .filter(([sub]) => sub.endpoint === endpoint)
+      .map(([, corpo]) => JSON.parse(corpo) as { title: string; body: string; url: string });
   return {
     id: p.id,
-    mensagens: () =>
-      enviarPush.mock.calls
-        .filter(([sub]) => sub.endpoint === endpoint)
-        .map(([, corpo]) => JSON.parse(corpo) as { title: string; body: string; url: string })
-        // O aviso de 7 dias da rotina dele, que não é assunto daqui.
-        .filter((m) => !m.title.startsWith("Falta a")),
+    todas,
+    /** Sem o aviso de 7 dias da rotina dele, que só é assunto do exemplo 9. */
+    mensagens: () => todas().filter((m) => !m.title.startsWith("Falta a")),
   };
 }
 
@@ -326,12 +327,31 @@ describe("a rotina de quem usa o app não muda", () => {
     expect(depoisDe.get(minha)).toMatchObject({ active: false });
   });
 
-  it("exemplo 9: sete dias antes, o app não cobra a passagem dela", async () => {
+  it("exemplo 9: o app cobra a rotina dele e nunca a passagem dela, nem no domingo", async () => {
     const d = await dono();
-    precoDe.set("SDU>SSA", 900);
+    precoDe.set("SDU>SSA", 900).set("SDU>CGH", 900).set("CGH>SDU", 900);
+    await semanal(d.id, "SDU>CGH", [0, 1]);
+    await semanal(d.id, "CGH>SDU", [4, 5]);
     await busca(d.id, "Mãe", "SDU>SSA", "2027-03-08");
+    await busca(d.id, "Mãe", "SDU>SSA", "2027-03-14");
     await ciclos();
-    expect(d.mensagens()).toEqual([]);
+    await ciclo("2027-03-07T12:00:00Z");
+    const titulos = d.todas().map((m) => m.title);
+    // A cobrança e o resumo saíram, então dava para ela aparecer neles.
+    const cobranca = /^Faltam? a (ida|volta)/;
+    expect(titulos.filter((t) => cobranca.test(t))).not.toEqual([]);
+    expect(titulos.filter((t) => !cobranca.test(t))).not.toEqual([]);
+    expect(JSON.stringify(d.todas())).not.toMatch(/Mãe|Salvador|SSA/);
+  });
+
+  it("teto baixado com o aviso na fila: o preço que ficou acima não sai", async () => {
+    const d = await dono();
+    const id = await busca(d.id, "Mãe", "SDU>SSA", "2027-04-10");
+    await ciclo();
+    expect(await datasAvisadas(id)).toEqual(["2027-04-10"]);
+    await certo(admin().from("price_monitors").update({ target_cents: 15000 }).eq("id", id));
+    await ciclo(depois(10));
+    expect(d.todas()).toEqual([]);
   });
 
   it("exemplo 13: nenhuma busca do Google sai para outra pessoa, nem divide as da rotina", async () => {
