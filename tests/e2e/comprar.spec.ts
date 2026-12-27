@@ -12,7 +12,7 @@ function segunda(): string {
   }
 }
 
-test("Comprar: do Início à página da companhia, com o preço de agora", async ({
+test("Comprar: de Viagens à página da companhia, com o preço de agora", async ({
   page,
   context,
   baseURL,
@@ -62,13 +62,11 @@ test("Comprar: do Início à página da companhia, com o preço de agora", async
     await entrar(context, ana, baseURL!);
 
     // Sem a chave da SerpApi, a tela avisa e oferece a busca do dia.
-    await page.goto("/app");
-    // Com a frase no alto, as semanas ficam recolhidas.
-    await page.getByText("Ver as próximas semanas").click();
-    const falta = page.getByRole("link", { name: /Falta.*Comprar/ });
-    await expect(falta).toContainText(/R\$\s240/);
-    await conferirTela(page, info, "comprar-1-inicio");
+    await page.goto("/app/viagens");
+    const falta = page.getByRole("link", { name: /^Ida.*R\$\s240/ });
     await falta.click();
+    await conferirTela(page, info, "comprar-1-trecho");
+    await page.getByRole("link", { name: "Comprar na Gol" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Comprar este voo" })).toBeVisible();
     await expect(page.getByText("falta a chave da SerpApi")).toBeVisible();
     await expect(page.getByRole("link", { name: /Ver os voos do dia/ })).toHaveAttribute(
@@ -124,7 +122,7 @@ test("Comprar: do Início à página da companhia, com o preço de agora", async
     await conferirTela(page, info, "comprar-3-nao-achou");
 
     await page.getByRole("link", { name: /Ver outros preços/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/app/monitor/${m.data!.id}$`));
+    await expect(page).toHaveURL(new RegExp(`/app/trecho/${m.data!.id}$`));
     await page.goto("/app/comprar?de=SDU");
     await expect(page.getByText("Este link de voo está incompleto.")).toBeVisible();
   } finally {

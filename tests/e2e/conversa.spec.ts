@@ -87,9 +87,6 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
     expect(await marcas()).toBe(0);
     await fale.getByRole("button", { name: "Confirmar" }).click();
     await expect(fale.getByText(/^Marquei que você não viaja/)).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Próximas semanas" }).getByText("Não viajo"),
-    ).toHaveCount(2);
     expect(await marcas()).toBe(2);
     await conferirTela(page, info, "conversa-2-marcada");
     await fale.getByRole("button", { name: "Desfazer" }).click();
@@ -106,7 +103,7 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
     await expect(fale.getByRole("link", { name: /^Ida: falta comprar/ })).toBeVisible();
     await expect(fale.getByRole("link", { name: /^Volta: falta comprar/ })).toHaveAttribute(
       "href",
-      /^\/app\/monitor\//,
+      /^\/app\/trecho\//,
     );
     await conferirTela(page, info, "conversa-7-falta");
     await dizer("E a outra?");
@@ -139,8 +136,8 @@ test("Fale com o app: marca, responde, confirma e desfaz", async ({
     await expect(fale.getByText("SDU → SSA")).toBeVisible();
     // Sair da tela e voltar: o microfone não fica preso em "Ouvindo…".
     await microfone.click();
-    await page.getByRole("link", { name: "Preços" }).first().click();
-    await page.waitForURL("**/app/monitor");
+    await page.getByRole("link", { name: "Viagens", exact: true }).first().click();
+    await page.waitForURL("**/app/viagens");
     await page.goBack();
     await expect(microfone).toHaveAttribute("aria-pressed", "false");
     // Corrigiu à mão enquanto ouvia: o microfone fecha e nada vai sozinho.

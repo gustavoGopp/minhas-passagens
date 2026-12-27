@@ -102,10 +102,6 @@ test("A frase do Início: tudo certo, falta, dúvida e Gmail desconectado", asyn
     await expect(titulo).toHaveText(/^Tudo certo até \d\d\/\d\d\.$/);
     await expect(frase).toContainText("6 voos comprados.");
     await expect(frase).toContainText(/E-mails lidos hoje às \d+h\d\d\./);
-    await expect(frase.locator("[data-trechos]")).toHaveAttribute(
-      "data-trechos",
-      Array(6).fill("comprado").join(" "),
-    );
     await expect(page.getByText("Nada agora.")).toHaveCount(0);
     await conferirTela(page, info, "tudo-certo-1-certo");
 
@@ -119,9 +115,9 @@ test("A frase do Início: tudo certo, falta, dúvida e Gmail desconectado", asyn
     expect(error).toBeNull();
     await page.reload();
     await expect(titulo).toHaveText(`Falta a volta de ${ddmm(volta)}.`);
-    await expect(frase.getByRole("link", { name: "Ver esse voo" })).toHaveAttribute(
+    await expect(frase.getByRole("link", { name: "Ver esse trecho" })).toHaveAttribute(
       "href",
-      /^\/app\/monitor\//,
+      /^\/app\/trecho\/volta-/,
     );
     // "Precisa de você" não repete a mesma falta.
     await expect(page.getByText(/^Falta a volta para/)).toHaveCount(0);
@@ -177,7 +173,7 @@ test("A volta que passou sem compra continua em alerta até o Já voltei", async
     await expect(frase).toContainText(`O dia ${ddmm(ontem)} passou e não vi a compra.`);
     await expect(frase.getByRole("link", { name: "Já comprei" })).toHaveAttribute(
       "href",
-      "/app/passagens/nova?de=CGH&para=SDU",
+      "/app/nova?de=CGH&para=SDU",
     );
     await conferirTela(page, info, "tudo-certo-5-volta-passou");
 

@@ -1,7 +1,7 @@
-// "Compras da semana" (15 exemplos aprovados pelo dono em 25/12/2026). As regras têm teste
-// próprio (src/lib/semanas/compras.test.ts); aqui, a tela com o banco de verdade.
+// O que cabe no teto, o que passa dele e a busca que falhou, em Viagens. "Compras da semana"
+// (15 exemplos aprovados em 25/12/2026) deixou de ser tela em 26/12/2026: o resumo de domingo
+// continua com as regras dela (src/lib/semanas/compras.test.ts), e o preço está em cada semana.
 import { expect, test } from "@playwright/test";
-import { diaDaLinhaNoInicio } from "../../src/lib/semanas/compras";
 import {
   admin,
   apagarPessoa,
@@ -75,7 +75,7 @@ async function preco(
   expect(error).toBeNull();
 }
 
-test("Compras da semana: três no teto, nada, busca que falhou e a linha do Início", async ({
+test("Viagens: dentro do teto, acima dele e a busca que falhou", async ({
   page,
   context,
   baseURL,
@@ -111,37 +111,37 @@ test("Compras da semana: três no teto, nada, busca que falhou e a linha do Iní
     await preco(ana, ida, segunda, "07:00", 248, { airline: "LA", flight_number: "LA 3001" });
     await entrar(context, ana, baseURL!);
 
-    await page.goto("/app/compras");
-    await expect(page.getByRole("heading", { name: "2 dentro do teto" })).toBeVisible();
-    await expect(page.getByText(/Até R\$\s260 cada uma\. As duas somam R\$\s489\./)).toBeVisible();
-    const daVolta = page.getByRole("link", { name: /São Paulo → Rio/ });
-    await expect(daVolta).toContainText(`qui ${ddmm(quinta)} às 19:05`);
-    await expect(daVolta).toContainText(
-      /Na sexta às 10:00 custa R\$\s18 a menos e dá 15 horas a menos em casa\./,
-    );
-    await expect(daVolta).toHaveAttribute("href", /^\/app\/comprar\?.*voo=G31001/);
-    await expect(page.getByRole("link", { name: /Rio → São Paulo/ })).toContainText(/R\$\s248/);
-    await expect(page.getByRole("heading", { name: "Ainda faltam" })).toBeVisible();
-    await conferirTela(page, info, "compras-1-no-teto");
+    // O endereço antigo, que está em e-mail já enviado, abre em Viagens.
+    await page.goto("/app/compras?semanas=todas");
+    await expect(page).toHaveURL(/\/app\/viagens\?semanas=todas$/);
+    const daVolta = page.locator(`a[href^="/app/trecho/volta-${quinta}"]`);
+    // Quinta com voo no teto; na sexta, mais barato: a linha mostra o menor.
+    await expect(daVolta).toContainText(/Dentro do teto.*R\$\s223/);
+    const daIda = page.locator(`a[href^="/app/trecho/ida-${depois(segunda, -1)}"]`);
+    // O voo com conexão, mais barato, não vale.
+    await expect(daIda).toContainText(/Latam.*Dentro do teto.*R\$\s248/i);
+    await conferirTela(page, info, "viagens-1-no-teto");
 
-    // A linha do Início só existe no domingo e na segunda.
-    await page.goto("/app");
-    await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
-    await expect(page.getByText("Ver as próximas semanas")).toBeVisible();
-    await expect(page.getByRole("link", { name: /Compras da semana: 2 dentro/ })).toHaveCount(
-      diaDaLinhaNoInicio(new Date().toISOString(), "America/Sao_Paulo") ? 1 : 0,
+    // Dentro do trecho: a compra do mais barato e o outro dia, com o preço dele.
+    await daVolta.click();
+    await expect(page.getByRole("link", { name: "Comprar na Azul" })).toHaveAttribute(
+      "href",
+      /^\/app\/comprar\?/,
     );
+    await expect(
+      page.getByRole("region", { name: "Também serve" }).getByRole("link"),
+    ).toHaveAttribute("href", /^\/app\/comprar\?.*voo=G31001/);
 
-    // Teto menor: nada, e o mais perto.
+    // Teto menor: os mesmos preços, agora acima dele.
     const menor = await admin()
       .from("price_monitors")
       .update({ target_cents: 20000 })
       .eq("user_id", ana.id);
     expect(menor.error).toBeNull();
-    await page.goto("/app/compras");
-    await expect(page.getByRole("heading", { name: "Hoje, nada para comprar" })).toBeVisible();
-    await expect(page.getByText(/R\$\s13 acima do teto\./)).toBeVisible();
-    await conferirTela(page, info, "compras-2-nada");
+    await page.goto("/app/viagens?semanas=todas");
+    await expect(daVolta).toContainText(/R\$\s223/);
+    await expect(daVolta).not.toContainText("teto");
+    await expect(page.getByText(/não consegui ver os preços/)).toHaveCount(0);
 
     const falhou = await admin()
       .from("price_monitors")
@@ -149,11 +149,8 @@ test("Compras da semana: três no teto, nada, busca que falhou e a linha do Iní
       .eq("id", volta);
     expect(falhou.error).toBeNull();
     await page.reload();
-    await expect(
-      page.getByRole("heading", { name: "Hoje não consegui ver os preços da volta" }),
-    ).toBeVisible();
-    await expect(page.getByText("nada para comprar")).toHaveCount(0);
-    await conferirTela(page, info, "compras-3-nao-vi");
+    await expect(page.getByText("Hoje não consegui ver os preços da volta.")).toBeVisible();
+    await conferirTela(page, info, "viagens-2-nao-vi");
   } finally {
     await apagarPessoa(ana);
   }
