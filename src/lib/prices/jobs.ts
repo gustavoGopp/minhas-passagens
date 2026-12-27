@@ -5,6 +5,7 @@ import { registrarFalha } from "@/lib/falhas";
 import { MAX_ATTEMPTS, type AttemptState } from "@/lib/notify/delivery";
 import type { NotifyEvent } from "@/lib/notify/events";
 import type { Profile } from "@/lib/profiles/repo";
+import { avisoDasPessoas, type PrecosDaPessoa } from "@/lib/pessoas/aviso";
 import { utcToLocal } from "@/lib/trips/time";
 import { avisoDosPrecos, type PrecosDoMonitor, type PriceAlertItem, type Signal } from "./alerts";
 import { lerLinhaDoMonitor } from "./linha";
@@ -33,7 +34,7 @@ export async function runDueMonitors(
   const { data, error } = await admin
     .from("price_monitors")
     .select(
-      "id, user_id, name, kind, origin, destination, rule, horizon_weeks, target_cents, margin_cents, margin_pct, airlines, allow_connections, max_duration_min, frequency, provider, active, next_check_at, last_checked_at, last_error, created_at",
+      "id, user_id, name, kind, origin, destination, rule, horizon_weeks, target_cents, margin_cents, margin_pct, airlines, allow_connections, max_duration_min, frequency, provider, active, next_check_at, last_checked_at, last_error, created_at, para",
     )
     .eq("active", true)
     .lte("next_check_at", now)
@@ -105,6 +106,8 @@ const trechoDoMonitorSchema = z
     origin: z.string(),
     destination: z.string(),
     allow_connections: z.boolean(),
+    para: z.string().nullable(),
+    active: z.boolean(),
   })
   .nullable();
 
@@ -115,7 +118,15 @@ export const ESPERA_DA_MANHA_MIN = 40;
 /** Monitor que checa até aqui ainda entra na mesma mensagem. */
 const LOGO_MIN = 30;
 
-/** Quem tem outro monitor para checar agora ou daqui a pouco. */
+/**
+ * A fila de quem usa o app e a das outras pessoas dele são duas mensagens (aba Pessoas,
+ * exemplo 6), e uma não espera a outra.
+ */
+const filaDe = (userId: string, para: unknown) => `${userId}|${para == null ? "minha" : "outros"}`;
+const paraDoAlerta = (l: LinhaDeAlerta) =>
+  trechoDoMonitorSchema.safeParse(l.price_monitors).data?.para ?? null;
+
+/** As filas que têm outro monitor para checar agora ou daqui a pouco. */
 async function comChecagemLogo(
   admin: SupabaseClient,
   pessoas: string[],
@@ -124,18 +135,18 @@ async function comChecagemLogo(
   if (!pessoas.length) return new Set();
   const { data, error } = await admin
     .from("price_monitors")
-    .select("user_id")
+    .select("user_id, para")
     .in("user_id", pessoas)
     .eq("active", true)
     .lte("next_check_at", new Date(Date.parse(now) + LOGO_MIN * 60_000).toISOString());
   if (error) throw new Error(error.message);
-  return new Set((data ?? []).map((m) => String(m.user_id)));
+  return new Set((data ?? []).map((m) => filaDe(String(m.user_id), m.para)));
 }
 
-function agrupar(linhas: LinhaDeAlerta[], coluna: "user_id" | "monitor_id") {
+function agrupar(linhas: LinhaDeAlerta[], chaveDe: (l: LinhaDeAlerta) => string) {
   const grupos = new Map<string, LinhaDeAlerta[]>();
   for (const l of linhas) {
-    const k = String(l[coluna]);
+    const k = chaveDe(l);
     grupos.set(k, [...(grupos.get(k) ?? []), l]);
   }
   return grupos;
@@ -147,10 +158,12 @@ function doMonitor(
   rows: LinhaDeAlerta[],
   today: string,
   daRotina: boolean,
-): PrecosDoMonitor | null {
+): (PrecosDoMonitor & { para: string | null }) | null {
   // Monitor apagado ou fora do formato: o aviso é encerrado sem envio.
   const lido = trechoDoMonitorSchema.safeParse(rows[0].price_monitors);
   if (!lido.success || !lido.data) return null;
+  // Já comprada para a outra pessoa: o preço que estava na fila não interessa mais.
+  if (lido.data.para !== null && !lido.data.active) return null;
   const rota = {
     id: monitorId,
     origin: lido.data.origin.trim(),
@@ -179,7 +192,7 @@ function doMonitor(
         bookingUrl: (r.booking_url as string | null) ?? null,
       },
     }));
-  return items.length ? { rota, items } : null;
+  return items.length ? { rota, items, para: lido.data.para } : null;
 }
 
 /** As tentativas que as linhas já tiveram, para a espera crescente. */
@@ -195,7 +208,7 @@ function tentativas(rows: LinhaDeAlerta[]): AttemptState | undefined {
 }
 
 /**
- * Avisos de preço ainda não enviados, numa mensagem só por pessoa (exemplo 3, aprovado pelo dono
+ * Avisos de preço ainda não enviados, numa mensagem só por fila (exemplo 3, aprovado pelo dono
  * em 26/12/2026: três preços na mesma manhã, em monitores diferentes, são uma mensagem).
  */
 export async function pendingPriceEvents(
@@ -212,7 +225,7 @@ export async function pendingPriceEvents(
   const { data, error } = await admin
     .from("price_alerts")
     .select(
-      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(origin, destination, allow_connections)",
+      "id, monitor_id, user_id, flight_date, departs_local, airline, flight_number, price_cents, signals, attempts, last_attempt_at, created_at, booking_url, price_monitors(origin, destination, allow_connections, para, active)",
     )
     .is("sent_at", null)
     .order("flight_date")
@@ -220,11 +233,13 @@ export async function pendingPriceEvents(
     .order("id")
     .limit(200);
   if (error) throw new Error(error.message);
-  const porPessoa = agrupar(data ?? [], "user_id");
-  const checaLogo = await comChecagemLogo(admin, [...porPessoa.keys()], now);
+  const filas = agrupar(data ?? [], (l) => filaDe(String(l.user_id), paraDoAlerta(l)));
+  const donos = [...new Set((data ?? []).map((l) => String(l.user_id)))];
+  const checaLogo = await comChecagemLogo(admin, donos, now);
 
   const out: PendingPriceEvent[] = [];
-  for (const [userId, daPessoa] of porPessoa) {
+  for (const [fila, daFila] of filas) {
+    const userId = String(daFila[0].user_id);
     const today = utcToLocal(now, timeZoneOf(userId)).slice(0, 10);
     const comum = (rows: LinhaDeAlerta[]) => ({
       userId,
@@ -238,15 +253,18 @@ export async function pendingPriceEvents(
     const daRotina = rotinaDaPessoa(userId);
     const vivas: LinhaDeAlerta[] = [];
     const precos: PrecosDoMonitor[] = [];
-    for (const [monitorId, rows] of agrupar(daPessoa, "monitor_id")) {
+    const dosOutros: PrecosDaPessoa[] = [];
+    for (const [monitorId, rows] of agrupar(daFila, (l) => String(l.monitor_id))) {
       const vale = doMonitor(monitorId, rows, today, daRotina.has(monitorId));
       if (vale) {
         vivas.push(...rows);
-        precos.push(vale);
+        const { para, ...preco } = vale;
+        if (para === null) precos.push(preco);
+        else dosOutros.push({ ...preco, para });
       } else
         out.push({ ...comum(rows), espera: false, expired: true, event: emptyEvent(monitorId) });
     }
-    if (!precos.length) continue;
+    if (!vivas.length) continue;
     const grupo = comum(vivas);
     const attempt = tentativas(vivas);
     const maisVelho = Math.min(...vivas.map((r) => Date.parse(String(r.created_at))));
@@ -255,13 +273,15 @@ export async function pendingPriceEvents(
       ...grupo,
       espera:
         !vivas.some((r) => r.last_attempt_at) &&
-        checaLogo.has(userId) &&
+        checaLogo.has(fila) &&
         Date.parse(now) - maisVelho < ESPERA_DA_MANHA_MIN * 60_000,
       expired: false,
       attempt,
       event: {
         key: `price:${grupo.alertaDaChave}`,
-        ...avisoDosPrecos(precos, (rota) => datasComOnibus(onibus, rota, now)),
+        ...(dosOutros.length
+          ? avisoDasPessoas(dosOutros)
+          : avisoDosPrecos(precos, (rota) => datasComOnibus(onibus, rota, now))),
         urgent: false,
       },
     });

@@ -25,6 +25,7 @@ const linha = {
   last_checked_at: null,
   last_error: null,
   created_at: "2026-11-03T10:00:00Z",
+  para: null,
 };
 
 describe("lerLinhaDoMonitor", () => {
@@ -38,6 +39,12 @@ describe("lerLinhaDoMonitor", () => {
     expect(m.airlines).toEqual([]);
     expect(m.long_weekend).toBeNull();
     expect(m.rule).toEqual(linha.rule);
+  });
+
+  it("recusa a linha lida sem a coluna que diz de quem é a busca", () => {
+    const { para: _, ...semPara } = linha;
+    expect(() => lerLinhaDoMonitor(semPara)).toThrow(/para/);
+    expect(lerLinhaDoMonitor({ ...linha, para: "Mãe" }).para).toBe("Mãe");
   });
 
   it("guarda o feriadão quando a coluna vem", () => {

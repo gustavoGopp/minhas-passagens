@@ -317,6 +317,7 @@ export async function monitoresDaRotina(
     .eq("user_id", userId)
     .eq("active", true)
     .eq("kind", "weekly")
+    .is("para", null)
     .order("created_at");
   if (error) throw new Error(`Falha ao ler os monitores: ${error.message}`);
   const lidos: MonitorComTeto[] = [];

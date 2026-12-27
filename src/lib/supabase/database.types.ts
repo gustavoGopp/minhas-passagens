@@ -961,6 +961,7 @@ export type Database = {
           active: boolean;
           airlines: string[];
           allow_connections: boolean;
+          comprada_em: string | null;
           created_at: string;
           destination: string;
           frequency: string;
@@ -976,6 +977,7 @@ export type Database = {
           name: string | null;
           next_check_at: string | null;
           origin: string;
+          para: string | null;
           provider: string;
           rule: NonNullable<Json>;
           target_cents: number;
@@ -987,6 +989,7 @@ export type Database = {
           active?: boolean;
           airlines?: string[];
           allow_connections?: boolean;
+          comprada_em?: string | null;
           created_at?: string;
           destination: string;
           frequency?: string;
@@ -1002,6 +1005,7 @@ export type Database = {
           name?: string | null;
           next_check_at?: string | null;
           origin: string;
+          para?: string | null;
           provider?: string;
           rule: NonNullable<Json>;
           target_cents: number;
@@ -1012,6 +1016,7 @@ export type Database = {
           active?: boolean;
           airlines?: string[];
           allow_connections?: boolean;
+          comprada_em?: string | null;
           created_at?: string;
           destination?: string;
           frequency?: string;
@@ -1027,6 +1032,7 @@ export type Database = {
           name?: string | null;
           next_check_at?: string | null;
           origin?: string;
+          para?: string | null;
           provider?: string;
           rule?: NonNullable<Json>;
           target_cents?: number;

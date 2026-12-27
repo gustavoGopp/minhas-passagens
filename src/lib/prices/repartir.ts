@@ -29,7 +29,7 @@ import type { Offer, Target } from "./types";
 /** Grava preços vistos e avisos de um monitor. `checkId` nulo: preço vindo de repartição. */
 export async function gravarPrecos(
   client: SupabaseClient,
-  monitor: Pick<MonitorRow, "id" | "user_id" | "origin" | "destination">,
+  monitor: Pick<MonitorRow, "id" | "user_id" | "origin" | "destination" | "para">,
   r: { observations: ObservationRow[]; alerts: PriceAlertItem[] },
   checkId: string | null,
   now: string,
@@ -79,18 +79,21 @@ export async function gravarPrecos(
  */
 async function trocarAvisoFraco(
   client: SupabaseClient,
-  monitor: Pick<MonitorRow, "id" | "user_id" | "origin" | "destination">,
+  monitor: Pick<MonitorRow, "id" | "user_id" | "origin" | "destination" | "para">,
   alerts: PriceAlertItem[],
 ): Promise<void> {
   const noAlvo = alerts.filter((a) => a.signals.includes("at_target"));
   if (!noAlvo.length) return;
-  const irmaos = await client
+  const daRota = client
     .from("price_monitors")
     .select("id")
     .eq("user_id", monitor.user_id)
     .eq("origin", monitor.origin)
     .eq("destination", monitor.destination)
     .neq("id", monitor.id);
+  const irmaos = await (monitor.para === null
+    ? daRota.is("para", null)
+    : daRota.eq("para", monitor.para));
   const ids = (exigir(irmaos, "Falha ao ler os monitores da rota") ?? []).map((m) => m.id);
   if (!ids.length) return;
   for (const a of noAlvo)
@@ -136,6 +139,7 @@ export async function repartirBusca(
       .eq("origin", quemBuscou.origin)
       .eq("destination", quemBuscou.destination)
       .eq("allow_connections", quemBuscou.allow_connections)
+      .is("para", null)
       .neq("id", quemBuscou.id);
     exigir(irmaos, "Falha ao ler os monitores da rota");
     // Um monitor com problema não tira a busca dos outros.

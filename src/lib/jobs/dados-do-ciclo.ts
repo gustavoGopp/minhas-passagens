@@ -60,7 +60,8 @@ export async function lerDadosDoCiclo(admin: SupabaseClient, now: string): Promi
     admin
       .from("price_monitors")
       .select("id, user_id, origin, destination, rule, active, created_at")
-      .eq("active", true),
+      .eq("active", true)
+      .is("para", null),
     admin.from("mail_accounts").select("user_id, status, connected_at").eq("status", "expired"),
   ]);
   for (const r of [profiles, links, subs, flights, credits, monitors, mail]) {

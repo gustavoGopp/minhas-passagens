@@ -11,7 +11,7 @@ import { FREQUENCIES, MONITOR_KINDS, PRICE_PROVIDERS, type MonitorRule } from ".
 
 /** As colunas que `lerLinhaDoMonitor` confere. */
 export const MONITOR_COLS =
-  "id, user_id, name, kind, origin, destination, rule, horizon_weeks, target_cents, margin_cents, margin_pct, airlines, allow_connections, max_duration_min, frequency, provider, active, next_check_at, last_checked_at, last_error, created_at, long_weekend";
+  "id, user_id, name, kind, origin, destination, rule, horizon_weeks, target_cents, margin_cents, margin_pct, airlines, allow_connections, max_duration_min, frequency, provider, active, next_check_at, last_checked_at, last_error, created_at, long_weekend, para, comprada_em";
 
 const janela = { from: z.string(), to: z.string() };
 
@@ -62,6 +62,15 @@ const linhaSchema = z.object({
   created_at: z.string(),
   /** Só nos monitores de "Monitorar este feriadão"; o agendador nem pede a coluna. */
   long_weekend: z
+    .string()
+    .nullish()
+    .transform((v) => v ?? null),
+  /**
+   * De quem é a busca, na aba Pessoas; null, de quem usa o app. Sem valor padrão: uma leitura
+   * que esquecesse a coluna trataria a busca de outra pessoa como da rotina.
+   */
+  para: z.string().nullable(),
+  comprada_em: z
     .string()
     .nullish()
     .transform((v) => v ?? null),
