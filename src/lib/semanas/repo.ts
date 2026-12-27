@@ -204,11 +204,14 @@ interface DaPessoa {
   quantas: number;
 }
 
+/** Um ano de semanas, para saber que trecho é da rotina. Os preços só vêm das `quantas`. */
+const UM_ANO = 52;
+
 /** As próximas semanas e a volta que passou sem compra; null se não há rotina. */
 export async function semanasEVolta(
   client: SupabaseClient,
   p: DaPessoa,
-): Promise<{ semanas: Semana[]; volta: VoltaAtrasada | null } | null> {
+): Promise<{ semanas: Semana[]; adiante: Semana[]; volta: VoltaAtrasada | null } | null> {
   const rotina = rotinaDe(p.monitores, p.homeCity);
   if (!rotina) return null;
   const ate = addDays(p.now.slice(0, 10), (p.quantas + 1) * 7);
@@ -218,6 +221,7 @@ export async function semanasEVolta(
   ]);
   return {
     semanas: proximasSemanas({ ...p, rotina, precos, marcas }),
+    adiante: proximasSemanas({ ...p, rotina, precos, marcas, quantas: UM_ANO }),
     volta: voltaAtrasada({ ...p, rotina, marcas }),
   };
 }

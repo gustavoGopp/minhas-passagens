@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ConselhoDoTrecho } from "@/components/conselho-do-trecho";
 import { PendingButton } from "@/components/pending-button";
 import { acaoDeLinha, button } from "@/components/ui";
 import { diaEHora } from "@/lib/prices/detalhe";
@@ -24,7 +25,7 @@ export function TudoCerto({
   teto: Teto | undefined;
   outroMeio?: LinhaPendencia["outroMeio"];
 }) {
-  const { falta } = frase;
+  const { falta, conselho } = frase;
   return (
     <section
       aria-labelledby="tudo-certo"
@@ -36,8 +37,9 @@ export function TudoCerto({
       >
         {frase.titulo}
       </h2>
-      {/* A primeira linha diz o preço em palavras: a caixa já mostra. */}
-      {frase.linhas.slice(falta ? 1 : 0).map((l) => (
+      {conselho ? <ConselhoDoTrecho conselho={conselho} /> : null}
+      {/* A primeira linha diz o preço, ou que não há: a caixa ou o conselho já mostra. */}
+      {frase.linhas.slice(falta || conselho ? 1 : 0).map((l) => (
         <p key={l} className="text-texto-medio">
           {l}
         </p>

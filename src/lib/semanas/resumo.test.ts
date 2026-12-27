@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getHolidays, type HolidayEvent } from "@/lib/holidays";
 import { PONTE_AEREA } from "@/lib/prices/rule";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { diaDoResumo, resumoDeDomingo } from "./resumo";
@@ -70,6 +71,7 @@ const resumo = (
     placar?: string[];
     marcas?: SemViagem[];
     pendencias?: string[];
+    holidays?: HolidayEvent[];
   } = {},
 ) =>
   resumoDeDomingo({
@@ -141,6 +143,17 @@ describe("o que diz", () => {
     const so = resumo([], [], { rotina: null, pendencias })!;
     expect(so.body).toBe(`Para resolver\n${pendencias[0]}`);
     expect(so.path).toBe("/app");
+  });
+
+  it("exemplo 13 de 27/12: o ônibus do feriado entra em Para resolver, sem gerar resumo a mais", () => {
+    // Carnaval de 2027: a volta de 04 ou 05/02 custa mais que o dobro do teto.
+    const holidays = getHolidays(2027, { uf: "RJ" });
+    const caro = preco({ date: "2027-02-05", cents: 142200 });
+    const semVolta = SEGUINTES.filter((f) => !f.departs_at.startsWith("2027-02-0"));
+    const ida = voo("2027-02-01T07:00", "SDU>CGH");
+    const r = resumo([...semVolta, ida], [caro], { holidays });
+    expect(r?.body).toContain("Para resolver\nVolta de 05/02: garanta o ônibus.");
+    expect(r?.botoes).toEqual([{ rotulo: "Ver as compras", href: "/app/viagens" }]);
   });
 
   it("sem rotina, o resumo traz só as viagens", () => {

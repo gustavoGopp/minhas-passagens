@@ -24,12 +24,14 @@ import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
 import { diaDaLinhaNoInicio, linhaDoInicio } from "@/lib/semanas/compras";
 import { comprasDaPessoa, semanasEVolta } from "@/lib/semanas/repo";
-import { rotinaDe, SEMANAS_A_FRENTE, type Semana } from "@/lib/semanas/semanas";
+import { conselheiro, linhasDoOnibus, type Conselheiro } from "@/lib/semanas/conselho";
+import { rotinaDe, SEMANAS_DO_INICIO, type Semana } from "@/lib/semanas/semanas";
 import type { VoltaAtrasada } from "@/lib/semanas/volta-atrasada";
-import { semRepetir } from "@/lib/semanas/tudo-certo-dados";
+import { semOsDaRotina, semRepetir } from "@/lib/semanas/tudo-certo-dados";
 import { fraseDaPessoa } from "@/lib/semanas/tudo-certo-repo";
 import type { TripAlert } from "@/lib/trips/rules";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { utcToLocal } from "@/lib/trips/time";
 import { upcomingFlights } from "@/lib/trips/summary";
 import { alertasDoInicio, avisos, mudancasDoInicio } from "./_inicio/avisos";
 import { CapaDoDia } from "./_inicio/capa-do-dia";
@@ -265,6 +267,7 @@ async function fraseOuNada(
   p: Omit<DoInicio, "resto" | "leuMudancas"> & {
     semanas: Semana[];
     volta: VoltaAtrasada | null;
+    conselhoDe: Conselheiro;
     alerts: TripAlert[];
     timeZone: string;
   },
@@ -319,7 +322,7 @@ async function blocos(
       homeCity,
       timeZone,
       now,
-      quantas: SEMANAS_A_FRENTE,
+      quantas: SEMANAS_DO_INICIO,
     }),
     comprasOuNada({
       userId,
@@ -333,13 +336,40 @@ async function blocos(
     }),
   ]);
   const alerts = alertasDoInicio({ bookings, flights, credits, monitores, homeCity, now });
+  const conselhoDe = conselheiro({
+    rotina: rotinaDe(monitores, homeCity),
+    monitores,
+    holidays,
+    hoje: utcToLocal(now, timeZone).slice(0, 10),
+  });
   const frase =
     rotina && leuMudancas
-      ? await fraseOuNada({ userId, ...rotina, alerts, mudancas, bookings, flights, now, timeZone })
+      ? await fraseOuNada({
+          userId,
+          ...rotina,
+          conselhoDe,
+          alerts,
+          mudancas,
+          bookings,
+          flights,
+          now,
+          timeZone,
+        })
       : null;
   // O problema contado na frase sai da lista; a segunda resposta dele vai junto.
   const daFrase = todos.find((l) => l.key === frase?.jaDisse.problema);
-  const linhas = frase ? semRepetir(todos, alerts, flights, frase.jaDisse) : todos;
+  const daViagem = new Set(semOsDaRotina(alerts, flights, rotina?.adiante ?? []).map((a) => a.key));
+  const jaEmViagens = new Set(alerts.map((a) => a.key).filter((k) => !daViagem.has(k)));
+  const naFrase = new Set(frase?.acoes.map((a) => ("href" in a ? a.href : null)));
+  const onibus = linhasDoOnibus(rotina?.semanas ?? [], conselhoDe)
+    .filter((l) => !naFrase.has(l.href))
+    .map((l) => ({ ...l, key: `onibus:${l.href}`, tipo: "prazo" as const, acao: "Ver" }));
+  const linhas = [
+    ...onibus,
+    ...(frase ? semRepetir(todos, alerts, flights, frase.jaDisse) : todos).filter(
+      (l) => !jaEmViagens.has(l.key),
+    ),
+  ];
   const depois = upcomingFlights(flights, new Map(bookings.map((b) => [b.id, b])), now)
     .filter((f) => f.id !== noAlto)
     .slice(0, 4);

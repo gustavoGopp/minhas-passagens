@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { addDays } from "@/lib/holidays/dates";
 import type { FlightRow } from "@/lib/trips/draft";
+import type { Conselho } from "./conselho";
 import type { Perna, Semana } from "./semanas";
 import { fraseDoInicio, type EntradaDaFrase } from "./tudo-certo";
 
@@ -239,6 +241,63 @@ it("problema que já passou, ou depois das 4 semanas, não tira o tudo certo", (
   expect(p("2027-01-07")).toBe("certo");
   expect(p("2027-03-04")).toBe("certo");
   expect(p("2027-01-30")).toBe("confira");
+});
+
+describe("a janela de 12 semanas (exemplo 11, aprovado em 27/12/2026)", () => {
+  /** Doze semanas compradas, de 10/01 a 03/04; `muda` troca a volta de uma. */
+  const doze = (muda: Record<number, Perna> = {}) =>
+    Array.from({ length: 12 }, (_, i) => {
+      const dia = (n: number) => addDays("2027-01-10", 7 * i + n);
+      const volta = muda[i] ?? comprada(`v${i}`, `${dia(4)}T19:00`);
+      return semana(dia(0), dia(6), comprada(`i${i}`, `${dia(1)}T07:00`), volta);
+    });
+
+  it("a falta depois das 4 semanas entra na frase", () => {
+    expect(frase({ semanas: doze({ 6: falta(["2027-02-25", "2027-02-26"]) }) })).toMatchObject({
+      titulo: "Tudo certo até 24/02.",
+      linhas: ["13 voos comprados. Depois, falta a volta de 25 ou 26/02."],
+    });
+  });
+
+  it("problema longe não vira a frase, mas o tudo certo para antes dele", () => {
+    const problemas = [{ dia: "2027-03-04", motivo: "Compra repetida.", href: "/a", chave: "k" }];
+    expect(frase({ semanas: doze(), problemas })).toMatchObject({
+      tipo: "certo",
+      titulo: "Tudo certo até 03/03.",
+      linhas: ["15 voos comprados. Depois, confira o voo de 04/03."],
+      jaDisse: { problema: null },
+    });
+    // A falta vem antes do problema: a frase fala dela.
+    const semanas = doze({ 6: falta(["2027-02-25", "2027-02-26"]) });
+    expect(frase({ semanas, problemas }).titulo).toBe("Tudo certo até 24/02.");
+  });
+});
+
+describe("o conselho do trecho que falta (27/12/2026)", () => {
+  const onibus: Conselho = {
+    tipo: "onibus",
+    garantir: false,
+    titulo: "Vá de ônibus",
+    detalhe: "Faltam 6 dias e o preço não chegou ao teto.",
+  };
+  const compre: Conselho = { tipo: "comprar", titulo: "Compre", detalhe: null };
+  const volta = falta(["2027-01-14", "2027-01-15"], 31000);
+  if (volta.tipo === "falta" && volta.preco) volta.preco.comprar = "/app/comprar?x";
+  const com = (c: Conselho | null, perna = volta) =>
+    frase({ semanas: [s10(IDA_11, perna), S17], conselhoDe: () => c });
+
+  it("vem com a frase; o botão de comprar só quando o conselho é comprar", () => {
+    expect(com(onibus)).toMatchObject({
+      conselho: onibus,
+      acoes: [{ tipo: "ver-trecho", href: "/app/trecho/volta-2027-01-14" }, { tipo: "nao-viajo" }],
+    });
+    expect(com(compre).acoes[0].tipo).toBe("comprar");
+    expect(com(null).acoes[0].tipo).toBe("comprar");
+  });
+
+  it("vale também sem preço", () => {
+    expect(com(onibus, falta(["2027-01-14"])).conselho).toEqual(onibus);
+  });
 });
 
 describe("quando o app não tem certeza", () => {

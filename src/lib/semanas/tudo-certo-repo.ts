@@ -111,6 +111,7 @@ export async function fraseDaPessoa(
     userId: string;
     semanas: Semana[];
     volta: VoltaAtrasada | null;
+    conselhoDe?: EntradaDaFrase["conselhoDe"];
     /** De `alertasDaPessoa`. */
     alerts: TripAlert[];
     mudancas: MudancaDeVoo[];
@@ -129,6 +130,7 @@ export async function fraseDaPessoa(
   return fraseDoInicio({
     semanas: p.semanas,
     volta: p.volta,
+    conselhoDe: p.conselhoDe,
     problemas: problemasDasViagens(p),
     achados,
     gmail,

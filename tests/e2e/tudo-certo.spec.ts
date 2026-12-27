@@ -119,6 +119,8 @@ test("A frase do Início: tudo certo, falta, dúvida e Gmail desconectado", asyn
       "href",
       /^\/app\/trecho\/volta-/,
     );
+    // Perto do voo e sem preço, o conselho é o ônibus (27/12/2026).
+    await expect(frase).toContainText(/Vá de ônibus.*não vi preço nos seus horários\./);
     // "Precisa de você" não repete a mesma falta.
     await expect(page.getByText(/^Falta a volta para/)).toHaveCount(0);
     await expect(page.getByText(/^Falta trecho/)).toHaveCount(0);

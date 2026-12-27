@@ -169,8 +169,10 @@ export function pendencias(input: {
     }
     const linha = linhaDoAviso(a, voo, input);
     if (!linha) continue;
-    if (a.type === "missing_return" && variasVoltas && f)
-      linha.texto += `, da ida de ${diaCurto(diaLocal(f))}`;
+    if (a.type === "missing_return" && f)
+      linha.texto += variasVoltas
+        ? `, da ida de ${diaCurto(diaLocal(f))}`
+        : `, depois de ${ddmm(diaLocal(f))}`;
     out.push(linha);
   }
   for (const m of input.alvos)
@@ -216,6 +218,14 @@ export function pendencias(input: {
   return out.sort((x, y) => ORDEM[x.tipo] - ORDEM[y.tipo]);
 }
 
+/** ", entre 05/02 e 14/02": os dias em que o trecho que falta cabe. */
+function entreOsDias(a: TripAlert, voo: Map<string, Voo>): string {
+  const [antes, depois] = a.flightIds.map((id) => voo.get(id));
+  if (!antes || !depois) return "";
+  const [de, ate] = [antes, depois].map((f) => ddmm(diaLocal(f)));
+  return de === ate ? `, em ${de}` : `, entre ${de} e ${ate}`;
+}
+
 function hrefDoTrecho(a: TripAlert, voo: Map<string, Voo>) {
   const [chega, sai] = a.flightIds.map((id) => voo.get(id));
   return chega && sai ? novaComRota(chega.destination, sai.origin) : "/app/nova";
@@ -259,7 +269,7 @@ function linhaDoAviso(
       return {
         key: a.key,
         tipo: "problema",
-        texto: `Falta trecho ${a.title.replace(/^.*: /, "")}`,
+        texto: `Falta trecho ${a.title.replace(/^.*: /, "")}${entreOsDias(a, voo)}`,
         acao: "Adicionar trecho",
         href: hrefDoTrecho(a, voo),
         outroMeio: { qual: "trecho", flightId: a.flightIds[1], rotulo: "Cheguei por outro meio" },

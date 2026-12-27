@@ -56,6 +56,8 @@ export interface Opiniao {
   /** Quantos preços e datas sustentam a opinião. */
   precos: number;
   datas: number;
+  /** Cabe no teto, mas já houve melhor e há tempo: o conselho é esperar. */
+  daParaEsperar?: true;
 }
 
 const faixa = (data: string, dia: string) =>
@@ -145,7 +147,14 @@ export function opinar(input: {
     const doMeio = `Caro: ${reaisCurtos(cents - h.meioCents)} acima do preço do meio.`;
     return esperar ? `${doMeio} Dá para esperar.` : doMeio;
   };
-  return { nivel, frase: frase(), precos: h.precos, datas: h.datas };
+  const noTeto = cents <= tetoCents && nivel !== "barato" && esperar;
+  return {
+    nivel,
+    frase: frase(),
+    precos: h.precos,
+    datas: h.datas,
+    ...(noTeto && { daParaEsperar: true as const }),
+  };
 }
 
 export type TipoDePergunta = "baixar" | "subir";

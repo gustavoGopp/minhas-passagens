@@ -4,6 +4,7 @@ import { Icone, ICONE } from "@/components/icones";
 import { lista, SectionTitle } from "@/components/ui";
 import { diaEHora } from "@/lib/prices/detalhe";
 import { reaisCurtos } from "@/lib/prices/lista";
+import type { Conselheiro } from "@/lib/semanas/conselho";
 import { companhiaDo } from "@/lib/semanas/compras";
 import { datasOu, quandoFoiVisto } from "@/lib/semanas/textos";
 import { enderecoDoTrecho, tetoEmPalavras, type Teto } from "@/lib/semanas/trecho";
@@ -15,6 +16,8 @@ import { Desfazer, NaoViajo } from "../../semanas/nao-viajo";
 interface Tela {
   /** O teto de cada busca de preço, para dizer "Dentro do teto". */
   tetos: Map<string, Teto>;
+  /** Comprar, esperar ou ir de ônibus, em cada trecho que falta. */
+  conselhoDe: Conselheiro;
   now: string;
   timeZone: string;
   /** As escolhas de "Não viajo" já à vista (vindo do aviso). */
@@ -169,12 +172,15 @@ function Preco({
   qual,
   perna,
   tetos,
+  conselhoDe,
   now,
   timeZone,
 }: Tela & { qual: "ida" | "volta"; perna: Extract<Lado["perna"], { tipo: "falta" }> }) {
   const { preco, datas, trecho } = perna;
   const teto = preco && tetos.get(preco.monitorId);
   const tom = teto && tetoEmPalavras(preco.cents, teto);
+  const conselho = conselhoDe(qual, perna);
+  const nota = [tom?.texto, conselho?.titulo].filter(Boolean).join(". ");
   return (
     <Link
       href={enderecoDoTrecho(qual, trecho.dia)}
@@ -193,11 +199,11 @@ function Preco({
                 .join(", ")
             : `${datasOu(datas)}, sem preço ainda`}
         </span>{" "}
-        {tom ? (
+        {nota ? (
           <span
-            className={`text-sm font-semibold ${tom.dentro ? "text-sucesso" : "text-texto-medio"}`}
+            className={`text-sm font-semibold ${conselho?.tipo === "comprar" ? "text-sucesso" : "text-texto-medio"}`}
           >
-            {tom.texto}
+            {nota}
           </span>
         ) : null}
       </span>{" "}
