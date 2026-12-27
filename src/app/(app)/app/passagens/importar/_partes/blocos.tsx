@@ -41,8 +41,8 @@ export function SemGmail({ expirado }: { expirado: boolean }) {
       <p className="text-texto-medio">
         A conexão é só de leitura e você pode desconectar quando quiser.
       </p>
-      <LinkButton href="/app/integracoes">
-        {expirado ? "Reconectar em Integrações" : "Ir para Integrações"}
+      <LinkButton href="/app/ajustes?ver=gmail">
+        {expirado ? "Reconectar em Ajustes" : "Ir para Ajustes"}
       </LinkButton>
     </Bloco>
   );
@@ -53,8 +53,8 @@ export function FaltaAnthropic() {
     <div className="flex flex-col items-start">
       <Estado tom="confira">Falta a chave da Anthropic para ler as passagens com IA</Estado>
       <p className="text-apagado pl-7 text-sm">A busca e a separação funcionam sem ela.</p>
-      <Link href="/app/integracoes" className={`${acaoDeLinha} pl-7`}>
-        Cadastrar em Integrações <span aria-hidden>›</span>
+      <Link href="/app/ajustes?ver=chaves" className={`${acaoDeLinha} pl-7`}>
+        Cadastrar em Ajustes <span aria-hidden>›</span>
       </Link>
     </div>
   );
@@ -117,7 +117,7 @@ export function Confirmar({
       <form action={confirmScanAction} className="flex w-full flex-col items-start gap-3">
         <Marcar name="auto_sync" defaultChecked>
           Depois, ler sozinho os e-mails novos de viagem, a cada 30 min (centavos por mês na sua
-          chave). Dá para desligar em Integrações.
+          chave). Dá para desligar em Ajustes.
         </Marcar>
         <button type="submit" className={button.primary} disabled={!temChave}>
           Confirmar e ler com IA

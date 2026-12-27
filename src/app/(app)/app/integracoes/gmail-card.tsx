@@ -117,7 +117,7 @@ export async function GmailCard({ searchParams }: { searchParams: Promise<{ gmai
             {account ? "Reconectar o Gmail" : "Conectar o Gmail"}
           </a>
         ) : (
-          <Link href="/app/passagens/importar" className={button.secondary}>
+          <Link href="/app/nova?jeito=gmail" className={button.secondary}>
             Procurar passagens no Gmail
           </Link>
         )}

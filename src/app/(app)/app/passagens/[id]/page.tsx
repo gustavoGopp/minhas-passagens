@@ -38,6 +38,8 @@ import { numeroDoVoo } from "@/lib/trips/visual";
 import { utcToLocal } from "@/lib/trips/time";
 import { CreditForm } from "../../creditos/credit-form";
 import { CreditList } from "../../creditos/credit-list";
+import { Ajuda } from "./ajuda/tela";
+import { Editar } from "./editar";
 import { NaoVouUsar } from "./nao-vou-usar";
 import { PagoComCredito } from "./pago-com-credito";
 import { PrazoParaDesistir } from "./prazo-para-desistir";
@@ -47,24 +49,35 @@ export const metadata = { title: "Passagem" };
 
 type Params = Promise<{ id: string }>;
 
-/** A passagem para olhar. O formulário fica em "Editar". */
-export default function PassagemPage({
-  params,
-  searchParams,
-}: {
-  params: Params;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+type Busca = Record<string, string | string[] | undefined>;
+
+/**
+ * A viagem: a passagem para olhar. No mesmo endereço, `?editar=1` abre o formulário e
+ * `?ajuda=1` diz o que pedir quando a companhia muda ou cancela o voo.
+ */
+export default function PassagemPage(props: { params: Params; searchParams: Promise<Busca> }) {
   return (
     <main className="flex flex-col gap-6">
-      <Voltar solto href="/app/passagens">
-        Passagens
-      </Voltar>
-      <AvisoDoEndereco busca={searchParams} tipo="passagem" parametro="salvo" />
       <Suspense fallback={<Esperando />}>
-        <Passagem params={params} />
+        <Viagem {...props} />
       </Suspense>
     </main>
+  );
+}
+
+async function Viagem(props: { params: Params; searchParams: Promise<Busca> }) {
+  const [{ id }, busca] = await Promise.all([props.params, props.searchParams]);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (busca.editar) return <Editar id={id} />;
+  if (busca.ajuda) return <Ajuda id={id} busca={busca} />;
+  return (
+    <>
+      <Voltar solto href="/app/viagens">
+        Viagens
+      </Voltar>
+      <AvisoDoEndereco busca={props.searchParams} tipo="passagem" parametro="salvo" />
+      <Passagem id={id} />
+    </>
   );
 }
 
@@ -124,10 +137,8 @@ function dePara(nome: string, total: number): string {
   return `do ${nome.toLowerCase()}`;
 }
 
-async function Passagem({ params }: { params: Params }) {
+async function Passagem({ id }: { id: string }) {
   const user = await getCurrentUser();
-  const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [trip, todos, usosTodos] = await Promise.all([
     getTrip(user.id, id),
     listCredits(user.id),
@@ -148,7 +159,7 @@ async function Passagem({ params }: { params: Params }) {
     <>
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-placa text-3xl font-bold">Passagem</h1>
-        <LinkButton href={`/app/passagens/${b.id}/editar`} variant="secondary">
+        <LinkButton href={`/app/passagens/${b.id}?editar=1`} variant="secondary">
           Editar
         </LinkButton>
       </div>

@@ -20,10 +20,10 @@ export function gmailExpiredEvent(a: { connected_at: string }, nowIso: string): 
   return {
     key: `gmail-expired:${a.connected_at}`,
     title: "Reconecte o Gmail",
-    body: `O Google encerrou o acesso do Minhas Passagens ao seu Gmail (${days} dia(s) depois de conectar). Conecte de novo em Integrações para continuar encontrando suas passagens.`,
-    path: "/app/integracoes",
+    body: `O Google encerrou o acesso do Minhas Passagens ao seu Gmail (${days} dia(s) depois de conectar). Conecte de novo em Ajustes para continuar encontrando suas passagens.`,
+    path: "/app/ajustes?ver=gmail",
     urgent: false,
-    botoes: [{ rotulo: "Reconectar", href: "/app/integracoes" }],
+    botoes: [{ rotulo: "Reconectar", href: "/app/ajustes?ver=gmail" }],
   };
 }
 

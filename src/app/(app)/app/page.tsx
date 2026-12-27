@@ -1,17 +1,18 @@
 import { Suspense } from "react";
 import { CartaoDeEmbarque } from "@/components/cartao-de-embarque";
 import { OfflineSync } from "@/components/offline-sync";
-import { Abridor, LinkButton, Esperando } from "@/components/ui";
+import { Icone, ICONE } from "@/components/icones";
+import { Abridor, Esperando } from "@/components/ui";
+import Link from "next/link";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
-import { getMailAccount } from "@/lib/mail/accounts";
 import { cartoesDe } from "@/lib/cartao-de-embarque";
 import { capaEm, proximaVirada } from "@/lib/dia-do-voo/capa";
 import { voosDoDia } from "@/lib/dia-do-voo/voos";
 import { registrarFalha } from "@/lib/falhas";
 import type { MudancaDeVoo } from "@/lib/mail/mudancas";
 import { offlineSnapshot } from "@/lib/offline";
-import { onboardingSteps } from "@/lib/onboarding";
+import { passosDaPessoa } from "@/lib/onboarding-repo";
 import { listMonitors } from "@/lib/prices/repo";
 import { getProfile } from "@/lib/profiles/repo";
 import { nomeDoFeriado } from "@/lib/holidays";
@@ -20,11 +21,10 @@ import type { HolidayEvent } from "@/lib/holidays/types";
 import { holidaysNearFlight } from "@/lib/notify/holiday-events";
 import { listCredits } from "@/lib/trips/credits-repo";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
-import { noInicio } from "@/lib/trips/pendencias";
 import { listTrips } from "@/lib/trips/repo";
 import { diaDaLinhaNoInicio, linhaDoInicio } from "@/lib/semanas/compras";
 import { comprasDaPessoa, semanasEVolta } from "@/lib/semanas/repo";
-import { SEMANAS_A_FRENTE, type Semana } from "@/lib/semanas/semanas";
+import { rotinaDe, SEMANAS_A_FRENTE, type Semana } from "@/lib/semanas/semanas";
 import type { VoltaAtrasada } from "@/lib/semanas/volta-atrasada";
 import { semRepetir } from "@/lib/semanas/tudo-certo-dados";
 import { fraseDaPessoa } from "@/lib/semanas/tudo-certo-repo";
@@ -34,12 +34,11 @@ import { upcomingFlights } from "@/lib/trips/summary";
 import { alertasDoInicio, avisos, mudancasDoInicio } from "./_inicio/avisos";
 import { CapaDoDia } from "./_inicio/capa-do-dia";
 import { Conversa } from "./_inicio/conversa";
-import { ContaNova, LinhaConfiguracao } from "./_inicio/configuracao";
+import { ContaNova } from "./_inicio/configuracao";
 import { Depois } from "./_inicio/depois";
 import { PrecisaDeVoce } from "./_inicio/precisa-de-voce";
 import { LinhaDasCompras } from "./_inicio/linha-das-compras";
 import { ProximaViagem } from "./_inicio/proxima-viagem";
-import { ProximasSemanas } from "./_inicio/proximas-semanas";
 import { TudoCerto } from "./_inicio/tudo-certo";
 import { Virada } from "./_inicio/virada";
 
@@ -50,10 +49,9 @@ export const maxDuration = 60;
 /**
  * Início (docs/DESIGN.md): o próximo voo com o céu da saída, a frase que diz se está tudo
  * certo (para quem tem rotina), o campo para falar com o app (com a chave da Anthropic
- * cadastrada), até 3 avisos de "Precisa de você" que a frase não disse (o resto em
- * /app/avisos) e, recolhidas, as próximas semanas (sem monitor semanal, as próximas viagens). Todas as viagens ficam em Passagens; feriadões, no Calendário;
- * números do mês, em Gastos. No dia do voo, a tela é só o voo (`CapaDoDia`), e isto tudo
- * fica recolhido embaixo dele.
+ * cadastrada) e, só quando existe, o que "Precisa de você" e a frase não disse. As semanas
+ * ficam em Viagens; os números, em Dinheiro. No dia do voo, a tela é só o voo (`CapaDoDia`),
+ * e isto tudo fica recolhido embaixo dele.
  */
 export default function AppHome() {
   return (
@@ -76,40 +74,28 @@ function Topo() {
   return (
     <div className="flex items-center justify-between gap-3">
       <h1 className="font-placa text-3xl font-bold">Início</h1>
-      <NovaPassagem />
+      {/* No computador, Ajustes fica no menu lateral. */}
+      <Link
+        href="/app/ajustes"
+        aria-label="Ajustes"
+        className="bg-ceu-fundo hover:ring-ceu flex h-11 w-11 items-center justify-center rounded-full hover:ring-2 lg:hidden"
+      >
+        <Icone d={ICONE.ajustes} className="text-ceu" />
+      </Link>
     </div>
-  );
-}
-
-/** No computador, "Nova passagem" fica no menu lateral; "Importar do Gmail" mora em Nova. */
-function NovaPassagem() {
-  return (
-    <LinkButton href="/app/passagens/nova" variant="secondary" className="self-start lg:hidden">
-      + Nova
-    </LinkButton>
   );
 }
 
 /** O que o Início mostra além das passagens. */
 async function carregarResto(userId: string) {
-  const [credits, feriados, monitores, conta, integracoes] = await Promise.all([
+  const [credits, feriados, monitores, integracoes] = await Promise.all([
     listCredits(userId),
     loadHolidayContext(userId),
     listMonitors(userId),
-    getMailAccount(userId).catch(() => null),
     listIntegrationsPublic(userId),
   ]);
-  const tem = (p: string) => integracoes.some((i) => i.provider === p);
-  const profile = feriados.profile;
-  const passos = onboardingSteps({
-    gmailActive: conta?.status === "active",
-    hasAnthropic: tem("anthropic"),
-    emailAlerts:
-      Boolean((profile as { notify_email?: boolean } | null)?.notify_email) && tem("resend"),
-    homeCity: Boolean(profile?.home_city),
-    monitors: monitores.length,
-  });
-  return { credits, feriados, monitores, passos, falaComOApp: tem("anthropic") };
+  const falaComOApp = integracoes.some((i) => i.provider === "anthropic");
+  return { credits, feriados, monitores, falaComOApp };
 }
 
 interface DoInicio {
@@ -198,8 +184,8 @@ async function Embaixo({ doDia, ...props }: DoInicio & { doDia: FlightRow | null
   );
   if (!partes)
     return <p className="text-apagado">Não consegui carregar o resto do Início agora.</p>;
-  const [{ passos, falaComOApp }, conteudo] = partes;
-  if (!props.flights.length) return <ContaNova passos={passos} />;
+  const [{ falaComOApp }, conteudo] = partes;
+  if (!props.flights.length) return <ContaNova passos={await passosDaPessoa(props.userId)} />;
   return (
     <>
       {doDia ? null : conteudo?.frase}
@@ -258,7 +244,6 @@ async function conteudoDoInicio(props: DoInicio, doDia: FlightRow | null) {
       frase,
       resto: (
         <>
-          <NovaPassagem />
           {feriado ? <p className="text-apagado">{feriado}</p> : null}
           {resto}
         </>
@@ -302,13 +287,13 @@ async function comprasOuNada(p: Parameters<typeof comprasDaPessoa>[1]): Promise<
   }
 }
 
-/** A frase, "Precisa de você", as próximas semanas (ou viagens) e a configuração. */
+/** A frase e "Precisa de você"; sem rotina, também as próximas viagens. */
 async function blocos(
   { userId, bookings, flights, mudancas, leuMudancas, resto, now }: DoInicio,
   /** O voo que a tela já mostra no alto. */
   noAlto: string | null,
 ) {
-  const { credits, feriados, monitores, passos } = await resto;
+  const { credits, feriados, monitores } = await resto;
   const { profile, holidays } = feriados;
   const homeCity = profile?.home_city ?? null;
   const timeZone = profile?.timezone || DEFAULT_TZ;
@@ -347,45 +332,32 @@ async function blocos(
       now,
     }),
   ]);
-  const semanas = rotina?.semanas ?? null;
   const alerts = alertasDoInicio({ bookings, flights, credits, monitores, homeCity, now });
   const frase =
-    rotina &&
-    leuMudancas &&
-    (await fraseOuNada({ userId, ...rotina, alerts, mudancas, bookings, flights, now, timeZone }));
-  const { linhas, verTodos } = noInicio(
-    frase ? semRepetir(todos, alerts, flights, frase.jaDisse) : todos,
-  );
+    rotina && leuMudancas
+      ? await fraseOuNada({ userId, ...rotina, alerts, mudancas, bookings, flights, now, timeZone })
+      : null;
+  // O problema contado na frase sai da lista; a segunda resposta dele vai junto.
+  const daFrase = todos.find((l) => l.key === frase?.jaDisse.problema);
+  const linhas = frase ? semRepetir(todos, alerts, flights, frase.jaDisse) : todos;
   const depois = upcomingFlights(flights, new Map(bookings.map((b) => [b.id, b])), now)
     .filter((f) => f.id !== noAlto)
     .slice(0, 4);
-  const precisa = <PrecisaDeVoce linhas={linhas} verTodos={verTodos} />;
+  // O teto é o mesmo em toda a rotina; antes de escrevê-la, o da ida ou da volta que falta.
+  const daRotina = rotinaDe(monitores, homeCity)?.[frase?.falta?.qual ?? "ida"];
+  const teto = monitores.find((m) => m.id === daRotina?.monitores[0].id);
   return {
     frase:
       frase || compras ? (
         <>
-          {frase ? <TudoCerto frase={frase} /> : null}
+          {frase ? <TudoCerto frase={frase} teto={teto} outroMeio={daFrase?.outroMeio} /> : null}
           {compras ? <LinhaDasCompras texto={compras} /> : null}
         </>
       ) : null,
     resto: (
       <>
-        {semanas && frase ? (
-          <>
-            {linhas.length ? precisa : null}
-            <ProximasSemanas semanas={semanas} now={now} timeZone={timeZone} recolhida />
-          </>
-        ) : (
-          <div className="flex flex-col gap-8 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
-            {precisa}
-            {semanas ? (
-              <ProximasSemanas semanas={semanas} now={now} timeZone={timeZone} recolhida={false} />
-            ) : (
-              <Depois viagens={depois} nota={(f) => feriadoPerto(holidays, f)} />
-            )}
-          </div>
-        )}
-        <LinhaConfiguracao passos={passos} />
+        <PrecisaDeVoce linhas={linhas} />
+        {rotina ? null : <Depois viagens={depois} nota={(f) => feriadoPerto(holidays, f)} />}
       </>
     ),
   };

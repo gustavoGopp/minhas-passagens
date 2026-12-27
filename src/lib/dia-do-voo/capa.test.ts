@@ -186,7 +186,7 @@ describe("tela do dia do voo (tabela aprovada em 24/12)", () => {
     // "Compra protegida", linha 12 (24/12/2026): cancelado, o aviso leva às saídas.
     const voo = (key: string) => tela("2027-01-11T05:00", [f], { mudancas: [aviso(key)] })?.voo;
     expect(voo(`voo-cancelado:${f.id}`)?.ajuda).toBe(
-      `/app/passagens/${f.booking_id}/ajuda?voo=${f.id}&caso=cancelado`,
+      `/app/passagens/${f.booking_id}?ajuda=1&voo=${f.id}&caso=cancelado`,
     );
     expect(voo(`voo-mudou:${f.id}:2027-01-11T09:00`)?.ajuda).toBeUndefined();
     expect(com(`cancelamento-a-conferir:${f.booking_id}:e1`)).toBe(

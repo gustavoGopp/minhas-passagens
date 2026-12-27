@@ -5,7 +5,7 @@ import { bloco } from "@/components/ui";
 export function LinhaDasCompras({ texto }: { texto: string }) {
   return (
     <Link
-      href="/app/compras"
+      href="/app/viagens"
       className={`${bloco} hover:ring-ceu flex min-h-12 items-center justify-between gap-3 hover:ring-2`}
     >
       <span className="text-texto-forte">{texto}</span>{" "}

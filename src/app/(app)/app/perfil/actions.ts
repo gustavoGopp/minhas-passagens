@@ -1,7 +1,7 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { profileUpdateSchema, updateProfile } from "@/lib/profiles/repo";
+import { atualizarTelas } from "@/lib/telas/atualizar";
 
 export interface ProfileFormState {
   ok?: boolean;
@@ -42,7 +42,6 @@ export async function saveProfileAction(
     return { error: ERRO_DO_CAMPO[campo] ?? "Confira os campos e tente de novo." };
   }
   await updateProfile(user.id, parsed.data);
-  revalidatePath("/app/perfil");
-  revalidatePath("/app/calendario");
+  atualizarTelas();
   return { ok: true };
 }

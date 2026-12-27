@@ -8,15 +8,15 @@ describe("Comece por aqui", () => {
       hasAnthropic: false,
       emailAlerts: false,
       homeCity: false,
-      monitors: 0,
+      rotina: false,
     });
     expect(s.every((x) => !x.done)).toBe(true);
     expect(s.map((x) => x.href)).toEqual([
-      "/app/integracoes",
-      "/app/integracoes",
-      "/app/integracoes",
-      "/app/perfil",
-      "/app/monitor",
+      "/app/ajustes?ver=gmail",
+      "/app/ajustes?ver=chaves",
+      "/app/ajustes?ver=chaves",
+      "/app/ajustes?ver=voce",
+      "/app/ajustes/rotina",
     ]);
   });
   it("tudo configurado: todos feitos", () => {
@@ -25,7 +25,7 @@ describe("Comece por aqui", () => {
       hasAnthropic: true,
       emailAlerts: true,
       homeCity: true,
-      monitors: 2,
+      rotina: true,
     });
     expect(s.every((x) => x.done)).toBe(true);
   });

@@ -63,9 +63,9 @@ export function rascunhoInicial(initial?: MonitorInput): Rascunho {
   const rule = initial?.rule;
   return {
     name: initial?.name ?? "",
-    kind: initial?.kind ?? "weekly",
-    origin: initial?.origin ?? "SDU",
-    destination: initial?.destination ?? "CGH",
+    kind: initial?.kind ?? "dates",
+    origin: initial?.origin ?? "",
+    destination: initial?.destination ?? "",
     slots: rule?.kind === "weekly" ? rule.slots : [...PONTE_AEREA.rioSp.rule.slots],
     ranges: rule?.kind === "dates" ? rule.ranges : [dataVazia()],
     ...janelasDe(rule),
@@ -91,6 +91,9 @@ export function regraDo(r: Rascunho): MonitorRule {
   return { kind: "holiday", leg: r.leg, window: r.janelas[0], secondWindow: r.janelas[1] };
 }
 
+/** Data escolhida vale por si: o app olha até ela chegar, dentro de um ano. */
+export const semanasDe = (r: Rascunho) => (r.kind === "dates" ? 52 : r.horizon);
+
 /** O monitor como o servidor recebe; o servidor ainda relê os valores digitados. */
 export function monitorDo(r: Rascunho): MonitorInput {
   return {
@@ -99,7 +102,7 @@ export function monitorDo(r: Rascunho): MonitorInput {
     origin: r.origin.toUpperCase(),
     destination: r.destination.toUpperCase(),
     rule: regraDo(r),
-    horizon_weeks: r.horizon,
+    horizon_weeks: semanasDe(r),
     target_cents: centavos(r.target) ?? 0,
     margin_cents: r.marginMode === "brl" ? centavos(r.margin) : null,
     margin_pct: r.marginMode === "pct" && r.margin ? Number(r.margin.replace(",", ".")) : null,
@@ -109,19 +112,5 @@ export function monitorDo(r: Rascunho): MonitorInput {
     frequency: r.frequency,
     provider: r.provider,
     active: r.active,
-  };
-}
-
-/** "Preencher com a ponte aérea": rota, dias e companhias da ponte semanal. */
-export function ponteAerea(dir: "rioSp" | "spRio"): Partial<Rascunho> {
-  const p = PONTE_AEREA[dir];
-  return {
-    kind: "weekly",
-    origin: p.origin,
-    destination: p.destination,
-    slots: [...p.rule.slots],
-    name: dir === "rioSp" ? "Ponte aérea RJ → SP" : "Ponte aérea SP → RJ",
-    allowConn: false,
-    airlines: ["AD", "G3", "LA"],
   };
 }

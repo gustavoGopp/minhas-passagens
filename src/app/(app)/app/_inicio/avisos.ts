@@ -8,11 +8,10 @@ import { alvosPelaFrente, checagensNoAlvo } from "@/lib/prices/no-alvo";
 import { listChecks, precosDasChecagens, type MonitorRow } from "@/lib/prices/repo";
 import { pendencias } from "@/lib/trips/pendencias";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
-import { emUso } from "@/lib/trips/sem-uso";
 import { semValor } from "@/lib/trips/reports";
 import type { CreditRow } from "@/lib/trips/rules";
 import { alertasDaPessoa } from "@/lib/semanas/repetidas";
-import { datasSemViagem } from "@/lib/semanas/sem-aviso";
+import { diasSemCobranca } from "@/lib/semanas/na-busca";
 import type { SemViagem } from "@/lib/semanas/sem-viagem";
 import { lerMarcas } from "@/lib/semanas/sem-viagem-repo";
 import { rotinaDe, type Rotina } from "@/lib/semanas/semanas";
@@ -37,6 +36,10 @@ export async function precosNoAlvo(
     14,
   );
   const situacao = new Map(viagens.bookings.map((b) => [b.id, b.status]));
+  const trechos = viagens.flights.map((f) => ({
+    ...f,
+    status: situacao.get(f.booking_id) ?? "",
+  }));
   return alvosPelaFrente({
     monitores: ativos,
     checagens,
@@ -46,15 +49,16 @@ export async function precosNoAlvo(
         checagensNoAlvo(ativos, checagens).map((c) => precosDasChecagens(userId, [c.id])),
       )
     ).flat(),
-    trechos: viagens.flights.map((f) => ({ ...f, status: situacao.get(f.booking_id) ?? "" })),
+    trechos,
     holidays: viagens.holidays,
     now: viagens.now,
-    semViagem: (rota) =>
-      datasSemViagem({
+    semCobranca: (m) =>
+      diasSemCobranca({
         rotina: viagens.rotina,
-        voos: viagens.flights.filter((f) => situacao.get(f.booking_id) === "active" && emUso(f)),
+        rule: m.rule,
+        rota: m,
+        trechos,
         marcas: viagens.marcas,
-        rota,
       }),
   });
 }
@@ -91,7 +95,7 @@ export function alertasDoInicio(input: {
 
 /**
  * Todos os avisos de "Precisa de você", na ordem da lista. O Início mostra os
- * primeiros (`noInicio`); a tela /app/avisos mostra todos.
+ * primeiros, e os outros atrás de um toque (`noInicio`).
  */
 export async function avisos(input: {
   userId: string;

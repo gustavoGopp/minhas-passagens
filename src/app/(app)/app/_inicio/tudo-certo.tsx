@@ -1,59 +1,72 @@
 import Link from "next/link";
-import { Janela } from "@/components/ceu";
 import { PendingButton } from "@/components/pending-button";
 import { acaoDeLinha, button } from "@/components/ui";
-import { ddmm } from "@/lib/semanas/textos";
-import type { AcaoDaFrase, FraseDoInicio, TrechoDoDesenho } from "@/lib/semanas/tudo-certo";
+import { diaEHora } from "@/lib/prices/detalhe";
+import { reaisCurtos } from "@/lib/prices/lista";
+import { companhiaDo } from "@/lib/semanas/compras";
+import { enderecoDoTrecho, tetoEmPalavras, type Teto } from "@/lib/semanas/trecho";
+import type { AcaoDaFrase, FraseDoInicio } from "@/lib/semanas/tudo-certo";
+import type { LinhaPendencia } from "@/lib/trips/pendencias";
 import { marcarSemViagemAction } from "../semanas/actions";
+import { OutroMeio } from "./precisa-de-voce";
 
 /**
  * A frase do Início: "Tudo certo até 23/01", o que falta ou a dúvida, com a prova embaixo
- * (regras em `src/lib/semanas/tudo-certo.ts`). As janelas são os trechos das próximas
- * semanas: a que falta é o lugar vazio, tracejado; sem certeza, elas perdem a cor.
+ * (regras em `src/lib/semanas/tudo-certo.ts`). O trecho que falta é o lugar vazio, tracejado,
+ * já com o preço de agora.
  */
-export function TudoCerto({ frase }: { frase: FraseDoInicio }) {
-  const semCerteza = frase.tipo === "nao-sei" || frase.tipo === "desconectado";
+export function TudoCerto({
+  frase,
+  teto,
+  outroMeio,
+}: {
+  frase: FraseDoInicio;
+  teto: Teto | undefined;
+  outroMeio?: LinhaPendencia["outroMeio"];
+}) {
+  const { falta } = frase;
   return (
     <section
       aria-labelledby="tudo-certo"
-      className="bg-superficie flex flex-col gap-4 rounded-3xl p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between lg:gap-8"
+      className="bg-superficie flex flex-col gap-3 rounded-3xl p-4 sm:p-5"
     >
-      {frase.trechos.length ? <Trechos trechos={frase.trechos} apagados={semCerteza} /> : null}
-      <div className="flex min-w-0 flex-col gap-2 lg:order-first">
-        <h2
-          id="tudo-certo"
-          className="font-placa text-texto-forte text-4xl leading-none font-bold text-balance"
-        >
-          {frase.titulo}
-        </h2>
-        {frase.linhas.map((l) => (
-          <p key={l} className="text-texto-medio">
-            {l}
-          </p>
-        ))}
-        {frase.acoes.length ? (
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 py-1">
-            {frase.acoes.map((a) => (
-              <Acao key={a.tipo} acao={a} />
-            ))}
-          </div>
-        ) : null}
-        {frase.aviso ? (
-          <p className="text-texto-medio flex flex-wrap items-center gap-x-3">
-            {frase.aviso.texto}
-            <Link href={frase.aviso.href} className={acaoDeLinha}>
-              Conferir<span className="sr-only"> em Importar</span> <span aria-hidden>›</span>
-            </Link>
-          </p>
-        ) : null}
-        {frase.prova ? <p className="text-apagado text-sm">{frase.prova}</p> : null}
-      </div>
+      <h2
+        id="tudo-certo"
+        className="font-placa text-texto-forte text-4xl leading-none font-bold text-balance"
+      >
+        {frase.titulo}
+      </h2>
+      {/* A primeira linha diz o preço em palavras: a caixa já mostra. */}
+      {frase.linhas.slice(falta ? 1 : 0).map((l) => (
+        <p key={l} className="text-texto-medio">
+          {l}
+        </p>
+      ))}
+      {falta ? <PrecoDoTrecho falta={falta} teto={teto} /> : null}
+      {frase.acoes.length ? (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 py-1">
+          {frase.acoes.map((a) => (
+            <Acao key={a.tipo} acao={a} />
+          ))}
+          {outroMeio ? <OutroMeio {...outroMeio} /> : null}
+        </div>
+      ) : null}
+      {frase.aviso ? (
+        <p className="text-texto-medio flex flex-wrap items-center gap-x-3">
+          {frase.aviso.texto}
+          <Link href={frase.aviso.href} className={acaoDeLinha}>
+            Conferir<span className="sr-only"> em Importar</span> <span aria-hidden>›</span>
+          </Link>
+        </p>
+      ) : null}
+      {frase.prova ? <p className="text-apagado text-sm">{frase.prova}</p> : null}
     </section>
   );
 }
 
 const ROTULO = {
-  "ver-voo": "Ver esse voo",
+  comprar: "Comprar",
+  "ver-trecho": "Ver esse trecho",
   conferir: "Conferir",
   reconectar: "Reconectar o Gmail",
   "ja-comprei": "Já comprei",
@@ -66,7 +79,13 @@ function Acao({ acao }: { acao: AcaoDaFrase }) {
     return (
       <Link
         href={acao.href}
-        className={acao.tipo === "ja-comprei" ? acaoDeLinha : button.secondary}
+        className={
+          acao.tipo === "ja-comprei"
+            ? acaoDeLinha
+            : acao.tipo === "comprar"
+              ? button.primary
+              : button.secondary
+        }
       >
         {ROTULO[acao.tipo]}
       </Link>
@@ -90,28 +109,37 @@ function Acao({ acao }: { acao: AcaoDaFrase }) {
   );
 }
 
-/** Só desenho: a frase ao lado já diz quantos são e qual falta. */
-function Trechos({ trechos, apagados }: { trechos: TrechoDoDesenho[]; apagados: boolean }) {
+function PrecoDoTrecho({
+  falta: { qual, dia, preco, visto },
+  teto,
+}: {
+  falta: NonNullable<FraseDoInicio["falta"]>;
+  teto: Teto | undefined;
+}) {
+  const tom = teto && tetoEmPalavras(preco.cents, teto);
   return (
-    <div
-      aria-hidden
-      data-trechos={trechos.map((t) => t.tipo).join(" ")}
-      className="flex flex-wrap gap-x-2 gap-y-3 lg:shrink-0"
+    <Link
+      href={enderecoDoTrecho(qual, dia)}
+      className="border-linha-forte hover:border-ceu flex items-center justify-between gap-3 rounded-xl border-[1.5px] border-dashed p-3"
     >
-      {trechos.map((t, i) => (
-        <span key={`${t.dia}-${i}`} className="flex w-8 flex-col items-center gap-1">
-          {t.tipo === "comprado" ? (
-            <Janela
-              origem={t.origem}
-              hora={t.hora}
-              className={`h-10.5 w-8 ${apagados ? "opacity-60 grayscale" : ""}`}
-            />
-          ) : (
-            <span className="border-linha-forte h-10.5 w-8 rounded-[14px] border-2 border-dashed" />
-          )}
-          <span className="font-placa text-apagado text-xs tabular-nums">{ddmm(t.dia)}</span>
+      <span className="flex min-w-0 flex-col">
+        {tom ? (
+          <span className={`font-semibold ${tom.dentro ? "text-sucesso" : "text-texto-forte"}`}>
+            {tom.texto}
+          </span>
+        ) : null}{" "}
+        <span className="text-apagado text-sm">
+          {[diaEHora(preco.date, preco.time), companhiaDo(preco), visto].filter(Boolean).join(", ")}
         </span>
-      ))}
-    </div>
+      </span>{" "}
+      <span className="flex shrink-0 items-center gap-2">
+        <span className="font-placa text-texto-forte text-3xl font-bold tabular-nums">
+          {reaisCurtos(preco.cents)}
+        </span>
+        <span aria-hidden className="font-placa text-ceu text-xl">
+          ›
+        </span>
+      </span>
+    </Link>
   );
 }

@@ -112,7 +112,7 @@ describe("a companhia muda o voo por e-mail", () => {
         // Linha 15 da tabela "Compra protegida" (24/12/2026).
         direito:
           "Mudou mais de 30 minutos. Se foi a companhia e não servir, você pode pedir outro voo ou todo o dinheiro de volta.",
-        ajuda: "/app/passagens/b1/ajuda?voo=f-volta&caso=mudou&para=2027-01-21T23%3A30%3A00.000Z",
+        ajuda: "/app/passagens/b1?ajuda=1&voo=f-volta&caso=mudou&para=2027-01-21T23%3A30%3A00.000Z",
         titulo: "Seu voo mudou: CGH → SDU",
         texto: "Antes: qui 21/01 às 19:00. Depois: qui 21/01 às 20:30.",
         urgente: false,

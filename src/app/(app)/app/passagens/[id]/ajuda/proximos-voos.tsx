@@ -17,8 +17,8 @@ export function ProximosVoos({ passagem, voo }: { passagem: string; voo: string 
         {linhas ? <Lista linhas={linhas} /> : null}
         {erro ? <p className={bloco}>{erro}</p> : null}
         {semChave ? (
-          <Link href="/app/integracoes" className={acaoDeLinha}>
-            Cadastrar em Integrações <span aria-hidden>›</span>
+          <Link href="/app/ajustes?ver=chaves" className={acaoDeLinha}>
+            Cadastrar em Ajustes <span aria-hidden>›</span>
           </Link>
         ) : null}
       </div>

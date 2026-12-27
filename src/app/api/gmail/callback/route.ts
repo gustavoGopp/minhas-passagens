@@ -16,7 +16,7 @@ const STATE_COOKIE = "mp_gmail_oauth";
 export async function GET(request: NextRequest) {
   const origin = await getRequestOrigin();
   const back = (status: string) => {
-    const res = NextResponse.redirect(`${origin}/app/integracoes?gmail=${status}`);
+    const res = NextResponse.redirect(`${origin}/app/ajustes?ver=gmail&gmail=${status}`);
     res.cookies.set(STATE_COOKIE, "", { path: "/api/gmail", maxAge: 0 });
     return res;
   };

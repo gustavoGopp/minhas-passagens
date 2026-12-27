@@ -10,7 +10,7 @@ export default function NotFound() {
         A passagem ou o monitor pode ter sido apagado, ou o link está incompleto.
       </p>
       <LinkButton href="/app">Ir para o Início</LinkButton>
-      <Link href="/app/passagens" className={acaoDeLinha}>
+      <Link href="/app/viagens" className={acaoDeLinha}>
         Ver todas as passagens <span aria-hidden>›</span>
       </Link>
     </main>

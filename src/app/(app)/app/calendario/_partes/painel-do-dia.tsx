@@ -197,7 +197,7 @@ export function PainelDoDia({
       <ul className="divide-linha border-linha flex flex-col divide-y border-t">
         <li>
           <Link
-            href={`/app/passagens/nova?data=${dia}`}
+            href={`/app/nova?data=${dia}`}
             className="text-texto-forte hover:bg-fundo-sutil -mx-2 flex min-h-12 items-center gap-3 rounded-lg px-2"
           >
             <svg
@@ -218,7 +218,7 @@ export function PainelDoDia({
         {podeMonitorar ? (
           <li>
             <Link
-              href={`/app/monitor/novo?data=${dia}`}
+              href={`/app/nova?jeito=quero&data=${dia}`}
               className="text-texto-forte hover:bg-fundo-sutil -mx-2 flex min-h-12 items-center gap-3 rounded-lg px-2"
             >
               <svg

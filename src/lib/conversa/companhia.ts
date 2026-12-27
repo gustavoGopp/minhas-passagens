@@ -167,7 +167,7 @@ export function companhiaMudou(frase: string, antes: string, e: Entendido, c: Co
     return {
       tipo: "resposta",
       texto: "Não achei viagem marcada para hoje nem para a frente.",
-      link: { href: "/app/passagens", nome: "Passagens" },
+      link: { href: "/app/viagens", nome: "Viagens" },
     };
   if (voo === "duvida")
     return pergunta(
@@ -182,7 +182,7 @@ export function companhiaMudou(frase: string, antes: string, e: Entendido, c: Co
     return {
       tipo: "resposta",
       texto: "Mudança para mais cedo eu confiro pelo e-mail da companhia.",
-      link: { href: "/app/passagens/importar", nome: "Importar do Gmail" },
+      link: { href: "/app/nova?jeito=gmail", nome: "Importar do Gmail" },
     };
   const saida = partidaLocal(voo);
   // A dúvida na frase nova não volta ao tempo dito antes.

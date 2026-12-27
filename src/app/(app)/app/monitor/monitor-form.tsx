@@ -5,15 +5,15 @@ import { bloco, button } from "@/components/ui";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import type { MonitorInput } from "@/lib/prices/schema";
 import type { MonitorKind, PriceProviderId } from "@/lib/prices/types";
-import { Aviso, botaoLeve, input, rotulo } from "./_formulario/campos";
+import { Aviso, input, rotulo } from "./_formulario/campos";
 import { MaisOpcoes } from "./_formulario/mais-opcoes";
 import { Preco } from "./_formulario/preco";
 import { Quando } from "./_formulario/quando";
-import { monitorDo, ponteAerea, rascunhoInicial, type Mudar } from "./_formulario/rascunho";
+import { monitorDo, rascunhoInicial, type Mudar } from "./_formulario/rascunho";
 import { saveMonitorAction, type MonitorFormState } from "./actions";
 
 /**
- * Formulário de monitor (Novo e Editar). `today` (data local da pessoa) e `holidays`
+ * Formulário de monitor (Quero comprar e Editar). `today` (data local da pessoa) e `holidays`
  * vêm do servidor: contam as datas a checar, inclusive as dos feriadões.
  */
 export function MonitorForm({
@@ -45,32 +45,13 @@ export function MonitorForm({
       <input type="hidden" name="margin_text" value={r.margin} />
       <input type="hidden" name="margin_mode" value={r.marginMode} />
 
-      {!id ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-apagado w-full text-sm">Preencher com a ponte aérea:</span>
-          <button
-            type="button"
-            className={botaoLeve}
-            onClick={() => setR((p) => ({ ...p, ...ponteAerea("rioSp") }))}
-          >
-            SDU → CGH
-          </button>
-          <button
-            type="button"
-            className={botaoLeve}
-            onClick={() => setR((p) => ({ ...p, ...ponteAerea("spRio") }))}
-          >
-            CGH → SDU
-          </button>
-        </div>
-      ) : null}
-
       <div className={`${bloco} grid grid-cols-2 gap-3`}>
         <label className={rotulo}>
           Origem
           <input
             className={`${input} uppercase`}
             value={r.origin}
+            placeholder="SDU"
             onChange={(e) => mudar("origin", e.target.value)}
             maxLength={3}
             required
@@ -81,6 +62,7 @@ export function MonitorForm({
           <input
             className={`${input} uppercase`}
             value={r.destination}
+            placeholder="SSA"
             onChange={(e) => mudar("destination", e.target.value)}
             maxLength={3}
             required
@@ -102,8 +84,8 @@ export function MonitorForm({
             value={r.kind}
             onChange={(e) => mudar("kind", e.target.value as MonitorKind)}
           >
-            <option value="weekly">Toda semana</option>
             <option value="dates">Datas fixas ou janela de datas</option>
+            <option value="weekly">Toda semana</option>
             <option value="holiday">Feriado prolongado</option>
           </select>
         </label>
@@ -119,8 +101,8 @@ export function MonitorForm({
 
       {!configuredProviders.includes(r.provider) ? (
         <Aviso>
-          Falta a chave desta fonte de preços. O monitor fica salvo, mas só começa a checar depois
-          que você colar a chave em Mais → Integrações.
+          Falta a chave desta fonte de preços. O pedido fica salvo, mas só começa a checar depois
+          que você colar a chave em Ajustes → Chaves.
         </Aviso>
       ) : null}
 
@@ -130,7 +112,7 @@ export function MonitorForm({
         </p>
       ) : null}
       <button disabled={pending} className={`${button.primary} w-full disabled:opacity-60`}>
-        {pending ? "Salvando…" : id ? "Salvar" : "Criar monitor"}
+        {pending ? "Salvando…" : id ? "Salvar" : "Acompanhar o preço"}
       </button>
     </form>
   );

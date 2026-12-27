@@ -11,9 +11,12 @@ import { formatBRL } from "@/lib/trips/summary";
 export function PriceChart({
   points,
   targetCents,
+  nome = "alvo",
 }: {
   points: { at: string; cents: number; nearHoliday?: boolean }[];
   targetCents: number;
+  /** Como a linha tracejada se chama: "teto", na rotina. */
+  nome?: "alvo" | "teto";
 }) {
   if (points.length < 2) {
     return (
@@ -116,7 +119,7 @@ export function PriceChart({
           strokeWidth={4}
           paintOrder="stroke"
         >
-          alvo {formatBRL(targetCents)}
+          {nome} {formatBRL(targetCents)}
         </text>
         <text x={pad.l} y={H - 6} className="fill-apagado text-[12px] tabular-nums">
           {fmtDay(points[0].at)}

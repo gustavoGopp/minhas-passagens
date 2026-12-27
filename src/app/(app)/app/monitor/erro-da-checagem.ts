@@ -4,12 +4,12 @@
  * que diz o que fazer. Texto que o app não reconhece vira a frase de "não respondeu":
  * nunca aparece o erro cru.
  */
-export const CHAVE_RECUSADA = "A fonte de preços recusou a chave. Cadastre outra em Integrações.";
+export const CHAVE_RECUSADA = "A fonte de preços recusou a chave. Cadastre outra em Ajustes.";
 const NAO_RESPONDEU = "A fonte de preços não respondeu. O app tenta de novo na próxima checagem.";
 const REGRA_ESTRANHA = "O app não entendeu as datas deste monitor. Abra Editar e salve de novo.";
 /** Já em português e com o que fazer (src/lib/prices/repo.ts e verificar-agora.ts). */
 const PRONTAS = new Set([
-  "Configure a chave do provedor em Mais → Integrações.",
+  "Configure a chave do provedor em Ajustes → Chaves.",
   "Monitor não encontrado.",
 ]);
 

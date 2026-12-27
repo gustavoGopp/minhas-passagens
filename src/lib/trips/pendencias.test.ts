@@ -155,7 +155,7 @@ describe("Precisa de você", () => {
         tipo: "problema",
         texto: "Falta trecho CGH → GIG",
         acao: "Adicionar trecho",
-        href: "/app/passagens/nova?de=CGH&para=GIG",
+        href: "/app/nova?de=CGH&para=GIG",
         outroMeio: { qual: "trecho", flightId: "f2", rotulo: "Cheguei por outro meio" },
       },
     ]);
@@ -173,7 +173,7 @@ describe("Precisa de você", () => {
         tipo: "problema",
         texto: "Falta a volta para Rio de Janeiro",
         acao: "Adicionar trecho",
-        href: "/app/passagens/nova?de=SSA&para=SDU",
+        href: "/app/nova?de=SSA&para=SDU",
         outroMeio: { qual: "volta", flightId: "f1", rotulo: "Volto por outro meio" },
       },
     ]);
@@ -187,7 +187,7 @@ describe("Precisa de você", () => {
         tipo: "prazo",
         texto: "Crédito Gol de R$\u00a0300,00 vence 20/12",
         acao: "Ver",
-        href: "/app/creditos",
+        href: "/app/dinheiro?ver=creditos",
       },
     ]);
     const outro = linhas({
@@ -224,8 +224,8 @@ describe("Precisa de você", () => {
       alvos: [{ id: "m1", nome: "Ponte aérea RJ → SP", cents: 23900 }],
     });
     expect(r.map((x) => [x.tipo, x.texto, x.acao, x.href])).toEqual([
-      ["prazo", "Crédito Gol de R$\u00a0300,00 vence 20/12", "Ver", "/app/creditos"],
-      ["boa", "Preço no alvo: Ponte aérea RJ → SP", "R$\u00a0239,00", "/app/monitor/m1"],
+      ["prazo", "Crédito Gol de R$\u00a0300,00 vence 20/12", "Ver", "/app/dinheiro?ver=creditos"],
+      ["boa", "Preço no alvo: Ponte aérea RJ → SP", "R$\u00a0239,00", "/app/trecho/m1"],
     ]);
   });
 
@@ -297,7 +297,7 @@ describe("passagens sem valor", () => {
         tipo: "completar",
         texto: "12 passagens sem valor",
         acao: "Preencher",
-        href: "/app/gastos#sem-valor",
+        href: "/app/dinheiro?ver=gastos#sem-valor",
       },
     ]);
     expect(so(1)[0].texto).toBe("1 passagem sem valor");
@@ -313,7 +313,7 @@ describe("passagens sem valor", () => {
       semValor: 12,
     });
     expect(r.at(-1)?.key).toBe("sem-valor");
-    expect(noInicio(r).linhas.map((l) => l.key)).toEqual(["credit:c1", "credit:c2", "alvo:m1"]);
+    expect(noInicio(r).aVista.map((l) => l.key)).toEqual(["credit:c1", "credit:c2", "alvo:m1"]);
   });
 });
 
@@ -376,7 +376,7 @@ describe("compra no prazo de desistir e voo mudado", () => {
     expect(linha({ direito: "Direito.", ajuda: "/ajuda" })).toMatchObject({
       texto: "Título. Texto. Direito.",
       acao: "Conferir",
-      href: "/app/passagens/importar",
+      href: "/app/nova?jeito=gmail",
       ajuda: "/ajuda",
     });
     expect(linha({ direito: "Direito.", path: "/ajuda" })).toMatchObject({ acao: "Ver ajuda" });
@@ -385,7 +385,7 @@ describe("compra no prazo de desistir e voo mudado", () => {
     expect(linha({ fecho: "Confirme no app." })).toMatchObject({
       texto: "Título. Texto.",
       acao: "Conferir",
-      href: "/app/passagens/importar",
+      href: "/app/nova?jeito=gmail",
     });
   });
   it("esconde o aviso de repetida que a compra já diz", () => {

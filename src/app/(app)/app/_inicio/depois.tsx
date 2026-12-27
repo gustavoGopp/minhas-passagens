@@ -28,7 +28,7 @@ export function Depois({
           Nenhuma outra viagem marcada.
         </p>
       )}
-      <Link href="/app/passagens" className={`${acaoDeLinha} self-start`}>
+      <Link href="/app/viagens" className={`${acaoDeLinha} self-start`}>
         Ver todas as viagens <span aria-hidden>›</span>
       </Link>
     </section>

@@ -1,11 +1,11 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { gerarLink } from "@/lib/calendar/feed";
 import { feedUrl, webcalUrl } from "@/lib/calendar/link";
 import { getRequestOrigin } from "@/lib/request-origin";
 import { exigir } from "@/lib/supabase/exigir";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { atualizarTelas } from "@/lib/telas/atualizar";
 
 export interface EstadoDoLink {
   /** O link em claro: só nesta resposta, logo depois de gerado. */
@@ -18,7 +18,7 @@ export interface EstadoDoLink {
 export async function gerarLinkAction(): Promise<EstadoDoLink> {
   const user = await getCurrentUser();
   const token = await gerarLink(user.id, new Date().toISOString());
-  revalidatePath("/app/calendario/celular");
+  atualizarTelas();
   const link = feedUrl(await getRequestOrigin(), token);
   return { link, webcal: webcalUrl(link) };
 }
@@ -31,5 +31,5 @@ export async function desligarLinkAction() {
     await supabase.from("calendar_feeds").delete().eq("user_id", user.id),
     "Falha ao desligar o calendário no celular",
   );
-  revalidatePath("/app/calendario/celular");
+  atualizarTelas();
 }

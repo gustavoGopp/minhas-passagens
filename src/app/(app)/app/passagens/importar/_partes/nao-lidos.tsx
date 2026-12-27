@@ -26,7 +26,7 @@ export function NaoLidos({ emails, total }: NaoLidosDoGmail) {
         Pode haver uma passagem aqui. Abra no Gmail e, se houver, cadastre no app.
         {total > emails.length ? ` Mostrando os ${emails.length} mais novos.` : null}
       </p>
-      <Link href="/app/passagens/nova" className={acaoDeLinha}>
+      <Link href="/app/nova" className={acaoDeLinha}>
         Cadastrar uma passagem <span aria-hidden>›</span>
       </Link>
       <ul className={lista}>

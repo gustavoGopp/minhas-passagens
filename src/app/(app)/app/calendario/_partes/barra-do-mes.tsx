@@ -49,7 +49,8 @@ export function BarraDoMes({ ano, mes }: { ano: number; mes: number }) {
       </div>
       <details className="group -mt-2">
         <Abridor>Ir para outro mês</Abridor>
-        <form method="get" action="/app/calendario" className="flex flex-wrap items-center gap-2">
+        <form method="get" action="/app/viagens" className="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="ver" value="mes" />
           <label className="sr-only" htmlFor="salto-mes">
             Mês
           </label>

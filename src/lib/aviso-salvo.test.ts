@@ -8,7 +8,7 @@ describe("texto do aviso de salvo, a partir do endereço", () => {
   });
 
   it("preferências de aviso", () => {
-    expect(avisoDeSalvo("preferencias", "1")).toBe("Preferências salvas.");
+    expect(avisoDeSalvo("ajustes", "1")).toBe("Ajustes salvos.");
   });
 
   it("várias passagens de uma vez", () => {
@@ -28,7 +28,7 @@ describe("texto do aviso de salvo, a partir do endereço", () => {
 describe("endereço sem o parâmetro do aviso", () => {
   it("tira só ele e mantém o resto", () => {
     expect(semParametro("/app/passagens/abc?salvo=1", "salvo")).toBe("/app/passagens/abc");
-    expect(semParametro("/app/passagens?q=sdu&salvas=2", "salvas")).toBe("/app/passagens?q=sdu");
+    expect(semParametro("/app/viagens?q=sdu&salvas=2", "salvas")).toBe("/app/viagens?q=sdu");
     expect(semParametro("/app/monitor/x?salvo=1#preco", "salvo")).toBe("/app/monitor/x#preco");
     expect(semParametro("/app", "salvo")).toBe("/app");
   });

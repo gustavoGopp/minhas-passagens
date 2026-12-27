@@ -99,6 +99,6 @@ describe("status da conexão", async () => {
     );
     expect(e.key).toBe("gmail-expired:2026-11-01T10:00:00.000Z");
     expect(e.body).toContain("7 dia(s)");
-    expect(e.path).toBe("/app/integracoes");
+    expect(e.path).toBe("/app/ajustes?ver=gmail");
   });
 });

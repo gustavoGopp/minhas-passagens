@@ -65,7 +65,7 @@ export function telaDaAjuda(f: Pick<FlightRow, "id" | "booking_id">, caso: Caso)
   const p = new URLSearchParams({ voo: f.id, caso: caso.tipo });
   if (caso.tipo === "mudou") p.set("para", caso.para);
   if (caso.tipo === "atrasado") p.set("minutos", String(caso.minutos));
-  return `/app/passagens/${f.booking_id}/ajuda?${p}`;
+  return `/app/passagens/${f.booking_id}?ajuda=1&${p}`;
 }
 
 export type Caso =

@@ -1,11 +1,16 @@
 import type { ReactNode } from "react";
 
-/** Desenhos dos ícones de Mais e dos ajustes (traço de 24 × 24). */
+/** Desenhos dos ícones do menu e de Ajustes (traço de 24 × 24). */
 export const ICONE = {
   passagens:
     "M21 12.5c0-.7-.6-1.2-1.5-1.2h-4.8L10.2 4H8.5l2.3 7.3H6.4L4.8 9.2H3.4l1 3.3-1 3.3h1.4l1.6-2.1h4.4L8.5 21h1.7l4.5-7.3h4.8c.9 0 1.5-.5 1.5-1.2z",
   creditos:
     "M3.5 9V7a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v2a3 3 0 0 0 0 6v2a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1v-2a3 3 0 0 0 0-6zM14.5 6v12",
+  dinheiro: "M4 7.5h16v11H4zM4 7.5l11-3.5v3.5M16 13h.01",
+  ajustes:
+    "M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  onibus: "M6 4h12v13H6zM6 11h12M8.5 17v2.5M15.5 17v2.5M8.5 14h.01M15.5 14h.01",
+  certo: "M5 12.5l4.5 4.5L19 7.5",
   notificacoes: "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5h4",
   perfil: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0",
   integracoes:

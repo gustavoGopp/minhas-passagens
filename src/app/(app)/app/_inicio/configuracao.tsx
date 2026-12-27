@@ -2,7 +2,7 @@ import Link from "next/link";
 import { bloco, lista, LinkButton, SectionTitle, acaoDeLinha } from "@/components/ui";
 import type { OnboardingStep } from "@/lib/onboarding";
 
-/** Uma linha no fim do Início enquanto faltar passo: "Configuração: 2 de 5 passos". */
+/** Uma linha em Ajustes enquanto faltar passo: "Configuração: 2 de 5 passos". */
 export function LinhaConfiguracao({ passos }: { passos: OnboardingStep[] }) {
   const feitos = passos.filter((p) => p.done).length;
   const proximo = passos.find((p) => !p.done);
@@ -48,13 +48,9 @@ export function ContaNova({ passos }: { passos: OnboardingStep[] }) {
           Cole o e-mail de confirmação, mande um print ou preencha à mão. O app avisa do check-in e
           de trecho faltando.
         </p>
-        {/* No computador os dois caminhos já estão no menu lateral: não repete. */}
-        <p className="text-apagado hidden text-sm lg:block">
-          Comece por &ldquo;Nova passagem&rdquo;, no menu ao lado.
-        </p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:hidden">
-          <LinkButton href="/app/passagens/nova">Nova passagem</LinkButton>
-          <Link href="/app/passagens/importar" className={acaoDeLinha}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <LinkButton href="/app/nova">Nova passagem</LinkButton>
+          <Link href="/app/nova?jeito=gmail" className={acaoDeLinha}>
             Importar do Gmail <span aria-hidden>›</span>
           </Link>
         </div>

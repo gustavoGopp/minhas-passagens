@@ -89,10 +89,10 @@ export default function PrivacidadePage() {
 
       <h2 className={h2}>Seus controles</h2>
       <p className={p}>
-        Em Mais › Integrações você desconecta o Gmail, e o acesso é revogado no Google na hora.
-        Também dá para revogar em myaccount.google.com, em Segurança, Apps com acesso à sua conta.
-        Em Mais você exporta todos os seus dados ou apaga a conta; apagar remove tudo e revoga o
-        acesso ao Gmail.
+        Em Ajustes › Gmail você desconecta o Gmail, e o acesso é revogado no Google na hora. Também
+        dá para revogar em myaccount.google.com, em Segurança, Apps com acesso à sua conta. Em Mais
+        você exporta todos os seus dados ou apaga a conta; apagar remove tudo e revoga o acesso ao
+        Gmail.
       </p>
 
       <h2 className={h2}>Contato</h2>
