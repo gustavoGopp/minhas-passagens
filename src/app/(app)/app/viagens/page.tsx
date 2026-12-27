@@ -12,7 +12,7 @@ import { fraseDoGoogleParado } from "@/lib/prices/google-parado";
 import { situacaoDoGoogle } from "@/lib/prices/google-situacao";
 import { listChecks, listMonitors, type MonitorRow } from "@/lib/prices/repo";
 import { SEMANAS_DA_ROTINA } from "@/lib/rotina/rotina";
-import { naoConseguiVer } from "@/lib/semanas/compras";
+import { naoConseguiVer, type ComprasDaSemana } from "@/lib/semanas/compras";
 import { comprasDaPessoa, semanasDaPessoa } from "@/lib/semanas/repo";
 import { rotinaDe, type Semana } from "@/lib/semanas/semanas";
 import { carregarComparador, perguntasDoTeto } from "@/lib/prices/historico";
@@ -24,6 +24,7 @@ import { futureFlights, pastFlights } from "@/lib/trips/summary";
 import { faltamAte, linhaDaSemana } from "@/lib/viagens/semanas-na-tela";
 import { Mes } from "../calendario/mes";
 import { monitoresNaTela } from "../monitor/_lista/dados";
+import { erroDaChecagem } from "../monitor/erro-da-checagem";
 import { FeriadoesCriados } from "../monitor/_lista/feriadoes-criados";
 import { PerguntasDoTeto } from "../monitor/_lista/pergunta-do-teto";
 import { Sugestoes } from "../monitor/_lista/sugestoes";
@@ -145,10 +146,10 @@ async function Semanas({
   const homeCity = ctx.profile?.home_city ?? null;
   const timeZone = ctx.profile?.timezone || DEFAULT_TZ;
   const rotina = rotinaDe(monitors, homeCity);
-  const daRotina = new Set(
-    [rotina?.ida, rotina?.volta].flatMap((s) => s?.monitores ?? []).map((m) => m.id),
+  const daRotina = monitors.filter((m) =>
+    [rotina?.ida, rotina?.volta].some((s) => s?.monitores[0].id === m.id),
   );
-  const outros = monitors.filter((m) => !daRotina.has(m.id));
+  const outros = monitors.filter((m) => !daRotina.includes(m));
   const pessoa = {
     userId: user.id,
     monitores: monitors,
@@ -164,7 +165,7 @@ async function Semanas({
     semanasDaPessoa(supabase, { ...pessoa, quantas: UM_ANO }),
     comprasDaPessoa(supabase, pessoa).catch(async (e) => {
       await registrarFalha("viagens:compras", e);
-      return null;
+      return "falhou" as const;
     }),
     listChecks(
       user.id,
@@ -202,7 +203,6 @@ async function Semanas({
     ),
   );
   const status = new Map(bookings.map((b) => [b.id, b.status]));
-  const falhou = compras && naoConseguiVer(compras);
   const semChave = monitors.length > 0 && !chaves.has("travelpayouts");
   const mostradas = (semanas ?? []).slice(0, todas ? SEMANAS_DA_ROTINA : DE_CARA);
   const passadas = pastFlights(flights, now).length;
@@ -222,7 +222,7 @@ async function Semanas({
             <h2 className="font-placa text-texto-forte text-2xl leading-tight font-bold">
               {faltamAte(mostradas)}
             </h2>
-            {falhou ? <p className="text-texto-medio">{falhou}</p> : null}
+            <Problemas daRotina={daRotina} compras={compras} />
           </div>
           <ListaDeSemanas
             linhas={mostradas.map(linhaDaSemana)}
@@ -265,6 +265,39 @@ async function Semanas({
             : null
         }
       />
+    </>
+  );
+}
+
+/** Por que falta preço nas semanas: o que a busca da ida ou da volta respondeu, com o caminho. */
+function Problemas({
+  daRotina,
+  compras,
+}: {
+  daRotina: MonitorRow[];
+  compras: ComprasDaSemana | "falhou" | null;
+}) {
+  const erros = new Map(
+    daRotina.flatMap((m) => {
+      const erro = erroDaChecagem(m.last_error);
+      return erro ? [[erro, m.id] as const] : [];
+    }),
+  );
+  const falhou =
+    compras === "falhou"
+      ? "Hoje não consegui conferir os preços."
+      : compras && naoConseguiVer(compras);
+  return (
+    <>
+      {falhou ? <p className="text-texto-medio">{falhou}</p> : null}
+      {[...erros].map(([erro, id]) => (
+        <div key={id} className="flex flex-col items-start">
+          <Estado tom="problema">{erro}</Estado>
+          <Link href={`/app/trecho/${id}`} className={acaoDeLinha}>
+            Ver a busca <span aria-hidden>›</span>
+          </Link>
+        </div>
+      ))}
     </>
   );
 }

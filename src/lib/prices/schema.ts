@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { FREQUENCIES, MONITOR_KINDS, PRICE_PROVIDERS } from "./types";
 
+/** Quantos intervalos de datas um monitor guarda. */
+export const MAX_INTERVALOS = 20;
+
 const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Horário inválido (HH:MM)");
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida");
 const iata = z
@@ -36,7 +39,7 @@ export const ruleSchema = z.discriminatedUnion("kind", [
           }),
       )
       .min(1, "Inclua pelo menos uma data")
-      .max(20),
+      .max(MAX_INTERVALOS),
   }),
   z.object({
     kind: z.literal("holiday"),

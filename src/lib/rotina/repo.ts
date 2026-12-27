@@ -13,13 +13,15 @@ export async function salvarRotina(
 ): Promise<void> {
   const monitores = await listMonitors(userId);
   const plano = planoDaRotina({ ...p, monitores });
-  for (const { id, input } of [plano.ida, plano.volta])
-    await saveMonitor(userId, monitorInputSchema.parse(input), p.timeZone, id);
-  for (const { id, rule } of plano.encurtar) {
+  const encurtados = plano.encurtar.flatMap(({ id, rule }) => {
     const m = monitores.find((x) => x.id === id);
-    if (!m) continue;
-    const input = monitorInputSchema.parse({ ...m, name: m.name ?? "", rule });
-    await saveMonitor(userId, input, p.timeZone, id);
-  }
+    return m ? [{ id, input: { ...m, name: m.name ?? "", rule } }] : [];
+  });
+  // Tudo conferido antes da primeira gravação.
+  const gravar = [plano.ida, plano.volta, ...encurtados].map(({ id, input }) => ({
+    id,
+    input: monitorInputSchema.parse(input),
+  }));
+  for (const { id, input } of gravar) await saveMonitor(userId, input, p.timeZone, id);
   for (const id of plano.desligar) await setMonitorActive(userId, id, false);
 }

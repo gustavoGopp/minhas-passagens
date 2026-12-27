@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { getHolidays } from "@/lib/holidays";
 import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import { PONTE_AEREA } from "@/lib/prices/rule";
-import type { MonitorRule } from "@/lib/prices/types";
 import type { TrechoDaPessoa } from "@/lib/prices/calendario";
 import { diasDeFeriado, diasSemCobranca } from "./na-busca";
+import type { SemViagem } from "./sem-viagem";
 import { rotinaDe, type MonitorDaRotina } from "./semanas";
 
 // Exemplos 2, 3, 4 e 7 da tabela aprovada pelo dono em 26/12/2026 (docs/DECISOES.md).
@@ -29,19 +29,13 @@ const trecho = (local: string, rota: string, airline = "G3"): TrechoDaPessoa => 
     status: "active",
   };
 };
-const dias = (...ds: string[]): MonitorRule => ({
-  kind: "dates",
-  ranges: ds.map((d) => ({ start: d, end: d, from: "00:00", to: "23:59" })),
-});
 const cala = (p: {
-  rule?: MonitorRule;
   rota?: { origin: string; destination: string };
   trechos?: TrechoDaPessoa[];
   marcas?: { id: string; de: string; para: string; dia: string }[];
 }) =>
   diasSemCobranca({
     rotina,
-    rule: p.rule ?? dias("2027-01-11"),
     rota: p.rota ?? PONTE_AEREA.rioSp,
     trechos: p.trechos ?? [],
     marcas: p.marcas ?? [],
@@ -71,19 +65,26 @@ describe("o que a busca não cobra", () => {
     });
     expect(d.size).toBe(0);
   });
-  it("no monitor semanal só valem os dias dele, como sempre", () => {
-    const marcas = [{ id: "m", de: "Rio de Janeiro", para: "São Paulo", dia: "2027-03-14" }];
-    const d = cala({ rule: PONTE_AEREA.rioSp.rule, marcas });
-    expect([...d].sort()).toEqual(["2027-03-14", "2027-03-15"]);
+  it("exemplos 4 e 7: 'Não viajo' cala também o dia a mais do feriado", () => {
+    const marcas = [{ id: "m", de: "Rio de Janeiro", para: "São Paulo", dia: "2027-01-24" }];
+    const d = cala({ marcas });
+    expect(["2027-01-24", "2027-01-25", "2027-01-26"].every((x) => d.has(x))).toBe(true);
+    expect(["2027-01-17", "2027-01-18", "2027-01-31"].some((x) => d.has(x))).toBe(false);
   });
 });
 
 describe("feriado colado dá mais dias para buscar", () => {
-  const extras = (qual: "ida" | "volta", hoje: string, trechos: TrechoDaPessoa[] = []) =>
+  const extras = (
+    qual: "ida" | "volta",
+    hoje: string,
+    trechos: TrechoDaPessoa[] = [],
+    marcas: SemViagem[] = [],
+  ) =>
     diasDeFeriado({
       rotina,
       rota: PONTE_AEREA[qual === "ida" ? "rioSp" : "spRio"],
       trechos,
+      marcas,
       holidays,
       today: hoje,
       semanas: 4,
@@ -102,7 +103,7 @@ describe("feriado colado dá mais dias para buscar", () => {
   });
   it("sem feriado perto, sem rotina ou em outra rota, nada a mais", () => {
     expect(extras("ida", "2027-06-20")).toEqual([]);
-    const base = { trechos: [], holidays, today: "2027-01-10", semanas: 4 };
+    const base = { trechos: [], marcas: [], holidays, today: "2027-01-10", semanas: 4 };
     expect(diasDeFeriado({ ...base, rotina: null, rota: PONTE_AEREA.rioSp })).toEqual([]);
     expect(diasDeFeriado({ ...base, rotina, rota: { origin: "SDU", destination: "SSA" } })).toEqual(
       [],
@@ -110,5 +111,15 @@ describe("feriado colado dá mais dias para buscar", () => {
   });
   it("com a ida já comprada, não busca o dia a mais dela", () => {
     expect(extras("ida", "2027-01-10", [trecho("2027-01-24T17:00", "SDU>CGH")])).toEqual([]);
+  });
+  it("com 'Não viajo' na semana, ou passagem que ele não vai usar porque não viaja, nada a mais", () => {
+    const marcas = [{ id: "m", de: "Rio de Janeiro", para: "São Paulo", dia: "2027-01-24" }];
+    expect(extras("ida", "2027-01-10", [], marcas)).toEqual([]);
+    const comprada = trecho("2027-01-24T17:00", "SDU>CGH");
+    const [naoViaja, outroJeito] = (["nao_viajo", "outro_jeito"] as const).map((sem_uso) =>
+      extras("ida", "2027-01-10", [{ ...comprada, sem_uso }]),
+    );
+    expect(naoViaja).toEqual([]);
+    expect(outroJeito).toHaveLength(2);
   });
 });

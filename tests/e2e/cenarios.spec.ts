@@ -337,10 +337,10 @@ test("C13 — Apagar pede confirmação", async ({ page, context, baseURL }, inf
     .insert({
       user_id: ana.id,
       name: "Monitor fictício",
-      kind: "holiday",
+      kind: "weekly",
       origin: "SDU",
       destination: "CGH",
-      rule: { kind: "holiday", leg: "return", window: { from: "00:00", to: "08:00" } },
+      rule: { kind: "weekly", slots: [{ weekday: 1, from: "00:00", to: "08:00" }] },
       target_cents: 25000,
     })
     .select("id")
@@ -392,7 +392,7 @@ test("C13 — Apagar pede confirmação", async ({ page, context, baseURL }, inf
   await expect(page).toHaveURL(/\/app\/?$/);
   expect(await quantos("bookings")).toBe(0);
 
-  // Monitor (fora da rotina: o da rotina muda em "Sua rotina").
+  // Monitor.
   await page.goto(`/app/monitor/${monitor.data.id}`);
   expect(await tocar("Apagar", "desistir")).toContain("Apagar este monitor");
   await expect(page).toHaveURL(new RegExp(`/app/trecho/${monitor.data.id}$`));
@@ -1233,8 +1233,8 @@ test("Monitor que falhou: frase em português", async ({ page, context, baseURL 
       .insert({
         user_id: ana.id,
         name,
-        kind: "holiday",
-        rule: { kind: "holiday", leg: "return", window: { from: "00:00", to: "08:00" } },
+        kind: "weekly",
+        rule: { kind: "weekly", slots: [{ weekday: 1, from: "00:00", to: "08:00" }] },
         origin: "SDU",
         destination: "CGH",
         target_cents: 25000,
@@ -1257,8 +1257,13 @@ test("Monitor que falhou: frase em português", async ({ page, context, baseURL 
 
   await page.goto("/app/monitor");
   const linhas = page.getByRole("region", { name: "Fora da rotina" }).getByRole("listitem");
-  await expect(linhas.filter({ hasText: "Chave recusada" })).toContainText(
-    "A fonte de preços recusou a chave. Cadastre outra em Ajustes.",
+  // A primeira é a busca da rotina: o motivo aparece em cima das semanas, com o caminho.
+  await expect(
+    page.getByText("A fonte de preços recusou a chave. Cadastre outra em Ajustes."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ver a busca/ })).toHaveAttribute(
+    "href",
+    `/app/trecho/${recusada}`,
   );
   await expect(linhas.filter({ hasText: "Fonte fora do ar" })).toContainText(
     "A fonte de preços não respondeu. O app tenta de novo na próxima checagem.",

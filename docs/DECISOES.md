@@ -115,7 +115,7 @@ Uma linha por decisão, com data e motivo, separada por assunto. Decisão trocad
 
 - **27/12** "Sua rotina" (ida, volta e teto escritos uma vez) não tem tabela: grava nos dois monitores semanais que já existiam. Salvar passa os dois para 21 semanas, com o mesmo teto, e desliga as buscas de datas repetidas, sem apagar nada. **Por quê:** Os preços já vistos continuam ligados às mesmas buscas, e uma cópia da rotina poderia discordar delas.
 - **27/12** Comprou o domingo, a segunda da mesma semana para de avisar, também em busca de datas fixas; "Não viajo" idem. Troca a exceção de 24/12 ("menos nos monitores de datas"). Quem comprou ônibus segue recebendo preço de voo. **Por quê:** Exemplos 2, 3 e 4, aprovados pelo dono em 26/12.
-- **27/12** Feriado colado na ida ou na volta abre dias a mais na busca (segunda de feriado em São Paulo: também a terça até 8h). **Por quê:** Exemplo 7.
+- **27/12** Feriado colado na ida ou na volta abre dias a mais na busca (segunda de feriado em São Paulo: também a terça até 8h). Semana comprada ou com "Não viajo" não abre dia a mais. **Por quê:** Exemplos 7 e 4.
 
 ## Feriados
 

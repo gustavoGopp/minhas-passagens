@@ -151,6 +151,31 @@ test("Viagens: dentro do teto, acima dele e a busca que falhou", async ({
     await page.reload();
     await expect(page.getByText("Hoje não consegui ver os preços da volta.")).toBeVisible();
     await conferirTela(page, info, "viagens-2-nao-vi");
+
+    // Dá para parar a busca da rotina e ligar de novo, sem perder o histórico.
+    await daVolta.click();
+    await expect(page.getByRole("heading", { level: 1, name: "Falta a volta" })).toBeVisible();
+    // O Next guarda a tela anterior, escondida: vale o que está à vista.
+    await expect(
+      page.getByText(/A fonte de preços não respondeu/).filter({ visible: true }),
+    ).toHaveCount(1);
+    await page.getByText("Ver o preço agora").click();
+    await page.getByRole("link", { name: /Ver tudo desta busca/ }).click();
+    await expect(page.getByRole("link", { name: "Mudar a rotina" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Apagar" })).toBeVisible();
+    await conferirTela(page, info, "viagens-3-busca-da-rotina");
+    const ligado = async () =>
+      (await admin().from("price_monitors").select("active").eq("id", volta).single()).data?.active;
+    await page.getByRole("button", { name: "Pausar" }).click();
+    await expect.poll(ligado).toBe(false);
+    await page.goto("/app/viagens");
+    await page.getByText("Ver 1 parada").click();
+    await page
+      .getByRole("region", { name: "Fora da rotina" })
+      .getByRole("link", { name: /Pausado/ })
+      .click();
+    await page.getByRole("button", { name: "Retomar" }).click();
+    await expect.poll(ligado).toBe(true);
   } finally {
     await apagarPessoa(ana);
   }

@@ -61,7 +61,13 @@ async function Rotina() {
         <LinkButton href="/app/ajustes?ver=voce">Dizer minha cidade</LinkButton>
       </section>
     );
-  const atual = rotinaNaTela(monitores, homeCity);
+  // Com as duas buscas pausadas, a rotina de antes já vem escrita; salvar liga de novo.
+  const atual =
+    rotinaNaTela(monitores, homeCity) ??
+    rotinaNaTela(
+      monitores.map((m) => ({ ...m, active: true })),
+      homeCity,
+    );
   const rotina = atual?.rotina ?? rotinaVazia(homeCity);
   const today = utcToLocal(new Date().toISOString(), perfil.timezone || DEFAULT_TZ).slice(0, 10);
   const plano = planoDaRotina({ rotina, monitores, homeCity, today });

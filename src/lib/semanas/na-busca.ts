@@ -13,7 +13,7 @@ import {
   primeiroDiaDaPerna,
   voosNoTrecho,
 } from "@/lib/prices/resolvidas";
-import type { MonitorRule, Target, TimeWindow } from "@/lib/prices/types";
+import type { Target, TimeWindow } from "@/lib/prices/types";
 import { emUso } from "@/lib/trips/sem-uso";
 import { datasSemViagem } from "./sem-aviso";
 import type { SemViagem } from "./sem-viagem";
@@ -32,21 +32,19 @@ function sentidoDaRota(rotina: Rotina | null, rota: Rota): ["ida" | "volta", Sen
 }
 
 /**
- * Os dias em que o preço deste monitor não vira aviso. No semanal, os de "Não viajo" (as
- * compras já saem por `datasResolvidas`). Nos outros, a semana inteira da rotina: quem
- * comprou o domingo não precisa da segunda, nem do dia colado aos da rotina.
+ * Os dias em que o preço deste monitor não vira aviso: a semana inteira da rotina já comprada
+ * ou com "Não viajo". Quem comprou o domingo não precisa da segunda, nem do dia colado aos da
+ * rotina (o que um feriado abre). A compra num trecho fora da rotina sai por `datasResolvidas`.
  */
 export function diasSemCobranca(input: {
   rotina: Rotina | null;
-  rule: MonitorRule;
   rota: Rota;
   trechos: TrechoDaPessoa[];
   marcas: SemViagem[];
 }): Set<string> {
-  const { rotina, rule, rota, marcas } = input;
+  const { rotina, rota, marcas } = input;
   const ativos = input.trechos.filter((t) => t.status === "active");
   const marcados = datasSemViagem({ rotina, voos: ativos.filter(emUso), marcas, rota });
-  if (rule.kind === "weekly") return marcados;
   const achado = sentidoDaRota(rotina, rota);
   if (!achado) return marcados;
   const [, s] = achado;
@@ -61,12 +59,14 @@ const DIA_TODO: TimeWindow = { from: "00:00", to: "23:59" };
 /**
  * Os dias a mais em que dá para fazer o trecho por causa de um feriado, com os horários: na
  * ida ao trabalho, o feriado inteiro e o primeiro dia útil até a hora de sempre; na saída, o
- * último dia útil a partir da hora de sempre e o feriado inteiro. Só no trecho sem compra.
+ * último dia útil a partir da hora de sempre e o feriado inteiro. Só no trecho sem compra nem
+ * "Não viajo".
  */
 export function diasDeFeriado(input: {
   rotina: Rotina | null;
   rota: Rota;
   trechos: TrechoDaPessoa[];
+  marcas: SemViagem[];
   holidays: HolidayEvent[];
   today: string;
   semanas: number;
@@ -81,14 +81,17 @@ export function diasDeFeriado(input: {
     ida: voosDoSentido(rotina.ida, ativos),
     volta: voosDoSentido(rotina.volta, ativos),
   };
+  // O ônibus não resolve o trecho (o preço do voo continua valendo a pena); a passagem que não
+  // vai ser usada porque a pessoa não viaja, sim.
+  const resolvidos = voosDoSentido(s, input.trechos.filter(resolveOTrecho));
+  const fora = datasSemViagem({ rotina, voos: ativos, marcas: input.marcas, rota: input.rota });
   const ultimo = addDays(today, input.semanas * 7);
   const primeiro = primeiroDiaDaPerna(s.dias) ?? 0;
   const [inicio] = pernaDaSemana([primeiro], today);
   const achados: Target[] = [];
   for (let d = addDays(inicio, -7); d <= ultimo; d = addDays(d, 7)) {
     const datas = datasDaPerna(s.dias, d);
-    // O ônibus não resolve o trecho: o preço do voo continua valendo a pena.
-    if (voos[qual].get(datas[0])?.some(resolveOTrecho)) continue;
+    if (resolvidos.has(datas[0]) || fora.has(datas[0])) continue;
     const dias = diasDoTrecho({ trabalho, qual, datas, voos, holidays });
     if (!dias) continue;
     for (const date of dias.datas) {

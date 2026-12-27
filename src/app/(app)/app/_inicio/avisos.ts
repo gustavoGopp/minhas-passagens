@@ -55,7 +55,6 @@ export async function precosNoAlvo(
     semCobranca: (m) =>
       diasSemCobranca({
         rotina: viagens.rotina,
-        rule: m.rule,
         rota: m,
         trechos,
         marcas: viagens.marcas,

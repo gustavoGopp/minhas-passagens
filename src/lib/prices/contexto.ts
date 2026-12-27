@@ -102,10 +102,10 @@ async function resolvidoNoTrecho(
   const trechos = trechosSchema
     .parse(voos.data ?? [])
     .map((t) => ({ ...t, status: t.bookings.status }));
-  const base = { rotina, rota: m, trechos };
+  const base = { rotina, rota: m, trechos, marcas };
   return {
     voosNoTrecho: voosNoTrecho(trechos, m),
-    semViagem: diasSemCobranca({ ...base, rule: m.rule, marcas }),
+    semViagem: diasSemCobranca(base),
     diasDeFeriado:
       m.rule.kind === "weekly"
         ? diasDeFeriado({ ...base, holidays, today, semanas: m.horizon_weeks })

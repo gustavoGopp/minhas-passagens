@@ -16,21 +16,17 @@ export function Acoes({
   id: string;
   ativo: boolean;
   vencido: boolean;
-  /** O monitor é um dos dois da rotina: quem manda nele é "Sua rotina". */
+  /** Uma das duas buscas da rotina: os dias e o teto mudam em "Sua rotina", ida e volta juntas. */
   daRotina: boolean;
 }) {
-  if (daRotina)
-    return (
-      <div className="flex flex-wrap items-start gap-2">
-        <CheckNowButton id={id} />
-        <LinkButton href="/app/ajustes/rotina" variant="secondary">
-          Mudar a rotina
-        </LinkButton>
-      </div>
-    );
   return (
     <div className="flex flex-wrap items-start gap-2">
       {vencido ? null : <CheckNowButton id={id} />}
+      {daRotina ? (
+        <LinkButton href="/app/ajustes/rotina" variant="secondary">
+          Mudar a rotina
+        </LinkButton>
+      ) : null}
       <LinkButton href={`/app/trecho/${id}?editar=1`} variant="secondary">
         Editar
       </LinkButton>

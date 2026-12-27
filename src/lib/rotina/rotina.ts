@@ -6,7 +6,8 @@
  */
 import { addDays, weekday } from "@/lib/holidays/dates";
 import { nearThreshold } from "@/lib/prices/alerts";
-import type { MonitorInput } from "@/lib/prices/schema";
+import { MAX_TARGET_DATES } from "@/lib/prices/hybrid";
+import { MAX_INTERVALOS, type MonitorInput } from "@/lib/prices/schema";
 import type { DateRange, MonitorConfig, MonitorRule, WeeklySlot } from "@/lib/prices/types";
 import { rotinaDe } from "@/lib/semanas/semanas";
 
@@ -54,6 +55,16 @@ const PADRAO = {
   provider: "travelpayouts",
 } as const;
 
+/**
+ * Quantas semanas cabem numa checagem, que olha até 60 datas: as 21 com até dois dias por
+ * sentido, menos com mais dias.
+ */
+export function semanasOlhadas(rotina: Pick<DaRotina, "ida" | "volta">): number {
+  const dias = (s: SentidoDaRotina) => new Set(s.slots.map((x) => x.weekday)).size;
+  const maior = Math.max(1, dias(rotina.ida), dias(rotina.volta));
+  return Math.min(SEMANAS_DA_ROTINA, Math.floor(MAX_TARGET_DATES / maior));
+}
+
 /** A rotina de hoje, lida dos monitores semanais; null se não há nenhum. */
 export function rotinaNaTela(
   monitores: MonitorSalvo[],
@@ -66,20 +77,28 @@ export function rotinaNaTela(
   const [maior, ...outros] = monitores
     .filter((m) => ids.includes(m.id))
     .sort((a, b) => b.target_cents - a.target_cents);
-  const lado = (s: typeof ida, outro: typeof ida): SentidoDaRotina => ({
-    origin: s?.origin ?? outro!.destination,
-    destination: s?.destination ?? outro!.origin,
-    slots: s?.slots ?? [],
-  });
+  const paga = {
+    teto_cents: maior.target_cents,
+    margem_cents: nearThreshold(maior) - maior.target_cents,
+    airlines: maior.airlines,
+    allow_connections: maior.allow_connections,
+  };
+  const lado = (s: typeof ida, outro: typeof ida): SentidoDaRotina => {
+    const rota = {
+      origin: s?.origin ?? outro!.destination,
+      destination: s?.destination ?? outro!.origin,
+    };
+    // Só entram os dias das buscas que salvar a rotina vai juntar numa só.
+    const juntas = monitores.filter(
+      (m) => ids.includes(m.id) || (mesmaRota(rota, m) && !pedeMais(m, paga, paga.teto_cents)),
+    );
+    const slots = (s?.monitores ?? [])
+      .filter((x) => juntas.some((m) => m.id === x.id))
+      .flatMap((x) => x.slots);
+    return { ...rota, slots: [...new Map(slots.map((x) => [JSON.stringify(x), x])).values()] };
+  };
   return {
-    rotina: {
-      ida: lado(ida, volta),
-      volta: lado(volta, ida),
-      teto_cents: maior.target_cents,
-      margem_cents: nearThreshold(maior) - maior.target_cents,
-      airlines: maior.airlines,
-      allow_connections: maior.allow_connections,
-    },
+    rotina: { ida: lado(ida, volta), volta: lado(volta, ida), ...paga },
     tetosDiferentes: outros.some((m) => m.target_cents !== maior.target_cents),
   };
 }
@@ -114,7 +133,11 @@ function foraDaRotina(
 }
 
 /** Uma busca com teto maior, conexão ou outra companhia não é repetida: pede outra coisa. */
-function pedeMais(m: MonitorSalvo, rotina: DaRotina, tetoDeAntes: number): boolean {
+function pedeMais(
+  m: MonitorSalvo,
+  rotina: Omit<DaRotina, "ida" | "volta">,
+  tetoDeAntes: number,
+): boolean {
   if (m.target_cents > Math.max(rotina.teto_cents, tetoDeAntes)) return true;
   if (m.allow_connections && !rotina.allow_connections) return true;
   if (!rotina.airlines.length) return false;
@@ -129,8 +152,13 @@ export function planoDaRotina(input: {
 }): PlanoDaRotina {
   const { rotina, monitores, today } = input;
   const atual = rotinaDe(monitores, input.homeCity);
-  const dono = (qual: "ida" | "volta") =>
-    monitores.find((m) => m.id === atual?.[qual]?.monitores[0].id);
+  // Sem busca ligada no sentido, a pausada da mesma rota volta, com o histórico dela.
+  const dono = (qual: "ida" | "volta") => {
+    const ligado = atual?.[qual]?.monitores[0].id;
+    return monitores.find((m) =>
+      ligado ? m.id === ligado : m.rule.kind === "weekly" && mesmaRota(m, rotina[qual]),
+    );
+  };
   const donos = { ida: dono("ida"), volta: dono("volta") };
   const novo = (qual: "ida" | "volta") => {
     const m = donos[qual];
@@ -164,23 +192,20 @@ export function planoDaRotina(input: {
     desligar: [],
     encurtar: [],
   };
-  const daRotina = new Set(
-    [atual?.ida, atual?.volta].flatMap((s) => s?.monitores.map((m) => m.id) ?? []),
-  );
   const tetoDeAntes = Math.max(0, donos.ida?.target_cents ?? 0, donos.volta?.target_cents ?? 0);
   const ate = addDays(today, SEMANAS_DA_ROTINA * 7);
   for (const m of monitores) {
     if (!m.active || m.id === plano.ida.id || m.id === plano.volta.id) continue;
-    if (daRotina.has(m.id)) {
-      plano.desligar.push(m.id);
-      continue;
-    }
     const lado = [rotina.ida, rotina.volta].find((s) => mesmaRota(s, m));
-    if (!lado || m.rule.kind !== "dates" || pedeMais(m, rotina, tetoDeAntes)) continue;
+    if (!lado || pedeMais(m, rotina, tetoDeAntes)) continue;
+    if (m.rule.kind === "weekly") plano.desligar.push(m.id);
+    if (m.rule.kind !== "dates") continue;
     const partes = m.rule.ranges.map((r) => foraDaRotina(r, lado.slots, today, ate));
     if (partes.every((p) => p === null)) continue;
     // O que já passou não segura o monitor ligado.
     const ranges = m.rule.ranges.flatMap((r, i) => partes[i] ?? [r]).filter((r) => r.end >= today);
+    // Em pedaços demais o monitor não poderia ser salvo: melhor uma busca repetida.
+    if (ranges.length > MAX_INTERVALOS) continue;
     if (ranges.length) plano.encurtar.push({ id: m.id, rule: { kind: "dates", ranges } });
     else plano.desligar.push(m.id);
   }

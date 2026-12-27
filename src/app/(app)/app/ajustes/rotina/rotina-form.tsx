@@ -6,7 +6,7 @@ import { Abridor, bloco, button, campo, rotulo } from "@/components/ui";
 import { cidadeCurta } from "@/lib/dia-do-voo/janela";
 import { WEEKDAYS_PT } from "@/lib/prices/rule";
 import type { WeeklySlot } from "@/lib/prices/types";
-import { SEMANAS_DA_ROTINA, type DaRotina, type SentidoDaRotina } from "@/lib/rotina/rotina";
+import { semanasOlhadas, type DaRotina, type SentidoDaRotina } from "@/lib/rotina/rotina";
 import { emOrdem } from "@/lib/rotina/tela";
 import { salvarRotinaAction, type EstadoDaRotina } from "./actions";
 
@@ -129,7 +129,7 @@ export function RotinaForm({ rotina, notas }: { rotina: DaRotina; notas: string[
       </button>
       <div className="text-apagado flex flex-col gap-1 text-sm">
         <p>
-          O app olha os preços das próximas {SEMANAS_DA_ROTINA} semanas sozinho. Passagem já
+          O app olha os preços das próximas {semanasOlhadas(r)} semanas sozinho. Passagem já
           comprada não muda.
         </p>
         {notas.map((n) => (

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Ceu } from "@/components/ceu";
 import { OpiniaoDoPreco } from "@/components/opiniao-do-preco";
 import { PriceChart } from "@/components/price-chart";
-import { Abridor, acaoDeLinha, bloco, button, lista, SectionTitle } from "@/components/ui";
+import { Abridor, acaoDeLinha, bloco, button, Estado, lista, SectionTitle } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { ceuDe } from "@/lib/dia-do-voo/ceu";
 import { cidadeCurta } from "@/lib/dia-do-voo/janela";
@@ -23,6 +23,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
 import { CheckNowButton } from "../../monitor/_detalhe/check-now-button";
+import { erroDaChecagem } from "../../monitor/erro-da-checagem";
 import { Marcar } from "../../semanas/nao-viajo";
 
 const porExtenso = (dia: string) => `${WEEKDAYS_PT[weekday(dia)]} ${ddmm(dia)}`;
@@ -78,6 +79,7 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
           confirmado: melhor.confirmado ?? false,
         })
       : null;
+  const erro = erroDaChecagem(monitor?.last_error);
   const visto = (p: PrecoVisto) => quandoFoiVisto(p.vistoEm, now, timeZone);
   const origem = sentido.origin;
   const nova = `/app/nova?${new URLSearchParams({
@@ -139,6 +141,7 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
           </div>
         </div>
       </section>
+      {erro ? <Estado tom="problema">{erro}</Estado> : null}
       {outros.length ? (
         <section aria-labelledby="tambem" className="flex flex-col gap-2">
           <SectionTitle id="tambem">Também serve</SectionTitle>
@@ -167,6 +170,9 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
             O app já olha sozinho, todo dia. Aqui você pede uma conferência na hora.
           </p>
           <CheckNowButton id={perna.monitorId} />
+          <Link href={`/app/trecho/${perna.monitorId}`} className={acaoDeLinha}>
+            Ver tudo desta busca, ou pausar <span aria-hidden>›</span>
+          </Link>
         </div>
       </details>
     </>

@@ -112,7 +112,7 @@ Conta sem passagem vê o convite e "Comece por aqui". A barra de passos fica em 
 
 `/app/viagens` (peças em `viagens/_partes/`; textos em `src/lib/viagens/`). Em cima, "Semanas | Mês" e "+ Nova".
 
-- **Semanas:** "Faltam 5 trechos até 20/02." e uma linha por semana da rotina, juntas pelo mês. Duas janelas à esquerda: a comprada com o céu da saída, a do ônibus com o ícone dele, a que falta tracejada. Completa ganha o sinal de feito. O trecho que falta vem embaixo, num contorno tracejado, já com o menor preço nos horários da pessoa e "Dentro do teto" quando está; o toque abre a tela dele. "Não viajo" fica na semana; semana sem viagem vira uma linha pequena com "Desfazer". Se a checagem de hoje falhou, a tela diz que não conseguiu ver os preços.
+- **Semanas:** "Faltam 5 trechos até 20/02." e uma linha por semana da rotina, juntas pelo mês. Duas janelas à esquerda: a comprada com o céu da saída, a do ônibus com o ícone dele, a que falta tracejada. Completa ganha o sinal de feito. O trecho que falta vem embaixo, num contorno tracejado, já com o menor preço nos horários da pessoa e "Dentro do teto" quando está; o toque abre a tela dele. "Não viajo" fica na semana; semana sem viagem vira uma linha pequena com "Desfazer". Se a checagem de hoje falhou, a tela diz que não conseguiu ver os preços, o motivo e "Ver a busca".
 - **À vista, 8 semanas;** "Ver mais semanas" mostra todas as que o app olha (21).
 - **Vindo de um aviso** (`?dia=`): só a semana dele, com as escolhas de "Não viajo" abertas e "Já comprei a ida" ou "a volta".
 - **Fora da rotina:** outras viagens marcadas e os preços pedidos em "Quero comprar". Parados e cancelados, recolhidos.
@@ -121,7 +121,7 @@ Conta sem passagem vê o convite e "Comece por aqui". A barra de passos fica em 
 
 ## O trecho que falta
 
-`/app/trecho/ida-2027-01-10` (`trecho/[id]/trecho-da-rotina.tsx`): o céu da saída, o dia e a hora do voo mais barato, o preço grande diante do teto e um botão cheio, "Comprar na Gol". Discretos: "Já comprei" (Nova passagem com a rota) e "Não viajo". Depois, os outros voos que servem, "Como o preço andou" (30 dias) e "Ver o preço agora". Com ônibus comprado, diz que vale trocar.
+`/app/trecho/ida-2027-01-10` (`trecho/[id]/trecho-da-rotina.tsx`): o céu da saída, o dia e a hora do voo mais barato, o preço grande diante do teto e um botão cheio, "Comprar na Gol". Discretos: "Já comprei" (Nova passagem com a rota) e "Não viajo". Depois, os outros voos que servem, "Como o preço andou" (30 dias) e "Ver o preço agora", que também leva à busca inteira (histórico, pausar, apagar). Com ônibus comprado, diz que vale trocar.
 
 ## Dia do voo
 
@@ -201,7 +201,7 @@ Fica em Viagens › "Fora da rotina". Peças em `monitor/_lista/`; textos de `sr
 `monitor/_detalhe/page.tsx`, com peças em `monitor/_detalhe/_partes/`; textos de `src/lib/prices/detalhe.ts`.
 
 - **Topo:** "‹ Viagens", o nome, a rota com os dias, a situação (a mesma peça da lista, com o preço grande) e o alvo em palavras, com até onde avisa "perto do alvo". Em "Quando este monitor checa", recolhido: a próxima checagem e quantas datas e consultas por mês. Sem data para checar, ou se vai custar, a frase fica à vista.
-- **Ações de contorno:** "Verificar agora", "Editar", "Pausar" (ou "Retomar").
+- **Ações de contorno:** "Verificar agora", "Editar", "Pausar" (ou "Retomar"). Nas duas buscas da rotina, também "Mudar a rotina", que muda ida e volta juntas.
 - **Preços agora:** quando foi a última checagem e o bloco "Mais barato", com o único botão cheio, "Ver onde comprar". Embaixo, "Preço por data" em linhas: a linha inteira abre a compra numa aba nova; "Feriado perto" e o ônibus do dia viram notas em palavras, sem âmbar nem azul.
 - **Depois:** o gráfico do menor preço a cada checagem, os avisos em linhas e, no fim, "Apagar" discreto, que pergunta antes.
 

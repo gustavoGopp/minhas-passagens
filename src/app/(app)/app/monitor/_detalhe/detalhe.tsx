@@ -102,7 +102,7 @@ export async function DetalheDoMonitor({ id }: { id: string }) {
   ]);
   if (!m) notFound();
   const rotina = rotinaDe(monitores, ctx.profile?.home_city ?? null);
-  const daRotina = [rotina?.ida, rotina?.volta].some((s) => s?.monitores.some((x) => x.id === id));
+  const daRotina = [rotina?.ida, rotina?.volta].some((s) => s?.monitores[0].id === id);
   const tz = ctx.profile?.timezone ?? "America/Sao_Paulo";
   const ok = checks.filter((c) => !c.error);
   const now = new Date().toISOString();
@@ -198,7 +198,7 @@ export async function DetalheDoMonitor({ id }: { id: string }) {
         <PriceChart points={chartSeries(checks)} targetCents={m.target_cents} />
       </section>
       <Avisos avisos={avisos} />
-      {daRotina ? null : <Apagar id={id} vencido={vencido} />}
+      <Apagar id={id} vencido={vencido} />
     </>
   );
 }
