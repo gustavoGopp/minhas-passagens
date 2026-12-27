@@ -86,12 +86,6 @@ describe("quando está tudo certo", () => {
       linhas: ["4 voos comprados. Depois, falta a ida de 24 ou 25/01."],
       prova: "E-mails lidos hoje às 6h10.",
       acoes: [],
-      trechos: [
-        { tipo: "comprado", origem: "SDU", dia: "2027-01-11", hora: "07:00" },
-        { tipo: "comprado", dia: "2027-01-14", hora: "19:00" },
-        { dia: "2027-01-18" },
-        { dia: "2027-01-22" },
-      ],
     });
   });
 
@@ -137,24 +131,19 @@ describe("quando falta algo", () => {
       linhas: ["R$\u00a0310, qui 14/01 às 19:00, visto hoje.", "O resto está certo até 23/01."],
       prova: "E-mails lidos hoje às 6h10.",
       acoes: [
-        { tipo: "ver-voo", href: "/app/monitor/m" },
+        { tipo: "ver-trecho", href: "/app/trecho/volta-2027-01-14" },
         { tipo: "nao-viajo", trecho: { dia: "2027-01-14" } },
       ],
-      trechos: [
-        { tipo: "comprado", origem: "SDU", dia: "2027-01-11", hora: "07:00" },
-        { tipo: "falta", dia: "2027-01-14" },
-        { dia: "2027-01-18" },
-        { dia: "2027-01-22" },
-      ],
+      falta: { qual: "volta", dia: "2027-01-14", preco: { cents: 31000 }, visto: null },
     });
   });
 
-  it('com o número do voo, "Ver esse voo" abre a compra dele (regra 11 da compra)', () => {
+  it('com o número do voo, "Comprar" abre a compra dele (regra 11 da compra)', () => {
     const comprar = "/app/comprar?de=CGH&para=SDU&dia=2027-01-14&hora=19%3A00&voo=G31001";
     const volta = falta(["2027-01-14", "2027-01-15"], 31000);
     if (volta.tipo === "falta" && volta.preco) volta.preco.comprar = comprar;
     expect(frase({ semanas: [ATUAL, s10(IDA_11, volta), S17, FALTA_24] }).acoes[0]).toEqual({
-      tipo: "ver-voo",
+      tipo: "comprar",
       href: comprar,
     });
   });
@@ -191,7 +180,7 @@ describe("quando falta algo", () => {
     expect(f).toMatchObject({
       tipo: "achei",
       titulo: "Achei a volta de 14/01 no seu e-mail.",
-      acoes: [{ tipo: "conferir", href: "/app/passagens/importar" }],
+      acoes: [{ tipo: "conferir", href: "/app/nova?jeito=gmail" }],
     });
   });
 
@@ -291,7 +280,7 @@ describe("quando o app não tem certeza", () => {
       const f = frase({ gmail: { ...parado, espera } });
       expect(f.linhas.at(-1)).toMatch(/em Importar\.$/);
       expect(f.linhas.join()).not.toMatch(/tentando/);
-      expect(f.acoes).toEqual([{ tipo: "conferir", href: "/app/passagens/importar" }]);
+      expect(f.acoes).toEqual([{ tipo: "conferir", href: "/app/nova?jeito=gmail" }]);
     }
   });
 
@@ -316,7 +305,7 @@ describe("quando o app não tem certeza", () => {
     expect(frase({ gmail: { estado: "desconectado", lidoAte: LIDO } })).toMatchObject({
       tipo: "desconectado",
       titulo: "Não estou vendo seu e-mail.",
-      acoes: [{ tipo: "reconectar", href: "/app/integracoes" }],
+      acoes: [{ tipo: "reconectar", href: "/app/ajustes?ver=gmail" }],
       prova: null,
     });
   });
@@ -344,7 +333,7 @@ describe("quando o app não tem certeza", () => {
     expect(f.titulo).toBe("Tudo certo até 23/01.");
     expect(f.aviso).toEqual({
       texto: "Não consegui ler 1 e-mail de 05/01.",
-      href: "/app/passagens/importar",
+      href: "/app/nova?jeito=gmail",
     });
     expect(frase({ naoLidos: { total: 3, recebidoEm: "2027-01-05T15:00:00Z" } }).aviso?.texto).toBe(
       "Não consegui ler 3 e-mails, o último de 05/01.",

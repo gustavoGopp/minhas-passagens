@@ -38,7 +38,7 @@ describe("mensagem de preço", () => {
     const m = avisoDosPrecos([monitor("m1", "CGH>SDU", [["2027-02-11", 24800]])]);
     expect(m.title).toContain(`R$${NB}248`);
     expect(m.buyPath).toMatch(/^\/app\/comprar\?/);
-    expect(m.botoes).toEqual([{ rotulo: "Não viajo", href: "/app/semanas?dia=2027-02-11" }]);
+    expect(m.botoes).toEqual([{ rotulo: "Não viajo", href: "/app/viagens?dia=2027-02-11" }]);
   });
 
   it("duas datas no mesmo monitor: Comprar e Não viajo falam do mesmo voo, o mais barato", () => {
@@ -49,7 +49,7 @@ describe("mensagem de preço", () => {
       ]),
     ]);
     expect(m.buyPath).toContain("dia=2027-02-18");
-    expect(m.botoes[0].href).toBe("/app/semanas?dia=2027-02-18");
+    expect(m.botoes[0].href).toBe("/app/viagens?dia=2027-02-18");
   });
 
   it("monitor de datas soltas não tem semana para marcar", () => {
@@ -67,7 +67,7 @@ describe("mensagem de preço", () => {
     const linhas = m.body.split("\n");
     expect(linhas.filter((l) => l.includes("→"))).toEqual(["SDU → CGH", "CGH → SDU", "GRU → GIG"]);
     expect(linhas).toHaveLength(6);
-    expect(m.path).toBe("/app/monitor");
+    expect(m.path).toBe("/app/viagens");
     // O botão Comprar é o do mais barato.
     expect(m.buyPath).toContain("dia=2027-02-14");
   });

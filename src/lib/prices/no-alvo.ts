@@ -43,8 +43,8 @@ export function alvosPelaFrente(input: {
   trechos: TrechoDaPessoa[];
   holidays: HolidayEvent[];
   now: string;
-  /** Dias de "Não viajo" na rota do monitor (só o semanal). */
-  semViagem?: (m: { origin: string; destination: string }) => Set<string>;
+  /** Dias que a pessoa não cobra neste monitor (src/lib/semanas/na-busca.ts). */
+  semCobranca?: (m: { origin: string; destination: string; rule: MonitorRule }) => Set<string>;
 }): { id: string; nome: string; cents: number }[] {
   return checagensNoAlvo(input.monitores, input.checagens).flatMap((c) => {
     const m = input.monitores.find((x) => x.id === c.monitor_id)!;
@@ -55,14 +55,14 @@ export function alvosPelaFrente(input: {
       voosNoTrecho(input.trechos, m),
       input.holidays,
     );
-    const semViagem = m.rule.kind === "weekly" ? input.semViagem?.(m) : undefined;
+    const semCobranca = input.semCobranca?.(m);
     const cents = daChecagem.length
       ? Math.min(
           ...daChecagem
             .filter(
               (p) =>
                 !compradas.has(p.flight_date) &&
-                !semViagem?.has(p.flight_date) &&
+                !semCobranca?.has(p.flight_date) &&
                 aindaVaiSair(p.departs_local, m.origin, input.now),
             )
             .map((p) => p.price_cents),

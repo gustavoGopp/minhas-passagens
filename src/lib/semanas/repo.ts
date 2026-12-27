@@ -16,14 +16,12 @@ import {
   holidayPreferences,
   type PerfilDosFeriados,
 } from "@/lib/profiles/repo";
-import type { Trajeto } from "@/lib/prices/resolvidas";
 import {
   comprasDaSemana,
   DIAS_A_FRENTE,
   type ComprasDaSemana,
   type MonitorComTeto,
 } from "./compras";
-import { datasSemViagem } from "./sem-aviso";
 import { lerMarcas } from "./sem-viagem-repo";
 import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
@@ -87,7 +85,7 @@ const vooSchema = z.object({
 /**
  * O menor preço de cada data, na última vez em que cada monitor a viu (até 3 dias atrás).
  * Funciona com o cliente da pessoa ou com o do servidor (agendador). `paraComprar`: só
- * voo direto, na rota e no horário que o monitor tem hoje, e a leitura vai até a última linha.
+ * voo direto, na rota e no horário que o monitor tem hoje.
  */
 export async function precosVistos(
   client: SupabaseClient,
@@ -122,7 +120,7 @@ export async function precosVistos(
       .range(pagina * LIMITE, (pagina + 1) * LIMITE - 1);
     if (error) throw new Error(`Falha ao ler os preços das semanas: ${error.message}`);
     linhas.push(...z.array(observacaoSchema).parse(data ?? []));
-    if (!paraComprar || (data ?? []).length < LIMITE) break;
+    if ((data ?? []).length < LIMITE) break;
   }
   // A primeira linha de cada data é a da última checagem, com o menor preço.
   const primeira = new Map<string, PrecoVisto>();
@@ -157,6 +155,30 @@ export async function precosVistos(
     });
   }
   return [...primeira.values()];
+}
+
+const DIAS_DO_HISTORICO = 30;
+
+/** Os preços já vistos para estes dias, nos últimos 30 dias, do mais novo para o mais antigo. */
+export async function precosDosDias(
+  client: SupabaseClient,
+  userId: string,
+  { monitores, datas, now }: { monitores: string[]; datas: string[]; now: string },
+): Promise<{ vistoEm: string; cents: number }[]> {
+  const { data, error } = await client
+    .from("price_observations")
+    .select("observed_at, price_cents")
+    .eq("user_id", userId)
+    .in("monitor_id", monitores)
+    .in("flight_date", datas)
+    .gte("observed_at", new Date(Date.parse(now) - DIAS_DO_HISTORICO * DIA_MS).toISOString())
+    .order("observed_at", { ascending: false })
+    .limit(LIMITE);
+  if (error) throw new Error(`Falha ao ler os preços do trecho: ${error.message}`);
+  return z
+    .array(z.object({ observed_at: z.string(), price_cents: z.coerce.number() }))
+    .parse(data ?? [])
+    .map((o) => ({ vistoEm: o.observed_at, cents: o.price_cents }));
 }
 
 /** O monitor pode ter mudado depois da busca. Linha antiga não diz a rota: vale a de hoje. */
@@ -271,25 +293,17 @@ async function comFalhaParcial(
   });
 }
 
-/**
- * Os dias em que a pessoa disse "Não viajo" nesta rota, para a checagem de preço.
- * `voos`: os trechos dela em passagens ativas.
- */
-export async function diasSemAviso(
+/** A rotina da pessoa, para a checagem de preço; null sem monitor semanal ou cidade de casa. */
+export async function rotinaDaPessoa(
   client: SupabaseClient,
   userId: string,
-  rota: { origin: string; destination: string },
-  voos: Trajeto[],
-): Promise<Set<string>> {
-  const marcas = await lerMarcas(client, userId);
-  if (!marcas.length) return new Set();
+): Promise<Rotina | null> {
   const [monitores, perfil] = await Promise.all([
     monitoresDaRotina(client, userId),
     client.from("profiles").select("home_city").eq("id", userId).maybeSingle(),
   ]);
   if (perfil.error) throw new Error(`Falha ao ler a cidade de casa: ${perfil.error.message}`);
-  const casa = (perfil.data?.home_city as string | null | undefined) ?? null;
-  return datasSemViagem({ rotina: rotinaDe(monitores, casa), voos, marcas, rota });
+  return rotinaDe(monitores, (perfil.data?.home_city as string | null | undefined) ?? null);
 }
 
 /** Monitores ligados, com a regra conferida; o que está fora do formato fica de fora. */

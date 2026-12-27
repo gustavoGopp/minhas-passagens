@@ -19,7 +19,6 @@ import {
 } from "./calendario-piloto";
 import { erroDaChecagemInteira, runCheck, type BuscasDoGoogle, type CheckResult } from "./check";
 import { contextoDoMonitor } from "./contexto";
-import { buscasDeCompraNoMes } from "./cota";
 import { guardarBuscasPorData } from "./google-do-dia";
 import { monthStart } from "./hybrid";
 import { getProvider, ProviderAuthError } from "./providers";
@@ -352,13 +351,13 @@ export async function performCheck(
 
   const apiKey = await getDecryptedKeyWith(client, monitor.user_id, monitor.provider);
   if (!apiKey) {
-    const error = "Configure a chave do provedor em Mais → Integrações.";
+    const error = "Configure a chave do provedor em Ajustes → Chaves.";
     await finish(error);
     return { ok: false, error, needsKey: true };
   }
 
   const holidays = await holidaysFor(client, monitor.user_id, profile, today);
-  const conhecido = await contextoDoMonitor(client, monitor, now, today);
+  const conhecido = await contextoDoMonitor(client, monitor, now, today, holidays);
 
   const google = await googleDoDia(client, monitor, now, holidays);
 
@@ -384,7 +383,7 @@ export async function performCheck(
     const chaveRecusada = e instanceof ProviderAuthError;
     if (!chaveRecusada) await registrarFalha("precos:fonte", e);
     const error = chaveRecusada
-      ? "O provedor recusou a chave. Confira em Mais → Integrações."
+      ? "O provedor recusou a chave. Confira em Ajustes → Chaves."
       : `Falha na consulta: ${(e as Error).message}`.slice(0, 500);
     exigir(
       await client.from("price_checks").insert({
@@ -489,74 +488,5 @@ async function googleDoDia(
     },
     skipped: motivo,
     datas,
-  };
-}
-
-export interface PilotComparisonRow {
-  route: string;
-  checks: number;
-  nearDates: number;
-  serpInWindow: number;
-  tpInWindow: number;
-}
-
-/** Comparação do piloto híbrido (últimos 7 dias) e buscas da SerpApi usadas no mês. */
-export async function pilotComparison(
-  userId: string,
-  now = new Date().toISOString(),
-): Promise<{ rows: PilotComparisonRow[]; serpUsedThisMonth: number; skipped: string[] }> {
-  const supabase = await createSupabaseServerClient();
-  const since = new Date(Date.parse(now) - 7 * 86_400_000).toISOString();
-  const [recent, month, monitors, calendario, deCompra] = await Promise.all([
-    supabase
-      .from("price_checks")
-      .select(
-        "monitor_id, near_provider, near_dates, near_in_window, near_tp_in_window, near_skipped",
-      )
-      .eq("user_id", userId)
-      .gte("checked_at", since),
-    supabase
-      .from("price_checks")
-      .select("near_requests")
-      .eq("user_id", userId)
-      .eq("near_provider", "serpapi")
-      .gte("checked_at", monthStart(now)),
-    supabase.from("price_monitors").select("id, origin, destination").eq("user_id", userId),
-    // As buscas do piloto do calendário contam no mesmo teto do mês.
-    supabase
-      .from("price_calendar_pilot")
-      .select("requests")
-      .eq("user_id", userId)
-      .gte("checked_at", monthStart(now)),
-    buscasDeCompraNoMes(supabase, userId, now),
-  ]);
-  if (recent.error) throw new Error(`Falha ao ler o piloto: ${recent.error.message}`);
-  const routeOf = new Map(
-    (monitors.data ?? []).map((m) => [
-      m.id as string,
-      `${String(m.origin).trim()} → ${String(m.destination).trim()}`,
-    ]),
-  );
-  const by = new Map<string, PilotComparisonRow>();
-  const skipped = new Set<string>();
-  for (const c of recent.data ?? []) {
-    if (c.near_skipped) skipped.add(c.near_skipped as string);
-    if (c.near_provider !== "serpapi") continue;
-    const route = routeOf.get(c.monitor_id as string) ?? "—";
-    const row = by.get(route) ?? { route, checks: 0, nearDates: 0, serpInWindow: 0, tpInWindow: 0 };
-    row.checks++;
-    row.nearDates += Number(c.near_dates ?? 0);
-    row.serpInWindow += Number(c.near_in_window ?? 0);
-    row.tpInWindow += Number(c.near_tp_in_window ?? 0);
-    by.set(route, row);
-  }
-  const serpUsedThisMonth =
-    (month.data ?? []).reduce((n, r) => n + Number(r.near_requests ?? 0), 0) +
-    (calendario.data ?? []).reduce((n, r) => n + Number(r.requests ?? 0), 0) +
-    deCompra;
-  return {
-    rows: [...by.values()].sort((a, b) => a.route.localeCompare(b.route)),
-    serpUsedThisMonth,
-    skipped: [...skipped],
   };
 }

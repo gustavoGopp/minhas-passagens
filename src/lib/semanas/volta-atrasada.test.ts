@@ -61,7 +61,7 @@ describe("a volta que passou sem compra", () => {
       datas: ["2027-01-14", "2027-01-15"],
       depoisDe: "ida",
       trecho: { de: "São Paulo", para: "Rio de Janeiro", dia: "2027-01-14" },
-      comprei: "/app/passagens/nova?de=CGH&para=SDU",
+      comprei: "/app/nova?de=CGH&para=SDU",
     });
   });
 
@@ -185,7 +185,7 @@ describe("a frase do Início com a volta que passou", () => {
       ],
       acoes: [
         { tipo: "ja-voltei", trecho: { dia: "2027-01-14" } },
-        { tipo: "ja-comprei", href: "/app/passagens/nova?de=CGH&para=SDU" },
+        { tipo: "ja-comprei", href: "/app/nova?de=CGH&para=SDU" },
       ],
       jaDisse: { trechos: [{ depoisDe: "ida", para: "Rio de Janeiro" }] },
     });

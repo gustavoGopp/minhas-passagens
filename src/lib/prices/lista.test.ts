@@ -102,7 +102,7 @@ describe("linhaDoMonitor", () => {
     const l = linhaDoMonitor(entrada({ temChave: false }));
     expect(l.estado.tipo).toBe("sem-chave");
     expect(l.estado.palavra).toBe("Falta a chave da fonte de preços");
-    expect(l.apoio).toBe("SDU → CGH · alvo R$\u00a0250. Cole a chave em Mais → Integrações.");
+    expect(l.apoio).toBe("SDU → CGH · alvo R$\u00a0250. Cole a chave em Ajustes → Chaves.");
   });
 
   it("última checagem falhou: mostra o motivo", () => {

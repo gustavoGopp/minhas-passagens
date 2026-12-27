@@ -6,7 +6,6 @@
 import { airportTimeZone, findAirport } from "@/lib/airports";
 import { addDays, diffDays, weekday } from "@/lib/holidays/dates";
 import type { HolidayEvent } from "@/lib/holidays/types";
-import { isBus } from "@/lib/trips/airlines";
 import { utcToLocal } from "@/lib/trips/time";
 import { resolveOTrecho, type TrechoDaPessoa } from "./calendario";
 import { diasDoFeriadao, longWeekends } from "./rule";

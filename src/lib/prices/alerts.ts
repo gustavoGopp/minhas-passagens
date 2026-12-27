@@ -318,7 +318,7 @@ export function alertMessage(
         cents: offer.priceCents,
         monitorId: monitor.id,
       });
-  const path = `/app/monitor/${monitor.id}`;
+  const path = `/app/trecho/${monitor.id}`;
   return { title, body: lines.join("\n"), path, buyUrl, ...(buyPath ? { buyPath } : {}) };
 }
 
@@ -345,7 +345,7 @@ export function avisoDosPrecos(
     const { rota, items, msg, menor: barato } = primeiro;
     // O mesmo voo do botão Comprar.
     const voo = items.find((i) => i.offer.priceCents === barato) ?? items[0];
-    const semana = `/app/semanas?dia=${voo.date}`;
+    const semana = `/app/viagens?dia=${voo.date}`;
     return {
       ...msg,
       botoes: rota.daRotina ? [{ rotulo: "Não viajo", href: semana }] : [],
@@ -357,8 +357,8 @@ export function avisoDosPrecos(
     ...primeiro.msg,
     title: `${quantos} preços no seu teto, a partir de ${formatBRL(primeiro.menor)}`,
     body: todos.map((p) => `${p.rota.origin} → ${p.rota.destination}\n${p.msg.body}`).join("\n"),
-    path: "/app/monitor",
-    botoes: [{ rotulo: "Ver todos", href: "/app/monitor" }],
+    path: "/app/viagens",
+    botoes: [{ rotulo: "Ver todos", href: "/app/viagens" }],
   };
 }
 

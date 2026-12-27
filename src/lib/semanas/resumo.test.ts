@@ -113,7 +113,7 @@ describe("o que diz", () => {
         "Volta: R$\u00a0240, qui 21/01 às 20:10.",
       ].join("\n"),
     );
-    expect(e).toMatchObject({ key: "resumo:2027-01-10", path: "/app/compras", urgent: false });
+    expect(e).toMatchObject({ key: "resumo:2027-01-10", path: "/app/viagens", urgent: false });
   });
 
   it("linha 4: nenhum voo e nada faltando: não sai nada", () => {

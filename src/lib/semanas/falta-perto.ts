@@ -63,7 +63,7 @@ export function avisosDeFaltaPerto(input: {
                 )
                 .join("")
         }`;
-    const semana = `/app/semanas?dia=${primeira.datas[0]}`;
+    const semana = `/app/viagens?dia=${primeira.datas[0]}`;
     return [
       {
         key: `falta:${s.inicio}`,
@@ -76,7 +76,7 @@ export function avisosDeFaltaPerto(input: {
         botoes: [
           {
             rotulo: "Ver o voo",
-            href: primeira.preco?.comprar ?? `/app/monitor/${primeira.monitorId}`,
+            href: primeira.preco?.comprar ?? `/app/trecho/${primeira.monitorId}`,
           },
           { rotulo: "Não viajo", href: semana },
         ],

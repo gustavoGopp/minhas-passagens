@@ -51,5 +51,5 @@ export function googleParado(input: {
 export function fraseDoGoogleParado(g: NonNullable<GoogleParado>): string {
   return g.tipo === "cota"
     ? `Google Flights parado até ${g.volta}: acabaram as buscas do mês. A fonte grátis continua.`
-    : "O Google Flights recusou a chave. Confira em Mais → Integrações.";
+    : "O Google Flights recusou a chave. Confira em Ajustes → Chaves.";
 }

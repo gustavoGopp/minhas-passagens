@@ -130,7 +130,7 @@ describe("resumo de domingo", () => {
     expect(texto).toContain("Sua semana: 1 viagem, faltam 7 trechos");
     expect(texto).toContain("Ida: seg 08/03 às 07:00, SDU → CGH, Gol. Check-in aberto.");
     expect(texto).toMatch(/Compras da semana\nVolta: R\$\s240, qui 11\/03 às 20:10, Gol\./);
-    expect(texto).toContain("/app/compras");
+    expect(texto).toContain("/app/viagens");
   });
 
   it("compras da semana: o teto vem do monitor da pessoa, e voo com conexão não é sugerido", async () => {

@@ -147,7 +147,7 @@ describe("voo mudado por e-mail", () => {
     const avisos = p.recebidos("Seu voo mudou: CGH → SDU");
     expect(avisos).toHaveLength(1);
     expect(avisos[0]).toContain("Antes: qui 18/03 às 19:00. Depois: qui 18/03 às 20:30.");
-    expect(avisos[0]).toContain("/app/passagens/importar");
+    expect(avisos[0]).toContain("/app/nova?jeito=gmail");
     expect(p.recebidos("Passagens novas")).toEqual([]);
     expect(q.recebidos("Seu voo mudou")).toEqual([]);
     // Por causa do aviso, ela marca que não vai usar: o mesmo e-mail não avisa de novo.

@@ -98,7 +98,7 @@ export function resumoDeDomingo(input: {
     compras ? linhasDoResumo(compras, now, timeZone) : [],
     input.placar ?? [],
   ].filter((b) => b.length);
-  const path = !daRotina ? "/app" : compras ? "/app/compras" : "/app/semanas";
+  const path = daRotina ? "/app/viagens" : "/app";
   return {
     key: chaveDoResumo(hoje),
     title: titulo(viagens.length, faltam),
@@ -106,7 +106,7 @@ export function resumoDeDomingo(input: {
     path,
     urgent: false,
     botoes: [
-      ...(path === "/app/compras" ? [{ rotulo: "Ver as compras", href: path }] : []),
+      ...(daRotina && compras ? [{ rotulo: "Ver as compras", href: path }] : []),
       ...(pendencias.length ? [{ rotulo: "Resolver", href: "/app" }] : []),
     ],
   };

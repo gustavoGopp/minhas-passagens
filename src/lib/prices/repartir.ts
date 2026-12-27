@@ -146,7 +146,7 @@ export async function repartirBusca(
       const m = lerLinhaDoMonitor(linha);
       const alvos = alvosBuscaveis(m, ctx).filter((t) => respondidas.has(t.date));
       if (!alvos.length) return;
-      const conhecido = await contextoDoMonitor(client, m, ctx.now, ctx.today);
+      const conhecido = await contextoDoMonitor(client, m, ctx.now, ctx.today, ctx.holidays);
       const r = avaliarOfertas(
         m,
         alvos,

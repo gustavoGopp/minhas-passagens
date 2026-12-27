@@ -55,7 +55,7 @@ describe("avisos de uma pessoa", () => {
       dados({ gmailVencido: "2027-04-01T00:00:00Z" }),
       NOW,
     ).filter((e) => e.key.startsWith("gmail-expired"));
-    expect(aviso.botoes).toEqual([{ rotulo: "Reconectar", href: "/app/integracoes" }]);
+    expect(aviso.botoes).toEqual([{ rotulo: "Reconectar", href: "/app/ajustes?ver=gmail" }]);
   });
 
   it("janela silenciosa: vale a hora da pessoa, não a do servidor", () => {
