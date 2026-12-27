@@ -504,10 +504,11 @@ test("Menu principal", async ({ page, context, baseURL }, info) => {
 
   await page.goto("/app");
   await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
-  // Três abas; no computador, Ajustes fica no pé da barra. No celular, num botão do Início.
+  // Quatro abas; no computador, Ajustes fica no pé da barra. No celular, num botão do Início.
   await expect(menu.getByRole("link")).toHaveText([
     "Início",
     "Viagens",
+    "Pessoas",
     "Dinheiro",
     ...(celular ? [] : ["Ajustes"]),
   ]);

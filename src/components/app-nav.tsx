@@ -5,13 +5,14 @@ import type { ReactNode } from "react";
 import { ICONE } from "./icones";
 
 /**
- * Menu principal (docs/DESIGN.md): três abas, na barra de baixo do celular e no menu
+ * Menu principal (docs/DESIGN.md): quatro abas, na barra de baixo do celular e no menu
  * lateral do computador (a partir de 1024 px), que leva também Ajustes, no pé. No celular,
  * Ajustes fica no alto do Início. Ícones em SVG próprio, 24 px, traço de 1,8.
  */
 const icone = {
   inicio: <path d="M3.5 11.5 12 4l8.5 7.5M6 9.5V20h12V9.5M10 20v-5.5h4V20" />,
   viagens: <path d={ICONE.passagens} />,
+  pessoas: <path d={ICONE.pessoas} />,
   dinheiro: <path d={ICONE.dinheiro} />,
   ajustes: <path d={ICONE.ajustes} />,
   aviao: (
@@ -65,6 +66,12 @@ const ABAS: Item[] = [
         "/app/comprar",
         "/app/conferir",
       ),
+  },
+  {
+    href: "/app/pessoas",
+    label: "Pessoas",
+    icone: icone.pessoas,
+    ativo: (p) => comeca(p, "/app/pessoas"),
   },
   {
     href: "/app/dinheiro",

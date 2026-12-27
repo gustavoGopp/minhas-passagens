@@ -55,6 +55,7 @@ export async function saveMonitorAction(
   const profile = await getProfile(user.id);
   const tz = profile?.timezone ?? "America/Sao_Paulo";
   const antes = id ? await getMonitor(user.id, id) : null;
+  if (antes && antes.para !== null) return { error: "Esta busca se edita na aba Pessoas." };
   const hoje = utcToLocal(new Date().toISOString(), tz).slice(0, 10);
   const religa = Boolean(antes && ganhouDatasNovas(antes.rule, parsed.data.rule, hoje));
   const savedId = await saveMonitor(

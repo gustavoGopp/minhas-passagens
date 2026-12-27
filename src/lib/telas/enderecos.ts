@@ -1,5 +1,5 @@
 /**
- * As dez telas do app e para onde vai cada endereço antigo ("Construir tudo", aprovado pelo
+ * As telas do app (dez de 26/12/2026 e as duas da aba Pessoas) e para onde vai cada endereço antigo ("Construir tudo", aprovado pelo
  * dono em 26/12/2026). O endereço antigo continua valendo: está em e-mail e em aviso que já
  * chegou ao celular. Sem import nenhum: `next.config.ts` lê este arquivo.
  */
@@ -42,6 +42,8 @@ export const TELAS = [
   "ajustes",
   "rotina",
   "conferir",
+  "pessoas",
+  "busca",
 ] as const;
 export type Tela = (typeof TELAS)[number];
 
@@ -57,8 +59,10 @@ const CAMINHOS: Record<string, Tela> = {
   "/app/ajustes": "ajustes",
   "/app/ajustes/rotina": "rotina",
   "/app/conferir": "conferir",
+  "/app/pessoas": "pessoas",
+  "/app/pessoas/*": "busca",
 };
 
 /** A tela de um caminho; null se ele não é de nenhuma. */
 export const nomeDaTela = (caminho: string): Tela | null =>
-  CAMINHOS[caminho.replace(/^(\/app\/(?:passagens|trecho))\/[^/]+$/, "$1/*")] ?? null;
+  CAMINHOS[caminho.replace(/^(\/app\/(?:passagens|trecho|pessoas))\/[^/]+$/, "$1/*")] ?? null;

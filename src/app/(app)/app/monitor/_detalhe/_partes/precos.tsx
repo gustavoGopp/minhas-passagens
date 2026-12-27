@@ -10,6 +10,8 @@ import { airlineName } from "@/lib/trips/airlines";
 export interface PrecoDoDia {
   o: ObservationView;
   url: string;
+  /** A tela que confere o preço de agora; null sem o número do voo ou com conexão. */
+  comprar: string | null;
   onibus: boolean;
 }
 

@@ -50,8 +50,8 @@ describe("endereços antigos", () => {
 });
 
 describe("nome da tela para a contagem", () => {
-  it("são dez, e o nome nunca leva o que havia nela", () => {
-    expect(TELAS).toHaveLength(10);
+  it("são dez, mais as duas de Pessoas, e o nome nunca leva o que havia nela", () => {
+    expect(TELAS).toHaveLength(12);
     const vistas = [
       "/app",
       "/app/viagens",
@@ -63,6 +63,8 @@ describe("nome da tela para a contagem", () => {
       "/app/ajustes",
       "/app/ajustes/rotina",
       "/app/conferir",
+      "/app/pessoas",
+      `/app/pessoas/${ID}`,
     ].map(nomeDaTela);
     expect(vistas).toEqual([...TELAS]);
     for (const nome of TELAS) expect(nome).toMatch(/^[a-z-]{2,30}$/);
