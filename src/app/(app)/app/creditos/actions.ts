@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import {
@@ -18,6 +17,7 @@ import { getTrip } from "@/lib/trips/repo";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { isRealDate, utcToLocal } from "@/lib/trips/time";
 import { problemaNoUso } from "@/lib/trips/uso-de-credito";
+import { atualizarTelas } from "@/lib/telas/atualizar";
 
 export interface CreditFormState {
   ok?: boolean;
@@ -25,13 +25,6 @@ export interface CreditFormState {
 }
 
 const date = z.string().refine(isRealDate, "Data inválida");
-
-function refresh(bookingId?: string | null) {
-  revalidatePath("/app");
-  revalidatePath("/app/creditos");
-  revalidatePath("/app/gastos");
-  if (bookingId) revalidatePath(`/app/passagens/${bookingId}`);
-}
 
 export async function addCreditAction(
   _prev: CreditFormState,
@@ -77,7 +70,7 @@ export async function addCreditAction(
     expires_on: d.kind === "credit" && d.expires_on ? d.expires_on : null,
     notes: d.notes || null,
   });
-  refresh(d.booking_id);
+  atualizarTelas();
   return { ok: true };
 }
 
@@ -94,13 +87,13 @@ export async function guardarVoucherAction(fd: FormData) {
       throw e;
     }
   }
-  refresh();
+  atualizarTelas();
 }
 
 export async function descartarVoucherAction(fd: FormData) {
   const user = await getCurrentUser();
   await tomarVoucher(user.id, z.uuid().parse(fd.get("id")));
-  refresh();
+  atualizarTelas();
 }
 
 export async function updateRemainingAction(fd: FormData) {
@@ -111,14 +104,14 @@ export async function updateRemainingAction(fd: FormData) {
   if (!remaining.ok || remaining.cents == null) return;
   const cents = remaining.cents;
   await setCreditRemaining(user.id, id, cents);
-  refresh();
+  atualizarTelas();
 }
 
 export async function deleteCreditAction(fd: FormData) {
   const user = await getCurrentUser();
   const id = z.uuid().parse(fd.get("id"));
   await deleteCredit(user.id, id);
-  refresh(String(fd.get("booking_id") ?? "") || null);
+  atualizarTelas();
 }
 
 /** "Paguei com crédito" (issue 124): usa parte de um crédito para pagar uma passagem. */
@@ -154,7 +147,7 @@ export async function usarCreditoAction(
     amount_cents: valor.cents!,
   });
   if (erro) return { error: erro };
-  refresh(trip.booking.id);
+  atualizarTelas();
   return { ok: true };
 }
 
@@ -162,5 +155,5 @@ export async function desfazerUsoAction(fd: FormData) {
   const user = await getCurrentUser();
   const id = z.uuid().parse(fd.get("id"));
   await deleteCreditUse(user.id, id);
-  refresh(String(fd.get("booking_id") ?? "") || null);
+  atualizarTelas();
 }

@@ -114,12 +114,12 @@ describe("preço no alvo no Início", () => {
     expect(a.nome).toBe("SDU → CGH");
   });
 
-  it("sétima entrega, linha 9: dia de 'Não viajo' não aparece; só o monitor semanal obedece", () => {
+  it("dia de 'Não viajo' não aparece em monitor nenhum (exemplo 4 de 26/12, no lugar da linha 9 de 24/12)", () => {
     const precos = [preco("2027-01-17", 19900), preco("2027-01-25", 30000)];
     const base = { checagens: [checagem()], precos, trechos: [], holidays: [], now: AGORA };
-    const semViagem = () => new Set(["2027-01-17", "2027-01-18"]);
-    expect(alvosPelaFrente({ ...base, monitores: [m], semViagem })).toEqual([]);
+    const semCobranca = () => new Set(["2027-01-17", "2027-01-18"]);
+    expect(alvosPelaFrente({ ...base, monitores: [m], semCobranca })).toEqual([]);
     const rule = { kind: "dates" as const, ranges: [] };
-    expect(alvosPelaFrente({ ...base, monitores: [{ ...m, rule }], semViagem })).toHaveLength(1);
+    expect(alvosPelaFrente({ ...base, monitores: [{ ...m, rule }], semCobranca })).toEqual([]);
   });
 });

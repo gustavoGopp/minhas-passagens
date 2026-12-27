@@ -1337,6 +1337,28 @@ export type Database = {
         };
         Relationships: [];
       };
+      telas_abertas: {
+        Row: {
+          dia: string;
+          id: string;
+          tela: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          dia: string;
+          id?: string;
+          tela: string;
+          user_id: string;
+        };
+        Update: {
+          dia?: string;
+          id?: string;
+          tela?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       telegram_links: {
         Row: {
           chat_id: number | null;

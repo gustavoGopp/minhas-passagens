@@ -31,8 +31,8 @@ C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026 e 
 ## C5 — Monitor de preço
 
 - **Dado** que entrei no app
-- **Quando** crio um monitor Santos Dumont → Congonhas com alvo de R$ 250
-- **Então** ele aparece na lista de monitores com o alvo de R$ 250
+- **Quando** peço em "Quero comprar" um voo Santos Dumont → Congonhas com alvo de R$ 250
+- **Então** ele aparece em Viagens com o alvo de R$ 250
 
 ## C6 — Sem internet
 
@@ -93,23 +93,23 @@ C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026 e 
 ## C14 — Dia do calendário
 
 - **Dado** que tenho um voo marcado num dia do mês
-- **Quando** abro o calendário e escolho esse dia
+- **Quando** abro o mês em Viagens e escolho esse dia
 - **Então** vejo o que há no dia, com o caminho para a passagem, e as ações "Monitorar preço nesta data" e "Adicionar feriado ou data"
 - **E** o endereço guarda o dia aberto: o voltar do navegador fecha o dia e continuo no mesmo mês
 - **E** um endereço com data que não existe, como 31 de fevereiro, mostra "Essa data não existe" e nenhum dia aberto
 
 ## C15 — Monitor de preço a partir de uma data
 
-- **Dado** que abri um dia futuro no calendário
+- **Dado** que abri um dia futuro no mês
 - **Quando** escolho "Monitorar preço nesta data"
 - **Então** o formulário de monitor abre no tipo "Datas fixas ou janela de datas", com esse dia preenchido
-- **E** o monitor só é criado quando toco em "Criar monitor"
+- **E** o monitor só é criado quando toco em "Acompanhar o preço"
 - **E** em dia que já passou, em hoje e em dia a mais de um ano, essa ação não aparece
 
 ## C16 — Achar uma passagem
 
 - **Dado** que tenho passagens futuras e antigas
-- **Quando** abro a lista de passagens e procuro por um localizador, um aeroporto ou uma companhia
+- **Quando** abro a busca de Viagens e procuro por um localizador, um aeroporto ou uma companhia
 - **Então** vejo só as passagens que combinam
 - **E** todas as antigas aparecem na lista, não só as 10 últimas
 - **E** quando nada combina, a tela diz isso e oferece limpar a busca
@@ -117,7 +117,7 @@ C1 a C10 aprovados pelo dono em 27/11/2026; C11 e C12 propostos em 30/11/2026 e 
 ## C17 — Monitorar todos os feriadões
 
 - **Dado** que não monitoro feriadões
-- **Quando** toco em "Monitorar todos" em Preços
+- **Quando** toco em "Monitorar todos" em Viagens
 - **Então** passo a ter um monitor de ida e um de volta para os feriadões dos próximos 12 meses, e a sugestão some
 - **E** se toco em "Desfazer", os dois monitores somem e a sugestão volta
 

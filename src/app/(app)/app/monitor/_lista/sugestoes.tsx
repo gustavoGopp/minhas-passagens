@@ -50,11 +50,11 @@ export function Sugestoes({
       <ul className={lista}>
         {semChave ? (
           <li>
-            <Link href="/app/integracoes" className={linha}>
+            <Link href="/app/ajustes?ver=chaves" className={linha}>
               <Conteudo
                 desenho="problema"
                 texto="Falta a chave da fonte de preços"
-                apoio="O monitor usa o Travelpayouts, gratuito. Crie a conta e cole a chave em Integrações."
+                apoio="O monitor usa o Travelpayouts, gratuito. Crie a conta e cole a chave em Ajustes."
                 acao="Configurar"
               />
             </Link>

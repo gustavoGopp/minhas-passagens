@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { ENDERECOS_ANTIGOS } from "./src/lib/telas/enderecos";
 
 /**
  * Cabeçalhos de segurança básicos para todas as rotas. A CSP completa (com nonce
@@ -22,6 +23,10 @@ const nextConfig: NextConfig = {
   experimental: {
     // Prints e PDFs de confirmação para a extração (limite da Vercel: 4,5 MB).
     serverActions: { bodySizeLimit: "4mb" },
+  },
+  /** Endereços das telas antigas (e-mails e avisos já entregues). Provisório: 307. */
+  async redirects() {
+    return ENDERECOS_ANTIGOS.map((e) => ({ ...e, permanent: false }));
   },
   async headers() {
     return [

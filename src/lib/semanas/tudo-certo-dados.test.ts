@@ -79,7 +79,7 @@ describe("problemas em viagem comprada", () => {
       {
         dia: "2027-01-18",
         motivo: "Este horário pode ter mudado. x",
-        href: "/app/passagens/importar",
+        href: "/app/nova?jeito=gmail",
         chave: "voo-mudou:v18:2027-01-18T09:00",
       },
     ]);

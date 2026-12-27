@@ -571,11 +571,6 @@ describe("Google de 2 a 5 meses: calendário e buscas por data", () => {
     expect(feitas.map((c) => c.near_skipped)).toContain("cota do mês");
   });
 
-  it("a contagem de buscas do mês mostrada à pessoa soma calendário, buscas por data e o piloto antigo", async () => {
-    const { pilotComparison } = await import("@/lib/prices/repo");
-    expect((await pilotComparison(bia.id, noDia(8))).serpUsedThisMonth).toBe(240);
-  });
-
   it("a pessoa lê as próprias linhas e não consegue alterá-las", async () => {
     const minhas = await bia.cliente.from("price_calendar_pilot").select("id");
     expect(minhas.error).toBeNull();

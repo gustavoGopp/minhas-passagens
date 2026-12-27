@@ -29,26 +29,15 @@ export interface LinhaPendencia {
 /** Quantos avisos o Início mostra; o resto fica em /app/avisos (decisão do dono em 02/12). */
 export const AVISOS_NO_INICIO = 3;
 
-/**
- * O que o Início mostra de "Precisa de você": os primeiros avisos, na ordem da lista
- * (problemas primeiro), sem o segundo caminho ("Cheguei por outro meio"), que fica na
- * tela com todos. `verTodos` é o texto do link para ela, quando sobra algum.
- */
-export function noInicio(linhas: LinhaPendencia[]): {
-  linhas: LinhaPendencia[];
-  verTodos: string | null;
-} {
-  const resto = linhas.length - AVISOS_NO_INICIO;
-  return {
-    linhas: linhas.slice(0, AVISOS_NO_INICIO).map(({ outroMeio: _, ...l }) => l),
-    verTodos:
-      resto <= 0 ? null : resto === 1 ? "Ver o outro aviso" : `Ver os outros ${resto} avisos`,
-  };
-}
+/** Os primeiros à vista e os outros atrás de "Ver os outros", na mesma tela. */
+export const noInicio = (linhas: LinhaPendencia[]) => ({
+  aVista: linhas.slice(0, AVISOS_NO_INICIO),
+  outras: linhas.slice(AVISOS_NO_INICIO),
+});
 
 /** Nova passagem já com a rota ("Adicionar trecho"); sem destino seguro, só a origem. */
 export const novaComRota = (de: string, para: string | null) =>
-  `/app/passagens/nova?de=${encodeURIComponent(de)}${para ? `&para=${encodeURIComponent(para)}` : ""}`;
+  `/app/nova?de=${encodeURIComponent(de)}${para ? `&para=${encodeURIComponent(para)}` : ""}`;
 
 /**
  * Rota da volta não comprada: do último destino para casa. O aeroporto de casa é o de
@@ -190,7 +179,7 @@ export function pendencias(input: {
       tipo: "boa",
       texto: `Preço no alvo: ${m.nome}`,
       acao: formatBRL(m.cents),
-      href: `/app/monitor/${m.id}`,
+      href: `/app/trecho/${m.id}`,
     });
 
   // Vêm antes dos outros problemas: o horário que o app mostra pode estar errado.
@@ -200,7 +189,7 @@ export function pendencias(input: {
       tipo: "problema",
       texto: [`${m.titulo}.`, m.texto, m.direito, m.expira && m.fecho].filter(Boolean).join(" "),
       acao: m.direito && m.path ? "Ver ajuda" : "Conferir",
-      href: m.path ?? "/app/passagens/importar",
+      href: m.path ?? "/app/nova?jeito=gmail",
       ...(m.ajuda ? { ajuda: m.ajuda } : {}),
     })),
   );
@@ -211,7 +200,7 @@ export function pendencias(input: {
       tipo: "completar",
       texto: `Voucher ${v.companhia} de ${formatBRL(v.valorCents)}${v.validade ? `, vale até ${ddmm(v.validade)}` : ""}: guarde em Créditos`,
       acao: "Conferir",
-      href: "/app/creditos",
+      href: "/app/dinheiro?ver=creditos",
     });
 
   const n = input.semValor ?? 0;
@@ -221,7 +210,7 @@ export function pendencias(input: {
       tipo: "completar",
       texto: n === 1 ? "1 passagem sem valor" : `${n} passagens sem valor`,
       acao: "Preencher",
-      href: "/app/gastos#sem-valor",
+      href: "/app/dinheiro?ver=gastos#sem-valor",
     });
 
   return out.sort((x, y) => ORDEM[x.tipo] - ORDEM[y.tipo]);
@@ -229,12 +218,12 @@ export function pendencias(input: {
 
 function hrefDoTrecho(a: TripAlert, voo: Map<string, Voo>) {
   const [chega, sai] = a.flightIds.map((id) => voo.get(id));
-  return chega && sai ? novaComRota(chega.destination, sai.origin) : "/app/passagens/nova";
+  return chega && sai ? novaComRota(chega.destination, sai.origin) : "/app/nova";
 }
 
 function hrefDaVolta(a: TripAlert, voo: Map<string, Voo>) {
   const ultimo = voo.get(a.flightIds[0]);
-  if (!ultimo) return "/app/passagens/nova";
+  if (!ultimo) return "/app/nova";
   const r = rotaDaVolta(ultimo, a.title.replace(/^.* → /, ""));
   return novaComRota(r.de, r.para);
 }
@@ -293,7 +282,7 @@ function linhaDoAviso(
         tipo: "prazo",
         texto: `Crédito ${c.provider ? `${c.provider} ` : ""}de ${valor} vence ${ddmm(c.expires_on)}`,
         acao: "Ver",
-        href: "/app/creditos",
+        href: "/app/dinheiro?ver=creditos",
       };
     }
     case "checkin": {

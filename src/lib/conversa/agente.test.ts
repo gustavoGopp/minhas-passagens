@@ -253,7 +253,7 @@ describe("o que pode dar errado na API", () => {
     const r = await responder("", { frase: "oi", conversa: [] }, c, cliente);
     expect(r).toMatchObject({
       ok: false,
-      error: expect.stringContaining("Integrações"),
+      error: expect.stringContaining("Ajustes"),
       chamadas: [{ resultado: "erro" }],
     });
   });

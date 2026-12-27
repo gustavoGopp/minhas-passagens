@@ -302,7 +302,7 @@ export async function advanceScan(
       if (!apiKey) {
         const erro = {
           status: "error" as const,
-          last_error: "Falta a chave da Anthropic em Integrações.",
+          last_error: "Falta a chave da Anthropic em Ajustes.",
         };
         if (await mudarEtapa(admin, scan.id, "processing", erro)) return "error";
         continue;

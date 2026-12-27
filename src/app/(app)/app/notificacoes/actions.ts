@@ -1,6 +1,5 @@
 "use server";
 import { randomBytes } from "node:crypto";
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -10,6 +9,7 @@ import { getConfig } from "@/lib/notify/config";
 import { endpointDePushConhecido } from "@/lib/notify/push-endpoint";
 import { exigir } from "@/lib/supabase/exigir";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { atualizarTelas } from "@/lib/telas/atualizar";
 
 export interface LinkState {
   url?: string;
@@ -38,7 +38,7 @@ export async function telegramUnlinkAction() {
     await supabase.from("telegram_links").delete().eq("user_id", user.id),
     "Falha ao desfazer o vínculo do Telegram",
   );
-  revalidatePath("/app/notificacoes");
+  atualizarTelas();
 }
 
 const subSchema = z.object({
@@ -67,7 +67,7 @@ export async function savePushSubscriptionAction(
   if (error) return { ok: false };
   // Ligar o aparelho já é dizer "quero no celular": a caixa e o botão são um passo só.
   const pref = await supabase.from("profiles").update({ notify_push: true }).eq("id", user.id);
-  revalidatePath("/app/notificacoes");
+  atualizarTelas();
   return { ok: !pref.error };
 }
 
@@ -82,7 +82,7 @@ export async function removePushSubscriptionAction(endpoint: string) {
       .eq("endpoint", endpoint),
     "Falha ao desligar os avisos neste aparelho",
   );
-  revalidatePath("/app/notificacoes");
+  atualizarTelas();
 }
 
 export async function savePrefsAction(fd: FormData) {
@@ -99,8 +99,8 @@ export async function savePrefsAction(fd: FormData) {
       .eq("id", user.id),
     "Falha ao salvar as preferências de aviso",
   );
-  revalidatePath("/app/notificacoes");
-  redirect("/app/notificacoes?salvo=1");
+  atualizarTelas();
+  redirect("/app/ajustes?ver=avisos&salvo=1");
 }
 
 export interface TestState {

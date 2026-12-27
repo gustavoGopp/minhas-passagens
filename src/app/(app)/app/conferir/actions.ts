@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import {
@@ -13,13 +12,7 @@ import { draftWithYear, restoredDraft } from "@/lib/trips/review";
 import { importadasApagadas, rascunhoApagado, religarCandidato } from "@/lib/mail/importacao";
 import { exigir } from "@/lib/supabase/exigir";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-
-const refresh = () => {
-  revalidatePath("/app/conferir");
-  revalidatePath("/app");
-  revalidatePath("/app/calendario");
-  revalidatePath("/app/gastos");
-};
+import { atualizarTelas } from "@/lib/telas/atualizar";
 
 const yearSchema = z.object({
   booking: z.uuid(),
@@ -40,7 +33,7 @@ export async function fixYearAction(formData: FormData) {
   const draft = draftWithYear(draftFromRows(trip.booking, trip.flights), from, to);
   // Passagem já gravada: só o ano muda; as regras de coerência não se aplicam aqui.
   await updateTrip(user.id, booking, rowsFromDraft(savedDraftSchema.parse(draft)));
-  refresh();
+  atualizarTelas();
 }
 
 /** O voo está certo: a data da compra é que estava errada (passa a ser o dia do voo). */
@@ -60,14 +53,14 @@ export async function keepFlightDateAction(formData: FormData) {
       .eq("user_id", user.id),
     "Falha ao corrigir a data da compra",
   );
-  refresh();
+  atualizarTelas();
 }
 
 /** Apaga uma passagem repetida (a outra continua). */
 export async function deleteRepeatedAction(formData: FormData) {
   const user = await getCurrentUser();
   await deleteTrip(user.id, z.uuid().parse(formData.get("booking")));
-  refresh();
+  atualizarTelas();
 }
 
 /** Recria uma passagem importada que foi apagada (a partir do rascunho guardado). */
@@ -95,11 +88,11 @@ async function restoreOne(userId: string, candidateId: string): Promise<boolean>
 export async function restoreDeletedAction(formData: FormData) {
   const user = await getCurrentUser();
   await restoreOne(user.id, z.uuid().parse(formData.get("candidate")));
-  refresh();
+  atualizarTelas();
 }
 
 export async function restoreAllDeletedAction() {
   const user = await getCurrentUser();
   for (const id of await importadasApagadas(user.id)) await restoreOne(user.id, id);
-  refresh();
+  atualizarTelas();
 }

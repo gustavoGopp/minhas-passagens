@@ -1,9 +1,4 @@
 // Cota da SerpApi (Google Flights): a regra das buscas está em calendario.ts.
-/**
- * Dias do piloto antigo (busca dos próximos 14 dias, desligada em 04/12). A tela
- * /app/monitor/piloto ainda mostra o histórico dele e cita este número.
- */
-export const NEAR_DAYS = 14;
 /** Teto mensal de buscas na SerpApi (o plano grátis tem 250; sobra folga para "Verificar agora"). */
 export const SERPAPI_MONTHLY_CAP = 240;
 /** Máximo de datas por checagem: evita que um monitor grande estoure o tempo do agendador. */

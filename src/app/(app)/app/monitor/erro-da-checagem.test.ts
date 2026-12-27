@@ -3,7 +3,7 @@ import { erroDaChecagem } from "./erro-da-checagem";
 
 // As duas primeiras frases são as da auditoria de telas (item G2), com o "ok" do dono em 03/12.
 // A terceira cobre um erro que a auditoria não viu.
-const CHAVE = "A fonte de preços recusou a chave. Cadastre outra em Integrações.";
+const CHAVE = "A fonte de preços recusou a chave. Cadastre outra em Ajustes.";
 const FORA = "A fonte de preços não respondeu. O app tenta de novo na próxima checagem.";
 const REGRA = "O app não entendeu as datas deste monitor. Abra Editar e salve de novo.";
 
@@ -16,7 +16,7 @@ describe("erro da checagem como aparece na tela (G2)", () => {
   it.each([
     "Travelpayouts HTTP 401: Unauthorized",
     "Travelpayouts respondeu 403",
-    "O provedor recusou a chave. Confira em Mais → Integrações.",
+    "O provedor recusou a chave. Confira em Ajustes → Chaves.",
     "Falha na consulta: Token inválido",
   ])("chave recusada: %s", (bruto) => {
     expect(erroDaChecagem(bruto)).toBe(CHAVE);
@@ -47,8 +47,8 @@ describe("erro da checagem como aparece na tela (G2)", () => {
   });
 
   it("falta de chave continua dizendo onde cadastrar", () => {
-    expect(erroDaChecagem("Configure a chave do provedor em Mais → Integrações.")).toBe(
-      "Configure a chave do provedor em Mais → Integrações.",
+    expect(erroDaChecagem("Configure a chave do provedor em Ajustes → Chaves.")).toBe(
+      "Configure a chave do provedor em Ajustes → Chaves.",
     );
   });
 });

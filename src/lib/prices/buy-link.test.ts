@@ -211,7 +211,7 @@ describe("avisos com o link", () => {
       },
     ]);
     expect(msg.buyUrl).toBe(GF);
-    expect(msg.path).toBe("/app/monitor/m1");
+    expect(msg.path).toBe("/app/trecho/m1");
   });
 
   it("sem link da fonte, alertMessage usa a busca do Google Flights", () => {

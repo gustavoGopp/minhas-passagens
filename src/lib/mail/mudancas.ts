@@ -22,7 +22,7 @@ import { isBus } from "@/lib/trips/airlines";
 import { AVISO_CANCELA_OUTRO_TRECHO, type Candidate, type CandidateDecision } from "./dedupe";
 
 const DIA_MS = 86_400_000;
-export const TELA_DE_IMPORTAR = "/app/passagens/importar";
+export const TELA_DE_IMPORTAR = "/app/nova?jeito=gmail";
 
 export interface MudancaDeVoo {
   /** Uma por mudança: o mesmo e-mail reenviado não avisa de novo. */

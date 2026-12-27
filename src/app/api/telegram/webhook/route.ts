@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
       await sendTelegram(
         token,
         chatId,
-        "Link expirado. Gere um novo em Minhas Passagens → Mais → Notificações.",
+        "Link expirado. Gere um novo em Minhas Passagens → Ajustes → Avisos.",
       );
       return NextResponse.json({ ok: true });
     }
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
   await sendTelegram(
     token,
     chatId,
-    "Para conectar, use o botão em Minhas Passagens → Mais → Notificações.",
+    "Para conectar, use o botão em Minhas Passagens → Ajustes → Avisos.",
   );
   return NextResponse.json({ ok: true });
 }

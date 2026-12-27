@@ -69,7 +69,7 @@ const e = (acao: Entendido["acao"], ...viagens: string[]): Entendido =>
   });
 const ajudaDe = (id: string, resto: string) => ({
   tipo: "resposta",
-  link: { href: `/app/passagens/b-${id}/ajuda?voo=${id}&caso=${resto}` },
+  link: { href: `/app/passagens/b-${id}?ajuda=1&voo=${id}&caso=${resto}` },
 });
 
 describe("linha 12: a companhia cancelou", () => {
@@ -358,7 +358,7 @@ describe("auditoria de 25/12: quem cancelou e se cancelou mesmo", () => {
     for (const antes of ["Meu voo foi cancelado?", "Meu voo de hoje foi cancelado"])
       expect(
         JSON.stringify(decidir(frase, e("cancelaram_voo", "v1"), contexto(), antes)),
-      ).not.toContain("/ajuda");
+      ).not.toContain("ajuda=1");
   });
   it("“não” também desfaz o atraso perguntado", () => {
     expect(
@@ -422,9 +422,9 @@ describe("auditoria de 25/12: quem cancelou e se cancelou mesmo", () => {
     const c = contexto([HOJE, voo("amanha", "2027-01-15T07:00"), DEPOIS]);
     const d = JSON.stringify(decidir(frase, e("cancelaram_voo", "v1"), c));
     // Perguntar também serve; escolher outro voo, não.
-    if (d.includes("/ajuda")) expect(d).toContain(`voo=${id}&`);
+    if (d.includes("ajuda=1")) expect(d).toContain(`voo=${id}&`);
     else expect(d).toContain('"tipo":"pergunta"');
-    if (!frase.startsWith("mudaram")) expect(d).toContain("/ajuda");
+    if (!frase.startsWith("mudaram")) expect(d).toContain("ajuda=1");
   });
   it("“às 7h” pode ser 19h: vale o voo que a IA aponta, ou pergunta", () => {
     const c = contexto([HOJE, voo("amanha", "2027-01-15T07:00")]);
@@ -482,7 +482,7 @@ describe("linha 17: ônibus", () => {
     const c = contexto([{ ...HOJE, airline: "BUS" }]);
     const texto = JSON.stringify(decidir("Cancelaram meu ônibus", e("cancelaram_voo", "v1"), c));
     expect(texto).toContain("Fale com quem vendeu");
-    expect(texto).not.toContain("/ajuda");
+    expect(texto).not.toContain("ajuda=1");
   });
 });
 

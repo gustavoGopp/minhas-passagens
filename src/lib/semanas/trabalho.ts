@@ -6,8 +6,12 @@
 import { folgaEm, type HolidayEvent, type Lugar } from "@/lib/holidays";
 import { addDays, diffDays, weekday } from "@/lib/holidays/dates";
 import { lugarDe } from "@/lib/holidays/lugares";
-import { datasDaPerna, diaDaPartida, primeiroDiaDaPerna } from "@/lib/prices/resolvidas";
-import type { FlightRow } from "@/lib/trips/draft";
+import {
+  datasDaPerna,
+  diaDaPartida,
+  primeiroDiaDaPerna,
+  type Trajeto,
+} from "@/lib/prices/resolvidas";
 import type { Rotina, Sentido } from "./semanas";
 
 /**
@@ -74,12 +78,15 @@ function estadaDe(t: Trabalho, qual: "ida" | "volta", datas: string[]): Estada {
   return { chega: addDays(datas[0], -t.duracao), sai: datas[0] };
 }
 
+/** Os voos de cada sentido, pela semana. */
+type VoosDaRotina = Record<"ida" | "volta", Map<string, Trajeto[]>>;
+
 /** Os voos já comprados para chegar e para sair nesta estada. */
 function comprados(
   t: Trabalho,
   e: Estada,
-  voos: Record<"ida" | "volta", Map<string, FlightRow[]>>,
-): { chegada?: FlightRow; saida?: FlightRow } {
+  voos: VoosDaRotina,
+): { chegada?: Trajeto; saida?: Trajeto } {
   const saida = t.chegada === "ida" ? "volta" : "ida";
   return {
     chegada: voos[t.chegada].get(addDays(e.chega, -extensao(t.daChegada)))?.[0],
@@ -155,7 +162,7 @@ export function diasDoTrecho(input: {
   trabalho: Trabalho | null;
   qual: "ida" | "volta";
   datas: string[];
-  voos: Record<"ida" | "volta", Map<string, FlightRow[]>>;
+  voos: VoosDaRotina;
   holidays: HolidayEvent[];
 }): Dias | null {
   const { trabalho, qual, datas, voos, holidays } = input;

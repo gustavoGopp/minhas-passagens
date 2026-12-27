@@ -11,9 +11,12 @@ const STATE_COOKIE = "mp_gmail_oauth";
 export async function GET() {
   const origin = await getRequestOrigin();
   const user = await getOptionalUser();
-  if (!user) return NextResponse.redirect(`${origin}/login?next=/app/integracoes`);
+  if (!user)
+    return NextResponse.redirect(
+      `${origin}/login?next=${encodeURIComponent("/app/ajustes?ver=gmail")}`,
+    );
   const client = googleClient();
-  if (!client) return NextResponse.redirect(`${origin}/app/integracoes?gmail=configurar`);
+  if (!client) return NextResponse.redirect(`${origin}/app/ajustes?ver=gmail&gmail=configurar`);
 
   const { verifier, challenge } = pkcePair();
   const state = randomBytes(16).toString("base64url");

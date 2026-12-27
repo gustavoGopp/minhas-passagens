@@ -4,7 +4,7 @@ import { datasParaChecar, diaComSemana, NOMES_DOS_DIAS } from "@/lib/prices/form
 import { holidayWindows, WEEKDAYS_PT } from "@/lib/prices/rule";
 import type { DateRange, WeeklySlot } from "@/lib/prices/types";
 import { Aviso, botaoLeve, Horario, input, Remover, rotulo } from "./campos";
-import { dataVazia, regraDo, type Mudar, type Rascunho, type Trecho } from "./rascunho";
+import { dataVazia, regraDo, semanasDe, type Mudar, type Rascunho, type Trecho } from "./rascunho";
 
 const bloco = "border-linha flex flex-col gap-3 border-t pt-3";
 
@@ -22,7 +22,7 @@ export function Quando({
 }) {
   const datas = datasParaChecar({
     rule: regraDo(r),
-    horizonWeeks: r.horizon,
+    horizonWeeks: semanasDe(r),
     frequency: r.frequency,
     provider: r.provider,
     today,
@@ -43,17 +43,19 @@ export function Quando({
       ) : (
         <Feriadao r={r} mudar={mudar} />
       )}
-      <label className={rotulo}>
-        Por quantas semanas acompanhar
-        <input
-          type="number"
-          min={1}
-          max={52}
-          className={input}
-          value={r.horizon}
-          onChange={(e) => mudar("horizon", Number(e.target.value) || 1)}
-        />
-      </label>
+      {r.kind === "dates" ? null : (
+        <label className={rotulo}>
+          Por quantas semanas acompanhar
+          <input
+            type="number"
+            min={1}
+            max={52}
+            className={input}
+            value={r.horizon}
+            onChange={(e) => mudar("horizon", Number(e.target.value) || 1)}
+          />
+        </label>
+      )}
       <div role="status">
         {datas.problema ? (
           <Aviso>{datas.texto}</Aviso>

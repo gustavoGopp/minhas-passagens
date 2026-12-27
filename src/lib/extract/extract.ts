@@ -257,7 +257,7 @@ async function run(
 /** O erro da API em palavras; também usado pela conversa (src/lib/conversa). */
 export function mensagemDeErro(error: unknown): string {
   if (error instanceof Anthropic.AuthenticationError)
-    return "Sua chave da Anthropic foi recusada. Atualize em Integrações.";
+    return "Sua chave da Anthropic foi recusada. Atualize em Ajustes.";
   if (error instanceof Anthropic.RateLimitError)
     return "Limite de uso da API atingido. Tente em instantes.";
   if (error instanceof Anthropic.BadRequestError && /credit|balance/i.test(error.message))

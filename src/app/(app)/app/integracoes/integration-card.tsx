@@ -15,7 +15,7 @@ const ICONE_DE: Record<Provider, string> = {
 };
 
 /**
- * Uma chave em Integrações: o nome, para que serve e a situação em
+ * Uma chave em Ajustes: o nome, para que serve e a situação em
  * palavra. "Cadastrar chave" (ou "Trocar chave") fica recolhido; "Remover chave"
  * é discreto e pergunta antes (cenário C13).
  */

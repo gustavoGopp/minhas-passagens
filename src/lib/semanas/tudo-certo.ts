@@ -4,13 +4,12 @@
  * Lógica pura, em cima de `proximasSemanas`.
  */
 import { addDays, diffDays } from "@/lib/holidays/dates";
-import { airportTimeZone } from "@/lib/airports";
 import { cidadeDe } from "@/lib/prices/resolvidas";
 import { isBus } from "@/lib/trips/airlines";
-import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { utcToLocal } from "@/lib/trips/time";
 import type { TrechoDaSemana } from "./sem-viagem";
-import type { Perna, Semana } from "./semanas";
+import type { Perna, PrecoVisto, Semana } from "./semanas";
+import { enderecoDoTrecho } from "./trecho";
 import type { VoltaAtrasada } from "./volta-atrasada";
 import { datasOu, ddmm, precoEmPalavras, quandoFoiVisto } from "./textos";
 
@@ -21,7 +20,7 @@ export const HORAS_DA_LEITURA = 12;
 
 /** A compra a até 3 dias do trecho é a daquela semana: o mesmo sentido só volta em 7. */
 const DIAS_PERTO = 3;
-const IMPORTAR = "/app/passagens/importar";
+const IMPORTAR = "/app/nova?jeito=gmail";
 
 /** Um trecho lido do e-mail que espera a confirmação da pessoa. */
 export interface Achado {
@@ -59,7 +58,7 @@ export interface EntradaDaFrase {
 }
 
 export type AcaoDaFrase =
-  | { tipo: "ver-voo" | "conferir" | "reconectar" | "ja-comprei"; href: string }
+  | { tipo: "comprar" | "ver-trecho" | "conferir" | "reconectar" | "ja-comprei"; href: string }
   | { tipo: "nao-viajo" | "ja-voltei"; trecho: TrechoDaSemana; soltar: string[] };
 
 export interface FraseDoInicio {
@@ -70,14 +69,11 @@ export interface FraseDoInicio {
   prova: string | null;
   acoes: AcaoDaFrase[];
   aviso: { texto: string; href: string } | null;
-  /** Os trechos pela frente, na ordem, para o desenho: uma janela para cada um. */
-  trechos: TrechoDoDesenho[];
   /** O que "Precisa de você" não precisa repetir. */
   jaDisse: JaDisse;
+  /** O trecho da frase "Falta...", com o preço dele; a primeira linha diz o mesmo em palavras. */
+  falta?: { qual: "ida" | "volta"; dia: string; preco: PrecoVisto; visto: string | null };
 }
-
-export type TrechoDoDesenho =
-  { tipo: "comprado"; origem: string; dia: string; hora: string } | { tipo: "falta"; dia: string };
 
 export interface JaDisse {
   /** O problema contado na frase: a chave da linha dele em `pendencias`. */
@@ -127,7 +123,9 @@ const jaVoltei = (f: Falta): AcaoDaFrase[] =>
 function acoesDaFalta(f: Falta): AcaoDaFrase[] {
   if (f.passou) return [...jaVoltei(f), { tipo: "ja-comprei", href: f.passou.comprei }];
   return [
-    { tipo: "ver-voo", href: f.preco?.comprar ?? `/app/monitor/${f.monitorId}` },
+    f.preco?.comprar
+      ? { tipo: "comprar", href: f.preco.comprar }
+      : { tipo: "ver-trecho", href: enderecoDoTrecho(f.qual, f.trecho.dia) },
     { tipo: "nao-viajo", trecho: f.trecho, soltar: f.soltar },
   ];
 }
@@ -143,13 +141,6 @@ function comoFalta({ passou, datas, preco }: Falta, now: string, timeZone: strin
   if (!preco) return "Sem preço ainda.";
   const hoje = quandoFoiVisto(preco.vistoEm, now, timeZone) ? [] : ["visto hoje"];
   return `${[precoEmPalavras(preco, now, timeZone), ...hoje].join(", ")}.`;
-}
-
-function doDesenho(p: Comprada | Falta): TrechoDoDesenho {
-  if (p.tipo === "falta") return { tipo: "falta", dia: p.datas[0] };
-  const { origin, departs_at } = p.voo;
-  const local = utcToLocal(departs_at, airportTimeZone(origin) ?? DEFAULT_TZ);
-  return { tipo: "comprado", origem: origin, dia: local.slice(0, 10), hora: local.slice(11, 16) };
 }
 
 function quandoLeu(iso: string, now: string, timeZone: string) {
@@ -267,10 +258,9 @@ function montar(e: EntradaDaFrase): FraseDoInicio {
     prova,
     acoes: [] as AcaoDaFrase[],
     aviso: avisoDosNaoLidos(e.naoLidos, timeZone),
-    trechos: antes.map(doDesenho),
     jaDisse: { problema: null, trechos: citadas(falta, outra) } as JaDisse,
   };
-  const reconectar: AcaoDaFrase = { tipo: "reconectar", href: "/app/integracoes" };
+  const reconectar: AcaoDaFrase = { tipo: "reconectar", href: "/app/ajustes?ver=gmail" };
 
   const [problema] = e.problemas
     .filter((p) => p.dia >= hoje && p.dia <= fim)
@@ -338,6 +328,14 @@ function montar(e: EntradaDaFrase): FraseDoInicio {
       tipo: "falta",
       titulo: falta.passou ? "Falta a sua volta." : `Falta ${trechoFalta(falta)}.`,
       acoes: acoesDaFalta(falta),
+      ...(falta.preco && {
+        falta: {
+          qual: falta.qual,
+          dia: falta.trecho.dia,
+          preco: falta.preco,
+          visto: quandoFoiVisto(falta.preco.vistoEm, now, timeZone),
+        },
+      }),
       linhas: [
         comoFalta(falta, now, timeZone),
         ...(outra

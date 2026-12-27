@@ -53,7 +53,7 @@ export function ListaDeOnibusForm() {
               : ""}
             .
           </p>
-          <Link className={acaoDeLinha} href="/app/passagens">
+          <Link className={acaoDeLinha} href="/app/viagens">
             Ver passagens <span aria-hidden>›</span>
           </Link>
         </div>

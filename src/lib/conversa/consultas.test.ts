@@ -52,7 +52,7 @@ describe("os cartões", () => {
       datas: "21 ou 22/01",
       rota: "CGH → SDU",
       preco: { valor: "R$\u00a0243", quando: "qui 21/01 às 20:10, visto ontem" },
-      href: "/app/monitor/monitor-volta",
+      href: "/app/trecho/volta-2027-01-21",
     });
   });
   it("cada viagem aparece uma vez, mesmo pedida por dois códigos", () => {

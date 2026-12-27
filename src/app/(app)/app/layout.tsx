@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { AppNav, NavList } from "@/components/app-nav";
+import { ContarTela } from "@/components/contar-tela";
 import { LimpaCartoes } from "@/components/offline-sync";
 import { UserProvider } from "@/components/user-provider";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -17,6 +18,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <LimpaCartoes />
       <Suspense fallback={<NavList pathname={null} />}>
         <AppNav />
+        <ContarTela />
       </Suspense>
       <div
         id="conteudo"

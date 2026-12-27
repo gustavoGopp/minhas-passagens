@@ -1,9 +1,9 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { addOverride, removeOverride } from "@/lib/holidays/repo";
 import { isRealDate } from "@/lib/trips/time";
+import { atualizarTelas } from "@/lib/telas/atualizar";
 
 const isoDate = z.string().refine(isRealDate, "Essa data não existe");
 
@@ -30,7 +30,7 @@ export async function addCustomHolidayAction(
     });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
   await addOverride(user.id, { action: "add", ...parsed.data });
-  revalidatePath("/app/calendario");
+  atualizarTelas();
   return { ok: true };
 }
 
@@ -39,12 +39,12 @@ export async function hideHolidayAction(formData: FormData) {
   const date = isoDate.parse(formData.get("date"));
   const key = z.string().min(1).max(200).parse(formData.get("key"));
   await addOverride(user.id, { action: "hide", date, key });
-  revalidatePath("/app/calendario");
+  atualizarTelas();
 }
 
 export async function removeOverrideAction(formData: FormData) {
   const user = await getCurrentUser();
   const id = z.uuid().parse(formData.get("id"));
   await removeOverride(user.id, id);
-  revalidatePath("/app/calendario");
+  atualizarTelas();
 }

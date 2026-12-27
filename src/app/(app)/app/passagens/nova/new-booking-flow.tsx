@@ -75,7 +75,7 @@ export function NewBookingFlow({
       router.push(
         drafts.length === 1
           ? `/app/passagens/${id}?salvo=1`
-          : `/app/passagens?salvas=${drafts.length}`,
+          : `/app/viagens?salvas=${drafts.length}`,
       );
   };
 
@@ -106,7 +106,7 @@ export function NewBookingFlow({
             Ônibus: escolha “Ônibus” em Companhia no modo Manual, ou cole várias de uma vez.
           </p>
         ) : null}
-        <Link className={acaoDeLinha} href="/app/passagens/onibus">
+        <Link className={acaoDeLinha} href="/app/nova?jeito=onibus">
           Colar uma lista de passagens de ônibus <span aria-hidden>›</span>
         </Link>
       </div>
@@ -117,8 +117,8 @@ export function NewBookingFlow({
             A leitura automática usa sua chave da Anthropic (custa centavos). Sem ela, use o modo
             Manual.
           </p>
-          <Link className={acaoDeLinha} href="/app/integracoes">
-            Cadastrar chave em Integrações <span aria-hidden>›</span>
+          <Link className={acaoDeLinha} href="/app/ajustes?ver=chaves">
+            Cadastrar chave em Ajustes <span aria-hidden>›</span>
           </Link>
         </div>
       ) : null}

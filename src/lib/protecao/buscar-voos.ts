@@ -15,7 +15,7 @@ import { escolherVoos } from "./proximos-voos";
 
 export type ProximosVoos = { ok: true; voos: Offer[] } | { ok: false; erro: string };
 
-const CHAVE_RECUSADA = "A SerpApi recusou a chave. Confira em Integrações.";
+const CHAVE_RECUSADA = "A SerpApi recusou a chave. Confira em Ajustes.";
 const SEM_BUSCAS = "As buscas grátis do mês acabaram. Veja os voos no site da companhia.";
 const NAO_DEU = "Não consegui consultar os voos agora. Tente de novo ou veja no site da companhia.";
 

@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { limparConsumoAntigo } from "@/lib/extract/consumo";
 import { limparFalhasAntigas, registrarFalha } from "@/lib/falhas";
+import { addDays } from "@/lib/holidays/dates";
 import { getConfig, setConfig } from "@/lib/notify/config";
 import { lerRegraGravada } from "@/lib/prices/linha";
 import { guardarPrecosDoDia } from "@/lib/prices/precos-do-dia";
@@ -46,6 +47,14 @@ export async function limpezaDiaria(admin: SupabaseClient, now: string): Promise
         .neq("status", "pending")
         .lt("decided_at", new Date(Date.parse(now) - 30 * 86_400_000).toISOString()),
       "Falha ao apagar passagens encontradas antigas",
+    );
+    // Telas abertas: 90 dias (exemplo 12 aprovado em 26/12/2026).
+    exigir(
+      await admin
+        .from("telas_abertas")
+        .delete()
+        .lt("dia", addDays(now.slice(0, 10), -90)),
+      "Falha ao apagar a contagem de telas antiga",
     );
     // Registro de falhas: 30 dias.
     await limparFalhasAntigas(now);

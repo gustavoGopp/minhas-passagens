@@ -1,24 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Janela } from "@/components/ceu";
-import { airportTimeZone } from "@/lib/airports";
 import { cidadeCurta } from "@/lib/dia-do-voo/janela";
 import { airlineName, isBus } from "@/lib/trips/airlines";
-import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
-import { utcToLocal } from "@/lib/trips/time";
-
-const DIA_DA_SEMANA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-
-/** "sex", "04/12" e "19:00", no horário local do aeroporto de partida. */
-export function partesDaPartida(f: Pick<FlightRow, "origin" | "departs_at">) {
-  const local = utcToLocal(f.departs_at, airportTimeZone(f.origin) ?? DEFAULT_TZ);
-  const dia = new Date(`${local.slice(0, 10)}T12:00:00Z`).getUTCDay();
-  return {
-    semana: DIA_DA_SEMANA[dia],
-    data: `${local.slice(8, 10)}/${local.slice(5, 7)}`,
-    hora: local.slice(11, 16),
-  };
-}
+import type { FlightRow } from "@/lib/trips/draft";
+import { partesDoVoo } from "@/lib/viagens/partes-do-voo";
 
 /**
  * Uma viagem numa linha: a janela com o céu da saída, "Rio → São Paulo", o dia com os
@@ -38,7 +24,7 @@ export function LinhaDeViagem({
   compacta?: boolean;
   nota?: ReactNode;
 }) {
-  const { semana, data, hora } = partesDaPartida(f);
+  const { semana, data, hora } = partesDoVoo(f);
   const pontos = isBus(f.airline)
     ? [f.origin_place, f.destination_place].filter(Boolean).join(" → ")
     : "";

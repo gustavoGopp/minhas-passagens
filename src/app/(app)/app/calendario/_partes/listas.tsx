@@ -73,9 +73,9 @@ export function FeriadosDoMes({
         {quais}.{" "}
         <Link
           className="text-texto-forte inline-flex min-h-11 items-center underline underline-offset-4"
-          href="/app/perfil"
+          href="/app/ajustes?ver=voce"
         >
-          Ajustar no perfil
+          Escolher os feriados
         </Link>
       </p>
     </section>

@@ -1,20 +1,15 @@
 import { unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode } from "react";
-import { Ceu } from "@/components/ceu";
 import { Estado } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { registrarFalha } from "@/lib/falhas";
-import { horaCurta, resumoDasIntegracoes, resumoDosAvisos } from "@/lib/conta/resumos";
-import { ceuDe } from "@/lib/dia-do-voo/ceu";
-import type { Situacao } from "@/lib/integrations/situacao";
+import { horaCurta, resumoDasChaves, resumoDosAvisos } from "@/lib/conta/resumos";
+import { situacaoDoGmail, type Situacao } from "@/lib/integrations/situacao";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { getMailAccount } from "@/lib/mail/accounts";
 import { getProfile } from "@/lib/profiles/repo";
-import { saldoTotal } from "@/lib/trips/creditos";
-import { listCredits } from "@/lib/trips/credits-repo";
-import { DEFAULT_TZ } from "@/lib/trips/draft";
-import { formatBRL } from "@/lib/trips/summary";
-import { utcToLocal } from "@/lib/trips/time";
+import { exigir } from "@/lib/supabase/exigir";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { carregarCanais } from "../../notificacoes/dados";
 
 // Cada resumo carrega sozinho; a pessoa e o perfil são lidos uma vez só por visita.
@@ -22,7 +17,7 @@ const quem = cache(getCurrentUser);
 const perfil = cache(getProfile);
 
 /**
- * Como está cada ajuste, ao lado do nome, em Mais. É um resumo: se uma leitura falhar, a
+ * Como está cada ajuste, ao lado do nome, em Ajustes. É um resumo: se uma leitura falhar, a
  * linha fica só com o nome, e a tela do ajuste mostra o erro.
  */
 async function semDerrubar(oQue: string, ler: () => Promise<ReactNode>): Promise<ReactNode> {
@@ -30,7 +25,7 @@ async function semDerrubar(oQue: string, ler: () => Promise<ReactNode>): Promise
     return await ler();
   } catch (e) {
     unstable_rethrow(e);
-    await registrarFalha(`mais:${oQue}`, e);
+    await registrarFalha(`ajustes:${oQue}`, e);
     return null;
   }
 }
@@ -52,24 +47,36 @@ export async function DosAvisos() {
   });
 }
 
-export async function DasIntegracoes() {
+export async function DoGmail() {
   const user = await quem();
-  return semDerrubar("integracoes", async () => {
-    const [gmail, chaves] = await Promise.all([
-      getMailAccount(user.id),
-      listIntegrationsPublic(user.id),
-    ]);
-    return emEstado(resumoDasIntegracoes(gmail, chaves));
+  return semDerrubar("gmail", async () => emEstado(situacaoDoGmail(await getMailAccount(user.id))));
+}
+
+export async function DasChaves() {
+  const user = await quem();
+  return semDerrubar("chaves", async () =>
+    emEstado(resumoDasChaves(await listIntegrationsPublic(user.id))),
+  );
+}
+
+export async function DoCalendario() {
+  const user = await quem();
+  return semDerrubar("calendario", async () => {
+    const supabase = await createSupabaseServerClient();
+    const feed = await supabase
+      .from("calendar_feeds")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    return exigir(feed, "Falha ao ler o calendário do celular")
+      ? emEstado({ tom: "ok", palavra: "Ligado" })
+      : apoio("Desligado");
   });
 }
 
-export async function DosCreditos() {
-  const user = await quem();
-  return semDerrubar("creditos", async () => {
-    const hoje = utcToLocal(new Date().toISOString(), DEFAULT_TZ).slice(0, 10);
-    const { cents } = saldoTotal(await listCredits(user.id), hoje);
-    return apoio(cents ? `${formatBRL(cents)} para usar` : "Nenhum crédito com saldo");
-  });
+/** A conta em que a pessoa entrou. */
+export async function DaConta() {
+  return apoio((await quem()).email ?? "");
 }
 
 export async function DoPerfil() {
@@ -80,36 +87,4 @@ export async function DoPerfil() {
     const silencio = `silêncio das ${horaCurta(p.quiet_hours_start)} às ${horaCurta(p.quiet_hours_end)}`;
     return apoio(p.home_city ? `${p.home_city}, ${silencio}` : `Sem cidade, ${silencio}`);
   });
-}
-
-const AEROPORTO_DA_CENA: Record<string, string> = { "Rio de Janeiro": "SDU", "São Paulo": "CGH" };
-
-/** Quem está no app: o céu de agora na cidade onde mora, o nome e a conta. */
-export async function Quem() {
-  const user = await quem();
-  const cabecalho = await semDerrubar("quem", async () => {
-    const p = await perfil(user.id);
-    const agora = utcToLocal(new Date().toISOString(), p?.timezone ?? DEFAULT_TZ).slice(11, 16);
-    return (
-      <>
-        <Ceu
-          ceu={ceuDe(AEROPORTO_DA_CENA[p?.home_city ?? ""] ?? "", agora)}
-          className="h-28 overflow-hidden sm:h-36"
-        />
-        {p?.display_name ? (
-          <p className="font-placa text-texto-forte px-4 pt-3 text-xl leading-tight font-bold sm:px-5">
-            {p.display_name}
-          </p>
-        ) : null}
-      </>
-    );
-  });
-  return (
-    <div className="bg-superficie overflow-hidden rounded-2xl">
-      {cabecalho}
-      <p className="text-apagado px-4 pt-0.5 pb-4 text-sm sm:px-5">
-        Conectado como <span className="text-texto-forte font-medium">{user.email}</span>
-      </p>
-    </div>
-  );
 }

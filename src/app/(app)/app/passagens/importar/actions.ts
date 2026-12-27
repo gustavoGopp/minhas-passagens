@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { registrarFalha } from "@/lib/falhas";
@@ -25,8 +24,7 @@ import {
   ultimasMudancas,
   updateTrip,
 } from "@/lib/trips/repo";
-
-const PATH = "/app/passagens/importar";
+import { atualizarTelas } from "@/lib/telas/atualizar";
 
 /** Recusa da conferência do rascunho (texto em português feito pelo app): vai para a tela. */
 class Recusa extends Error {}
@@ -34,7 +32,7 @@ class Recusa extends Error {}
 export async function startScanAction() {
   const user = await getCurrentUser();
   await iniciarBusca(user.id);
-  revalidatePath(PATH);
+  atualizarTelas();
 }
 
 /**
@@ -59,13 +57,13 @@ export async function confirmScanAction(formData: FormData) {
   const user = await getCurrentUser();
   // Na mesma confirmação, o dono decide se os e-mails novos serão lidos sozinhos.
   await confirmarBusca(user.id, formData.get("auto_sync") === "on");
-  revalidatePath(PATH);
+  atualizarTelas();
 }
 
 export async function cancelScanAction() {
   const user = await getCurrentUser();
   await cancelarBusca(user.id);
-  revalidatePath(PATH);
+  atualizarTelas();
 }
 
 export interface ImportState {
@@ -167,9 +165,7 @@ export async function importCandidatesAction(
       out.errors.push(`${draft.locator || "sem localizador"}: ${motivo}`);
     }
   }
-  revalidatePath(PATH);
-  revalidatePath("/app");
-  revalidatePath("/app/gastos");
+  atualizarTelas();
   return out;
 }
 
@@ -188,20 +184,19 @@ export async function limparPassadasAction(formData: FormData) {
     user.id,
     [...passadas].filter((id) => naTela.has(id)),
   );
-  revalidatePath(PATH);
-  revalidatePath("/app");
+  atualizarTelas();
 }
 
 /** Descarta os candidatos que sobraram (não importa nada). */
 export async function dismissPendingAction() {
   const user = await getCurrentUser();
   await descartarPendentes(user.id);
-  revalidatePath(PATH);
+  atualizarTelas();
 }
 
 /** "Já conferi": a pessoa viu no Gmail o e-mail que o app não conseguiu ler. */
 export async function jaConferiEmailAction(formData: FormData) {
   const user = await getCurrentUser();
   await emailConferido(user.id, z.uuid().parse(formData.get("id")));
-  revalidatePath(PATH);
+  atualizarTelas();
 }

@@ -57,7 +57,7 @@ async function preencherTrecho(
 }
 
 test("C1 — Entrar só pelo Google", async ({ page, context, baseURL }, info) => {
-  await page.goto("/app/passagens");
+  await page.goto("/app/viagens?passadas=1");
   await expect(page).toHaveURL(/\/login/);
   await expect(page.locator('input[type="password"], input[type="email"]')).toHaveCount(0);
   const google = page.getByRole("button", { name: /Google/ });
@@ -180,9 +180,10 @@ test("C5 — Monitor de preço", async ({ page, context, baseURL }, info) => {
   await page.goto("/app/monitor/novo");
   await page.getByLabel("Origem").fill("SDU");
   await page.getByLabel("Destino").fill("CGH");
+  await page.getByLabel("De", { exact: true }).fill(localDaqui(20, "00:00").slice(0, 10));
   await page.getByLabel("Preço-alvo (R$)").fill("250");
-  await page.getByRole("button", { name: "Criar monitor" }).click();
-  await expect(page).toHaveURL(/\/app\/monitor\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Acompanhar o preço" }).click();
+  await expect(page).toHaveURL(/\/app\/trecho\/[0-9a-f-]{36}$/);
   await page.goto("/app/monitor");
   await expect(page.getByText(/SDU\s*→\s*CGH/).first()).toBeVisible();
   await expect(page.getByText(/R\$\s*250/).first()).toBeVisible();
@@ -394,10 +395,10 @@ test("C13 — Apagar pede confirmação", async ({ page, context, baseURL }, inf
   // Monitor.
   await page.goto(`/app/monitor/${monitor.data.id}`);
   expect(await tocar("Apagar", "desistir")).toContain("Apagar este monitor");
-  await expect(page).toHaveURL(new RegExp(`/app/monitor/${monitor.data.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/app/trecho/${monitor.data.id}$`));
   expect(await quantos("price_monitors")).toBe(1);
   expect(await tocar("Apagar", "confirmar")).toContain("Apagar este monitor");
-  await expect(page).toHaveURL(/\/app\/monitor\/?$/);
+  await expect(page).toHaveURL(/\/app\/viagens\/?$/);
   expect(await quantos("price_monitors")).toBe(0);
 
   // Crédito.
@@ -442,7 +443,7 @@ test("C14 — Dia do calendário", async ({ page, context, baseURL }, info) => {
   );
   await expect(painel.getByRole("link", { name: "Monitorar preço nesta data" })).toHaveAttribute(
     "href",
-    `/app/monitor/novo?data=${dia}`,
+    `/app/nova?jeito=quero&data=${dia}`,
   );
   await expect(painel.getByText("Adicionar feriado ou data")).toBeVisible();
   await conferirTela(page, info, "c14-dia-do-calendario");
@@ -470,15 +471,17 @@ test("C15 — Monitor de preço a partir de uma data", async ({ page, context, b
 
   await page.goto(`/app/calendario?dia=${dia}`);
   await acao.click();
-  await expect(page).toHaveURL(new RegExp(`/app/monitor/novo\\?data=${dia}$`));
+  await expect(page).toHaveURL(new RegExp(`/app/nova\\?jeito=quero&data=${dia}$`));
   // O Next guarda a tela anterior escondida na página: só os campos visíveis contam.
   await expect(page.getByLabel("Tipo").filter({ visible: true })).toHaveValue("dates");
   await expect(page.getByLabel("De", { exact: true }).filter({ visible: true })).toHaveValue(dia);
   await conferirTela(page, info, "c15-monitor-na-data");
   expect((await monitores()).data).toEqual([]);
 
-  await page.getByRole("button", { name: "Criar monitor" }).click();
-  await expect(page).toHaveURL(/\/app\/monitor\/[0-9a-f-]{36}$/);
+  await page.getByLabel("Origem").filter({ visible: true }).fill("SDU");
+  await page.getByLabel("Destino").filter({ visible: true }).fill("CGH");
+  await page.getByRole("button", { name: "Acompanhar o preço" }).click();
+  await expect(page).toHaveURL(/\/app\/trecho\/[0-9a-f-]{36}$/);
   const salvos = (await monitores()).data ?? [];
   expect(salvos).toHaveLength(1);
   expect(salvos[0].kind).toBe("dates");
@@ -501,21 +504,22 @@ test("Menu principal", async ({ page, context, baseURL }, info) => {
 
   await page.goto("/app");
   await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
-  await expect(menu.getByRole("link")).toHaveText(
-    celular
-      ? ["Início", "Preços", "Calendário", "Gastos", "Mais"]
-      : ["Início", "Passagens", "Preços", "Calendário", "Gastos", "Créditos", "Mais"],
-  );
+  // Três abas; no computador, Ajustes fica no pé da barra. No celular, num botão do Início.
+  await expect(menu.getByRole("link")).toHaveText([
+    "Início",
+    "Viagens",
+    "Dinheiro",
+    ...(celular ? [] : ["Ajustes"]),
+  ]);
   await expect(menu.getByRole("link", { name: "Início" })).toHaveAttribute("aria-current", "page");
-  if (!celular) {
-    await expect(page.getByRole("link", { name: "Nova passagem" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Importar do Gmail" })).toBeVisible();
-  }
+  if (celular)
+    await expect(page.getByRole("main").getByRole("link", { name: "Ajustes" })).toBeVisible();
   await conferirTela(page, info, "menu-inicio");
 
-  // Créditos tem lugar no menu do computador; no celular ele fica em "Mais".
+  // O endereço antigo de Créditos abre em Dinheiro, com a aba marcada.
   await page.goto("/app/creditos");
-  await expect(menu.getByRole("link", { name: celular ? "Mais" : "Créditos" })).toHaveAttribute(
+  await expect(page).toHaveURL(/\/app\/dinheiro\?ver=creditos$/);
+  await expect(menu.getByRole("link", { name: "Dinheiro" })).toHaveAttribute(
     "aria-current",
     "page",
   );
@@ -544,8 +548,8 @@ test("Lista de passagens", async ({ page, context, baseURL }, info) => {
     });
   await entrar(context, ana, baseURL!);
 
-  await page.goto("/app/passagens");
-  await expect(page.getByRole("heading", { level: 1, name: "Passagens" })).toBeVisible();
+  await page.goto("/app/viagens?passadas=1");
+  await expect(page.getByRole("heading", { level: 1, name: "Viagens" })).toBeVisible();
   const proximas = page.getByRole("region", { name: "Próximas" });
   const anteriores = page.getByRole("region", { name: /^Anteriores/ });
   await expect(proximas.getByRole("link")).toHaveCount(2);
@@ -589,14 +593,12 @@ test("Início", async ({ page, context, baseURL }, info) => {
   await expect(precisa.getByRole("link")).toHaveCount(1);
   await expect(precisa.getByRole("link")).toContainText(/2 reservas em .* Conferir/);
 
-  // Depois: as próximas 4 viagens e o caminho para todas.
-  const depois = page.getByRole("region", { name: "Depois" });
-  await expect(depois.getByRole("listitem")).toHaveCount(4);
+  // Sem a rotina escrita, as próximas 4 viagens e o caminho para todas.
+  await expect(page.getByRole("region", { name: "Depois" }).getByRole("listitem")).toHaveCount(4);
   await expect(page.getByRole("link", { name: "Ver todas as viagens" })).toHaveAttribute(
     "href",
-    "/app/passagens",
+    "/app/viagens",
   );
-  await expect(page.getByRole("link", { name: /Configuração: \d de 5 passos/ })).toBeVisible();
   await conferirTela(page, info, "inicio");
 
   // "Já fiz o check-in" troca o botão por "Check-in feito", com "Desfazer".
@@ -609,7 +611,11 @@ test("Início", async ({ page, context, baseURL }, info) => {
 
 // Segunda entrega (não é cenário de aceitação): a rotina de quem mora no Rio, semana a
 // semana. Tabela 1: https://claude.ai/artifact/8JpEQ9XFrDbfo8ito1tdGT
-test("Próximas semanas", async ({ page, context, baseURL }, info) => {
+test("Viagens: semanas da rotina e o trecho que falta", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
   const ana = await pessoa("Ana");
   const db = admin();
   // Daqui a quantos dias é o domingo que abre a semana depois da que vem.
@@ -678,38 +684,54 @@ test("Próximas semanas", async ({ page, context, baseURL }, info) => {
   });
   await entrar(context, ana, baseURL!);
 
+  // O Início não repete a lista; cada semana é uma linha em Viagens, junta pelo mês.
   await page.goto("/app");
-  const semanas = page.getByRole("region", { name: "Próximas semanas" });
-  await expect(page.getByRole("region", { name: "Depois" })).toHaveCount(0);
-  // A frase fica na frente; as semanas, atrás de um toque.
-  await expect(semanas.getByRole("listitem")).toHaveCount(0);
-  await semanas.getByText("Ver as próximas semanas").click();
-  await expect(semanas.getByRole("listitem")).toHaveCount(4);
-  const semana = semanas.getByRole("listitem").filter({ hasText: `${curto(0)} a ${curto(6)}` });
-  await expect(semana.getByRole("link", { name: /^Ida/ })).toContainText(
-    `seg ${curto(1)} às 07:00`,
-  );
-  await expect(semana.getByRole("link", { name: /^Ida/ })).toContainText("Comprada");
-  const falta = semana.getByRole("link", { name: /^Volta/ });
-  await expect(falta).toContainText(/Falta, .*qui .* às 20:10.*Menor preço: R\$\s240/);
-  await expect(semana.getByRole("link", { name: /SSA/ })).toHaveCount(1);
-  await conferirTela(page, info, "inicio-com-semanas");
+  await expect(page.getByRole("heading", { level: 1, name: "Início" })).toBeVisible();
+  await expect(page.locator("[data-semana]")).toHaveCount(0);
 
-  await falta.click();
-  await expect(page).toHaveURL(new RegExp(`/app/monitor/${volta}$`));
-
+  // O endereço antigo leva para a aba Viagens.
   await page.goto("/app/semanas");
-  await expect(page.getByRole("heading", { level: 1, name: "Próximas semanas" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(8);
-  await conferirTela(page, info, "proximas-semanas");
+  await expect(page).toHaveURL(/\/app\/viagens$/);
+  await expect(page.locator("[data-semana]")).toHaveCount(8);
+  const semana = page.locator("[data-semana=falta]").filter({
+    has: page.getByRole("heading", { name: new RegExp(`^${curto(1).slice(0, 2)}\\b`) }),
+  });
+  await expect(semana.getByRole("link", { name: /^Ver ida/ })).toBeVisible();
+  await expect(semana).toContainText("seg 07:00");
+  const falta = semana.getByRole("link", { name: /^Volta/ });
+  await expect(falta).toContainText(/qui .* às 20:10, Gol.*Dentro do teto.*R\$\s240/);
+  // O voo para outra cidade não é da rotina: fica em "Fora da rotina".
+  await expect(
+    page.getByRole("region", { name: "Fora da rotina" }).getByRole("link", { name: /SSA/ }),
+  ).toHaveCount(1);
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "viagens-semanas");
+
+  await page.getByRole("link", { name: "Ver mais semanas" }).click();
+  await expect(page.locator("[data-semana]")).toHaveCount(21);
+  await page.goBack();
+  await expect(page.locator("[data-semana]")).toHaveCount(8);
+
+  // O trecho: o melhor preço, o outro dia que serve e o caminho da compra.
+  await falta.click();
+  await expect(page).toHaveURL(new RegExp(`/app/trecho/volta-${dia(4)}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Falta a volta");
+  await expect(page.getByRole("region", { name: "O melhor preço de agora" })).toContainText(
+    /às 20:10, Gol.*R\$\s240.*Dentro do teto de R\$\s250/,
+  );
+  await expect(page.getByRole("region", { name: "Também serve" })).toContainText(/R\$\s310/);
+  if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
+  await conferirTela(page, info, "trecho-que-falta");
 });
 
 // Quem não tem monitor semanal vê o que fazer, em vez de uma lista vazia.
-test("Próximas semanas sem monitor", async ({ page, context, baseURL }, info) => {
+test("Viagens sem rotina escrita", async ({ page, context, baseURL }, info) => {
   await entrar(context, await pessoa("Ana"), baseURL!);
-  await page.goto("/app/semanas");
-  await expect(page.getByRole("link", { name: "Novo monitor" }).last()).toBeVisible();
-  await conferirTela(page, info, "proximas-semanas-sem-monitor");
+  await page.goto("/app/viagens");
+  await page.getByRole("link", { name: "Escrever minha rotina" }).click();
+  await expect(page).toHaveURL(/\/app\/ajustes\/rotina$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Sua rotina" })).toBeVisible();
+  await conferirTela(page, info, "rotina-vazia");
 });
 
 // Apoio à repaginação (não é cenário de aceitação): a passagem abre para olhar, e o
@@ -733,7 +755,7 @@ test("Passagem para olhar", async ({ page, context, baseURL }, info) => {
   await conferirTela(page, info, "passagem-para-olhar");
 
   await page.getByRole("link", { name: "Editar" }).click();
-  await expect(page).toHaveURL(new RegExp(`/app/passagens/${id}/editar$`));
+  await expect(page).toHaveURL(new RegExp(`/app/passagens/${id}\\?editar=1$`));
   await expect(page.getByLabel("Localizador").filter({ visible: true })).toHaveValue("TESTEV1");
   await page.getByRole("button", { name: "Salvar alterações" }).click();
   await expect(page).toHaveURL(new RegExp(`/app/passagens/${id}$`));
@@ -749,7 +771,7 @@ test("Nova passagem mais curta", async ({ page, context, baseURL }, info) => {
   const principal = page.getByRole("main");
   await expect(principal.getByRole("link", { name: "Importar do Gmail" })).toHaveAttribute(
     "href",
-    "/app/passagens/importar",
+    "/app/nova?jeito=gmail",
   );
   await expect(principal.getByRole("tab", { name: "Manual" })).toHaveAttribute(
     "aria-selected",
@@ -806,7 +828,7 @@ test("C16 — Achar uma passagem", async ({ page, context, baseURL }, info) => {
   const anteriores = page.getByRole("region", { name: /^Anteriores/ });
 
   // Sem busca: todas as antigas, não só as 10 últimas.
-  await page.goto("/app/passagens");
+  await page.goto("/app/viagens?passadas=1");
   await expect(anteriores.getByRole("link")).toHaveCount(12);
 
   // Pelo localizador.
@@ -817,22 +839,22 @@ test("C16 — Achar uma passagem", async ({ page, context, baseURL }, info) => {
   await expect(proximas).toHaveCount(0);
 
   // Pelo aeroporto: código ou cidade.
-  await page.goto("/app/passagens?q=SSA");
+  await page.goto("/app/viagens?q=SSA");
   await expect(page.getByRole("link", { name: /GIG → SSA/ })).toHaveCount(1);
   await expect(page.getByRole("link", { name: /SDU → CGH|CGH → SDU/ })).toHaveCount(0);
-  await page.goto("/app/passagens?q=salvador");
+  await page.goto("/app/viagens?q=salvador");
   await expect(page.getByRole("link", { name: /GIG → SSA/ })).toHaveCount(1);
 
   // Pela companhia: as 14 são da Gol.
-  await page.goto("/app/passagens?q=gol");
+  await page.goto("/app/viagens?q=gol");
   await expect(page.getByRole("link", { name: /→/ }).filter({ hasText: "Gol" })).toHaveCount(14);
   await conferirTela(page, info, "c16-busca");
 
   // Nada combina: a tela diz isso e oferece limpar.
-  await page.goto("/app/passagens?q=azul");
+  await page.goto("/app/viagens?q=azul");
   await expect(page.getByText("Nada encontrado para “azul”.")).toBeVisible();
   await page.getByRole("link", { name: "Limpar busca" }).click();
-  await expect(page).toHaveURL(/\/app\/passagens$/);
+  await expect(page).toHaveURL(/\/app\/viagens\?passadas=1$/);
   await expect(anteriores.getByRole("link")).toHaveCount(12);
   await expect(proximas.getByRole("link")).toHaveCount(2);
 });
@@ -1006,8 +1028,8 @@ test("Nova passagem: chave, dica de ônibus e mais sobre a compra", async ({
   // L3: sem a chave da Anthropic, o caminho para cadastrá-la é uma linha de 44 px.
   await principal.getByRole("tab", { name: "Print ou PDF" }).click();
   await expect(dica).toBeVisible();
-  const chave = principal.getByRole("link", { name: "Cadastrar chave em Integrações" });
-  await expect(chave).toHaveAttribute("href", "/app/integracoes");
+  const chave = principal.getByRole("link", { name: "Cadastrar chave em Ajustes" });
+  await expect(chave).toHaveAttribute("href", "/app/ajustes?ver=chaves");
   expect((await chave.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "nova-passagem-sem-chave");
@@ -1021,6 +1043,8 @@ test("Formulário de monitor", async ({ page, context, baseURL }, info) => {
   await entrar(context, ana, baseURL!);
   await page.goto("/app/monitor/novo");
   const tipo = page.getByLabel("Tipo").filter({ visible: true });
+  await page.getByLabel("Origem").fill("CGH");
+  await page.getByLabel("Destino").fill("SDU");
 
   // Datas fixas: o dia da semana aparece embaixo da data.
   await tipo.selectOption("dates");
@@ -1041,8 +1065,8 @@ test("Formulário de monitor", async ({ page, context, baseURL }, info) => {
   if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "monitor-formulario-feriadao");
 
-  await page.getByRole("button", { name: "Criar monitor" }).click();
-  await expect(page).toHaveURL(/\/app\/monitor\/[0-9a-f-]{36}$/);
+  await page.getByRole("button", { name: "Acompanhar o preço" }).click();
+  await expect(page).toHaveURL(/\/app\/trecho\/[0-9a-f-]{36}$/);
   const salvos = await admin().from("price_monitors").select("kind, rule").eq("user_id", ana.id);
   expect(salvos.data).toEqual([
     {
@@ -1081,13 +1105,13 @@ test("C17 — Monitorar todos os feriadões", async ({ page, context, baseURL },
   await conferirTela(page, info, "c17-feriadoes-criados");
 
   await page.getByRole("button", { name: "Desfazer" }).click();
-  await expect(page).toHaveURL(/\/app\/monitor$/);
+  await expect(page).toHaveURL(/\/app\/viagens$/);
   await expect(sugestao).toBeVisible();
   expect((await monitores()).data).toEqual([]);
 });
 
 // Apoio à repaginação (não é cenário de aceitação): a lista de Preços.
-test("Lista de Preços", async ({ page, context, baseURL }, info) => {
+test("Preços fora da rotina", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
   const db = admin();
   const diaLocal = (n: number) =>
@@ -1101,26 +1125,29 @@ test("Lista de Preços", async ({ page, context, baseURL }, info) => {
     if (r.error) throw r.error;
     return r.data.id as string;
   };
-  const semanal = {
-    kind: "weekly",
-    rule: { kind: "weekly", slots: [{ weekday: 1, from: "00:00", to: "08:00" }] },
+  const deDatas = {
+    kind: "dates",
+    rule: {
+      kind: "dates",
+      ranges: [{ start: diaLocal(6), end: diaLocal(9), from: "00:00", to: "23:59" }],
+    },
   };
   const noAlvo = await monitor({
-    ...semanal,
-    name: "Ponte aérea RJ → SP",
-    origin: "SDU",
-    destination: "CGH",
+    ...deDatas,
+    name: "Rio a Salvador",
+    origin: "GIG",
+    destination: "SSA",
     target_cents: 25000,
   });
   await monitor({
-    ...semanal,
-    name: "Ponte aérea SP → RJ",
-    origin: "CGH",
-    destination: "SDU",
+    ...deDatas,
+    name: "Salvador ao Rio",
+    origin: "SSA",
+    destination: "GIG",
     target_cents: 28000,
   });
   await monitor({
-    ...semanal,
+    ...deDatas,
     name: "Pausado fictício",
     origin: "GIG",
     destination: "SSA",
@@ -1155,9 +1182,7 @@ test("Lista de Preços", async ({ page, context, baseURL }, info) => {
   // Sem a chave da fonte, a sugestão diz onde colar e os monitores dizem que falta.
   await page.goto("/app/monitor");
   await expect(page.getByRole("link", { name: /Configurar/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Ponte aérea RJ → SP/ })).toContainText(
-    "Falta a chave",
-  );
+  await expect(page.getByRole("link", { name: /Rio a Salvador/ })).toContainText("Falta a chave");
 
   // Com a chave (fictícia, nunca lida aqui): cada monitor com a situação em palavras.
   const chave = await db.from("user_integrations").insert({
@@ -1170,13 +1195,14 @@ test("Lista de Preços", async ({ page, context, baseURL }, info) => {
   if (chave.error) throw chave.error;
   await page.reload();
   await expect(page.getByRole("link", { name: /Configurar/ })).toHaveCount(0);
-  const linhaNoAlvo = page.getByRole("link", { name: /Ponte aérea RJ → SP/ });
+  const linhaNoAlvo = page.getByRole("link", { name: /Rio a Salvador/ });
   await expect(linhaNoAlvo).toContainText(/No alvo de R\$\s*250/);
   await expect(linhaNoAlvo).toContainText(/R\$\s*239/);
   await expect(linhaNoAlvo).toContainText("às 06:10, Gol.");
-  await expect(page.getByRole("link", { name: /Ponte aérea SP → RJ/ })).toContainText(
+  await expect(page.getByRole("link", { name: /Salvador ao Rio/ })).toContainText(
     "Sem checagem ainda",
   );
+  await page.getByText("Ver 1 parada").click();
   await expect(page.getByRole("link", { name: /Pausado fictício/ })).toContainText("Pausado");
   if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "precos-lista");
@@ -1230,9 +1256,14 @@ test("Monitor que falhou: frase em português", async ({ page, context, baseURL 
   await entrar(context, ana, baseURL!);
 
   await page.goto("/app/monitor");
-  const linhas = page.getByRole("region", { name: "Seus monitores" }).getByRole("listitem");
-  await expect(linhas.filter({ hasText: "Chave recusada" })).toContainText(
-    "A fonte de preços recusou a chave. Cadastre outra em Integrações.",
+  const linhas = page.getByRole("region", { name: "Fora da rotina" }).getByRole("listitem");
+  // A primeira é a busca da rotina: o motivo aparece em cima das semanas, com o caminho.
+  await expect(
+    page.getByText("A fonte de preços recusou a chave. Cadastre outra em Ajustes."),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /Ver a busca/ })).toHaveAttribute(
+    "href",
+    `/app/trecho/${recusada}`,
   );
   await expect(linhas.filter({ hasText: "Fonte fora do ar" })).toContainText(
     "A fonte de preços não respondeu. O app tenta de novo na próxima checagem.",
@@ -1242,7 +1273,7 @@ test("Monitor que falhou: frase em português", async ({ page, context, baseURL 
   await page.goto(`/app/monitor/${recusada}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Chave recusada");
   await expect(page.getByRole("main")).toContainText(
-    "A fonte de preços recusou a chave. Cadastre outra em Integrações.",
+    "A fonte de preços recusou a chave. Cadastre outra em Ajustes.",
   );
   await expect(page.getByText(/HTTP 401|Unauthorized/)).toHaveCount(0);
   // M5: "Preços agora" diz quando falhou, sem "Ainda não houve checagem".
@@ -1255,66 +1286,6 @@ test("Monitor que falhou: frase em português", async ({ page, context, baseURL 
   // Só a tela muda: o banco guarda o erro técnico, para diagnóstico.
   const gravado = await db.from("price_monitors").select("last_error").eq("id", recusada).single();
   expect(gravado.data).toEqual({ last_error: "Travelpayouts HTTP 401: Unauthorized" });
-});
-
-// M4 da auditoria de telas: com os dois sentidos criados, o atalho não convida a duplicar.
-test("Novo monitor: ponte aérea já criada", async ({ page, context, baseURL }, info) => {
-  const ana = await pessoa("Ana");
-  await entrar(context, ana, baseURL!);
-  await page.goto("/app/monitor/novo");
-  const criar = page.getByRole("button", { name: "Criar ponte aérea semanal" });
-  await expect(criar).toBeVisible();
-
-  const sentidos = [
-    {
-      name: "Ponte aérea RJ → SP",
-      origin: "SDU",
-      destination: "CGH",
-      rule: {
-        kind: "weekly",
-        slots: [
-          { weekday: 1, from: "00:00", to: "08:00" },
-          { weekday: 0, from: "12:00", to: "23:59" },
-        ],
-      },
-    },
-    {
-      name: "Ponte aérea SP → RJ",
-      origin: "CGH",
-      destination: "SDU",
-      rule: {
-        kind: "weekly",
-        slots: [
-          { weekday: 4, from: "18:00", to: "23:59" },
-          { weekday: 5, from: "00:00", to: "13:00" },
-        ],
-      },
-    },
-  ];
-  const gravados = await admin()
-    .from("price_monitors")
-    .insert(
-      sentidos.map((m) => ({
-        ...m,
-        user_id: ana.id,
-        kind: "weekly",
-        target_cents: 25000,
-        margin_cents: 5000,
-      })),
-    );
-  if (gravados.error) throw gravados.error;
-
-  await page.reload();
-  // Espera a tela carregar (o atalho do piloto fica) antes de conferir que o botão sumiu.
-  await expect(
-    page.getByRole("link", { name: "Conferir quantas datas a fonte grátis cobre" }),
-  ).toBeVisible();
-  await expect(criar).toHaveCount(0);
-  const jaTem = page.getByRole("link", {
-    name: "Você já monitora a ponte aérea nos dois sentidos",
-  });
-  await expect(jaTem).toHaveAttribute("href", "/app/monitor");
-  await conferirTela(page, info, "ponte-ja-criada");
 });
 
 // M6 da auditoria de telas: pelo teclado, o primeiro Tab oferece pular o menu.
@@ -1431,35 +1402,36 @@ test("Monitor por dentro", async ({ page, context, baseURL }, info) => {
   await conferirTela(page, info, "monitor-por-dentro");
 });
 
-// Apoio à repaginação (não é cenário de aceitação): a tela Mais.
-test("Tela Mais", async ({ page, context, baseURL }, info) => {
+// Ajustes: uma linha para cada ajuste, que abre ali mesmo.
+test("Tela Ajustes", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
   await entrar(context, ana, baseURL!);
   await page.goto("/app/conta");
-  const grupo = (nome: string) => page.getByRole("region", { name: nome });
+  await expect(page).toHaveURL(/\/app\/ajustes$/);
+  const main = page.getByRole("main");
+  const linhas = main.locator("a[aria-expanded]");
+  await expect(linhas).toHaveText([
+    /^Gmail/,
+    /^Avisos/,
+    /^Calendário do celular/,
+    /^Você e feriados/,
+    /^Chaves/,
+    /^Conta e seus dados/,
+  ]);
+  await expect(main.getByRole("link", { name: "Escrever minha rotina" })).toBeVisible();
 
-  // Três grupos; Passagens na primeira linha; Gastos fica só no menu.
-  await expect(grupo("Dia a dia").getByRole("link")).toHaveText([
-    /Passagens/,
-    /Créditos e reembolsos/,
-    /Notificações/,
-  ]);
-  await expect(grupo("Ajustes").getByRole("link")).toHaveText([
-    /Perfil e preferências/,
-    /Integrações.*Gmail e chaves da Anthropic e da fonte de preços/,
-    /Calendário no celular/,
-  ]);
-  await expect(
-    grupo("Seus dados").getByRole("link", { name: /Exportar meus dados/ }),
-  ).toBeVisible();
-  await expect(grupo("Seus dados").getByRole("button", { name: "Sair" })).toBeVisible();
-  await expect(page.getByRole("main").getByRole("link", { name: "Gastos" })).toHaveCount(0);
+  // Uma linha aberta por vez; tocar de novo fecha.
+  await linhas.filter({ hasText: "Conta e seus dados" }).click();
+  await expect(page).toHaveURL(/\?ver=dados$/);
+  await expect(main.getByRole("link", { name: "Exportar meus dados" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "Sair" })).toBeVisible();
+  await expect(main.locator("a[aria-expanded=true]")).toHaveCount(1);
 
   // "Apagar conta" fica recolhido; aberto, pede APAGAR e não apaga com outra palavra.
   const campo = page.getByLabel("Digite APAGAR para confirmar");
   await expect(campo).toBeHidden();
   if (info.project.name.startsWith("celular")) expect(await toquesPequenos(page)).toEqual([]);
-  await conferirTela(page, info, "mais");
+  await conferirTela(page, info, "ajustes");
   await page.locator("summary", { hasText: "Apagar conta" }).click();
   await expect(campo).toBeVisible();
   await campo.fill("sim");
@@ -1521,7 +1493,7 @@ test("C18 — Calendário no celular", async ({ page, context, request, baseURL 
 
   await page.goto("/app/calendario");
   await page.getByRole("link", { name: /Ver os voos no calendário do celular/ }).click();
-  await expect(page).toHaveURL(/\/app\/calendario\/celular$/);
+  await expect(page).toHaveURL(/\/app\/ajustes\?ver=calendario$/);
   await page.getByRole("button", { name: "Gerar link" }).click();
   const primeiro = await link.inputValue();
   expect(primeiro).toMatch(/\/api\/calendario\/[A-Za-z0-9_-]{43}\.ics$/);
@@ -1611,8 +1583,7 @@ test("Gastos e Créditos", async ({ page, context, baseURL }, info) => {
 
   // Créditos: caminho de volta, saldo para usar e cada registro com situação em palavra.
   await page.goto("/app/creditos");
-  await expect(page.getByRole("link", { name: "Mais" }).first()).toBeVisible();
-  const saldo = page.getByRole("region", { name: "Para usar" });
+  const saldo = page.getByRole("region", { name: "Créditos para usar" });
   await expect(saldo).toContainText("R$ 300,00");
   await expect(saldo).toContainText("O próximo vence em 10 dias: Azul, R$ 300,00.");
   const lista = page.getByRole("region", { name: "Registros" }).getByRole("listitem");
@@ -1652,7 +1623,7 @@ test("Gastos e Créditos", async ({ page, context, baseURL }, info) => {
 });
 
 // Apoio à repaginação (não é cenário de aceitação): Perfil, Notificações e Integrações.
-test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, baseURL }, info) => {
+test("Ajustes: Você, Avisos e Chaves", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
   const db = admin();
   const celular = info.project.name.startsWith("celular");
@@ -1683,15 +1654,10 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
   });
   if (chave.error) throw chave.error;
   await entrar(context, ana, baseURL!);
-  const voltarParaMais = async () => {
-    if (celular)
-      await expect(page.getByRole("link", { name: "Mais", exact: true }).first()).toBeVisible();
-  };
-
   // Perfil: caminho de volta, campos de 44 px e "Salvar" como único botão cheio.
   await page.goto("/app/perfil");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Perfil e preferências");
-  await voltarParaMais();
+  const aberta = page.getByRole("main").locator("a[aria-expanded=true]");
+  await expect(aberta).toContainText("Você e feriados");
   await page.getByRole("textbox", { name: "Nome" }).fill("Ana Fictícia");
   await page.getByRole("checkbox", { name: /Pontos facultativos/ }).check();
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
@@ -1710,8 +1676,7 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
   const email = await db.from("profiles").update({ notify_email: true }).eq("id", ana.id);
   if (email.error) throw email.error;
   await page.goto("/app/notificacoes");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Notificações");
-  await voltarParaMais();
+  await expect(aberta).toContainText("Avisos");
   const canais = page.getByRole("region", { name: "Onde avisar" }).getByRole("listitem");
   await expect(canais).toHaveCount(3);
   await expect(canais.filter({ hasText: "Telegram" })).toContainText(
@@ -1742,7 +1707,7 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
   await conferirTela(page, info, "notificacoes");
   // "Salvar" com as caixas travadas não apaga o que a pessoa escolheu antes.
   await page.getByRole("button", { name: "Salvar", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Preferências salvas" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Ajustes salvos." })).toBeVisible();
   const prefs = await db
     .from("profiles")
     .select("notify_telegram, notify_push, notify_email")
@@ -1750,12 +1715,12 @@ test("Ajustes: Perfil, Notificações e Integrações", async ({ page, context, 
     .single();
   expect(prefs.data).toEqual({ notify_telegram: true, notify_push: true, notify_email: true });
 
-  // Integrações: Gmail no alto; cada chave numa linha, com a situação em palavra.
+  // Gmail e Chaves: cada um na sua linha; cada chave com a situação em palavra.
+  await page.goto("/app/ajustes?ver=gmail");
+  await expect(aberta).toContainText(/Gmail.*Não conectado/);
   await page.goto("/app/integracoes");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Integrações");
-  await voltarParaMais();
-  await expect(page.getByRole("region", { name: "Gmail" })).toContainText("Não conectado");
-  const chaves = page.getByRole("region", { name: "Chaves" }).getByRole("listitem");
+  await expect(aberta).toContainText("Chaves");
+  const chaves = page.locator("#ajuste-chaves").getByRole("listitem");
   // O SerpApi fica recolhido em "Outras fontes de preços (opcionais)" (dono, 02/12).
   // A Duffel saiu do app em 03/12 (PR 6 do plano de 02/12): eram 5 chaves, agora são 4.
   await expect(chaves).toHaveCount(3);
@@ -1800,7 +1765,7 @@ test("Notificações: desmarcar um canal pronto e salvar", async ({ page, contex
   ).toHaveCount(0);
   await email.uncheck();
   await page.getByRole("button", { name: "Salvar", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Preferências salvas" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Ajustes salvos." })).toBeVisible();
   const salvo = await db
     .from("profiles")
     .select("notify_telegram, notify_push, notify_email")
@@ -1859,13 +1824,12 @@ test("Entrada de dados: Importar, Lista de ônibus e Conferir", async ({
   // Importar: sem Gmail conectado, o caminho para Integrações é o único botão cheio.
   await page.goto("/app/passagens/importar");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Importar do Gmail");
-  await expect(page.getByRole("link", { name: "Início", exact: true }).first()).toBeVisible();
   await expect(page.getByRole("region", { name: "Conecte o Gmail primeiro" })).toContainText(
     "Não conectado",
   );
-  await expect(page.getByRole("link", { name: "Ir para Integrações" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Ir para Ajustes" })).toHaveAttribute(
     "href",
-    "/app/integracoes",
+    "/app/ajustes?ver=gmail",
   );
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "importar-sem-gmail");
@@ -2005,7 +1969,7 @@ test("Desconectar o Gmail pergunta antes", async ({ page, context, baseURL }) =>
     .insert({ user_id: ana.id, provider: "gmail", status: "active" });
   if (gmail.error) throw gmail.error;
   await entrar(context, ana, baseURL!);
-  await page.goto("/app/integracoes");
+  await page.goto("/app/ajustes?ver=gmail");
   let pergunta = "";
   page.once("dialog", (d) => {
     pergunta = d.message();
@@ -2020,8 +1984,8 @@ test("Desconectar o Gmail pergunta antes", async ({ page, context, baseURL }) =>
   expect(contas.data).toHaveLength(1);
 });
 
-// Apoio à repaginação (não é cenário de aceitação): gráfico de preço e piloto do monitor.
-test("Gráfico de preço e piloto do monitor", async ({ page, context, baseURL }, info) => {
+// Apoio à repaginação (não é cenário de aceitação): gráfico de preço.
+test("Gráfico de preço", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
   const db = admin();
   const celular = info.project.name.startsWith("celular");
@@ -2087,19 +2051,11 @@ test("Gráfico de preço e piloto do monitor", async ({ page, context, baseURL }
   await expect(historico).toContainText("Menor preço perto de feriado");
   await historico.scrollIntoViewIfNeeded();
   await conferirTela(page, info, "grafico-de-preco");
-
-  // Piloto: caminho de volta, campo de 44 px e o botão cheio.
-  await page.goto("/app/monitor/piloto");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Piloto de preços");
-  await expect(page.getByRole("link", { name: "Preços", exact: true }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Rodar piloto" })).toBeVisible();
-  if (celular) expect(await toquesPequenos(page)).toEqual([]);
-  await conferirTela(page, info, "piloto-do-monitor");
 });
 
-// Apoio (não é cenário de aceitação): o Início mostra até 3 avisos; o resto em /app/avisos.
+// Apoio (não é cenário de aceitação): o Início mostra até 3 avisos; o resto abre ali mesmo.
 // Decisão do dono em 02/12, depois de ver o Início tomado por avisos.
-test("Início com até 3 avisos e a tela com todos", async ({ page, context, baseURL }, info) => {
+test("Início com até 3 avisos e os outros num toque", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
   const db = admin();
   const celular = info.project.name.startsWith("celular");
@@ -2120,27 +2076,17 @@ test("Início com até 3 avisos e a tela com todos", async ({ page, context, bas
   await page.goto("/app");
   const precisa = page.getByRole("region", { name: "Precisa de você" });
   await expect(precisa.getByRole("listitem")).toHaveCount(3);
-  await expect(precisa.getByText("Cheguei por outro meio")).toHaveCount(0);
-  await expect(precisa.getByText("Volto por outro meio")).toHaveCount(0);
-  const verTodos = precisa.getByRole("link", { name: /^Ver os outros \d+ avisos$/ });
-  await expect(verTodos).toHaveAttribute("href", "/app/avisos");
+  const verTodos = precisa.locator("summary", { hasText: /^Ver os outros \d+ avisos/ });
   const resto = Number((await verTodos.innerText()).match(/\d+/)![0]);
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "inicio-com-tres-avisos");
 
-  // A tela com todos: caminho de volta, a lista inteira e o segundo caminho de cada aviso.
+  // O resto abre ali mesmo, com o segundo caminho de cada aviso.
   await verTodos.click();
-  await expect(page).toHaveURL(/\/app\/avisos$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Precisa de você");
-  await expect(page.getByRole("link", { name: "Início", exact: true }).first()).toBeVisible();
-  const todos = page.getByRole("main").getByRole("listitem");
-  // Mais um: o check-in do próximo voo, que o Início não repete (já está no alto).
-  await expect(todos).toHaveCount(3 + resto + 1);
-  // Os dois voos de amanhã têm check-in aberto: aqui aparecem os dois.
-  await expect(todos.filter({ hasText: "Check-in aberto: SDU → CGH" })).toHaveCount(2);
+  await expect(precisa.getByRole("listitem")).toHaveCount(3 + resto);
   await expect(page.getByRole("button", { name: "Cheguei por outro meio" }).first()).toBeVisible();
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
-  await conferirTela(page, info, "todos-os-avisos");
+  await conferirTela(page, info, "inicio-com-todos-os-avisos");
 });
 
 // Apoio (não é cenário de aceitação): quarta entrega, tabela aprovada em 23/12/2026.
@@ -2229,18 +2175,16 @@ test("Precisa de você: duas idas na semana e voo mudado por e-mail", async ({
   await expect(precisa.getByRole("listitem")).toHaveCount(1);
   const mudou = precisa.getByRole("link", { name: /Seu voo mudou: CGH → SDU/ });
   await expect(mudou).toContainText(/Antes: qui .* às 19:00\. Depois: qui .* às 20:30\./);
-  await expect(mudou).toHaveAttribute("href", "/app/passagens/importar");
+  await expect(mudou).toHaveAttribute("href", "/app/nova?jeito=gmail");
   // Mudou mais de 30 minutos: o pedido pronto fica embaixo (linha 15 da "Compra protegida").
   await expect(precisa.getByRole("link", { name: "Ver pedido pronto" })).toHaveAttribute(
     "href",
-    /\/ajuda\?.*caso=mudou/,
+    /\?ajuda=1&.*caso=mudou/,
   );
   await expect(precisa).not.toContainText("Falta trecho");
   await conferirTela(page, info, "inicio-voo-mudou-e-duas-idas");
 
-  // Quem voltou por outro meio entre as duas responde em "todos os avisos".
-  await page.goto("/app/avisos");
-  await conferirTela(page, info, "avisos-voo-mudou-e-duas-idas");
+  // Quem voltou por outro meio entre as duas responde na própria passagem que está em dúvida.
   await page.getByRole("button", { name: "Voltei por outro meio" }).click();
   await expect(page.getByText("Duas idas na mesma semana")).toHaveCount(0);
   await expect(page.getByText("Falta trecho")).toHaveCount(0);
@@ -2357,7 +2301,6 @@ test("Passagens sempre certas: mudança sem código, dois bilhetes, já passaram
   expect(semLeitura.error).toBeNull();
   await entrar(context, ana, baseURL!);
 
-  // Todos os avisos, na tela que mostra a lista inteira.
   await page.goto("/app/avisos");
   const main = page.getByRole("main");
   await expect(main).toContainText(/Seu voo mudou\? SDU → CGH.*às 06:00\. Depois: .* às 12:55\./);
@@ -2406,12 +2349,12 @@ test("Passagens sempre certas: mudança sem código, dois bilhetes, já passaram
   await page.goto("/app/creditos");
   const vouchers = page.getByRole("region", { name: "Vouchers no seu e-mail" });
   await expect(vouchers).toContainText("Vale até");
-  await expect(page.getByRole("region", { name: "Para usar" })).toContainText("Nenhum crédito");
+  await expect(page.getByRole("region", { name: "Créditos para usar" })).toHaveCount(0);
   if (celular) expect(await toquesPequenos(page)).toEqual([]);
   await conferirTela(page, info, "creditos-com-voucher");
   await vouchers.getByRole("button", { name: "Guardar em Créditos" }).click();
   await expect(vouchers).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "Para usar" })).toContainText("R$ 200,00");
+  await expect(page.getByRole("region", { name: "Créditos para usar" })).toContainText("R$ 200,00");
 });
 
 // Apoio (não é cenário de aceitação): o aviso de "salvo" depois de salvar.
@@ -2454,7 +2397,7 @@ test("Aviso de salvo: passagem e monitor", async ({ page, context, baseURL }, in
   // Monitor: o mesmo, na tela do monitor.
   await page.goto(`/app/monitor/${monitor.data.id}/editar`);
   await page.getByRole("button", { name: "Salvar", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/app/monitor/${monitor.data.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/app/trecho/${monitor.data.id}$`));
   await expect(aviso("Monitor salvo.")).toHaveText("Monitor salvo.");
   await conferirTela(page, info, "aviso-monitor-salvo");
 });
@@ -2473,31 +2416,31 @@ test("Calendário pelo teclado", async ({ page, context, baseURL }, info) => {
 
   const focado = () => page.evaluate(() => document.activeElement?.getAttribute("href"));
   await page.keyboard.press("ArrowRight");
-  expect(await focado()).toBe("/app/calendario?dia=2027-03-02");
+  expect(await focado()).toBe("/app/viagens?ver=mes&dia=2027-03-02");
   await page.keyboard.press("ArrowDown");
-  expect(await focado()).toBe("/app/calendario?dia=2027-03-09");
+  expect(await focado()).toBe("/app/viagens?ver=mes&dia=2027-03-09");
   await page.keyboard.press("Home");
-  expect(await focado()).toBe("/app/calendario?dia=2027-03-07");
+  expect(await focado()).toBe("/app/viagens?ver=mes&dia=2027-03-07");
   // Na borda do mês, a seta não sai dele: acima do dia 7 seria fevereiro.
   await page.keyboard.press("ArrowUp");
-  expect(await focado()).toBe("/app/calendario?dia=2027-03-07");
+  expect(await focado()).toBe("/app/viagens?ver=mes&dia=2027-03-07");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowUp");
-  expect(await focado()).toBe("/app/calendario?dia=2027-03-01");
+  expect(await focado()).toBe("/app/viagens?ver=mes&dia=2027-03-01");
   await page.keyboard.press("ArrowLeft");
-  expect(await focado()).toBe("/app/calendario?dia=2027-03-01");
+  expect(await focado()).toBe("/app/viagens?ver=mes&dia=2027-03-01");
   // O dia com foco passa a ser o único na ordem do Tab.
   await page.keyboard.press("End");
   await expect(grade.locator('a[tabindex="0"]')).toHaveAttribute(
     "href",
-    "/app/calendario?dia=2027-03-06",
+    "/app/viagens?ver=mes&dia=2027-03-06",
   );
   // Enter abre o dia.
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/dia=2027-03-06$/);
   await expect(
     page.getByRole("table", { name: "Março de 2027" }).locator('a[tabindex="0"]'),
-  ).toHaveAttribute("href", "/app/calendario?dia=2027-03-06");
+  ).toHaveAttribute("href", "/app/viagens?ver=mes&dia=2027-03-06");
   await conferirTela(page, info, "calendario-teclado");
 });
 
@@ -2527,9 +2470,9 @@ test("Adicionar trecho abre Nova passagem com a rota", async ({ page, context, b
   const precisa = page.getByRole("region", { name: "Precisa de você" });
   await expect(
     precisa.getByRole("link", { name: /Falta a volta para Rio de Janeiro/ }),
-  ).toHaveAttribute("href", "/app/passagens/nova?de=SSA&para=GIG");
+  ).toHaveAttribute("href", "/app/nova?de=SSA&para=GIG");
   await precisa.getByRole("link", { name: /Falta trecho CGH → GIG/ }).click();
-  await expect(page).toHaveURL(/\/app\/passagens\/nova\?de=CGH&para=GIG$/);
+  await expect(page).toHaveURL(/\/app\/nova\?de=CGH&para=GIG$/);
   await expect(page.getByRole("tab", { name: "Manual" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByLabel("De", { exact: true }).first()).toHaveValue("CGH");
   await expect(page.getByLabel("Para", { exact: true }).first()).toHaveValue("GIG");
@@ -2564,7 +2507,7 @@ test("Lista de Passagens: notas de check-in aberto e compra repetida", async ({
   });
   await entrar(context, ana, baseURL!);
 
-  await page.goto("/app/passagens");
+  await page.goto("/app/viagens?passadas=1");
   const proximas = page.getByRole("region", { name: "Próximas" }).getByRole("listitem");
   const amanha = proximas.filter({ hasText: "07:00" });
   await expect(amanha).toContainText("Compra repetida");
@@ -2600,14 +2543,14 @@ test("Lista de Passagens: cancelada continua à vista", async ({ page, context, 
   await page.getByRole("button", { name: "Marcar como cancelada" }).click();
   await expect(page.getByRole("button", { name: "Reativar" })).toBeVisible();
 
-  await page.goto("/app/passagens");
+  await page.goto("/app/viagens?passadas=1");
   const proximas = page.getByRole("region", { name: "Próximas" }).getByRole("listitem");
   await expect(proximas).toHaveCount(2);
   const linha = proximas.filter({ hasText: "SDU → CNF" });
   await expect(linha).toContainText("Cancelada");
   await expect(proximas.filter({ hasText: "CGH → SDU" })).not.toContainText("Cancelada");
 
-  await page.goto("/app/passagens?q=TESTECAN1");
+  await page.goto("/app/viagens?q=TESTECAN1");
   await expect(page.getByText("1 trecho encontrado")).toBeVisible();
   await expect(page.getByRole("link", { name: /SDU → CNF/ })).toHaveAttribute(
     "href",
@@ -2627,7 +2570,7 @@ test("Adicionar passagem nesta data", async ({ page, context, baseURL }, info) =
   await page.goto(`/app/calendario?dia=${dia}`);
   const painel = page.getByRole("region", { name: /, \d+ de .+ de \d{4}$/ });
   const adicionar = painel.getByRole("link", { name: "Adicionar passagem nesta data" });
-  await expect(adicionar).toHaveAttribute("href", `/app/passagens/nova?data=${dia}`);
+  await expect(adicionar).toHaveAttribute("href", `/app/nova?data=${dia}`);
   await adicionar.click();
 
   await expect(page.getByRole("tab", { name: "Manual" })).toHaveAttribute("aria-selected", "true");
@@ -2710,7 +2653,7 @@ test("Visual: barras em Gastos, caixas na tinta e ações sem sublinhado", async
   await expect(cancelar).toHaveCSS("text-decoration-line", "none");
   // O caminho de volta fica colado ao título, como nas outras telas.
   const [volta, titulo] = await Promise.all([
-    page.getByRole("main").getByRole("link", { name: "Passagens" }).boundingBox(),
+    page.getByRole("main").getByRole("link", { name: "Viagens" }).boundingBox(),
     page.getByRole("heading", { level: 1 }).boundingBox(),
   ]);
   expect(titulo!.y - (volta!.y + volta!.height)).toBeLessThan(16);
@@ -2779,8 +2722,8 @@ test("Gastos, dia aberto e Créditos: leves", async ({ page, context, baseURL },
   await conferirTela(page, info, "creditos-apagar");
 });
 
-// Leves L4 e L10 da auditoria de telas: monitor por dentro sem repetição e piloto sem jargão.
-test("Monitor sem nome e piloto: leves", async ({ page, context, baseURL }, info) => {
+// Leve L4 da auditoria de telas: monitor por dentro sem repetição.
+test("Monitor sem nome", async ({ page, context, baseURL }, info) => {
   const ana = await pessoa("Ana");
   const celular = info.project.name.startsWith("celular");
   const monitor = await admin()
@@ -2807,18 +2750,4 @@ test("Monitor sem nome e piloto: leves", async ({ page, context, baseURL }, info
   await expect(topo.getByText("SDU → CGH")).toHaveCount(1);
   await expect(topo.getByText(/alvo R\$\s400/i)).toHaveCount(1);
   await conferirTela(page, info, "monitor-sem-nome");
-
-  // L10: o piloto explica em palavras simples; os nomes técnicos ficam em "Detalhes".
-  await page.goto("/app/monitor/piloto");
-  const explicacao = page.getByRole("main").locator("p").first();
-  await expect(explicacao).toContainText("de 2 a 5 meses à frente");
-  await expect(explicacao).not.toContainText(/SerpApi|Aviasales|mercados|14 dias|2 semanas/);
-  const detalhes = page.getByRole("main").locator("details").first();
-  await expect(detalhes.locator("summary")).toHaveText(/^›?\s*Detalhes$/);
-  await expect(detalhes.getByText(/SerpApi/)).toBeHidden();
-  await detalhes.locator("summary").click();
-  await expect(detalhes).toContainText("até 4 buscas por data");
-  await expect(detalhes).toContainText("240 buscas por mês");
-  if (celular) expect(await toquesPequenos(page)).toEqual([]);
-  await conferirTela(page, info, "piloto-sem-jargao");
 });

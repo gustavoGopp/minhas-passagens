@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { faixasDoSilencio, horaCurta, resumoDasIntegracoes, resumoDosAvisos } from "./resumos";
+import { faixasDoSilencio, horaCurta, resumoDasChaves, resumoDosAvisos } from "./resumos";
 
-describe("resumo dos avisos em Mais", () => {
+describe("resumo dos avisos em Ajustes", () => {
   const canais = (telegram: boolean, push: boolean, email: boolean) => ({ telegram, push, email });
   const todos = canais(true, true, true);
 
@@ -22,46 +22,38 @@ describe("resumo dos avisos em Mais", () => {
   });
 });
 
-describe("resumo das integrações em Mais", () => {
+describe("resumo das chaves em Ajustes", () => {
   const ok = { status: "active" as const };
   const ia = { ...ok, provider: "anthropic" };
   const preco = { ...ok, provider: "travelpayouts" };
   const ruim = (provider: string) => ({ provider, status: "invalid" as const });
 
   it("problema vem primeiro", () => {
-    expect(resumoDasIntegracoes({ status: "expired" }, [ia])).toEqual({
-      tom: "problema",
-      palavra: "O acesso ao Gmail expirou",
-    });
-    expect(resumoDasIntegracoes(ok, [ia, ruim("travelpayouts")])).toEqual({
+    expect(resumoDasChaves([ia, ruim("travelpayouts")])).toEqual({
       tom: "problema",
       palavra: "Uma chave não funciona",
     });
-    expect(resumoDasIntegracoes(ok, [ruim("anthropic"), ruim("resend")]).palavra).toBe(
+    expect(resumoDasChaves([ruim("anthropic"), ruim("resend")]).palavra).toBe(
       "2 chaves não funcionam",
     );
   });
 
-  it("sem problema, o que falta: o Gmail, a chave da Anthropic e a fonte de preços", () => {
-    expect(resumoDasIntegracoes(null, [])).toEqual({
-      tom: "neutro",
-      palavra: "Gmail não conectado",
-    });
-    expect(resumoDasIntegracoes(ok, [preco])).toEqual({
+  it("sem problema, o que falta: a chave da Anthropic e a fonte de preços", () => {
+    expect(resumoDasChaves([preco])).toEqual({
       tom: "neutro",
       palavra: "Falta a chave da Anthropic",
     });
-    expect(resumoDasIntegracoes(ok, [ia])).toEqual({
+    expect(resumoDasChaves([ia])).toEqual({
       tom: "neutro",
       palavra: "Falta a chave da fonte de preços",
     });
   });
 
-  it("nada falta: tudo conectado", () => {
+  it("nada falta: tudo funcionando", () => {
     for (const fonte of ["travelpayouts", "serpapi"])
-      expect(resumoDasIntegracoes(ok, [ia, { ...ok, provider: fonte }])).toEqual({
+      expect(resumoDasChaves([ia, { ...ok, provider: fonte }])).toEqual({
         tom: "ok",
-        palavra: "Tudo conectado",
+        palavra: "Tudo funcionando",
       });
   });
 });

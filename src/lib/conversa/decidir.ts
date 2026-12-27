@@ -70,12 +70,12 @@ const resposta = (texto: string, extra: { blocos?: Bloco[]; link?: Link } = {}):
 });
 
 export const TELAS: Record<Exclude<RespostaDaIA["tela"], "nenhuma">, Link> = {
-  semanas: { href: "/app/semanas", nome: "Próximas semanas" },
-  precos: { href: "/app/monitor", nome: "Preços" },
-  calendario: { href: "/app/calendario", nome: "Calendário" },
-  gastos: { href: "/app/gastos", nome: "Gastos" },
-  creditos: { href: "/app/creditos", nome: "Créditos" },
-  passagens: { href: "/app/passagens", nome: "Passagens" },
+  semanas: { href: "/app/viagens", nome: "Viagens" },
+  precos: { href: "/app/viagens", nome: "Viagens" },
+  calendario: { href: "/app/viagens?ver=mes", nome: "Ver o mês" },
+  gastos: { href: "/app/dinheiro?ver=gastos", nome: "Dinheiro" },
+  creditos: { href: "/app/dinheiro?ver=creditos", nome: "Créditos" },
+  passagens: { href: "/app/viagens", nome: "Viagens" },
 };
 const QUEM_CANCELOU = "Foi você que cancelou ou foi a companhia?";
 /** Teto de um valor em reais: acima disso, quase sempre é erro de leitura. */
@@ -170,7 +170,7 @@ export function lerSemana(
   if (!c.semanas)
     return {
       duvida: resposta("Para isso eu preciso dos monitores de preço de toda semana, ida e volta.", {
-        link: { href: "/app/monitor/novo", nome: "Novo monitor" },
+        link: { href: "/app/nova?jeito=quero", nome: "Quero comprar" },
       }),
     };
   const s = doCodigo("s", e.semana, c.semanas);
@@ -304,7 +304,7 @@ function checkin(frase: string, tudo: string, dito: Dito, e: Entendido, c: Conte
 function compra(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
   if (falaDeOutraMoeda(tudo))
     return resposta("Compra em outra moeda eu não monto por aqui, para não gravar como reais.", {
-      link: { href: "/app/passagens/nova", nome: "Preencher à mão" },
+      link: { href: "/app/nova", nome: "Preencher à mão" },
     });
   if (e.companhia === "nao_dita") return pergunta("De qual companhia? Ou foi ônibus?");
   if (!e.comprados.length || e.comprados.length > 6)
@@ -356,7 +356,7 @@ function compra(tudo: string, dito: Dito, e: Entendido, c: Contexto): Decisao {
   if (!lido.success)
     return resposta(
       `Não consegui montar a passagem: ${lido.error.issues[0]?.message ?? "confira os dados"}.`,
-      { link: { href: "/app/passagens/nova", nome: "Preencher à mão" } },
+      { link: { href: "/app/nova", nome: "Preencher à mão" } },
     );
   const { flights } = rowsFromDraft(lido.data);
   if (flights.some((f) => Date.parse(f.departs_at) <= Date.parse(c.now)))
@@ -414,7 +414,7 @@ function cancelamento(tudo: string, dito: Dito, e: Entendido, c: Contexto): Deci
   if (c.comTrechoUsado.has(ids[0]))
     return resposta(
       "Essa passagem tem um trecho que você já fez, e aqui eu só marco a passagem inteira. Tire só o trecho cancelado na tela dela.",
-      { link: { href: `/app/passagens/${ids[0]}/editar`, nome: "Editar passagem" } },
+      { link: { href: `/app/passagens/${ids[0]}?editar=1`, nome: "Editar passagem" } },
     );
   const trechos = c.viagens.filter((f) => f.booking_id === ids[0]);
   return {
@@ -434,7 +434,7 @@ function cancelamento(tudo: string, dito: Dito, e: Entendido, c: Contexto): Deci
 function alvo(frase: string, e: Entendido, c: Contexto): Decisao {
   if (!c.monitores.length)
     return resposta("Você ainda não tem monitor de preço ligado.", {
-      link: { href: "/app/monitor/novo", nome: "Novo monitor" },
+      link: { href: "/app/nova?jeito=quero", nome: "Quero comprar" },
     });
   if (e.valor === null || !valorOk(e.valor) || falaDeOutraMoeda(frase))
     return pergunta("Avisar abaixo de quantos reais?");

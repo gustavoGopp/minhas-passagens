@@ -377,7 +377,7 @@ function ligarMonitor({ p, frase, dito, tirado }: Pedido, c: Contexto): Parte {
     return {
       texto:
         "Para isso eu copio o alvo e os horários dos monitores de toda semana, e você não tem.",
-      link: { href: "/app/monitor/novo", nome: "Novo monitor" },
+      link: { href: "/app/nova?jeito=quero", nome: "Quero comprar" },
     };
   const { itens, fora } = datasParaVigiar(
     { frase, dito, viagens: p.viagens, semanas: p.semanas },

@@ -25,7 +25,7 @@ export function LongWeekends({ items }: { items: LongWeekendItem[] }) {
                   {ponte ? <span className="text-texto-medio text-sm">{ponte}</span> : null}
                 </span>
                 {monitors.length ? (
-                  <Link href={`/app/monitor/${monitors[0].id}`} className={acao}>
+                  <Link href={`/app/trecho/${monitors[0].id}`} className={acao}>
                     <span className="text-sucesso mr-1" aria-hidden>
                       ✓
                     </span>

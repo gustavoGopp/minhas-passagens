@@ -110,6 +110,7 @@ test("Preços: sem voo que já partiu, sem 'Subiu' falso e com datas passadas à
     await expect(linha("Sem mudança")).toContainText("R$ 264");
     await expect(linha("Sem mudança")).not.toContainText(/Subiu|Caiu/);
     await expect(linha("Caiu de verdade")).toContainText("Caiu de R$ 310.");
+    await page.getByText("Ver 1 parada").click();
     await expect(linha("Feriadão que passou")).toContainText("As datas já passaram");
     await conferirTela(page, info, "precos-certos-1-lista");
 

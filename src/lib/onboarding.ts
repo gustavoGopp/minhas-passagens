@@ -15,43 +15,43 @@ export function onboardingSteps(input: {
   hasAnthropic: boolean;
   emailAlerts: boolean;
   homeCity: boolean;
-  monitors: number;
+  rotina: boolean;
 }): OnboardingStep[] {
   return [
     {
       key: "gmail",
       title: "Conectar o Gmail",
       why: "Acha as passagens que já estão no seu e-mail.",
-      href: "/app/integracoes",
+      href: "/app/ajustes?ver=gmail",
       done: input.gmailActive,
     },
     {
       key: "anthropic",
       title: "Chave da Anthropic",
       why: "Lê e-mails, textos e prints (centavos por passagem).",
-      href: "/app/integracoes",
+      href: "/app/ajustes?ver=chaves",
       done: input.hasAnthropic,
     },
     {
       key: "email",
       title: "Avisos por e-mail",
       why: "Check-in, preço no alvo e feriados chegam no seu e-mail.",
-      href: "/app/integracoes",
+      href: "/app/ajustes?ver=chaves",
       done: input.emailAlerts,
     },
     {
       key: "home",
       title: "Cidade onde você mora",
       why: "Avisa quando a volta para casa ainda não foi comprada.",
-      href: "/app/perfil",
+      href: "/app/ajustes?ver=voce",
       done: input.homeCity,
     },
     {
-      key: "monitor",
-      title: "Monitor da ponte aérea",
-      why: "Acompanha o preço das suas janelas de horário.",
-      href: "/app/monitor",
-      done: input.monitors > 0,
+      key: "rotina",
+      title: "Sua rotina",
+      why: "Diz quando você viaja; o app olha os preços sozinho.",
+      href: "/app/ajustes/rotina",
+      done: input.rotina,
     },
   ];
 }

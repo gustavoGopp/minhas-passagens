@@ -333,8 +333,8 @@ export function syncFoundEvent(scanId: string, count: number) {
     key: `mail-sync:${scanId}`,
     title: "Passagens novas no Gmail",
     body: `Achei ${count === 1 ? "1 passagem nova" : `${count} passagens novas`} no seu e-mail, com voo nos próximos 7 dias. Confira para entrar no app.`,
-    path: "/app/passagens/importar",
+    path: "/app/nova?jeito=gmail",
     urgent: false,
-    botoes: [{ rotulo: "Conferir", href: "/app/passagens/importar" }],
+    botoes: [{ rotulo: "Conferir", href: "/app/nova?jeito=gmail" }],
   };
 }

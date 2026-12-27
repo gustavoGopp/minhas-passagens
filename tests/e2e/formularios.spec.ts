@@ -78,10 +78,12 @@ test("Monitor: com erro, os menus ficam como a pessoa deixou", async ({ page }) 
   await page.goto("/app/monitor/novo");
   const tipo = page.getByLabel("Tipo");
   const unidade = page.getByLabel("Unidade da margem");
+  await page.getByLabel("Origem").fill("CGH");
+  await page.getByLabel("Destino").fill("SDU");
   await tipo.selectOption("holiday");
   await unidade.selectOption("pct");
   await page.getByLabel("Preço-alvo (R$)").fill("abc");
-  await page.getByRole("button", { name: "Criar monitor" }).click();
+  await page.getByRole("button", { name: "Acompanhar o preço" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Preço-alvo");
   await expect(tipo).toHaveValue("holiday");
   await expect(unidade).toHaveValue("pct");

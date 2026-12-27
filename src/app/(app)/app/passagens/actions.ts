@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -30,6 +29,7 @@ import {
   updateTrip,
 } from "@/lib/trips/repo";
 import { semUsoSchema } from "@/lib/trips/sem-uso";
+import { atualizarTelas } from "@/lib/telas/atualizar";
 
 export interface ExtractState {
   drafts?: BookingDraft[];
@@ -49,8 +49,7 @@ export async function extractAction(
   const apiKey = await getDecryptedKey(user.id, "anthropic");
   if (!apiKey)
     return {
-      error:
-        "Cadastre sua chave da Anthropic em Mais → Integrações para usar a leitura automática.",
+      error: "Cadastre sua chave da Anthropic em Ajustes → Chaves para usar a leitura automática.",
     };
 
   let input: ExtractInput;
@@ -162,8 +161,7 @@ export async function saveBookingAction(_prev: SaveState, formData: FormData): P
         : "Não deu para salvar agora. Confira a passagem e tente de novo.",
     };
   }
-  revalidatePath("/app");
-  revalidatePath(`/app/passagens/${id}`);
+  atualizarTelas();
   return { savedId: id };
 }
 
@@ -209,7 +207,7 @@ export async function colarOnibusAction(
       error: `Não deu para gravar agora. ${gravadas} de ${rascunhos.length} foram gravadas. Cole a lista de novo: as já gravadas são puladas.`,
     };
   } finally {
-    if (gravadas) revalidatePath("/app");
+    if (gravadas) atualizarTelas();
   }
   return { gravadas, jaExistiam };
 }
@@ -221,15 +219,14 @@ export async function setStatusAction(formData: FormData) {
   const id = idSchema.parse(formData.get("id"));
   const status = z.enum(["active", "cancelled", "rebooked"]).parse(formData.get("status"));
   await setTripStatus(user.id, id, status);
-  revalidatePath("/app");
-  revalidatePath(`/app/passagens/${id}`);
+  atualizarTelas();
 }
 
 export async function deleteBookingAction(formData: FormData) {
   const user = await getCurrentUser();
   const id = idSchema.parse(formData.get("id"));
   await deleteTrip(user.id, id);
-  revalidatePath("/app");
+  atualizarTelas();
   redirect("/app");
 }
 
@@ -237,9 +234,7 @@ export async function toggleCheckinAction(formData: FormData) {
   const user = await getCurrentUser();
   const flightId = idSchema.parse(formData.get("flight_id"));
   await setCheckin(user.id, flightId, formData.get("done") === "true");
-  revalidatePath("/app");
-  // A tela da passagem também mostra o check-in (o formulário só tem o trecho).
-  revalidatePath("/(app)/app/passagens/[id]", "page");
+  atualizarTelas();
 }
 
 /** "Não vou usar" um trecho, ou "Vou usar, sim". */
@@ -248,21 +243,19 @@ export async function semUsoAction(formData: FormData) {
   const flightId = idSchema.parse(formData.get("flight_id"));
   const como = z.enum(["", ...semUsoSchema.options]).parse(formData.get("sem_uso"));
   await setSemUso(user.id, flightId, como || null);
-  revalidatePath("/app", "layout");
+  atualizarTelas();
 }
 
 export async function ignoreMissingReturnAction(formData: FormData) {
   const user = await getCurrentUser();
   const flightId = idSchema.parse(formData.get("flight_id"));
   await setIgnoreMissingReturn(user.id, flightId, formData.get("value") !== "false");
-  revalidatePath("/app");
-  revalidatePath("/app/avisos");
+  atualizarTelas();
 }
 
 export async function ignoreMissingLegAction(formData: FormData) {
   const user = await getCurrentUser();
   const flightId = idSchema.parse(formData.get("flight_id"));
   await setIgnoreMissingLeg(user.id, flightId, formData.get("value") !== "false");
-  revalidatePath("/app");
-  revalidatePath("/app/avisos");
+  atualizarTelas();
 }

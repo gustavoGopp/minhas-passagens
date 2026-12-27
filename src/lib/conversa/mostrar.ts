@@ -8,6 +8,7 @@ import { addDays } from "@/lib/holidays/dates";
 import { diaEHora } from "@/lib/prices/detalhe";
 import { reaisCurtos } from "@/lib/prices/lista";
 import { describeRule } from "@/lib/prices/rule";
+import { enderecoDoTrecho } from "@/lib/semanas/trecho";
 import type { Perna, Semana } from "@/lib/semanas/semanas";
 import { datasOu, ddmm, quandoFoiVisto } from "@/lib/semanas/textos";
 import { checkinState } from "@/lib/trips/checkin";
@@ -122,7 +123,7 @@ export function mostrar(
             },
           }
         : {}),
-      href: p.preco?.comprar ?? `/app/monitor/${p.monitorId}`,
+      href: p.preco?.comprar ?? enderecoDoTrecho(qual, p.trecho.dia),
     });
   };
 

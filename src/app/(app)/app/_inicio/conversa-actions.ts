@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { carregarContexto } from "@/lib/conversa/carregar";
@@ -36,6 +35,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { isBus } from "@/lib/trips/airlines";
 import { draftSchema, purchaseAfterFlight, rowsFromDraft } from "@/lib/trips/draft";
 import { createTrip, getTrip, setCheckin, setTripStatus } from "@/lib/trips/repo";
+import { atualizarTelas } from "@/lib/telas/atualizar";
 
 const uuid = z.uuid();
 const cidade = z.string().trim().min(1).max(80);
@@ -99,7 +99,7 @@ export interface EstadoDaConversa {
   conversa?: Fala[];
 }
 
-const atualizar = () => revalidatePath("/app", "layout");
+const atualizar = atualizarTelas;
 
 /** O que a pessoa tocou, em palavras, para a conversa lembrar. */
 const TOQUES: Record<string, string> = {
@@ -186,7 +186,7 @@ async function falar(
     return {
       frase,
       erro: "Falta a chave da Anthropic.",
-      link: { href: "/app/integracoes", nome: "Integrações" },
+      link: { href: "/app/ajustes?ver=chaves", nome: "Ajustes" },
     };
   if ((await gastoDoEnvioHoje(userId)) >= TETO_DO_DIA_USD)
     return { frase, erro: MENSAGEM_DO_TETO_DA_CONVERSA, antes };
@@ -450,7 +450,7 @@ async function confirmar(userId: string, dados: unknown): Promise<Saida> {
       return {
         feito: true,
         texto: `Pronto: aviso quando ficar em até ${reaisCurtos(c.cents)}.`,
-        link: { href: "/app/monitor", nome: "Preços" },
+        link: { href: "/app/viagens", nome: "Viagens" },
       };
     }
   }

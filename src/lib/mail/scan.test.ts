@@ -364,7 +364,7 @@ describe("varredura do Gmail", () => {
   it("chave da Anthropic recusada para a varredura com o motivo", async () => {
     extract.mockResolvedValue({
       ok: false,
-      error: "Sua chave da Anthropic foi recusada. Atualize em Integrações.",
+      error: "Sua chave da Anthropic foi recusada. Atualize em Ajustes.",
       chamadas: [],
     });
     await advanceScan(
@@ -536,7 +536,7 @@ describe("sincronização contínua", () => {
       await sincronizar();
       extract.mockResolvedValue({
         ok: false,
-        error: "Sua chave da Anthropic foi recusada. Atualize em Integrações.",
+        error: "Sua chave da Anthropic foi recusada. Atualize em Ajustes.",
         chamadas: [],
       });
       await advanceRunningScans(db.client(), Date.now() + 5_000, semNovos);

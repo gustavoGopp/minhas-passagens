@@ -44,7 +44,7 @@ describe("tabela 1: limite do Google", () => {
   it("linha 4: chave recusada: frase em Preços; some com uma chave nova", () => {
     const g = situacao([ev(18, 1), ev(19, 0, CHAVE_RECUSADA)]);
     expect(g && fraseDoGoogleParado(g)).toBe(
-      "O Google Flights recusou a chave. Confira em Mais → Integrações.",
+      "O Google Flights recusou a chave. Confira em Ajustes → Chaves.",
     );
     expect(situacao([ev(19, 0, CHAVE_RECUSADA)], AGORA, "2026-12-19T12:00:00Z")).toBeNull();
   });

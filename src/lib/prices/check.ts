@@ -90,8 +90,10 @@ export interface Contexto {
   outros?: AvisoDeOutroMonitor[];
   /** Voos que a pessoa já tem neste trecho: o preço dessas datas não vira aviso. */
   voosNoTrecho?: VooNoTrecho[];
-  /** Dias em que a pessoa disse "Não viajo": o preço deles também não vira aviso. */
+  /** Dias que a pessoa não cobra ("Não viajo", semana comprada): sem aviso de preço. */
   semViagem?: Set<string>;
+  /** Dias a mais que um feriado colado abre na rotina: buscados junto com os da regra. */
+  diasDeFeriado?: Target[];
 }
 
 /**
@@ -206,6 +208,17 @@ async function buscarNoGoogle(
   }
 }
 
+/** As datas da regra com as do feriado; na mesma data, valem os horários das duas. */
+function juntarDatas(daRegra: Target[], aMais: Target[]): Target[] {
+  const porData = new Map(daRegra.map((t) => [t.date, t]));
+  for (const t of aMais)
+    porData.set(t.date, {
+      date: t.date,
+      windows: [...(porData.get(t.date)?.windows ?? []), ...t.windows],
+    });
+  return [...porData.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
 /**
  * Uma checagem completa de um monitor, sem banco: expande a regra, consulta o
  * provedor, filtra, marca feriados e avalia os avisos contra o histórico.
@@ -224,11 +237,14 @@ export async function runCheck(
   },
 ): Promise<CheckResult> {
   const m = input.monitor;
-  const doMonitor = expandRule(m.rule, {
-    today: input.today,
-    horizonWeeks: m.horizon_weeks,
-    holidays: input.holidays,
-  }).slice(0, MAX_TARGET_DATES);
+  const doMonitor = juntarDatas(
+    expandRule(m.rule, {
+      today: input.today,
+      horizonWeeks: m.horizon_weeks,
+      holidays: input.holidays,
+    }),
+    input.diasDeFeriado ?? [],
+  ).slice(0, MAX_TARGET_DATES);
   const query = (dates: string[]) => ({
     origin: m.origin,
     destination: m.destination,

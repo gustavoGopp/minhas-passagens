@@ -114,7 +114,7 @@ function apoioSemPreco(e: EntradaDaLinha, tipo: TipoDeEstado): string {
   const m = e.monitor;
   const problema =
     tipo === "sem-chave"
-      ? "Cole a chave em Mais → Integrações."
+      ? "Cole a chave em Ajustes → Chaves."
       : tipo === "falhou"
         ? (m.last_error ?? "")
         : tipo === "sem-datas"

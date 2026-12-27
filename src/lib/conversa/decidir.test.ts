@@ -374,7 +374,7 @@ describe("exemplo 5, ida já feita", () => {
       trecho("f2", "b1", "2027-01-14T19:00", "CGH>SDU"),
     ]);
     const d = decidir("Cancelei a volta", e({ acao: "cancelei", viagens: ["v1"] }), c);
-    expect(d).toMatchObject({ tipo: "resposta", link: { href: "/app/passagens/b1/editar" } });
+    expect(d).toMatchObject({ tipo: "resposta", link: { href: "/app/passagens/b1?editar=1" } });
   });
 });
 
@@ -406,7 +406,7 @@ describe("exemplo 6: preço-alvo", () => {
       decidir("Avisa se baixar de 250", e({ acao: "preco_alvo", valor: 250 }), c),
     ).toMatchObject({
       tipo: "resposta",
-      link: { href: "/app/monitor/novo" },
+      link: { href: "/app/nova?jeito=quero" },
     });
   });
 });
@@ -505,7 +505,7 @@ describe("a IA aponta errado", () => {
     for (const valor of ["300 dólares", "US$ 300", "€ 300", "300 euros"]) {
       expect(decidir(`Comprei Azul dia 14 às 18h, ${valor}`, comprei, contexto())).toMatchObject({
         tipo: "resposta",
-        link: { href: "/app/passagens/nova" },
+        link: { href: "/app/nova" },
       });
       expect(
         decidir(

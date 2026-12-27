@@ -26,6 +26,7 @@ A e B são duas pessoas com conta. "Visitante" é quem usa só a chave pública,
 - `holiday_overrides` (feriados ajustados): A vê, cria e apaga os próprios. Ninguém altera.
 - `credit_uses` (crédito usado para pagar uma passagem, aprovado pelo dono em 16/12): A vê, cria e apaga os próprios, sempre com um crédito e uma passagem dela. Ninguém altera: para corrigir, desfaz e usa de novo. O saldo do crédito desce ao usar e volta ao desfazer; usar mais do que o saldo, ou um reembolso, é recusado.
 - `trechos_sem_viagem` (trecho que a pessoa marcou com "Não viajo"): A vê, cria e apaga os próprios. Ninguém altera: para corrigir, desfaz e marca de novo.
+- `telas_abertas` (quais telas a pessoa abre, por dia, sem o que havia nelas): A vê e anota as próprias; não altera. Ninguém apaga pelo navegador: o servidor apaga depois de 90 dias.
 - `respostas_do_teto` (o que a pessoa respondeu quando o app perguntou se quer mudar o teto de um trecho): A vê, cria e apaga as próprias. Ninguém altera.
 - `telegram_links`: A vê e desfaz o próprio vínculo. Ninguém cria vínculo pelo navegador.
 - `calendar_feeds` (link do calendário no celular, aprovado pelo dono em 01/12): A vê quando criou o próprio link e quando ele foi lido, e desliga o link. Ninguém cria, troca nem altera link pelo navegador. O link em si não fica guardado, só a impressão digital dele.

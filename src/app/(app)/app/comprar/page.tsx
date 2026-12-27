@@ -64,7 +64,7 @@ async function Voo({ busca }: { busca: Busca }) {
     return (
       <div className={`${bloco} flex flex-col items-start gap-3`}>
         <p className="text-texto-forte">Este link de voo está incompleto.</p>
-        <Link href="/app/monitor" className={button.primary}>
+        <Link href="/app/viagens" className={button.primary}>
           Ver os preços
         </Link>
       </div>
@@ -86,7 +86,7 @@ async function Voo({ busca }: { busca: Busca }) {
         comparacao={comparacao}
       />
       {voo.monitorId ? (
-        <Link href={`/app/monitor/${voo.monitorId}`} className={`${acaoDeLinha} self-start`}>
+        <Link href={`/app/trecho/${voo.monitorId}`} className={`${acaoDeLinha} self-start`}>
           Ver outros preços <span aria-hidden>›</span>
         </Link>
       ) : null}

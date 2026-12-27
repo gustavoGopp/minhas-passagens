@@ -2,13 +2,14 @@
 
 Teto de uma tela (60 linhas, conferido por teste). Aqui fica só o que está em aberto. O que cada parte faz e onde ela para está em `LIMITES.md`; decisões, em `DECISOES.md`; pendências, nas issues do GitHub; histórico, no Git.
 
-Atualizado em 26/12/2026.
+Atualizado em 27/12/2026.
 
 ## Onde estamos
 
+- **App com três abas (27/12):** Início, Viagens e Dinheiro, com Ajustes num botão; de 26 telas para 10. A rotina passa a ser escrita uma vez, em Ajustes › "Sua rotina", e só vale depois que o dono tocar em Salvar lá. Decidir o próximo corte com `telas_abertas` depois de umas semanas de uso.
 - O app está em produção com passagens (e importação do Gmail), monitor de preços e feriados, mais o que veio em dezembro: próximas semanas, dia do voo, "Tudo certo até", compra protegida, tela de compra, compras da semana e "Fale com o app". Uma conta, do dono; o cadastro de contas novas está fechado.
 - **"Fale com o app":** a etapa 1 (consultar e conversar) está no ar desde 25/12. A 2 (fazer várias coisas num cartão só, e "comprei, mas não vou usar") está no ar desde 25/12, 17h51 (prova com a IA de verdade: 42 de 42 armadilhas, 135 de 138 outras). A 3 (falar primeiro) começou pelos avisos, abaixo.
-- **Preço pelo histórico (26/12):** o app guarda tudo o que o Google mostra e diz se cada preço é barato, normal ou caro no trecho, em Preços, Comprar e Compras da semana. Falta ver se o Google informa a faixa típica na ponte (`google-do-dia.sql`) e juntar base para voos a até 60 dias.
+- **Preço pelo histórico (26/12):** o app guarda tudo o que o Google mostra e diz se cada preço é barato, normal ou caro no trecho, em Viagens, na tela do trecho e em Comprar. Falta ver se o Google informa a faixa típica na ponte (`google-do-dia.sql`) e juntar base para voos a até 60 dias.
 - **Por dentro (25/12), sem mudar regra nem tela:** testes de feriados, avisos, gastos e e-mails repetidos pegam 90% dos erros plantados de propósito (eram 77%); a passageira inventada ganhou o dia do banco fora do ar e a semana de "Não viajo"; o agendador e a leitura do Gmail foram divididos em partes menores; pacotes atualizados.
 - **Avisos (26/12):** 16 regras aprovadas pelo dono dizem o que chega na hora, o que espera o resumo de domingo e o que fica só no app. Cada aviso chega por um lugar (celular; e-mail se falhar), com botões. Falta ver um aviso num Android de verdade.
 - **Cartão de embarque no aparelho (26/12):** pronto; falta ver num Android de verdade. Voo ao vivo ficou de fora, por decisão do dono (custo).
@@ -17,6 +18,7 @@ Atualizado em 26/12/2026.
 
 ## Esperando o dono
 
+- Abrir Ajustes › "Sua rotina", conferir e tocar em Salvar.
 - Ligar de novo a notificação no celular: desde 03/12 nenhum aviso chegou nele, e sem ela tudo segue por e-mail.
 - Na primeira importação grande do Gmail, ler as linhas desmarcadas antes de marcar; anotar qualquer linha marcada que esteja errada.
 - Guardar a `BYOK_MASTER_KEY` num cofre de senhas.
@@ -28,7 +30,6 @@ Atualizado em 26/12/2026.
 - O que pode dar trabalho, por assunto: importação (161), preços (133), calendário e feriados (130 e 134), leitura com IA (62), agendador e avisos (39).
 - **Alarme falso raro:** a "Volta não comprada" trata Guarulhos como outra cidade. Se o próximo voo sair de lá, para fora de casa, mais de 30 dias depois, o aviso aparece à toa.
 - O texto de erro em inglês ainda é gravado em `src/lib/prices/repo.ts` e `src/lib/mail/scan.ts`; a tela traduz ao mostrar (PR 145). Um remendo para "app publicado antes da migração" resta no primeiro.
-- A tela do Piloto de preços mostra a comparação do modelo antigo (14 dias); só o texto foi atualizado.
 - E-mail de entrada (M7): depende de comprar um domínio `.com.br`.
 - Plano do backend de 02/12 (https://claude.ai/artifact/Jex61ZHDMyDrHnY6RM36Uh): não feitos o 8b (teto da SerpApi reservado no banco), 9 a 15, 17, 18, 21 e 22. Falta tirar "duffel" das restrições do banco, numa migração.
 - "Antes de abrir para outras pessoas": estado na issue 41.

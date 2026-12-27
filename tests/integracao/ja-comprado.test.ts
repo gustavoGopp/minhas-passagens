@@ -211,19 +211,52 @@ describe("sétima entrega, linhas 9 e 10: 'Não viajo' cala o preço do trecho",
     expect(await datasAvisadas(doBruno)).toEqual(["2027-03-07", "2027-03-08"]);
   });
 
-  it("monitor de datas escolhidas no mesmo dia continua avisando", async () => {
-    const id = await pessoa();
-    await monitor(id, "SDU", "CGH", [0, 1]);
-    const datas = await monitor(id, "SDU", "CGH", [0, 1]);
+  // Até 26/12 o monitor de datas continuava avisando (sétima entrega, linha 9). Os exemplos 2 e 4
+  // de "App mais simples", aprovados pelo dono em 26/12/2026, mudaram isso.
+  async function monitorDeDatas(userId: string) {
+    const id = await monitor(userId, "SDU", "CGH", [0, 1]);
     const r = await admin()
       .from("price_monitors")
       .update({
         kind: "dates",
         rule: { kind: "dates", ranges: [{ start: "2027-03-08", end: "2027-03-08", ...JANELA }] },
       })
-      .eq("id", datas);
+      .eq("id", id);
     expect(r.error).toBeNull();
+    return id;
+  }
+
+  it("app mais simples, exemplo 4: 'Não viajo' cala também o monitor de datas", async () => {
+    const id = await pessoa();
+    await monitor(id, "SDU", "CGH", [0, 1]);
+    const datas = await monitorDeDatas(id);
     await naoViajo(id);
+    await ciclo();
+    expect(await datasAvisadas(datas)).toEqual([]);
+  });
+
+  it("app mais simples, exemplo 2: comprado o domingo, o monitor de datas cala a segunda", async () => {
+    const id = await pessoa();
+    await moraNoRio(id);
+    await monitor(id, "SDU", "CGH", [0, 1]);
+    const datas = await monitorDeDatas(id);
+    await comprou(id, "2027-03-07T18:00:00Z");
+    await ciclo();
+    expect(await datasAvisadas(datas)).toEqual([]);
+  });
+
+  it("app mais simples, exemplo 3: comprado o ônibus, o monitor de datas continua", async () => {
+    const id = await pessoa();
+    await moraNoRio(id);
+    // A rotina não acha preço no teto: o aviso só pode vir do monitor de datas.
+    const daRotina = await monitor(id, "SDU", "CGH", [0, 1]);
+    const teto = await admin()
+      .from("price_monitors")
+      .update({ target_cents: 100 })
+      .eq("id", daRotina);
+    expect(teto.error).toBeNull();
+    const datas = await monitorDeDatas(id);
+    await comprou(id, "2027-03-07T18:00:00Z", { airline: "BUS" });
     await ciclo();
     expect(await datasAvisadas(datas)).toEqual(["2027-03-08"]);
   });

@@ -116,8 +116,20 @@ test("Recomendação: a lista, o monitor, a compra, a pergunta do teto e a econo
 
     await entrar(context, ana, baseURL!);
     const barato = /Barato para este trecho, mas R\$\s15 acima do seu teto\./;
-    await page.goto("/app/monitor");
-    await expect(page.getByRole("link", { name: /Ponte/ })).toContainText(barato);
+    // O monitor é a ida da rotina: a opinião fica na tela do trecho que falta.
+    const abrirTrecho = async () => {
+      await page.goto(`/app/viagens?dia=${datas[0]}`);
+      await page.locator('a[href*="/app/trecho/ida-"]').filter({ visible: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Falta a ida" })).toBeVisible();
+    };
+    await abrirTrecho();
+    await expect(page.getByRole("main").filter({ visible: true })).toContainText(barato);
+    await expect(page.getByText(/Comparei com 13 preços de 12 datas/)).toBeVisible();
+    // Quanto passou do teto aparece uma vez só, na opinião.
+    await expect(page.getByText(/acima do (seu )?teto/)).toHaveCount(1);
+    await conferirTela(page, info, "recomendacao-trecho");
+
+    await page.goto("/app/viagens");
     const pergunta = page.getByRole("form", { name: "Teto de Rio para São Paulo" });
     await expect(pergunta).toContainText("Quer outro teto só para este trecho?");
     await conferirTela(page, info, "recomendacao-lista");
@@ -134,17 +146,18 @@ test("Recomendação: a lista, o monitor, a compra, a pergunta do teto e a econo
     await conferirTela(page, info, "recomendacao-comprar");
 
     await page.goto("/app/gastos");
-    await expect(page.getByRole("region", { name: /Você economizou R\$\s\d+ em/ })).toContainText(
-      /SDU → CGH.*Economizou R\$\s\d+\./,
-    );
+    const economia = page.getByRole("region", { name: /Você economizou R\$\s\d+ em/ });
+    await economia.getByText("Ver a conta").click();
+    await expect(economia).toContainText(/SDU → CGH.*Economizou R\$\s\d+\./);
     await conferirTela(page, info, "recomendacao-gastos");
 
     // O teto só muda com o toque, e a pergunta não volta.
-    await page.goto("/app/monitor");
+    await page.goto("/app/viagens");
     await pergunta.getByRole("button", { name: /^Mudar para/ }).click();
     await expect(page.getByText(/^Teto de Rio → São Paulo agora é R\$\s295\.$/)).toBeVisible();
     await expect(pergunta).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /Ponte/ })).toContainText(
+    await abrirTrecho();
+    await expect(page.getByRole("main").filter({ visible: true })).toContainText(
       "Barato. Igual ao menor que já vi. Compre.",
     );
   } finally {

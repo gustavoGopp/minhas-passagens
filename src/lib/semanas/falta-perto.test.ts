@@ -85,7 +85,7 @@ describe("exemplo 4: 7 dias e sem passagem", () => {
     expect(a).toMatchObject({
       key: "falta:2027-02-14",
       title: "Faltam a ida de 14 ou 15/02 e a volta de 18 ou 19/02",
-      path: "/app/semanas?dia=2027-02-14",
+      path: "/app/viagens?dia=2027-02-14",
       urgent: false,
     });
     expect(a.body).toBe(
@@ -105,14 +105,14 @@ describe("exemplo 4: 7 dias e sem passagem", () => {
     );
     expect(a.botoes).toEqual([
       { rotulo: "Ver o voo", href: "/app/comprar?dia=2027-02-14" },
-      { rotulo: "Não viajo", href: "/app/semanas?dia=2027-02-14" },
+      { rotulo: "Não viajo", href: "/app/viagens?dia=2027-02-14" },
     ]);
   });
 
   it("sem preço nenhum, avisa do mesmo jeito e abre o monitor", () => {
     const [a] = avisos({ flights: [voo("2027-02-18T19:00", "CGH>SDU")] });
     expect(a.body).toBe("Faltam 7 dias. Ainda não vi preço nos seus horários.");
-    expect(a.botoes?.[0]).toEqual({ rotulo: "Ver o voo", href: "/app/monitor/ida" });
+    expect(a.botoes?.[0]).toEqual({ rotulo: "Ver o voo", href: "/app/trecho/ida" });
   });
 
   it("com 8 dias, nada; com 1 dia e no próprio dia, a conta muda", () => {

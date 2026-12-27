@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { validateAnthropicKey } from "@/lib/integrations/anthropic";
@@ -15,6 +14,7 @@ import {
   saveIntegration,
   type Provider,
 } from "@/lib/integrations/repo";
+import { atualizarTelas } from "@/lib/telas/atualizar";
 
 export interface IntegrationFormState {
   ok?: boolean;
@@ -49,7 +49,7 @@ export async function saveApiKeyAction(
     // Erros transitórios (rede, 429, 5xx): guardamos como "invalid" para
     // revalidar depois, em vez de perder a chave digitada.
     await saveIntegration(user.id, provider, api_key, result.ok);
-    revalidatePath("/app/integracoes");
+    atualizarTelas();
     return result.ok
       ? { ok: true, provider }
       : { provider, error: `${result.message} A chave foi guardada; valide de novo mais tarde.` };
@@ -74,8 +74,7 @@ export async function saveApiKeyAction(
         "Falha ao ligar os avisos por e-mail",
       );
     }
-    revalidatePath("/app/integracoes");
-    revalidatePath("/app/notificacoes");
+    atualizarTelas();
     return sent.ok
       ? { ok: true, provider }
       : { provider, error: `${sent.message} A chave foi guardada; tente de novo mais tarde.` };
@@ -87,8 +86,7 @@ export async function saveApiKeyAction(
   await saveIntegration(user.id, provider, api_key, check.ok);
   // Chave nova: os monitores deste provedor checam já no próximo ciclo (≤ 5 min).
   if (check.ok) await checkMonitorsSoon(user.id, provider);
-  revalidatePath("/app/integracoes");
-  revalidatePath("/app/monitor");
+  atualizarTelas();
   return check.ok
     ? { ok: true, provider }
     : { provider, error: `${check.message} A chave foi guardada; valide de novo mais tarde.` };
@@ -98,19 +96,19 @@ export async function removeApiKeyAction(formData: FormData) {
   const user = await getCurrentUser();
   const provider = z.enum(PROVIDERS).parse(formData.get("provider"));
   await removeIntegration(user.id, provider);
-  revalidatePath("/app/integracoes");
+  atualizarTelas();
 }
 
 /** Liga ou desliga a leitura automática dos e-mails novos (sincronização). */
 export async function toggleAutoSyncAction(formData: FormData) {
   const user = await getCurrentUser();
   await ligarLeituraAutomatica(user.id, formData.get("value") === "on");
-  revalidatePath("/app/integracoes");
+  atualizarTelas();
 }
 
 /** Desconecta o Gmail: revoga o acesso no Google e apaga o token e o estado. */
 export async function disconnectGmailAction() {
   const user = await getCurrentUser();
   await disconnectGmail(user.id);
-  revalidatePath("/app/integracoes");
+  atualizarTelas();
 }

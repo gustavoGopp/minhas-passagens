@@ -18,9 +18,9 @@ describe("busca no Gmail que parou, como aparece na tela (G2)", () => {
   });
 
   it.each([
-    "Sua chave da Anthropic foi recusada. Atualize em Integrações.",
+    "Sua chave da Anthropic foi recusada. Atualize em Ajustes.",
     "Sem créditos na sua conta da Anthropic.",
-    "Falta a chave da Anthropic em Integrações.",
+    "Falta a chave da Anthropic em Ajustes.",
   ])("problema com a chave da Anthropic aparece como é: %s", (bruto) => {
     expect(motivoDaBuscaParada(bruto, TETO)).toBe(`A última busca parou: ${bruto}`);
   });

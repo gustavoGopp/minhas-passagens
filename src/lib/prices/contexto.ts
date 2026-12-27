@@ -11,8 +11,11 @@ import {
 } from "./alerts";
 import type { Contexto } from "./check";
 import type { MonitorRow } from "./repo";
-import { diasSemAviso } from "@/lib/semanas/repo";
-import { emUso, semUsoSchema } from "@/lib/trips/sem-uso";
+import type { HolidayEvent } from "@/lib/holidays/types";
+import { diasDeFeriado, diasSemCobranca } from "@/lib/semanas/na-busca";
+import { rotinaDaPessoa } from "@/lib/semanas/repo";
+import { lerMarcas } from "@/lib/semanas/sem-viagem-repo";
+import { semUsoSchema } from "@/lib/trips/sem-uso";
 import { voosNoTrecho } from "./resolvidas";
 
 /** Linha de price_alerts no formato de `ultimosAvisos`. */
@@ -72,25 +75,41 @@ const trechosSchema = z.array(
 
 /**
  * O que a pessoa já resolveu no trecho do monitor: os voos que tem (volta uma semana: a
- * ida de ontem ainda resolve a de hoje) e, no monitor semanal, os dias de "Não viajo".
+ * ida de ontem ainda resolve a de hoje) e os dias que não cobra (semana da rotina comprada
+ * ou "Não viajo"). No semanal, também os dias a mais que um feriado abre.
  */
-async function resolvidoNoTrecho(client: SupabaseClient, m: MonitorRow, today: string) {
-  const { data, error } = await client
-    .from("flights")
-    .select("airline, origin, destination, departs_at, arrives_at, sem_uso, bookings!inner(status)")
-    .eq("user_id", m.user_id)
-    .eq("bookings.status", "active")
-    .gte("departs_at", `${addDays(today, -7)}T00:00:00Z`)
-    .order("departs_at")
-    .limit(1000);
-  if (error) throw new Error(`Falha ao ler os voos do trecho: ${error.message}`);
-  const trechos = trechosSchema.parse(data ?? []).map((t) => ({ ...t, status: t.bookings.status }));
+async function resolvidoNoTrecho(
+  client: SupabaseClient,
+  m: MonitorRow,
+  today: string,
+  holidays: HolidayEvent[],
+) {
+  const [voos, rotina, marcas] = await Promise.all([
+    client
+      .from("flights")
+      .select(
+        "airline, origin, destination, departs_at, arrives_at, sem_uso, bookings!inner(status)",
+      )
+      .eq("user_id", m.user_id)
+      .eq("bookings.status", "active")
+      .gte("departs_at", `${addDays(today, -7)}T00:00:00Z`)
+      .order("departs_at")
+      .limit(1000),
+    rotinaDaPessoa(client, m.user_id),
+    lerMarcas(client, m.user_id),
+  ]);
+  if (voos.error) throw new Error(`Falha ao ler os voos do trecho: ${voos.error.message}`);
+  const trechos = trechosSchema
+    .parse(voos.data ?? [])
+    .map((t) => ({ ...t, status: t.bookings.status }));
+  const base = { rotina, rota: m, trechos, marcas };
   return {
     voosNoTrecho: voosNoTrecho(trechos, m),
-    semViagem:
+    semViagem: diasSemCobranca(base),
+    diasDeFeriado:
       m.rule.kind === "weekly"
-        ? await diasSemAviso(client, m.user_id, m, trechos.filter(emUso))
-        : new Set<string>(),
+        ? diasDeFeriado({ ...base, holidays, today, semanas: m.horizon_weeks })
+        : [],
   };
 }
 
@@ -100,7 +119,13 @@ export async function contextoDoMonitor(
   m: MonitorRow,
   now: string,
   today: string,
-): Promise<Pick<Contexto, "history" | "lastAlerted" | "outros" | "voosNoTrecho" | "semViagem">> {
+  holidays: HolidayEvent[],
+): Promise<
+  Pick<
+    Contexto,
+    "history" | "lastAlerted" | "outros" | "voosNoTrecho" | "semViagem" | "diasDeFeriado"
+  >
+> {
   const since = new Date(Date.parse(now) - 90 * 86_400_000).toISOString();
   const [hist, alerted, outros, resolvido] = await Promise.all([
     client
@@ -117,7 +142,7 @@ export async function contextoDoMonitor(
       .gte("flight_date", today)
       .order("created_at", { ascending: false }),
     avisosDosOutros(client, m, today),
-    resolvidoNoTrecho(client, m, today),
+    resolvidoNoTrecho(client, m, today, holidays),
   ]);
   const history: HistoryPoint[] = (hist.data ?? []).map((h) => ({
     flight_date: h.flight_date as string,
