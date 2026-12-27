@@ -93,6 +93,28 @@ const de = (reais: number, dias: number, historico = spRio, resto = {}) =>
     ...resto,
   });
 
+test("dá para esperar: só quando cabe no teto e já houve melhor (conselho de 27/12/2026)", () => {
+  const vistos = Array.from({ length: 12 }, (_, i) => ({
+    data: addDays("2027-04-01", i),
+    vistoEm: "2026-12-26",
+    cents: 20000 + i * 1000,
+  }));
+  const historico = resumirHistorico(vistos, "2026-12-27");
+  const em = (cents: number, tetoCents: number) =>
+    opinar({
+      cents,
+      tetoCents,
+      data: "2027-04-01",
+      hoje: "2026-12-27",
+      pertoDeFeriado: false,
+      confirmado: true,
+      historico,
+    }).daParaEsperar;
+  expect(em(25000, 26000)).toBe(true);
+  expect(em(20000, 26000)).toBeUndefined();
+  expect(em(27000, 26000)).toBeUndefined();
+});
+
 describe("o preço no histórico do trecho (exemplos 1 a 11)", () => {
   test("a base dos exemplos é a que o dono viu", () => {
     expect(spRio.longe).toMatchObject({

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Ceu } from "@/components/ceu";
+import { ConselhoDoTrecho } from "@/components/conselho-do-trecho";
 import { OpiniaoDoPreco } from "@/components/opiniao-do-preco";
 import { PriceChart } from "@/components/price-chart";
 import { Abridor, acaoDeLinha, bloco, button, Estado, lista, SectionTitle } from "@/components/ui";
@@ -11,9 +12,11 @@ import { loadHolidayContext } from "@/lib/holidays/context";
 import { nearThreshold } from "@/lib/prices/alerts";
 import { googleFlightsSearchUrl } from "@/lib/prices/buy-link";
 import { carregarComparador } from "@/lib/prices/historico";
+import type { Opiniao } from "@/lib/prices/opiniao";
 import { reaisCurtos } from "@/lib/prices/lista";
 import { listMonitors } from "@/lib/prices/repo";
 import { WEEKDAYS_PT } from "@/lib/prices/rule";
+import { conselheiro, type Conselho } from "@/lib/semanas/conselho";
 import { companhiaDo } from "@/lib/semanas/compras";
 import { precosDosDias, precosVistos, semanasDaPessoa } from "@/lib/semanas/repo";
 import { rotinaDe, type PrecoVisto } from "@/lib/semanas/semanas";
@@ -79,6 +82,13 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
           confirmado: melhor.confirmado ?? false,
         })
       : null;
+  const conselho = conselheiro({
+    rotina,
+    monitores,
+    holidays: ctx.holidays,
+    hoje: ctx.today,
+    comparador,
+  })(qual, perna);
   const erro = erroDaChecagem(monitor?.last_error);
   const visto = (p: PrecoVisto) => quandoFoiVisto(p.vistoEm, now, timeZone);
   const origem = sentido.origin;
@@ -118,13 +128,11 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
               <br />→ {cidadeCurta(sentido.destination)}
             </span>
           </div>
-          {/* Acima do teto, a opinião já diz quanto. */}
-          {melhor && monitor && !(opiniao?.nivel && !tetoEmPalavras(melhor.cents, monitor)) ? (
-            <DoTeto cents={melhor.cents} teto={monitor} />
-          ) : null}
-          {opiniao ? <OpiniaoDoPreco opiniao={opiniao} comBase /> : null}
-          <Comprar
+          <OQueFazer
             preco={melhor}
+            teto={monitor}
+            conselho={conselho}
+            opiniao={opiniao}
             busca={googleFlightsSearchUrl({
               origin: origem,
               destination: sentido.destination,
@@ -152,17 +160,7 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
           </ul>
         </section>
       ) : null}
-      {historico.length ? (
-        <section aria-labelledby="andou" className="flex flex-col gap-2">
-          <SectionTitle id="andou">Como o preço andou</SectionTitle>
-          <PriceChart
-            points={historicoDoTrecho(historico, timeZone)}
-            targetCents={monitor?.target_cents ?? 0}
-            nome="teto"
-          />
-          <p className="text-apagado text-sm">O menor preço de cada dia, nos últimos 30 dias.</p>
-        </section>
-      ) : null}
+      <ComoAndou historico={historico} teto={monitor?.target_cents ?? 0} timeZone={timeZone} />
       <details className="group">
         <Abridor>Ver o preço agora</Abridor>
         <div className={`${bloco} flex flex-col items-start gap-2`}>
@@ -175,6 +173,55 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
           </Link>
         </div>
       </details>
+    </>
+  );
+}
+
+function ComoAndou({
+  historico,
+  teto,
+  timeZone,
+}: {
+  historico: { vistoEm: string; cents: number }[];
+  teto: number;
+  timeZone: string;
+}) {
+  if (!historico.length) return null;
+  return (
+    <section aria-labelledby="andou" className="flex flex-col gap-2">
+      <SectionTitle id="andou">Como o preço andou</SectionTitle>
+      <PriceChart points={historicoDoTrecho(historico, timeZone)} targetCents={teto} nome="teto" />
+      <p className="text-apagado text-sm">O menor preço de cada dia, nos últimos 30 dias.</p>
+    </section>
+  );
+}
+
+/** O preço diante do teto, o conselho com o motivo, e o caminho da compra. */
+function OQueFazer({
+  preco,
+  teto,
+  conselho,
+  opiniao,
+  busca,
+}: {
+  preco: PrecoVisto | null;
+  teto: Teto | undefined;
+  conselho: Conselho | null;
+  opiniao: Opiniao | null;
+  busca: string;
+}) {
+  const noTeto = Boolean(preco && teto && preco.cents <= nearThreshold(teto));
+  // A opinião já diz quanto passou do teto e, dentro dele, o motivo do conselho.
+  // Com o ônibus aconselhado, comparar o preço do avião (e dizer "dá para esperar") confunde.
+  const opina = Boolean(opiniao?.nivel) && conselho?.tipo !== "onibus";
+  return (
+    <>
+      {preco && teto && (noTeto || !opina) ? <DoTeto cents={preco.cents} teto={teto} /> : null}
+      {conselho ? (
+        <ConselhoDoTrecho conselho={opina && noTeto ? { ...conselho, detalhe: null } : conselho} />
+      ) : null}
+      {opiniao && opina ? <OpiniaoDoPreco opiniao={opiniao} comBase /> : null}
+      <Comprar principal={!conselho || conselho.tipo === "comprar"} preco={preco} busca={busca} />
     </>
   );
 }
@@ -192,16 +239,26 @@ function DoTeto({ cents, teto }: { cents: number; teto: Teto }) {
 }
 
 /** O voo exato, quando a fonte disse o número dele; sem isso, a busca do dia no Google Voos. */
-function Comprar({ preco, busca }: { preco: PrecoVisto | null; busca: string }) {
+function Comprar({
+  preco,
+  busca,
+  principal,
+}: {
+  preco: PrecoVisto | null;
+  busca: string;
+  /** O conselho é comprar: só então o botão é o principal da tela. */
+  principal: boolean;
+}) {
+  const classe = principal ? button.primary : button.secondary;
   const companhia = preco && companhiaDo(preco);
   if (preco?.comprar)
     return (
-      <Link href={preco.comprar} className={button.primary}>
+      <Link href={preco.comprar} className={classe}>
         Comprar{companhia ? ` na ${companhia}` : ""}
       </Link>
     );
   return (
-    <a href={busca} target="_blank" rel="noreferrer" className={button.primary}>
+    <a href={busca} target="_blank" rel="noreferrer" className={classe}>
       Procurar no Google Voos <span aria-hidden>↗</span>
     </a>
   );

@@ -362,6 +362,7 @@ export type Database = {
           origin: string;
           so_direto: boolean | null;
           user_id: string;
+          vendas: Json | null;
           visto_em: string;
           voos: Json | null;
           voos_com_conexao: Json | null;
@@ -379,6 +380,7 @@ export type Database = {
           origin: string;
           so_direto?: boolean | null;
           user_id: string;
+          vendas?: Json | null;
           visto_em: string;
           voos?: Json | null;
           voos_com_conexao?: Json | null;
@@ -395,6 +397,7 @@ export type Database = {
           origin?: string;
           so_direto?: boolean | null;
           user_id?: string;
+          vendas?: Json | null;
           visto_em?: string;
           voos?: Json | null;
           voos_com_conexao?: Json | null;

@@ -95,7 +95,9 @@ export interface Semana {
   feriados: string[];
 }
 
-/** Quantas semanas o painel do Início e o resumo olham à frente. */
+/** Até onde a frase do Início procura o que falta (dono, 27/12/2026: eram 4). */
+export const SEMANAS_DO_INICIO = 12;
+/** Até onde o resumo cobra compra e um problema de viagem vira a frase do Início. */
 export const SEMANAS_A_FRENTE = 4;
 /** Preço visto há mais do que isto não aparece. */
 export const PRECO_VALE_MS = 3 * 86_400_000;

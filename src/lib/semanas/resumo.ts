@@ -16,8 +16,16 @@ import { activeFlights, semRepetirPassageiro } from "@/lib/trips/rules";
 import { utcToLocal } from "@/lib/trips/time";
 import type { SemViagem } from "./sem-viagem";
 import { comprasDaSemana, linhasDoResumo, semanasPerto, type MonitorComTeto } from "./compras";
-import { proximasSemanas, SEMANAS_A_FRENTE, type PrecoVisto, type Rotina } from "./semanas";
+import { conselheiro, linhasDoOnibus } from "./conselho";
+import {
+  proximasSemanas,
+  SEMANAS_A_FRENTE,
+  SEMANAS_DO_INICIO,
+  type PrecoVisto,
+  type Rotina,
+} from "./semanas";
 import { ddmm } from "./textos";
+import { achadoDoTrecho, type Achado } from "./tudo-certo";
 
 const HORA_DO_RESUMO = "09:00";
 
@@ -58,6 +66,8 @@ export function resumoDeDomingo(input: {
   precos: PrecoVisto[];
   holidays: HolidayEvent[];
   marcas?: SemViagem[];
+  /** Passagens do e-mail à espera da confirmação; null: não deu para ler. */
+  achados: Achado[] | null;
   /** O que não era para agora: problema em viagem longe, crédito, passagem por conferir. */
   pendencias?: string[];
   /** As linhas da compra de mentira (src/lib/mentira/placar.ts), a primeira é o título. */
@@ -89,12 +99,20 @@ export function resumoDeDomingo(input: {
     });
 
   const faltam = semanas.flatMap((s) => [s.ida, s.volta]).filter((p) => p?.tipo === "falta").length;
+  const onibus = rotina
+    ? linhasDoOnibus(
+        proximasSemanas({ ...input, rotina, quantas: SEMANAS_DO_INICIO }),
+        conselheiro({ ...input, hoje }),
+        (t) => !input.achados || !!achadoDoTrecho(input.achados, t),
+      ).map((l) => `${l.texto}.`)
+    : [];
+  // A linha do ônibus aproveita o resumo que já sai: sozinha, não gera mensagem.
   const daRotina = Boolean(viagens.length || faltam || compras?.sugestoes.length);
   if (!daRotina && !pendencias.length) return null;
 
   const blocos = [
     viagens.length ? [`Esta semana (${ddmm(hoje)} a ${ddmm(fim)})`, ...viagens] : [],
-    pendencias.length ? ["Para resolver", ...pendencias] : [],
+    pendencias.length || onibus.length ? ["Para resolver", ...pendencias, ...onibus] : [],
     compras ? linhasDoResumo(compras, now, timeZone) : [],
     input.placar ?? [],
   ].filter((b) => b.length);

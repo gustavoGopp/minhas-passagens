@@ -13,6 +13,7 @@ import { situacaoDoGoogle } from "@/lib/prices/google-situacao";
 import { listChecks, listMonitors, type MonitorRow } from "@/lib/prices/repo";
 import { SEMANAS_DA_ROTINA } from "@/lib/rotina/rotina";
 import { naoConseguiVer, type ComprasDaSemana } from "@/lib/semanas/compras";
+import { conselheiro, type Conselheiro } from "@/lib/semanas/conselho";
 import { comprasDaPessoa, semanasDaPessoa } from "@/lib/semanas/repo";
 import { rotinaDe, type Semana } from "@/lib/semanas/semanas";
 import { carregarComparador, perguntasDoTeto } from "@/lib/prices/historico";
@@ -181,18 +182,16 @@ async function Semanas({
     ctx,
     comparador,
   });
+  const conselhoDe = conselheiro({
+    rotina,
+    monitores: monitors,
+    holidays,
+    hoje: today,
+    comparador,
+  });
   const doAviso = dia && semanas?.find((s) => s.inicio <= dia && dia <= s.fim);
   if (doAviso) {
-    const tetos = new Map(monitors.map((m) => [m.id, m]));
-    return (
-      <>
-        <ListaDeSemanas linhas={[linhaDaSemana(doAviso)]} {...{ tetos, now, timeZone }} aberta />
-        <JaComprei semana={doAviso} monitores={monitors} />
-        <Link href="/app/viagens" className={`${acaoDeLinha} self-start`}>
-          Ver as próximas semanas <span aria-hidden>›</span>
-        </Link>
-      </>
-    );
+    return <SoASemana semana={doAviso} monitores={monitors} {...{ conselhoDe, now, timeZone }} />;
   }
   const perguntas = comparador
     ? await perguntasDoTeto(supabase, user.id, { monitores: monitors, ctx, comparador })
@@ -227,6 +226,7 @@ async function Semanas({
           <ListaDeSemanas
             linhas={mostradas.map(linhaDaSemana)}
             tetos={new Map(monitors.map((m) => [m.id, m]))}
+            conselhoDe={conselhoDe}
             now={now}
             timeZone={timeZone}
           />
@@ -298,6 +298,30 @@ function Problemas({
           </Link>
         </div>
       ))}
+    </>
+  );
+}
+
+/** Vindo do aviso: só a semana que ele contou. */
+function SoASemana({
+  semana,
+  monitores,
+  ...tela
+}: {
+  semana: Semana;
+  monitores: MonitorRow[];
+  conselhoDe: Conselheiro;
+  now: string;
+  timeZone: string;
+}) {
+  const tetos = new Map(monitores.map((m) => [m.id, m]));
+  return (
+    <>
+      <ListaDeSemanas linhas={[linhaDaSemana(semana)]} tetos={tetos} {...tela} aberta />
+      <JaComprei semana={semana} monitores={monitores} />
+      <Link href="/app/viagens" className={`${acaoDeLinha} self-start`}>
+        Ver as próximas semanas <span aria-hidden>›</span>
+      </Link>
     </>
   );
 }

@@ -153,7 +153,8 @@ describe("Precisa de você", () => {
       {
         key: "missing:f1:f2",
         tipo: "problema",
-        texto: "Falta trecho CGH → GIG",
+        // Exemplo 12 de 27/12/2026: o aviso diz entre quais dias.
+        texto: "Falta trecho CGH → GIG, entre 10/12 e 12/12",
         acao: "Adicionar trecho",
         href: "/app/nova?de=CGH&para=GIG",
         outroMeio: { qual: "trecho", flightId: "f2", rotulo: "Cheguei por outro meio" },
@@ -171,7 +172,7 @@ describe("Precisa de você", () => {
       {
         key: "return:f1",
         tipo: "problema",
-        texto: "Falta a volta para Rio de Janeiro",
+        texto: "Falta a volta para Rio de Janeiro, depois de 12/12",
         acao: "Adicionar trecho",
         href: "/app/nova?de=SSA&para=SDU",
         outroMeio: { qual: "volta", flightId: "f1", rotulo: "Volto por outro meio" },

@@ -135,7 +135,12 @@ export async function buscarCompra(
   v: VooExato,
   key: string,
   f: FetchLike = fetch,
-): Promise<{ opcao: OpcaoDeCompra | null; agencias: OpcaoDeCompra[]; recebidas: number }> {
+): Promise<{
+  opcao: OpcaoDeCompra | null;
+  agencias: OpcaoDeCompra[];
+  todas: OpcaoDeCompra[];
+  recebidas: number;
+}> {
   const res = await f(urlDaCompra(v, key), { signal: AbortSignal.timeout(30_000) });
   if (res.status === 401 || res.status === 403) throw new ProviderAuthError("Chave inválida");
   if (!res.ok) throw new Error(`SerpApi respondeu ${res.status}`);
@@ -143,6 +148,7 @@ export async function buscarCompra(
   return {
     opcao: lerOpcoesDeCompra(json),
     agencias: lerAgencias(json),
+    todas: opcoesAceitas(json),
     recebidas: contarOpcoes(json),
   };
 }

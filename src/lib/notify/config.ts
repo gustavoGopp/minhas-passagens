@@ -15,6 +15,8 @@ export type ConfigKey =
   | "retention_last_run"
   // Última rodada diária da compra de mentira (src/lib/mentira/motor.ts).
   | "mentira_last_run"
+  // Última comparação entre agência e companhia (src/lib/vendas/motor.ts).
+  | "vendas_last_run"
   | "watchdog_alert_at"
   | "watchdog_run_at"
   // Último e-mail de backup atrasado (um por intervalo de alerta).

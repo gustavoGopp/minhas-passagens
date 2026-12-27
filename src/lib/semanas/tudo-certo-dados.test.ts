@@ -4,7 +4,14 @@ import { decideCandidates } from "@/lib/mail/dedupe";
 import type { MudancaDeVoo } from "@/lib/mail/mudancas";
 import { emptyDraft, emptyLeg, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import type { TripAlert } from "@/lib/trips/rules";
-import { achadosNoEmail, lidoAte, problemasDasViagens, semRepetir } from "./tudo-certo-dados";
+import type { Semana } from "./semanas";
+import {
+  achadosNoEmail,
+  lidoAte,
+  problemasDasViagens,
+  semOsDaRotina,
+  semRepetir,
+} from "./tudo-certo-dados";
 
 const voo = (id: string, departs_at: string): FlightRow => ({
   id,
@@ -117,6 +124,36 @@ describe("Precisa de você não repete a frase", () => {
       });
     expect(sobra("SDU")).toEqual([]);
     expect(sobra("BSB")).toHaveLength(1);
+  });
+
+  it("exemplo 12 de 27/12: o trecho que já está em Viagens não vira aviso", () => {
+    const falta = (dia: string, para = "Rio de Janeiro"): Semana => ({
+      inicio: "2027-01-10",
+      fim: "2027-01-16",
+      ida: null,
+      volta: {
+        tipo: "falta",
+        datas: [dia],
+        preco: null,
+        monitorId: "m",
+        trecho: { de: "São Paulo", para, dia },
+        soltar: [],
+      },
+      outras: [],
+      feriados: [],
+    });
+    const alertas = [
+      { ...alerta("missing_leg", ["v11", "v18"]), key: "missing" },
+      { ...alerta("missing_return", ["v18"]), key: "return" },
+      { ...alerta("duplicate", ["v11"]), key: "outra" },
+    ];
+    const ficam = (...semanas: Semana[]) =>
+      semOsDaRotina(alertas, [V11, V18], semanas).map((a) => a.key);
+    expect(ficam(falta("2027-01-14"), falta("2027-01-21"))).toEqual(["outra"]);
+    // Fora da rotina, em outra cidade ou em outra data: o aviso continua.
+    expect(ficam()).toEqual(["missing", "return", "outra"]);
+    expect(ficam(falta("2027-01-14", "Salvador"))).toEqual(["missing", "return", "outra"]);
+    expect(ficam(falta("2027-02-11"))).toEqual(["missing", "return", "outra"]);
   });
 
   it("duas reservas no mesmo horário são compra repetida, não horário que se cruza", () => {

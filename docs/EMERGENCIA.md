@@ -42,7 +42,7 @@ O workflow **Vigia** confere todo dia, às 7h23, se o site, o banco e o agendado
 2. Se não abrir, entre em supabase.com/dashboard. Projeto pausado: clique em "Restore project" e espere alguns minutos.
 3. Se nada disso resolver, abra uma sessão e cole o texto do erro.
 
-O GitHub desliga este aviso quando o repositório fica 60 dias sem mudança, e avisa por e-mail. Para religar: Actions → Vigia → "Enable workflow".
+O GitHub desliga agendamentos quando o repositório fica 60 dias sem mudança. Por isso o Vigia também renova, todo dia, ele mesmo e o backup (job "manter"). Se o erro for "Não consegui renovar um agendamento", o app está bem: abra uma sessão e cole o texto. Se mesmo assim o GitHub avisar que desligou um deles: Actions → Vigia (ou "Supabase — backup") → "Enable workflow".
 
 ## Suspeita de vazamento (alguém viu o que não devia)
 

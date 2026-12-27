@@ -3,7 +3,11 @@ name: Vigia
 # Confere todo dia, de fora do app, se o site, o banco e o agendador respondem. O vigia que
 # roda dentro do app depende do mesmo site: se tudo cair junto, só este avisa. Quando falha,
 # o GitHub manda o e-mail de execução com falha. Aprovado pelo dono em 24/12.
-# Só lê um endereço público, sem credencial; não altera nada em produção.
+# O job "saude" só lê um endereço público, sem credencial; não altera nada em produção.
+#
+# O job "manter" existe porque o GitHub desliga os agendamentos de repositório público que
+# passa 60 dias sem mudança: com o projeto parado, o backup e este vigia morreriam. Ele
+# renova os dois todo dia. Aprovado pelo dono em 27/12.
 on:
   schedule:
     - cron: "23 10 * * *" # 7h23 em Brasília
@@ -33,3 +37,43 @@ jobs:
           done
           echo "::error::O app não está respondendo. Veja \"O GitHub avisou que o Vigia falhou\" em docs/EMERGENCIA.md."
           exit 1
+
+  manter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write # só para ligar os dois workflows abaixo
+    steps:
+      - name: Manter o backup e o vigia ligados
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOWS: vigia.yml supabase-backup.yml
+        run: |
+          # Uma oscilação do GitHub não vira alarme: cada pedido tem uma segunda chance.
+          # A resposta só sai se deu certo: o gh escreve o erro no mesmo lugar.
+          pedir() {
+            local r
+            r=$(gh api "$@") || { sleep "${ESPERA:-30}" && r=$(gh api "$@"); } || return 1
+            printf '%s\n' "$r"
+          }
+          falhou=0
+          for arquivo in $WORKFLOWS; do
+            rota="repos/$GITHUB_REPOSITORY/actions/workflows/$arquivo"
+            estado=$(pedir "$rota" --jq .state) || estado="desconhecido"
+            case "$estado" in
+              active | disabled_inactivity)
+                if pedir -X PUT "$rota/enable" --silent; then
+                  echo "$arquivo: renovado (estava $estado)."
+                else
+                  falhou=1
+                fi
+                ;;
+              # Desligado à mão: foi escolha do dono, então fica como está.
+              disabled_manually) echo "::warning::$arquivo está desligado à mão." ;;
+              *) falhou=1 ;;
+            esac
+          done
+          if [ "$falhou" = 1 ]; then
+            echo "::error::Não consegui renovar um agendamento. Veja \"O GitHub avisou que o Vigia falhou\" em docs/EMERGENCIA.md."
+          fi
+          exit "$falhou"

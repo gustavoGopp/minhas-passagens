@@ -3,8 +3,10 @@ import type { Candidate, CandidateDecision } from "@/lib/mail/dedupe";
 import { ehAvisoDeCancelamento } from "@/lib/mail/juntar";
 import { mudancaDoVoo, TELA_DE_IMPORTAR, type MudancaDeVoo } from "@/lib/mail/mudancas";
 import { cidadeDe, diaDaPartida } from "@/lib/prices/resolvidas";
+import { addDays } from "@/lib/holidays/dates";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { activeFlights, type AlertType, type TripAlert } from "@/lib/trips/rules";
+import type { Semana } from "./semanas";
 import type { EntradaDaFrase, JaDisse } from "./tudo-certo";
 
 /** Só o que ameaça a viagem. O resto (check-in, crédito, valor) não tira o "Tudo certo". */
@@ -39,6 +41,35 @@ export function semRepetir<L extends { key: string }>(
     )
     .map((a) => a.key);
   return linhas.filter((l) => l.key !== problema && !faltas.includes(l.key));
+}
+
+/** Sem voo depois, a volta que falta é a dos dias logo após a ida. */
+const DIAS_DA_VOLTA = 7;
+
+/** Os alertas, menos os trechos que faltam e já estão em Viagens, com data e preço. */
+export function semOsDaRotina(
+  alerts: TripAlert[],
+  flights: Pick<FlightRow, "id" | "origin" | "destination" | "departs_at">[],
+  semanas: Semana[],
+): TripAlert[] {
+  const doId = new Map(flights.map((f) => [f.id, f]));
+  const faltas = semanas
+    .flatMap((s) => [s.ida, s.volta])
+    .flatMap((p) => (p?.tipo === "falta" ? [p] : []));
+  return alerts.filter((a) => {
+    if (a.type !== "missing_leg" && a.type !== "missing_return") return true;
+    const [antes, depois] = a.flightIds.map((id) => doId.get(id));
+    if (!antes) return true;
+    const desde = diaDaPartida(antes);
+    const ate = depois ? diaDaPartida(depois) : addDays(desde, DIAS_DA_VOLTA);
+    const de = cidadeDe(antes.destination);
+    // Volta não comprada: o caminho contrário do voo de ida.
+    const para = cidadeDe(depois?.origin ?? antes.origin);
+    return !faltas.some(
+      ({ trecho, datas }) =>
+        trecho.de === de && trecho.para === para && datas.some((d) => d >= desde && d <= ate),
+    );
+  });
 }
 
 /** A linha de mudança que deu o motivo de `mudancaDoVoo` (cancelado vem antes de mudou). */

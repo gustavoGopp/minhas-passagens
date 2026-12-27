@@ -1,4 +1,6 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -82,6 +84,56 @@ describe("workflows do GitHub", () => {
     expect(w.texto).not.toMatch(/secrets\./);
     expect(w.texto).toContain("npm run mutacao");
     for (const job of Object.values(w.yaml.jobs)) expect(job.environment).toBeUndefined();
+  });
+
+  it("o vigia mantém ligados ele mesmo e o backup, sem religar o que o dono desligou", () => {
+    const { jobs, permissions } = workflows.find((w) => w.arquivo === "vigia.yml").yaml;
+    expect(permissions).toEqual({});
+    // Só o job que renova pode mexer nos workflows; o que confere o app segue sem permissão.
+    expect(jobs.saude.permissions).toBeUndefined();
+    expect(jobs.manter.permissions).toEqual({ actions: "write" });
+    const passo = jobs.manter.steps[0];
+    const agendadosDeProducao = ["vigia.yml", "supabase-backup.yml"];
+    expect(passo.env.WORKFLOWS.split(" ")).toEqual(agendadosDeProducao);
+    for (const arquivo of agendadosDeProducao)
+      expect(workflows.find((w) => w.arquivo === arquivo).yaml.on.schedule).toBeTruthy();
+    expect(passo.run).toContain("active | disabled_inactivity)");
+    // O ramo do desligado à mão só avisa: nada de "enable" nele.
+    expect(passo.run).toMatch(/disabled_manually\) echo "::warning::[^"\n]*" ;;/);
+  });
+
+  it("o vigia renova de verdade: tenta de novo, e respeita o desligado à mão", () => {
+    const { run, env } = workflows.find((w) => w.arquivo === "vigia.yml").yaml.jobs.manter.steps[0];
+    const pasta = mkdtempSync(path.join(tmpdir(), "vigia-"));
+    // Um gh de mentira: falha nas primeiras $FALHAS chamadas, com o erro na saída normal.
+    writeFileSync(
+      path.join(pasta, "gh"),
+      `#!/bin/bash
+echo "$*" >> "$PASTA/chamadas"
+[ "$(wc -l < "$PASTA/chamadas")" -le "$FALHAS" ] && { echo '{"message":"502"}'; exit 1; }
+[ "$2" = -X ] || echo "$ESTADO"
+exit 0
+`,
+      { mode: 0o755 },
+    );
+    const rodar = (ESTADO, FALHAS = 0) => {
+      writeFileSync(path.join(pasta, "chamadas"), "");
+      const r = spawnSync("bash", ["-e", "-c", run], {
+        env: {
+          ...{ PATH: `${pasta}:${process.env.PATH}`, PASTA: pasta, ESPERA: "0" },
+          ...{ ESTADO, FALHAS: String(FALHAS), WORKFLOWS: env.WORKFLOWS, GITHUB_REPOSITORY: "a/b" },
+        },
+      });
+      const chamadas = readFileSync(path.join(pasta, "chamadas"), "utf8");
+      return { saida: r.status, renovados: chamadas.match(/-X PUT \S+\/enable/g)?.length ?? 0 };
+    };
+    expect(rodar("active")).toEqual({ saida: 0, renovados: 2 });
+    expect(rodar("disabled_inactivity")).toEqual({ saida: 0, renovados: 2 });
+    expect(rodar("active", 1)).toEqual({ saida: 0, renovados: 2 });
+    expect(rodar("disabled_manually")).toEqual({ saida: 0, renovados: 0 });
+    expect(rodar("outro").saida).toBe(1);
+    expect(rodar("active", 99).saida).toBe(1);
+    rmSync(pasta, { recursive: true });
   });
 
   it("o diagnóstico não altera a configuração de login", () => {

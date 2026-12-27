@@ -5,6 +5,7 @@ import { gmailHealth } from "@/lib/mail/accounts";
 import { advanceRunningScans } from "@/lib/mail/scan";
 import { syncAccounts } from "@/lib/mail/sincronizacao";
 import { rodarCompraDeMentira } from "@/lib/mentira/motor";
+import { compararVendasDoDia } from "@/lib/vendas/motor";
 import { setConfig } from "@/lib/notify/config";
 import { loadChannelConfig } from "@/lib/notify/dispatch";
 import { MONITORS_PER_TICK, runDueMonitors } from "@/lib/prices/jobs";
@@ -104,12 +105,15 @@ export async function runTick(
   };
 }
 
-/** As checagens vencidas; num ciclo sem nenhuma, a rodada diária da compra de mentira. */
+/** As checagens vencidas; num ciclo sem nenhuma, as rodadas diárias que também usam o Google. */
 async function checarPrecos(admin: SupabaseClient, now: string, deadline: number) {
   const run = await runDueMonitors(admin, now, MONITORS_PER_TICK, deadline);
   const ocupado = run.checked + run.failed + run.skipped > 0;
   await rodarCompraDeMentira(admin, now, { ocupado, prazo: deadline }).catch(
     falhou("agendador:compra-de-mentira"),
+  );
+  await compararVendasDoDia(admin, now, { ocupado, prazo: deadline }).catch(
+    falhou("agendador:vendas"),
   );
   return run;
 }

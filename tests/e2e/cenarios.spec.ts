@@ -2173,7 +2173,9 @@ test("Precisa de você: duas idas na semana e voo mudado por e-mail", async ({
   const frase = page.locator("section[aria-labelledby=tudo-certo]");
   await expect(frase.getByRole("heading")).toHaveText(/^Confira o voo de /);
   await expect(frase).toContainText(/Duas idas na mesma semana: dom .* e seg .*Cancele a que/);
-  await expect(precisa.getByRole("listitem")).toHaveCount(1);
+  // Rodando perto de um feriado, a ida que falta também pede o ônibus (exemplo 13 de 27/12/2026).
+  const avisos = precisa.getByRole("listitem");
+  await expect(avisos.filter({ hasNotText: /^Prazo: Ida de .*: garanta o ônibus/ })).toHaveCount(1);
   const mudou = precisa.getByRole("link", { name: /Seu voo mudou: CGH → SDU/ });
   await expect(mudou).toContainText(/Antes: qui .* às 19:00\. Depois: qui .* às 20:30\./);
   await expect(mudou).toHaveAttribute("href", "/app/nova?jeito=gmail");

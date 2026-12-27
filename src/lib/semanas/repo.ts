@@ -25,6 +25,9 @@ import {
 import { lerMarcas } from "./sem-viagem-repo";
 import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
+import { listTrips } from "@/lib/trips/repo";
+import { SEMANAS_DA_ROTINA } from "@/lib/rotina/rotina";
+import { achadosDaPessoa } from "./tudo-certo-repo";
 import { semUsoSchema } from "@/lib/trips/sem-uso";
 import { utcToLocal } from "@/lib/trips/time";
 import {
@@ -204,11 +207,13 @@ interface DaPessoa {
   quantas: number;
 }
 
-/** As próximas semanas e a volta que passou sem compra; null se não há rotina. */
+/**
+ * As próximas semanas e a volta que passou sem compra; null se não há rotina. `adiante`: todas as semanas que Viagens mostra; os preços só vêm das `quantas`.
+ */
 export async function semanasEVolta(
   client: SupabaseClient,
   p: DaPessoa,
-): Promise<{ semanas: Semana[]; volta: VoltaAtrasada | null } | null> {
+): Promise<{ semanas: Semana[]; adiante: Semana[]; volta: VoltaAtrasada | null } | null> {
   const rotina = rotinaDe(p.monitores, p.homeCity);
   if (!rotina) return null;
   const ate = addDays(p.now.slice(0, 10), (p.quantas + 1) * 7);
@@ -218,6 +223,7 @@ export async function semanasEVolta(
   ]);
   return {
     semanas: proximasSemanas({ ...p, rotina, precos, marcas }),
+    adiante: proximasSemanas({ ...p, rotina, precos, marcas, quantas: SEMANAS_DA_ROTINA }),
     volta: voltaAtrasada({ ...p, rotina, marcas }),
   };
 }
@@ -443,6 +449,12 @@ async function resumoDe(
   return resumoDeDomingo({
     ...dados,
     ...(await precosDoResumo(admin, p.id, { rotina, monitores, timeZone }, now)),
+    achados: await listTrips(p.id, admin)
+      .then((viagens) => achadosDaPessoa(admin, p.id, viagens))
+      .catch(async (e) => {
+        await registrarFalha("agendador:achados-do-resumo", e);
+        return null;
+      }),
     // Falha nas pendências ou no placar não tira o resumo.
     pendencias: await pendenciasDe(p.id).catch(async (e) => {
       await registrarFalha("agendador:pendencias-do-resumo", e);
