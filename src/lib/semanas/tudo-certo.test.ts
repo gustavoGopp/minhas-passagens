@@ -295,6 +295,19 @@ describe("o conselho do trecho que falta (27/12/2026)", () => {
     expect(com(null).acoes[0].tipo).toBe("comprar");
   });
 
+  it("garanta o ônibus: não para a passagem achada no e-mail, nem sem ler o e-mail", () => {
+    const garanta: Conselho = { ...onibus, garantir: true };
+    const semanas = [s10(IDA_11, VOLTA_14), S17, s24(IDA_11, falta(["2027-01-28"], 90000))];
+    const linhas = (over: Partial<EntradaDaFrase>) =>
+      frase({ semanas, conselhoDe: () => garanta, ...over }).onibus.map((l) => l.texto);
+    expect(linhas({})).toEqual(["Volta de 28/01: garanta o ônibus"]);
+    expect(linhas({ achados: [{ de: "CGH", para: "SDU", dia: "2027-01-28" }] })).toEqual([]);
+    expect(linhas({ gmail: { estado: "ligado", lidoAte: ONTEM } })).toEqual([]);
+    expect(linhas({ gmail: { estado: "desconectado", lidoAte: null } })).toEqual([]);
+    // O trecho da frase já traz o conselho junto dele.
+    expect(linhas({ semanas: [s10(IDA_11, FALTA_14)] })).toEqual([]);
+  });
+
   it("vale também sem preço", () => {
     expect(com(onibus, falta(["2027-01-14"])).conselho).toEqual(onibus);
   });

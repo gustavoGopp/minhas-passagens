@@ -24,7 +24,7 @@ import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
 import { diaDaLinhaNoInicio, linhaDoInicio } from "@/lib/semanas/compras";
 import { comprasDaPessoa, semanasEVolta } from "@/lib/semanas/repo";
-import { conselheiro, linhasDoOnibus, type Conselheiro } from "@/lib/semanas/conselho";
+import { conselheiro, type Conselheiro } from "@/lib/semanas/conselho";
 import { rotinaDe, SEMANAS_DO_INICIO, type Semana } from "@/lib/semanas/semanas";
 import type { VoltaAtrasada } from "@/lib/semanas/volta-atrasada";
 import { semOsDaRotina, semRepetir } from "@/lib/semanas/tudo-certo-dados";
@@ -360,10 +360,12 @@ async function blocos(
   const daFrase = todos.find((l) => l.key === frase?.jaDisse.problema);
   const daViagem = new Set(semOsDaRotina(alerts, flights, rotina?.adiante ?? []).map((a) => a.key));
   const jaEmViagens = new Set(alerts.map((a) => a.key).filter((k) => !daViagem.has(k)));
-  const naFrase = new Set(frase?.acoes.map((a) => ("href" in a ? a.href : null)));
-  const onibus = linhasDoOnibus(rotina?.semanas ?? [], conselhoDe)
-    .filter((l) => !naFrase.has(l.href))
-    .map((l) => ({ ...l, key: `onibus:${l.href}`, tipo: "prazo" as const, acao: "Ver" }));
+  const onibus = (frase?.onibus ?? []).map((l) => ({
+    ...l,
+    key: `onibus:${l.href}`,
+    tipo: "prazo" as const,
+    acao: "Ver",
+  }));
   const linhas = [
     ...onibus,
     ...(frase ? semRepetir(todos, alerts, flights, frase.jaDisse) : todos).filter(

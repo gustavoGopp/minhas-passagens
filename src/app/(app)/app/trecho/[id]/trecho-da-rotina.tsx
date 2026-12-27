@@ -212,7 +212,8 @@ function OQueFazer({
 }) {
   const noTeto = Boolean(preco && teto && preco.cents <= nearThreshold(teto));
   // A opinião já diz quanto passou do teto e, dentro dele, o motivo do conselho.
-  const opina = Boolean(opiniao?.nivel);
+  // Com o ônibus aconselhado, comparar o preço do avião (e dizer "dá para esperar") confunde.
+  const opina = Boolean(opiniao?.nivel) && conselho?.tipo !== "onibus";
   return (
     <>
       {preco && teto && (noTeto || !opina) ? <DoTeto cents={preco.cents} teto={teto} /> : null}

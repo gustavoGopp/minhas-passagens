@@ -50,7 +50,12 @@ jobs:
           WORKFLOWS: vigia.yml supabase-backup.yml
         run: |
           # Uma oscilação do GitHub não vira alarme: cada pedido tem uma segunda chance.
-          pedir() { gh api "$@" || { sleep 30 && gh api "$@"; }; }
+          # A resposta só sai se deu certo: o gh escreve o erro no mesmo lugar.
+          pedir() {
+            local r
+            r=$(gh api "$@") || { sleep "${ESPERA:-30}" && r=$(gh api "$@"); } || return 1
+            printf '%s\n' "$r"
+          }
           falhou=0
           for arquivo in $WORKFLOWS; do
             rota="repos/$GITHUB_REPOSITORY/actions/workflows/$arquivo"

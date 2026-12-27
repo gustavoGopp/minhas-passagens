@@ -115,7 +115,7 @@ it("linha 4: o resumo de domingo não conta nem cita os marcados", () => {
   const now = "2027-01-10T12:00:00Z";
   const flights = [voo("2027-01-10T20:00", "SDU>CGH")];
   const de = (marcas: SemViagem[]) =>
-    resumoDeDomingo({ ...entrada({ marcas, flights, now }), monitores: [] })!;
+    resumoDeDomingo({ achados: [], ...entrada({ marcas, flights, now }), monitores: [] })!;
   const [antes, depois] = [de([]), de(SEMANA)];
   expect(antes.title).toContain("faltam 6 trechos");
   expect(antes.body).toContain("Ida de 14 ou 15/01");

@@ -169,7 +169,7 @@ describe("exemplo 13: a linha do ônibus que não pode esperar", () => {
     holidays: getHolidays(2027, { uf: "RJ" }),
     hoje: HOJE,
   });
-  const linhas = (volta: Perna) => linhasDoOnibus([semana(volta)], conselhoDe);
+  const linhas = (volta: Perna) => linhasDoOnibus([semana(volta)], conselhoDe, () => false);
 
   it("diz o trecho e leva à tela dele", () => {
     expect(linhas(falta(["2027-02-04", "2027-02-05"], 1422))).toEqual([

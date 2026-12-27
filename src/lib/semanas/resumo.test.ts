@@ -4,6 +4,7 @@ import { PONTE_AEREA } from "@/lib/prices/rule";
 import type { BookingRow, FlightRow } from "@/lib/trips/draft";
 import { diaDoResumo, resumoDeDomingo } from "./resumo";
 import type { SemViagem } from "./sem-viagem";
+import type { Achado } from "./tudo-certo";
 import { rotinaDe, type PrecoVisto } from "./semanas";
 import { datasOu, precoEmPalavras } from "./textos";
 
@@ -72,6 +73,7 @@ const resumo = (
     marcas?: SemViagem[];
     pendencias?: string[];
     holidays?: HolidayEvent[];
+    achados?: Achado[] | null;
   } = {},
 ) =>
   resumoDeDomingo({
@@ -81,6 +83,7 @@ const resumo = (
     flights,
     precos,
     holidays: [],
+    achados: [],
     now: DOMINGO_9H,
     timeZone: SP,
     ...over,
@@ -154,6 +157,15 @@ describe("o que diz", () => {
     const r = resumo([...semVolta, ida], [caro], { holidays });
     expect(r?.body).toContain("Para resolver\nVolta de 05/02: garanta o ônibus.");
     expect(r?.botoes).toEqual([{ rotulo: "Ver as compras", href: "/app/viagens" }]);
+  });
+
+  it("a passagem que espera em Importar não ganha a linha do ônibus; sem saber, também não", () => {
+    const holidays = getHolidays(2027, { uf: "RJ" });
+    const semVolta = SEGUINTES.filter((f) => !f.departs_at.startsWith("2027-02-0"));
+    const voos = [...semVolta, voo("2027-02-01T07:00", "SDU>CGH")];
+    const caro = preco({ date: "2027-02-05", cents: 142200 });
+    for (const achados of [[{ de: "CGH", para: "SDU", dia: "2027-02-05" }], null])
+      expect(resumo(voos, [caro], { holidays, achados })?.body).not.toContain("ônibus");
   });
 
   it("sem rotina, o resumo traz só as viagens", () => {

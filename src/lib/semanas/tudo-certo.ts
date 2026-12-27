@@ -7,7 +7,7 @@ import { addDays, diffDays } from "@/lib/holidays/dates";
 import { cidadeDe, diaDaPartida } from "@/lib/prices/resolvidas";
 import { isBus } from "@/lib/trips/airlines";
 import { utcToLocal } from "@/lib/trips/time";
-import type { Conselheiro, Conselho } from "./conselho";
+import { linhasDoOnibus, type Conselheiro, type Conselho, type LinhaDoOnibus } from "./conselho";
 import type { TrechoDaSemana } from "./sem-viagem";
 import { SEMANAS_A_FRENTE, type Perna, type PrecoVisto, type Semana } from "./semanas";
 import { enderecoDoTrecho } from "./trecho";
@@ -75,6 +75,8 @@ export interface FraseDoInicio {
   /** O que "Precisa de você" não precisa repetir. */
   jaDisse: JaDisse;
   /** O trecho da frase "Falta...", com o preço dele; a primeira linha diz o mesmo em palavras. */
+  /** Os trechos de feriado em que o ônibus não pode esperar, menos o da frase. */
+  onibus: LinhaDoOnibus[];
   /** O que fazer com o trecho da frase "Falta...". */
   conselho?: Conselho;
   falta?: { qual: "ida" | "volta"; dia: string; preco: PrecoVisto; visto: string | null };
@@ -213,7 +215,7 @@ export function fraseDoInicio(e: EntradaDaFrase): FraseDoInicio | null {
     ...doNaoViajo(e.semanas),
     ...voltou.map(({ depoisDe, para }) => ({ depoisDe, para })),
   ];
-  return { ...frase, jaDisse: { ...frase.jaDisse, trechos } };
+  return { ...frase, onibus: onibusALembrar(e, frase), jaDisse: { ...frase.jaDisse, trechos } };
 }
 
 /**
@@ -247,7 +249,18 @@ function linhaDoCerto(
   return [comprados(compradas), depois].filter(Boolean).join(" ");
 }
 
-function montar(e: EntradaDaFrase): FraseDoInicio {
+/** Sem ler o e-mail, o app não sabe se a passagem já foi comprada: não manda garantir outra. */
+function onibusALembrar(e: EntradaDaFrase, frase: Montada): LinhaDoOnibus[] {
+  if (!e.conselhoDe || frase.tipo === "nao-sei" || frase.tipo === "desconectado") return [];
+  const naFrase = new Set(frase.acoes.map((a) => ("href" in a ? a.href : null)));
+  return linhasDoOnibus(e.semanas, e.conselhoDe, (t) => !!achadoDoTrecho(e.achados, t)).filter(
+    (l) => !naFrase.has(l.href),
+  );
+}
+
+type Montada = Omit<FraseDoInicio, "onibus">;
+
+function montar(e: EntradaDaFrase): Montada {
   const { semanas, gmail, now, timeZone } = e;
   const hoje = utcToLocal(now, timeZone).slice(0, 10);
   const fim = semanas.at(-1)?.fim ?? hoje;

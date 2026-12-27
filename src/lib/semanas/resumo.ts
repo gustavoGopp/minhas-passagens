@@ -25,6 +25,7 @@ import {
   type Rotina,
 } from "./semanas";
 import { ddmm } from "./textos";
+import { achadoDoTrecho, type Achado } from "./tudo-certo";
 
 const HORA_DO_RESUMO = "09:00";
 
@@ -65,6 +66,8 @@ export function resumoDeDomingo(input: {
   precos: PrecoVisto[];
   holidays: HolidayEvent[];
   marcas?: SemViagem[];
+  /** Passagens do e-mail à espera da confirmação; null: não deu para ler. */
+  achados: Achado[] | null;
   /** O que não era para agora: problema em viagem longe, crédito, passagem por conferir. */
   pendencias?: string[];
   /** As linhas da compra de mentira (src/lib/mentira/placar.ts), a primeira é o título. */
@@ -100,6 +103,7 @@ export function resumoDeDomingo(input: {
     ? linhasDoOnibus(
         proximasSemanas({ ...input, rotina, quantas: SEMANAS_DO_INICIO }),
         conselheiro({ ...input, hoje }),
+        (t) => !input.achados || !!achadoDoTrecho(input.achados, t),
       ).map((l) => `${l.texto}.`)
     : [];
   // A linha do ônibus aproveita o resumo que já sai: sozinha, não gera mensagem.

@@ -10,6 +10,7 @@ import { longWeekends } from "@/lib/prices/rule";
 import type { Comparador } from "@/lib/prices/historico";
 import type { Perna, Rotina, Semana } from "./semanas";
 import { datasOu, ddmm } from "./textos";
+import type { TrechoDaSemana } from "./sem-viagem";
 import { enderecoDoTrecho, type Teto } from "./trecho";
 
 /** Com menos dias do que isto até o voo, o app desiste do avião. */
@@ -159,12 +160,18 @@ export interface LinhaDoOnibus {
 }
 
 /** Os trechos em que o ônibus não pode esperar, para o Início e para o resumo de domingo. */
-export const linhasDoOnibus = (semanas: Semana[], conselhoDe: Conselheiro): LinhaDoOnibus[] =>
+export const linhasDoOnibus = (
+  semanas: Semana[],
+  conselhoDe: Conselheiro,
+  /** A passagem já está no e-mail, à espera da confirmação? Então o trecho não falta. */
+  jaAchei: (t: TrechoDaSemana) => boolean,
+): LinhaDoOnibus[] =>
   semanas.flatMap((s) =>
     (["ida", "volta"] as const).flatMap((qual): LinhaDoOnibus[] => {
       const p = s[qual];
       const c = p?.tipo === "falta" ? conselhoDe(qual, p) : null;
       if (p?.tipo !== "falta" || c?.tipo !== "onibus" || !c.garantir) return [];
+      if (jaAchei(p.trecho)) return [];
       const quando = p.preco ? ddmm(p.preco.date) : datasOu(p.datas);
       return [
         {
