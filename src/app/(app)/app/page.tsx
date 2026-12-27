@@ -366,12 +366,12 @@ async function blocos(
     tipo: "prazo" as const,
     acao: "Ver",
   }));
-  const linhas = [
-    ...onibus,
-    ...(frase ? semRepetir(todos, alerts, flights, frase.jaDisse) : todos).filter(
-      (l) => !jaEmViagens.has(l.key),
-    ),
-  ];
+  const outras = (frase ? semRepetir(todos, alerts, flights, frase.jaDisse) : todos).filter(
+    (l) => !jaEmViagens.has(l.key),
+  );
+  // Problema numa viagem comprada vem antes: são poucas as linhas à vista.
+  const ehProblema = (l: { tipo: string }) => l.tipo === "problema";
+  const linhas = [...outras.filter(ehProblema), ...onibus, ...outras.filter((l) => !ehProblema(l))];
   const depois = upcomingFlights(flights, new Map(bookings.map((b) => [b.id, b])), now)
     .filter((f) => f.id !== noAlto)
     .slice(0, 4);
