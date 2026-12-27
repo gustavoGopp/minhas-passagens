@@ -1,6 +1,6 @@
 // Tabelas 1 e 2, aprovadas pelo dono em 23/12/2026 (issues 119 e 129), com a SerpApi falsa:
 // dois monitores que querem o mesmo voo gastam uma busca e geram um aviso; e o limite do
-// mês aparece em Preços e gera um aviso só. As contas puras estão em src/lib/prices.
+// mês aparece em Preços, sem aviso. As contas puras estão em src/lib/prices.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { addDays } from "@/lib/holidays/dates";
 import {
@@ -263,7 +263,7 @@ describe("tabela 2: dois monitores no mesmo voo", () => {
 });
 
 describe("tabela 1: limite do Google", () => {
-  it("linhas 2 e 3: as 240 acabaram: Preços mostra e sai um aviso só; no mês seguinte some", async () => {
+  it("linhas 2 e 3: as 240 acabaram: Preços mostra, sem aviso; no mês seguinte some", async () => {
     const p = await pessoa();
     const id = await monitor(p.id, "weekly", 25000);
     const usadas = await admin().from("price_checks").insert({
@@ -278,9 +278,8 @@ describe("tabela 1: limite do Google", () => {
     await ciclo();
     await ciclo(5);
     await ciclo(10);
-    const doLimite = p.avisos().filter((t) => t.includes("Google Flights parado"));
-    expect(doLimite).toHaveLength(1);
-    expect(doLimite[0]).toContain("até 01/04");
+    // Falha técnica com o app de pé não vira aviso (exemplo 16, aprovado em 26/12/2026).
+    expect(p.avisos().filter((t) => t.includes("Google Flights"))).toEqual([]);
     // A tela lê com o acesso da própria pessoa.
     const cliente = pessoas.at(-1)!.cliente;
     expect(await situacaoDoGoogle(cliente, p.id, minutos(10))).toEqual({

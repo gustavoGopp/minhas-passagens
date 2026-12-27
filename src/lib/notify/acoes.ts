@@ -103,7 +103,11 @@ export async function enviarTeste(
     path: "/app",
     urgent: true,
   };
-  const { ok: channels, attempted, errors } = await deliver(recipient, evento, cfg);
+  const {
+    ok: channels,
+    attempted,
+    errors,
+  } = await deliver(recipient, evento, cfg, { todos: true });
   await anotarAviso(
     admin,
     userId,

@@ -30,9 +30,9 @@ O workflow **Supabase — migrações e publicação** publica o app depois da C
 - Migração **não tem desfazer**. Cada uma roda numa transação: se falhou no meio, nada dela ficou gravado e o app não foi publicado. Peça a correção numa sessão nova, que cria uma migração nova.
 - Se ela **rodou e estragou dados**, a recuperação é pelo backup, com você presente: skill `restaurar-backup` (`.claude/skills/restaurar-backup/SKILL.md`).
 
-## Recebi o e-mail de falhas do vigia
+## Algo falha no app, mas ele abre
 
-O vigia diário manda o resumo das falhas do servidor das últimas 24 horas. Se for algo que você nota no app, abra uma sessão e cole o e-mail. A sessão investiga com o diagnóstico do banco, que só lê.
+Desde 26/12/2026 o vigia não manda mais e-mail de falha técnica com o app de pé; as falhas ficam 30 dias no registro. Se você notar algo errado, abra uma sessão e conte o que viu. A sessão investiga com o diagnóstico do banco, que só lê. App parado, banco fora do ar e backup que falhou continuam avisando por e-mail.
 
 ## O GitHub avisou que o "Vigia" falhou
 

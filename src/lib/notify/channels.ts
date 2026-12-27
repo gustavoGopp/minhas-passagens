@@ -1,5 +1,6 @@
 import "server-only";
 import webpush from "web-push";
+import type { Botao } from "./events";
 import { endpointDePushConhecido } from "./push-endpoint";
 
 export async function sendTelegram(
@@ -32,7 +33,7 @@ export interface PushSub {
 export async function sendPush(
   vapid: { publicKey: string; privateKey: string; subject: string },
   sub: PushSub,
-  payload: { title: string; body: string; url: string; buyUrl?: string; buyLabel?: string },
+  payload: { title: string; body: string; url: string; botoes?: Botao[] },
 ): Promise<"ok" | "gone" | "error"> {
   // Inscrição gravada antes da conferência (B3): não sai nada para endereço desconhecido.
   if (!endpointDePushConhecido(sub.endpoint)) return "error";
@@ -40,7 +41,8 @@ export async function sendPush(
     await webpush.sendNotification(
       { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
       JSON.stringify(payload),
-      { vapidDetails: vapid, TTL: 6 * 3600, timeout: 10_000 },
+      // Celular desligado a noite toda: nenhum outro canal cobre, então o serviço guarda um dia.
+      { vapidDetails: vapid, TTL: 24 * 3600, timeout: 10_000 },
     );
     return "ok";
   } catch (e) {

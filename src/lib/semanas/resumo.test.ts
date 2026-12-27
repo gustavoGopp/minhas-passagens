@@ -64,7 +64,13 @@ const SEGUINTES = [
 const resumo = (
   flights: FlightRow[],
   precos: PrecoVisto[] = [],
-  over: { rotina?: typeof ROTINA; now?: string; placar?: string[]; marcas?: SemViagem[] } = {},
+  over: {
+    rotina?: typeof ROTINA;
+    now?: string;
+    placar?: string[];
+    marcas?: SemViagem[];
+    pendencias?: string[];
+  } = {},
 ) =>
   resumoDeDomingo({
     rotina: ROTINA,
@@ -120,6 +126,21 @@ describe("o que diz", () => {
     expect(e.title).toBe("Sua semana: 1 viagem");
     expect(e.body.endsWith(`\n\n${placar.join("\n")}`)).toBe(true);
     expect(resumo([], [], { rotina: null, placar })).toBeNull();
+  });
+
+  // Exemplos 10, 12 e 13 dos 16 aprovados em 26/12/2026: o que ainda pode esperar vem aqui.
+  it("o que esperou a semana: antes das compras e, sozinho, também gera o resumo", () => {
+    const pendencias = ["Crédito vence em 30 dias. Gol · validade 09/02."];
+    const e = resumo([voo("2027-01-11T07:00", "SDU>CGH"), ...SEGUINTES], [preco()], {
+      pendencias,
+    })!;
+    expect(e.body).toMatch(
+      /Check-in aberto\.\n\nPara resolver\nCrédito vence em 30 dias\. .*\n\nCompras da semana\n/,
+    );
+    expect(e.botoes?.map((b) => b.rotulo)).toEqual(["Ver as compras", "Resolver"]);
+    const so = resumo([], [], { rotina: null, pendencias })!;
+    expect(so.body).toBe(`Para resolver\n${pendencias[0]}`);
+    expect(so.path).toBe("/app");
   });
 
   it("sem rotina, o resumo traz só as viagens", () => {

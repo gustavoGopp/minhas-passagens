@@ -5,7 +5,7 @@ import { ddmm } from "@/lib/semanas/textos";
 import { desfazerSemViagemAction, marcarSemViagemAction } from "./actions";
 
 /** "Não viajo" numa semana com trecho faltando: os dois trechos, só a ida ou só a volta. */
-export function NaoViajo({ semana }: { semana: Semana }) {
+export function NaoViajo({ semana, aberta }: { semana: Semana; aberta: boolean }) {
   const [ida, volta] = [semana.ida, semana.volta].map((p) => (p?.tipo === "falta" ? p : null));
   const faltam = [ida, volta].filter((p) => p !== null);
   if (!faltam.length) return null;
@@ -16,7 +16,7 @@ export function NaoViajo({ semana }: { semana: Semana }) {
     ...(volta ? [{ nome: "Só na volta", pernas: [volta] }] : []),
   ];
   return (
-    <details className="group">
+    <details className="group" open={aberta}>
       <Abridor>
         Não viajo<span className="sr-only"> {quando}</span>
       </Abridor>

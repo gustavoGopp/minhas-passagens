@@ -298,14 +298,13 @@ export async function comecarODia(dia: Dia) {
     /** Falhas da leitura do Gmail que ficaram registradas para o dono. */
     falhasDaLeitura: async () =>
       (await falhasDaLeitura()).filter((f) => !antes.has(f.id)).map((f) => String(f.mensagem)),
-    /** Mensagens que chegaram no celular dela, menos as de feriado. */
+    /** Mensagens que chegaram no celular dela. */
     noCelular: () =>
       rede
         .para("api.telegram.org")
         .map((c) => JSON.parse(c.corpo) as { chat_id: number; text: string })
         .filter((m) => m.chat_id === CELULAR)
-        .map((m) => m.text)
-        .filter((texto) => !texto.startsWith("Feriadão")),
+        .map((m) => m.text),
     acabou,
   };
 }

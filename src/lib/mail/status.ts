@@ -23,6 +23,7 @@ export function gmailExpiredEvent(a: { connected_at: string }, nowIso: string): 
     body: `O Google encerrou o acesso do Minhas Passagens ao seu Gmail (${days} dia(s) depois de conectar). Conecte de novo em Integrações para continuar encontrando suas passagens.`,
     path: "/app/integracoes",
     urgent: false,
+    botoes: [{ rotulo: "Reconectar", href: "/app/integracoes" }],
   };
 }
 
