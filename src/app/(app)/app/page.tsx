@@ -1,9 +1,11 @@
 import { Suspense } from "react";
+import { CartaoDeEmbarque } from "@/components/cartao-de-embarque";
 import { OfflineSync } from "@/components/offline-sync";
 import { Abridor, LinkButton, Esperando } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import { getMailAccount } from "@/lib/mail/accounts";
+import { cartoesDe } from "@/lib/cartao-de-embarque";
 import { capaEm, proximaVirada } from "@/lib/dia-do-voo/capa";
 import { voosDoDia } from "@/lib/dia-do-voo/voos";
 import { registrarFalha } from "@/lib/falhas";
@@ -150,6 +152,9 @@ async function Painel() {
   const doId = new Map(flights.map((f) => [f.id, f]));
   const guardados = voos.flatMap((v) => doId.get(v.id) ?? []);
   const doVoo = (capa && doId.get(capa.voo.id)) || null;
+  const naCapa = new Set(capa ? [capa.voo.id, ...capa.depois.map((v) => v.id)] : []);
+  const ativos = flights.filter((f) => byId.get(f.booking_id)?.status === "active");
+  const cartoes = cartoesDe(capa ? ativos.filter((f) => naCapa.has(f.id)) : ativos, now);
   const props = {
     userId: user.id,
     bookings,
@@ -164,8 +169,12 @@ async function Painel() {
     <>
       <OfflineSync snapshot={offlineSnapshot(guardados, byId, now, voos)} />
       <Virada em={proximaVirada(voos, agora)} agora={agora} />
-      {capa && doVoo ? <CapaDoDia capa={capa} f={doVoo} now={now} /> : <Topo />}
+      {capa && doVoo ? <CapaDoDia capa={capa} f={doVoo} cartoes={cartoes} now={now} /> : <Topo />}
       {capa ? null : <Proximo {...props} />}
+      {/* Voo muito atrasado: a tela do dia já acabou, mas o cartão guardado segue à mão. */}
+      {capa
+        ? null
+        : cartoes.map((c) => <CartaoDeEmbarque key={c.flightId} trecho={c} soGuardado />)}
       <Suspense fallback={<Esperando />}>
         <Embaixo {...props} doDia={doVoo} />
       </Suspense>

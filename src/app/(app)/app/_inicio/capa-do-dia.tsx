@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { CartaoDeEmbarque } from "@/components/cartao-de-embarque";
 import { Checkin } from "@/components/checkin";
 import { CopiarLocalizador } from "@/components/copiar-localizador";
 import { lista, acaoDeLinha, Estado } from "@/components/ui";
 import { airportTimeZone } from "@/lib/airports";
+import type { CartaoDoTrecho } from "@/lib/cartao-de-embarque";
 import type { Capa, OutroVoo, VooDoDia } from "@/lib/dia-do-voo/capa";
 import { TELA_DE_IMPORTAR } from "@/lib/mail/mudancas";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
@@ -15,7 +17,18 @@ import { SemInternet } from "./virada";
  * por conferir) vem antes da hora. As regras estão em `src/lib/dia-do-voo/capa.ts`; a
  * página sem internet (src/app/offline/route.ts) repete este desenho.
  */
-export function CapaDoDia({ capa, f, now }: { capa: Capa; f: FlightRow; now: string }) {
+export function CapaDoDia({
+  capa,
+  f,
+  cartoes,
+  now,
+}: {
+  capa: Capa;
+  f: FlightRow;
+  /** Os trechos do dia que podem ter cartão de embarque. */
+  cartoes: CartaoDoTrecho[];
+  now: string;
+}) {
   const { voo } = capa;
   const alerta = capa.diferente.length > 0;
   return (
@@ -66,6 +79,13 @@ export function CapaDoDia({ capa, f, now }: { capa: Capa; f: FlightRow; now: str
               <Checkin f={f} tz={airportTimeZone(f.origin) ?? DEFAULT_TZ} now={now} />
             </div>
           )}
+          {cartoes.map((c) => (
+            <CartaoDeEmbarque
+              key={c.flightId}
+              trecho={c}
+              principal={c.flightId === f.id && capa.checkin !== "aberto"}
+            />
+          ))}
           {capa.igual ? <p className="text-texto-forte">{capa.igual}</p> : null}
           <p className="text-apagado text-sm">
             {voo.onibus

@@ -1,8 +1,14 @@
 "use client";
-import { useActionState } from "react";
+import { useActionState, type FormEvent } from "react";
 import { clearOfflineData } from "@/components/offline-sync";
 import { button } from "@/components/ui";
 import { deleteAccountAction, type DeleteAccountState } from "./actions";
+
+/** O servidor recusa o que não for APAGAR: aí a conta fica, e o cartão de embarque também. */
+function limparSeConfirmou(e: FormEvent<HTMLFormElement>) {
+  const digitado = String(new FormData(e.currentTarget).get("confirmacao") ?? "");
+  if (digitado.trim().toUpperCase() === "APAGAR") clearOfflineData();
+}
 
 /** Pede para digitar APAGAR; o servidor confere de novo antes de apagar. */
 export function DeleteAccountForm() {
@@ -11,7 +17,7 @@ export function DeleteAccountForm() {
     {},
   );
   return (
-    <form action={action} onSubmit={() => clearOfflineData()} className="flex flex-col gap-3">
+    <form action={action} onSubmit={limparSeConfirmou} className="flex flex-col gap-3">
       <label className="flex flex-col gap-1 text-sm font-medium">
         Digite APAGAR para confirmar
         <input

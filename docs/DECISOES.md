@@ -46,6 +46,8 @@ Uma linha por decisão, com data e motivo, separada por assunto. Decisão trocad
 ## Gmail e importação
 
 - **03/11** Gmail só de leitura, em passo separado do login; só metadados dos e-mails no banco; importação em lote com revisão. **Por quê:** Cadastrar à mão era a barreira.
+- **26/12** Sem voo ao vivo (atraso, portão, cancelamento). **Por quê:** O dono não quer pagar nada: a FlightAware pede cartão, e a fonte grátis (100 consultas por mês) avisaria com até meia hora de demora; ele preferiu ficar sem.
+- **26/12** O cartão de embarque fica só no aparelho, no localStorage, em JPEG de até 2.000 px, e some ao meio-dia do dia seguinte ao voo. **Por quê:** É dado pessoal e o dono aprovou que não vá ao servidor; à meia-noite, o voo da noite atrasado ficaria sem cartão.
 - **24/12** Mudança ou cancelamento lido de e-mail só avisa; o horário muda quando a pessoa confirma. Voo que sai em 24 horas avisa de madrugada. O aviso não espera a leitura terminar. **Por quê:** Tabela da quarta entrega (23/12).
 - **24/12** Na leitura automática, e-mail que não existe mais sai da fila; Gmail fora do ar interrompe a rodada e vai para o registro de falhas. **Por quê:** Fila parada desde 22/12 sem ninguém saber.
 - **24/12** E-mail que ficou na fila de uma leitura automática parada volta para a fila depois de 3 horas. O de busca completa ou cancelada só volta quando a pessoa pede uma busca completa nova, que confirma o custo. Chave recusada ou sem crédito não gasta mais o e-mail. **Por quê:** 785 e-mails tinham ficado para trás, sem ninguém saber.

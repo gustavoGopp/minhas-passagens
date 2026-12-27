@@ -1,3 +1,4 @@
+import { cartaoValido, PREFIXO_DO_CARTAO } from "@/lib/cartao-de-embarque";
 import { capaEm, textoGuardado } from "@/lib/dia-do-voo/capa";
 import { CENAS, LUZES } from "@/lib/dia-do-voo/ceu";
 import { OFFLINE_KEY } from "@/lib/offline";
@@ -32,7 +33,7 @@ const HTML = `<!doctype html>
   main { max-width: 640px; margin: 0 auto; padding: 24px 16px 48px; display:flex; flex-direction:column; gap:16px; }
   .banner { background:var(--faixa); border-radius:12px; padding:12px 14px; margin:0; font-weight:600; }
   h1 { font-size:24px; margin:0; }
-  #lista, #conteudo { display:flex; flex-direction:column; gap:16px; }
+  #lista, #conteudo, #cartoes { display:flex; flex-direction:column; gap:16px; }
   .muted { color:var(--muted); font-size:14px; margin:0; }
   .medio { color:var(--medio); }
   .bloco { background:var(--card); border-radius:20px; padding:16px; display:flex; flex-direction:column; gap:6px; }
@@ -65,6 +66,8 @@ const HTML = `<!doctype html>
   .capa .ponto { font-size:22px; font-weight:600; }
   .capa .aviso { background:var(--card); border:1px solid var(--forte); border-radius:12px; padding:12px; font-weight:600; }
   .capa .junto { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; }
+  .cartao { max-width:none; max-height:none; width:100vw; height:100vh; height:100dvh; margin:0; border:0; padding:16px; background:var(--card); color:var(--fg); }
+  .cartao img { display:block; width:100%; max-width:512px; margin:16px auto; }
   button:focus-visible { outline:2px solid var(--foco); outline-offset:2px; }
 </style>
 </head>
@@ -76,13 +79,15 @@ const HTML = `<!doctype html>
     <h1>Seus próximos voos</h1>
     <div id="conteudo"></div>
   </div>
-  <button type="button" onclick="location.reload()">Tentar de novo</button>
+  <div id="cartoes" hidden></div>
+  <button type="button" class="discreto" onclick="location.reload()">Tentar de novo</button>
 </main>
 <script>
 (function () {
   var CENAS = ${noScript(CENAS)};
   var LUZES = ${noScript(LUZES)};
   var capaEm = ${capaEm.toString()};
+  var cartaoValido = ${cartaoValido.toString()};
   var textoGuardado = ${textoGuardado.toString()};
   var box = document.getElementById("conteudo");
   function el(tag, cls, text) {
@@ -100,6 +105,42 @@ const HTML = `<!doctype html>
   try { data = JSON.parse(localStorage.getItem(${JSON.stringify(OFFLINE_KEY)}) || "null"); } catch (e) {}
   var todos = data && Array.isArray(data.flights) ? data.flights.filter(function (f) { return f && typeof f.when === "string"; }) : [];
   var salvoEm = data ? Date.parse(data.savedAt) : 0;
+
+  /* Os cartões de embarque guardados neste aparelho: valem até o dia seguinte ao voo, mesmo
+     que o voo atrase e já tenha saído da tela. O vencido sai do aparelho aqui também. */
+  function porCartoes() {
+    var alvo = document.getElementById("cartoes");
+    var prefixo = ${JSON.stringify(PREFIXO_DO_CARTAO)};
+    var cartoes = [];
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (k.indexOf(prefixo) !== 0) return;
+        var c = cartaoValido(localStorage.getItem(k), Date.now());
+        if (c) cartoes.push(c); else localStorage.removeItem(k);
+      });
+    } catch (e) {}
+    cartoes.sort(function (a, b) { return a.apaga - b.apaga || (a.rotulo < b.rotulo ? -1 : 1); });
+    alvo.textContent = "";
+    alvo.hidden = !cartoes.length;
+    cartoes.forEach(function (c) {
+      var qual = cartoes.length > 1 ? ": " + c.rotulo : "";
+      var janela = el("dialog", "cartao");
+      janela.setAttribute("aria-label", "Cartão de embarque" + qual);
+      var fechar = el("button", null, "Fechar");
+      fechar.type = "button";
+      fechar.onclick = function () { janela.close(); };
+      var img = el("img");
+      img.alt = "Cartão de embarque que você guardou";
+      img.src = c.imagem;
+      janela.appendChild(fechar);
+      janela.appendChild(img);
+      var abrir = el("button", null, "Abrir cartão de embarque" + qual);
+      abrir.type = "button";
+      abrir.onclick = function () { janela.showModal(); };
+      alvo.appendChild(abrir);
+      alvo.appendChild(janela);
+    });
+  }
 
   /* A tela do dia do voo, na mesma ordem da do Início. */
   function desenharCapa(c) {
@@ -174,6 +215,8 @@ const HTML = `<!doctype html>
 
   var desenhado = null;
   function mostrar() {
+    /* Cartão aberto na fila: nada muda por baixo dele. */
+    if (document.querySelector("dialog[open]")) return;
     var agora = Date.now();
     var capa = null;
     try { capa = capaEm(todos.map(function (f) { return f.voo; }).filter(Boolean), agora); } catch (e) {}
@@ -182,6 +225,7 @@ const HTML = `<!doctype html>
     var agoraNaTela = JSON.stringify([capa, voos.length, new Date(agora).toDateString()]);
     if (agoraNaTela === desenhado) return;
     desenhado = agoraNaTela;
+    porCartoes();
     document.getElementById("capa").hidden = !capa;
     document.getElementById("lista").hidden = Boolean(capa);
     if (!capa) return desenharLista(voos);
