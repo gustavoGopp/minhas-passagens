@@ -76,10 +76,10 @@ Use as de `src/components/ui.tsx` antes de criar outra: `button` (`primary`, `si
 
 O menu mora só em `src/components/app-nav.tsx`; a moldura, em `src/app/(app)/app/layout.tsx`.
 
-- **Celular (até 1023 px):** barra fixa embaixo, com 3 abas: Início, Viagens e Dinheiro. Ajustes é um botão no alto do Início.
-- **Computador (1024 px ou mais):** menu lateral fixo de 224 px, com o nome do app, as 3 abas e, no pé, Ajustes. O conteúdo fica à direita, com até 896 px.
+- **Celular (até 1023 px):** barra fixa embaixo, com 4 abas: Início, Viagens, Pessoas e Dinheiro. Ajustes é um botão no alto do Início.
+- **Computador (1024 px ou mais):** menu lateral fixo de 224 px, com o nome do app, as 4 abas e, no pé, Ajustes. O conteúdo fica à direita, com até 896 px.
 - **Item atual:** `aria-current="page"`, pílula `ceu-fundo` com `ceu`. Nunca amarelo.
-- **As dez telas** (aprovadas pelo dono em 26/12): Início, Viagens, Dinheiro, a viagem, o trecho que falta, Comprar, Nova, Ajustes, Sua rotina e Conferir. Tela nova só se nenhuma delas servir. Os endereços antigos continuam abrindo e levam à tela nova (`src/lib/telas/enderecos.ts`).
+- **As doze telas** (dez aprovadas pelo dono em 26/12, as duas de Pessoas em 27/12): Início, Viagens, Dinheiro, a viagem, o trecho que falta, Comprar, Nova, Ajustes, Sua rotina, Conferir, Pessoas e a busca de uma pessoa. Tela nova só se nenhuma delas servir. Os endereços antigos continuam abrindo e levam à tela nova (`src/lib/telas/enderecos.ts`).
 - **Abrir na própria tela:** o que é detalhe fica atrás de um toque, com endereço (`?ver=`, `?editar=1`, `?jeito=`), para o voltar do navegador fechar. Duas vistas da mesma tela usam `Abas` (`src/components/abas.tsx`).
 - **Busca na lista** (`?q=`, formulário comum, sem JavaScript): localizador, aeroporto (código ou cidade), companhia ou ponto do ônibus, sem ligar para acentos (`src/lib/trips/busca.ts`). Sem resultado: "Nada encontrado para “…”" e "Limpar busca"; o grupo sem resultado some.
 - **Linha de viagem** (`src/components/linha-de-viagem.tsx`): a janela, as cidades, a data com os códigos e a companhia (quando a tela é de procurar), a hora grande à direita, e uma nota embaixo só na exceção (ônibus com os pontos, cancelada). As anteriores usam a forma `compacta`, numa linha só e sem janela, para caber muita coisa. Na lista de Viagens, as próximas viagens ganham, com ícone e palavra, "Compra repetida" (vermelho) e "Check-in aberto" (verde), as duas que pedem ação (`src/lib/trips/notas-da-lista.ts`; decisão do dono em 02/12). A cancelada ou remarcada antes da data continua em Próximas, com "✕ Cancelada" ou "↻ Remarcada" no lugar dessas notas. Sem filtros: a busca basta.
@@ -122,6 +122,14 @@ Conta sem passagem vê o convite e "Comece por aqui". A barra de passos fica em 
 ## O trecho que falta
 
 `/app/trecho/ida-2027-01-10` (`trecho/[id]/trecho-da-rotina.tsx`): o céu da saída, o dia e a hora do voo mais barato, o preço grande diante do teto e um botão cheio, "Comprar na Gol". Discretos: "Já comprei" (Nova passagem com a rota) e "Não viajo". Depois, os outros voos que servem, "Como o preço andou" (30 dias) e "Ver o preço agora", que também leva à busca inteira (histórico, pausar, apagar). Com ônibus comprado, diz que vale trocar.
+
+## Pessoas
+
+`/app/pessoas` (peças em `pessoas/_partes/`; textos em `src/lib/pessoas/busca.ts`): os preços que se olha para outras pessoas, sem nada da rotina.
+
+- **A lista:** um grupo por pessoa, uma linha por sentido: a rota por extenso, o dia, a hora e a companhia do mais barato, "Dentro do teto" (verde) ou "R$ 60 acima do teto", e o preço grande à direita. "Ver 2 encerradas" fica recolhido no fim.
+- **Nova busca** (`/app/pessoas/nova`): um bloco só, com "Acompanhar o preço". O nome e os aeroportos sugerem enquanto se escreve.
+- **A busca** (`/app/pessoas/{id}`): o preço grande diante do teto e um botão cheio, "Comprar" ("Ver onde comprar ↗" quando o voo tem conexão ou não se sabe o número). Discreto: "Já comprei", que vira "Voltar a olhar". Depois "Verificar agora", "Editar" (cada sentido sozinho), os preços por dia, o histórico e "Apagar".
 
 ## Dia do voo
 
