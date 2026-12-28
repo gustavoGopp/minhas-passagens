@@ -16,11 +16,11 @@ import type { Opiniao } from "@/lib/prices/opiniao";
 import { reaisCurtos } from "@/lib/prices/lista";
 import { listMonitors } from "@/lib/prices/repo";
 import { WEEKDAYS_PT } from "@/lib/prices/rule";
-import { conselheiro, type Conselho } from "@/lib/semanas/conselho";
+import { abreACompra, conselheiro, type Conselho } from "@/lib/semanas/conselho";
 import { companhiaDo } from "@/lib/semanas/compras";
 import { precosDosDias, precosVistos, semanasDaPessoa } from "@/lib/semanas/repo";
 import { rotinaDe, type PrecoVisto } from "@/lib/semanas/semanas";
-import { ddmm, datasOu, quandoFoiVisto } from "@/lib/semanas/textos";
+import { ddmm, datasOu, quandoFoiVisto, semConfirmar } from "@/lib/semanas/textos";
 import { historicoDoTrecho, menorDeCadaDia, tetoEmPalavras, type Teto } from "@/lib/semanas/trecho";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
@@ -112,7 +112,12 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
         <div className="flex flex-col gap-3 p-4 sm:p-5">
           <p className="text-texto-forte text-lg font-semibold">
             {melhor
-              ? [`${porExtenso(melhor.date)} às ${melhor.time}`, companhiaDo(melhor), visto(melhor)]
+              ? [
+                  `${porExtenso(melhor.date)} às ${melhor.time}`,
+                  companhiaDo(melhor),
+                  visto(melhor),
+                  semConfirmar(melhor),
+                ]
                   .filter(Boolean)
                   .join(", ")
               : datasOu(perna.datas)}
@@ -212,8 +217,10 @@ function OQueFazer({
 }) {
   const noTeto = Boolean(preco && teto && preco.cents <= nearThreshold(teto));
   // A opinião já diz quanto passou do teto e, dentro dele, o motivo do conselho.
-  // Com o ônibus aconselhado, comparar o preço do avião (e dizer "dá para esperar") confunde.
-  const opina = Boolean(opiniao?.nivel) && conselho?.tipo !== "onibus";
+  // Com o ônibus aconselhado, comparar o preço do avião (e dizer "dá para esperar") confunde;
+  // com o preço por conferir, o "compre" da opinião contradiz o conselho.
+  const opina =
+    Boolean(opiniao?.nivel) && conselho?.tipo !== "onibus" && conselho?.tipo !== "conferir";
   return (
     <>
       {preco && teto && (noTeto || !opina) ? <DoTeto cents={preco.cents} teto={teto} /> : null}
@@ -221,7 +228,7 @@ function OQueFazer({
         <ConselhoDoTrecho conselho={opina && noTeto ? { ...conselho, detalhe: null } : conselho} />
       ) : null}
       {opiniao && opina ? <OpiniaoDoPreco opiniao={opiniao} comBase /> : null}
-      <Comprar principal={!conselho || conselho.tipo === "comprar"} preco={preco} busca={busca} />
+      <Comprar principal={abreACompra(conselho)} preco={preco} busca={busca} />
     </>
   );
 }
@@ -270,7 +277,7 @@ function OutroDia({ preco, visto }: { preco: PrecoVisto; visto: string | null })
       <span className="flex flex-col">
         <span className="text-texto-forte font-semibold">{porExtenso(preco.date)}</span>{" "}
         <span className="text-apagado text-sm">
-          {[preco.time, companhiaDo(preco), visto].filter(Boolean).join(", ")}
+          {[preco.time, companhiaDo(preco), visto, semConfirmar(preco)].filter(Boolean).join(", ")}
         </span>
       </span>{" "}
       <span className="flex items-center gap-2">

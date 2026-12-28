@@ -9,6 +9,7 @@ import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import { placarDoDomingo } from "@/lib/mentira/repo";
 import { MAX_ATTEMPTS } from "@/lib/notify/delivery";
 import type { NotifyEvent } from "@/lib/notify/events";
+import { normalizeAirline } from "@/lib/prices/filter";
 import { lerLinhaDoMonitor, MONITOR_COLS } from "@/lib/prices/linha";
 import { inWindows } from "@/lib/prices/rule";
 import {
@@ -31,6 +32,8 @@ import { achadosDaPessoa } from "./tudo-certo-repo";
 import { semUsoSchema } from "@/lib/trips/sem-uso";
 import { utcToLocal } from "@/lib/trips/time";
 import {
+  PRECO_DO_GOOGLE_VALE_MS,
+  PRECO_VALE_MS,
   proximasSemanas,
   rotinaDe,
   type MonitorDaRotina,
@@ -86,9 +89,11 @@ const vooSchema = z.object({
 });
 
 /**
- * O menor preço de cada data, na última vez em que cada monitor a viu (até 3 dias atrás).
- * Funciona com o cliente da pessoa ou com o do servidor (agendador). `paraComprar`: só
- * voo direto, na rota e no horário que o monitor tem hoje.
+ * O menor preço de cada data, na última vez em que cada monitor a viu: até 3 dias atrás e,
+ * se foi o Google que viu, até 14. A data sem preço recente da rotina usa o que as buscas de
+ * feriadão da mesma rota viram. Funciona com o cliente da pessoa ou com o do servidor
+ * (agendador). `soRecentes`: só os 3 dias, sem feriadão. `paraComprar`: só os 3 dias, voo
+ * direto, na rota e no horário que o monitor tem hoje.
  */
 export async function precosVistos(
   client: SupabaseClient,
@@ -96,12 +101,17 @@ export async function precosVistos(
   rotina: Rotina | null,
   now: string,
   ate: string,
-  { paraComprar = false }: { paraComprar?: boolean } = {},
+  { paraComprar = false, soRecentes = false }: { paraComprar?: boolean; soRecentes?: boolean } = {},
 ): Promise<PrecoVisto[]> {
   const monitores = new Map(
     [rotina?.ida, rotina?.volta].flatMap((s) => s?.monitores.map((m) => [m.id, m] as const) ?? []),
   );
   if (!monitores.size) return [];
+  const feriadao = soRecentes
+    ? null
+    : await monitoresDeFeriadao(client, userId, [...monitores.values()]);
+  const recentes = new Date(Date.parse(now) - PRECO_VALE_MS).toISOString();
+  const doGoogle = new Date(Date.parse(now) - PRECO_DO_GOOGLE_VALE_MS).toISOString();
   const linhas: Observacao[] = [];
   for (let pagina = 0; ; pagina++) {
     if (pagina === PAGINAS) throw new Error("Preços demais para as compras da semana.");
@@ -111,10 +121,15 @@ export async function precosVistos(
         "monitor_id, flight_date, departs_local, airline, flight_number, transfers, price_cents, observed_at, origin, destination, provider",
       )
       .eq("user_id", userId)
-      .in("monitor_id", [...monitores.keys()])
-      .gte("observed_at", new Date(Date.parse(now) - 3 * DIA_MS).toISOString())
+      .in("monitor_id", [...monitores.keys(), ...(feriadao?.ids ?? [])])
       .gte("flight_date", addDays(now.slice(0, 10), -1))
       .lte("flight_date", ate);
+    busca =
+      paraComprar || soRecentes
+        ? busca.gte("observed_at", recentes)
+        : busca
+            .gte("observed_at", doGoogle)
+            .or(`observed_at.gte."${recentes}",provider.eq.serpapi`);
     if (paraComprar) busca = busca.eq("transfers", 0);
     const { data, error } = await busca
       .order("observed_at", { ascending: false })
@@ -127,14 +142,11 @@ export async function precosVistos(
   }
   // A primeira linha de cada data é a da última checagem, com o menor preço.
   const primeira = new Map<string, PrecoVisto>();
-  for (const o of linhas) {
-    const chave = `${o.monitor_id}|${o.flight_date}`;
-    if (primeira.has(chave)) continue;
+  const temRecente = new Set<string>();
+  const guardar = (o: Observacao, rota: Sentido["monitores"][number]) => {
     const time = o.departs_local.slice(11, 16);
-    const rota = monitores.get(o.monitor_id);
-    if (paraComprar && !(rota && cabeNoMonitor(rota, o, time))) continue;
-    primeira.set(chave, {
-      monitorId: o.monitor_id,
+    primeira.set(`${o.monitor_id}|${o.flight_date}`, {
+      monitorId: rota.id,
       date: o.flight_date,
       time,
       cents: o.price_cents,
@@ -143,7 +155,7 @@ export async function precosVistos(
       confirmado: o.provider === "serpapi",
       // Com conexão, um número de voo só não diz a viagem inteira.
       comprar:
-        rota && o.transfers === 0
+        o.transfers === 0
           ? caminhoDaCompra({
               origin: rota.origin,
               destination: rota.destination,
@@ -152,12 +164,82 @@ export async function precosVistos(
               airline: o.airline,
               flightNumber: o.flight_number,
               cents: o.price_cents,
-              monitorId: o.monitor_id,
+              monitorId: rota.id,
             })
           : null,
     });
+  };
+  const ehRecente = (o: Observacao) => Date.parse(o.observed_at) >= Date.parse(recentes);
+  for (const o of linhas) {
+    const rota = monitores.get(o.monitor_id);
+    if (!rota || primeira.has(`${o.monitor_id}|${o.flight_date}`)) continue;
+    // Em 14 dias a pessoa pode ter trocado o horário da rotina.
+    if ((paraComprar || !ehRecente(o)) && !cabeNoMonitor(rota, o)) continue;
+    guardar(o, rota);
+    if (ehRecente(o)) temRecente.add(`${rota.origin}|${rota.destination}|${o.flight_date}`);
+  }
+  for (const o of linhas) {
+    if (monitores.has(o.monitor_id) || primeira.has(`${o.monitor_id}|${o.flight_date}`)) continue;
+    const rota = feriadao?.rotaDe(o);
+    if (!rota || temRecente.has(`${rota.origin}|${rota.destination}|${o.flight_date}`)) continue;
+    guardar(o, rota);
   }
   return [...primeira.values()];
+}
+
+const feriadaoSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  origin: z.string().transform((s) => s.trim()),
+  destination: z.string().transform((s) => s.trim()),
+  airlines: z
+    .array(z.string())
+    .nullish()
+    .transform((a) => (a ?? []).map(normalizeAirline)),
+});
+
+/**
+ * As buscas de feriadão da pessoa nas rotas da rotina (dono, 28/12/2026: a volta de 25/03
+ * dizia "ônibus" com a sexta barata já vista por elas). `rotaDe`: o monitor da rotina em que
+ * o preço cabe (voo direto, dia, horário e companhia); é o teto dele que vale.
+ */
+async function monitoresDeFeriadao(
+  client: SupabaseClient,
+  userId: string,
+  daRotina: Sentido["monitores"],
+) {
+  const { data, error } = await client
+    .from("price_monitors")
+    .select("id, kind, origin, destination, airlines")
+    .eq("user_id", userId)
+    .eq("active", true)
+    .is("para", null)
+    .in("kind", ["weekly", "holiday"]);
+  if (error) throw new Error(`Falha ao ler as buscas de feriadão: ${error.message}`);
+  const lidos = z.array(feriadaoSchema).parse(data ?? []);
+  const companhias = new Map(lidos.map((m) => [m.id, m.airlines]));
+  const mesmaRota = (a: { origin: string; destination: string }, b: typeof a) =>
+    a.origin === b.origin && a.destination === b.destination;
+  const feriadoes = new Map(
+    lidos
+      .filter((m) => m.kind === "holiday" && daRotina.some((r) => mesmaRota(m, r)))
+      .map((m) => [m.id, m]),
+  );
+  return {
+    ids: [...feriadoes.keys()],
+    rotaDe(o: Observacao) {
+      const m = feriadoes.get(o.monitor_id);
+      if (!m || o.transfers !== 0) return undefined;
+      return daRotina.find((r) => {
+        const aceitas = companhias.get(r.id) ?? [];
+        return (
+          mesmaRota(m, r) &&
+          cabeNoMonitor(r, o) &&
+          (!aceitas.length || aceitas.includes(normalizeAirline(o.airline)))
+        );
+      });
+    },
+  };
 }
 
 const DIAS_DO_HISTORICO = 30;
@@ -185,12 +267,12 @@ export async function precosDosDias(
 }
 
 /** O monitor pode ter mudado depois da busca. Linha antiga não diz a rota: vale a de hoje. */
-function cabeNoMonitor(m: Sentido["monitores"][number], o: Observacao, time: string): boolean {
+function cabeNoMonitor(m: Sentido["monitores"][number], o: Observacao): boolean {
   if ((o.origin ?? m.origin) !== m.origin) return false;
   if ((o.destination ?? m.destination) !== m.destination) return false;
   const dia = weekday(o.flight_date);
   return inWindows(
-    time,
+    o.departs_local.slice(11, 16),
     m.slots.filter((s) => s.weekday === dia),
   );
 }

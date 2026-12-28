@@ -7,7 +7,13 @@ import { addDays, diffDays } from "@/lib/holidays/dates";
 import { cidadeDe, diaDaPartida } from "@/lib/prices/resolvidas";
 import { isBus } from "@/lib/trips/airlines";
 import { utcToLocal } from "@/lib/trips/time";
-import { linhasDoOnibus, type Conselheiro, type Conselho, type LinhaDoOnibus } from "./conselho";
+import {
+  abreACompra,
+  linhasDoOnibus,
+  type Conselheiro,
+  type Conselho,
+  type LinhaDoOnibus,
+} from "./conselho";
 import type { TrechoDaSemana } from "./sem-viagem";
 import { SEMANAS_A_FRENTE, type Perna, type PrecoVisto, type Semana } from "./semanas";
 import { enderecoDoTrecho } from "./trecho";
@@ -130,7 +136,7 @@ const jaVoltei = (f: Falta): AcaoDaFrase[] =>
 function acoesDaFalta(f: Falta, conselho: Conselho | null): AcaoDaFrase[] {
   if (f.passou) return [...jaVoltei(f), { tipo: "ja-comprei", href: f.passou.comprei }];
   return [
-    f.preco?.comprar && (!conselho || conselho.tipo === "comprar")
+    f.preco?.comprar && abreACompra(conselho)
       ? { tipo: "comprar", href: f.preco.comprar }
       : { tipo: "ver-trecho", href: enderecoDoTrecho(f.qual, f.trecho.dia) },
     { tipo: "nao-viajo", trecho: f.trecho, soltar: f.soltar },
@@ -146,8 +152,7 @@ function comoFalta({ passou, datas, preco }: Falta, now: string, timeZone: strin
       : `O dia ${dias[0]} passou e não vi a compra.`;
   }
   if (!preco) return "Sem preço ainda.";
-  const hoje = quandoFoiVisto(preco.vistoEm, now, timeZone) ? [] : ["visto hoje"];
-  return `${[precoEmPalavras(preco, now, timeZone), ...hoje].join(", ")}.`;
+  return `${precoEmPalavras(preco, now, timeZone, { hoje: "visto hoje" })}.`;
 }
 
 function quandoLeu(iso: string, now: string, timeZone: string) {

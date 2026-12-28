@@ -292,6 +292,7 @@ describe("o conselho do trecho que falta (27/12/2026)", () => {
       acoes: [{ tipo: "ver-trecho", href: "/app/trecho/volta-2027-01-14" }, { tipo: "nao-viajo" }],
     });
     expect(com(compre).acoes[0].tipo).toBe("comprar");
+    expect(com({ ...compre, tipo: "conferir" }).acoes[0].tipo).toBe("comprar");
     expect(com(null).acoes[0].tipo).toBe("comprar");
   });
 

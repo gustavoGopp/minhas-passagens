@@ -59,6 +59,8 @@ export interface PrecoVisto {
   comprar?: string | null;
   /** O preço veio do Google, e não da fonte grátis. */
   confirmado?: boolean;
+  /** Visto há mais de 3 dias: serve de referência, não de "Compre". */
+  antigo?: true;
 }
 
 export type Perna =
@@ -99,8 +101,27 @@ export interface Semana {
 export const SEMANAS_DO_INICIO = 12;
 /** Até onde o resumo cobra compra e um problema de viagem vira a frase do Início. */
 export const SEMANAS_A_FRENTE = 4;
-/** Preço visto há mais do que isto não aparece. */
-export const PRECO_VALE_MS = 3 * 86_400_000;
+const DIA_MS = 86_400_000;
+/** Preço visto há mais do que isto não vira "Compre"; o da fonte grátis nem aparece. */
+export const PRECO_VALE_MS = 3 * DIA_MS;
+/** O preço que o Google viu continua à vista, com a idade ao lado (dono, 28/12/2026). */
+export const PRECO_DO_GOOGLE_VALE_MS = 14 * DIA_MS;
+/** O preço antigo só toma o lugar de um recente se for mais barato do que isto. */
+const ANTIGO_VENCE_COM = 0.9;
+
+const idadeMs = (p: PrecoVisto, now: string) => Date.parse(now) - Date.parse(p.vistoEm);
+const recente = (p: PrecoVisto, now: string) => idadeMs(p, now) <= PRECO_VALE_MS;
+const aindaVale = (p: PrecoVisto, now: string) =>
+  recente(p, now) || (p.confirmado === true && idadeMs(p, now) <= PRECO_DO_GOOGLE_VALE_MS);
+
+/** O mais barato do trecho; um preço antigo quase igual não esconde o recente. */
+function melhorPreco(precos: PrecoVisto[], now: string): PrecoVisto | null {
+  const peso = (p: PrecoVisto) => (recente(p, now) ? p.cents * ANTIGO_VENCE_COM : p.cents);
+  const [melhor = null] = [...precos].sort(
+    (a, b) => peso(a) - peso(b) || a.date.localeCompare(b.date),
+  );
+  return melhor && !recente(melhor, now) ? { ...melhor, antigo: true } : melhor;
+}
 
 function sentido(
   monitores: MonitorDaRotina[],
@@ -181,15 +202,16 @@ function pernaFaltando(
   });
   if (!restam.length) return { tipo: "passou" };
   const ids = new Set(s.monitores.map((m) => m.id));
-  const [preco = null] = precos
-    .filter(
+  const preco = melhorPreco(
+    precos.filter(
       (p) =>
         ids.has(p.monitorId) &&
         restam.includes(p.date) &&
         (p.date > agora.dia || p.time > agora.hora) &&
-        Date.parse(agora.iso) - Date.parse(p.vistoEm) <= PRECO_VALE_MS,
-    )
-    .sort((a, b) => a.cents - b.cents || a.date.localeCompare(b.date));
+        aindaVale(p, agora.iso),
+    ),
+    agora.iso,
+  );
   const monitorId = preco?.monitorId ?? s.monitores[0].id;
   return { tipo: "falta", datas: restam, preco, monitorId, ...marcar };
 }

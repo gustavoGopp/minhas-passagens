@@ -113,7 +113,7 @@ async function trechosDeHoje(
   if (!rotina || !daPonte.size) return [];
   const [flights, precos, marcas, holidays, conferidas] = await Promise.all([
     voosDaRotina(admin, p.id, now),
-    precosVistos(admin, p.id, rotina, now, addDays(hoje, (SEMANAS + 1) * 7)),
+    precosVistos(admin, p.id, rotina, now, addDays(hoje, (SEMANAS + 1) * 7), { soRecentes: true }),
     lerMarcas(admin, p.id),
     holidaysFor(admin, p.id, p, hoje),
     ultimasConferencias(admin, p.id),

@@ -24,11 +24,17 @@ export type Conselho = {
   titulo: string;
   /** O motivo; null quando a tela já diz ("Dentro do teto"). */
   detalhe: string | null;
-} & (
-  | { tipo: "comprar" | "esperar" }
-  /** `garantir`: é feriado, e o ônibus pode lotar. */
-  | { tipo: "onibus"; garantir: boolean }
-);
+} &
+  /** `conferir`: cabe no teto, mas o preço pode já não ser este. */
+  (
+    | { tipo: "comprar" | "conferir" | "esperar" }
+    /** `garantir`: é feriado, e o ônibus pode lotar. */
+    | { tipo: "onibus"; garantir: boolean }
+  );
+
+/** O botão principal é o de comprar? */
+export const abreACompra = (c: Conselho | null) =>
+  !c || c.tipo === "comprar" || c.tipo === "conferir";
 
 type Falta = Extract<Perna, { tipo: "falta" }>;
 
@@ -69,6 +75,12 @@ export function aconselhar({
         titulo: "Espere",
         detalhe: "Cabe no teto, mas costuma aparecer por menos.",
       };
+    if (preco.antigo)
+      return {
+        tipo: "conferir",
+        titulo: "Confira o preço",
+        detalhe: "Cabia no teto quando vi. Abra a compra para ver o de agora.",
+      };
     return {
       tipo: "comprar",
       titulo: "Compre",
@@ -83,7 +95,8 @@ export function aconselhar({
     titulo: feriado ? "Vá de ônibus, e garanta logo" : "Vá de ônibus",
     detalhe,
   });
-  if (feriado && preco && preco.cents > VEZES_O_TETO * tetoCents)
+  // Preço de dias atrás não basta para desistir do avião.
+  if (feriado && preco && !preco.antigo && preco.cents > VEZES_O_TETO * tetoCents)
     return onibus("É feriado e o preço passa do dobro do teto.");
 
   const dias = diffDays(hoje, datas[0]);

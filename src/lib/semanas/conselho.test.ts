@@ -134,6 +134,25 @@ describe("o conselho de cada trecho que falta", () => {
     });
   });
 
+  it('preço de mais de 3 dias não diz "Compre" nem manda garantir o ônibus (dono, 28/12/2026)', () => {
+    const antigo = (dia: string, reais: number, daParaEsperar = false) =>
+      aconselhar({
+        datas: [dia],
+        preco: { ...preco(dia, reais), antigo: true },
+        tetoCents: 24000,
+        hoje: HOJE,
+        pertoDeFeriado: (d) => FERIADOS.has(d),
+        daParaEsperar,
+      });
+    expect(antigo("2027-01-21", 235)).toEqual({
+      tipo: "conferir",
+      titulo: "Confira o preço",
+      detalhe: "Cabia no teto quando vi. Abra a compra para ver o de agora.",
+    });
+    expect(antigo("2027-03-11", 235, true).tipo).toBe("esperar");
+    expect(antigo("2027-02-05", 1422).tipo).toBe("esperar");
+  });
+
   it("sem preço, basta um dos dias ser de feriado", () => {
     const { titulo } = conselho(["2027-02-10", "2027-02-11"], null);
     expect(titulo).toBe("Espere até 11/01");
