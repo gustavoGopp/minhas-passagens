@@ -147,7 +147,9 @@ function ultimaBusca(anteriores: BuscaAnterior[]): Map<string, BuscaAnterior> {
 }
 
 /**
- * As `vagas` candidatas mais baratas no calendário (empate: a data mais próxima). Data
+ * As `vagas` candidatas mais baratas no calendário. No empate, primeiro a data nunca
+ * buscada, depois a buscada há mais tempo e, por fim, a mais próxima (28/12/2026: com o
+ * calendário todo no mesmo preço, as datas distantes nunca eram olhadas). Data
  * que ganhou busca nos últimos 3 dias só entra se o calendário caiu 10% ou mais desde
  * então; sem saber o preço daquela busca, não entra.
  */
@@ -158,6 +160,7 @@ export function escolherDatas(
   vagas: number,
 ): Candidata[] {
   const ultima = ultimaBusca(anteriores);
+  const quando = (c: Candidata) => ultima.get(chaveDaBusca(c))?.roundDate ?? "";
   return semRepetir(cands)
     .filter((c) => {
       if (c.calCents === null) return false;
@@ -166,7 +169,12 @@ export function escolherDatas(
       if (antes.calCents === null) return false;
       return c.calCents * 100 <= antes.calCents * (100 - QUEDA_QUE_REPETE_PCT);
     })
-    .sort((a, b) => (a.calCents ?? 0) - (b.calCents ?? 0) || a.date.localeCompare(b.date))
+    .sort(
+      (a, b) =>
+        (a.calCents ?? 0) - (b.calCents ?? 0) ||
+        quando(a).localeCompare(quando(b)) ||
+        a.date.localeCompare(b.date),
+    )
     .slice(0, Math.max(0, vagas));
 }
 
