@@ -10,7 +10,7 @@ import { reaisCurtos } from "@/lib/prices/lista";
 import { describeRule } from "@/lib/prices/rule";
 import { enderecoDoTrecho } from "@/lib/semanas/trecho";
 import type { Perna, Semana } from "@/lib/semanas/semanas";
-import { datasOu, ddmm, quandoFoiVisto, semConfirmar } from "@/lib/semanas/textos";
+import { datasOu, ddmm, quandoFoiVisto } from "@/lib/semanas/textos";
 import { checkinState } from "@/lib/trips/checkin";
 import { DEFAULT_TZ, type FlightRow } from "@/lib/trips/draft";
 import { valorDa } from "@/lib/trips/reports";
@@ -117,12 +117,9 @@ export function mostrar(
             preco: {
               valor: reaisCurtos(p.preco.cents),
               quando: [
-                diaEHora(p.preco.date, p.preco.time),
+                diaEHora(p.preco.date, p.preco.time ?? undefined),
                 quandoFoiVisto(p.preco.vistoEm, c.now, c.timeZone) ?? "visto hoje",
-                semConfirmar(p.preco),
-              ]
-                .filter(Boolean)
-                .join(", "),
+              ].join(", "),
             },
           }
         : {}),

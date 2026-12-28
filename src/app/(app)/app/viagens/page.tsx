@@ -187,6 +187,7 @@ async function Semanas({
     monitores: monitors,
     holidays,
     hoje: today,
+    timeZone,
     comparador,
   });
   const doAviso = dia && semanas?.find((s) => s.inicio <= dia && dia <= s.fim);

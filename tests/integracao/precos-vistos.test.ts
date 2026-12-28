@@ -1,19 +1,19 @@
-// Último conserto (dono, 28/12/2026): o preço do Google fica 14 dias à vista, a volta de
-// feriado usa o que a busca de feriadões viu, e o aviso diz se o Google não confirmou.
+// Na rotina, só o preço que o Google mostrou (dono, 28/12/2026). Fora dela, o aviso diz se o
+// Google não confirmou.
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { admin, novaPessoa, type PessoaTeste } from "./apoio";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 
-const { precosVistos, rotinaDaPessoa } = await import("@/lib/semanas/repo");
+const { precosVistos } = await import("@/lib/semanas/precos");
+const { rotinaDaPessoa } = await import("@/lib/semanas/repo");
 const { pendingPriceEvents } = await import("@/lib/prices/jobs");
 
 // Segunda, 01/03/2027. A volta é na quinta depois das 18h ou na sexta até as 13h.
 const AGORA = "2027-03-01T15:00:00Z";
 const HOJE = "2027-03-01T10:00:00Z";
 const HA_8_DIAS = "2027-02-21T10:00:00Z";
-const HA_15_DIAS = "2027-02-14T10:00:00Z";
 const [QUINTA, SEXTA] = ["2027-03-25", "2027-03-26"];
 
 const pessoas: PessoaTeste[] = [];
@@ -47,11 +47,6 @@ async function monitor(userId: string, over: object = {}) {
   expect(error).toBeNull();
   return data!.id as string;
 }
-const FERIADAO = {
-  kind: "holiday",
-  rule: { kind: "holiday", leg: "return", window: { from: "00:00", to: "23:59" } },
-  airlines: [],
-};
 
 async function pessoa() {
   const p = await novaPessoa("vistos");
@@ -62,7 +57,7 @@ async function pessoa() {
     .eq("id", p.id);
   expect(error).toBeNull();
   const volta = await monitor(p.id);
-  const ver = async (opcoes?: { paraComprar?: boolean; soRecentes?: boolean }) =>
+  const ver = async (opcoes?: { paraComprar?: boolean }) =>
     (
       await precosVistos(
         admin(),
@@ -103,65 +98,51 @@ async function visto(
   expect(error).toBeNull();
 }
 
-describe("por quanto tempo o preço fica à vista", () => {
-  it("o do Google, 14 dias; o da fonte grátis, 3; para comprar, sempre 3", async () => {
-    const p = await pessoa();
-    await visto(p.id, p.volta, `${QUINTA}T20:00`, 275, { observed_at: HA_8_DIAS });
-    await visto(p.id, p.volta, "2027-04-01T20:00", 276, { observed_at: HA_15_DIAS });
-    await visto(p.id, p.volta, "2027-04-08T20:00", 277, {
-      observed_at: HA_8_DIAS,
-      provider: "travelpayouts",
+/** O preço que o calendário da manhã deu para a data, nos horários da volta. */
+async function daManha(userId: string, flight_date: string, reais: number, over: object = {}) {
+  const { em = HOJE, filtro = "18,23|G3,LA|direto", ...linha } = over as Record<string, string>;
+  const { error } = await admin()
+    .from("google_do_dia")
+    .insert({
+      user_id: userId,
+      origin: "CGH",
+      destination: "SDU",
+      flight_date,
+      visto_em: em.slice(0, 10),
+      no_horario: { centavos: reais * 100, em, filtro },
+      ...linha,
     });
-    // Antigo e fora do horário que a rotina tem hoje.
-    await visto(p.id, p.volta, "2027-04-15T15:00", 200, { observed_at: HA_8_DIAS });
-    await visto(p.id, p.volta, "2027-04-22T20:00", 278, { provider: "travelpayouts" });
-    expect(await p.ver()).toEqual([`${QUINTA} 20:00 275`, "2027-04-22 20:00 278"]);
-    expect(await p.ver({ paraComprar: true })).toEqual(["2027-04-22 20:00 278"]);
-    expect(await p.ver({ soRecentes: true })).toEqual(["2027-04-22 20:00 278"]);
-  });
+  expect(error).toBeNull();
+}
 
-  it("a checagem mais nova da data vale mais que a antiga do Google", async () => {
+describe("o preço da rotina é o do Google (dono, 28/12/2026)", () => {
+  it("a fonte grátis não aparece; o do Google vale 3 dias", async () => {
     const p = await pessoa();
-    await visto(p.id, p.volta, `${QUINTA}T20:00`, 200, { observed_at: HA_8_DIAS });
-    await visto(p.id, p.volta, `${QUINTA}T21:00`, 320, { provider: "travelpayouts" });
-    expect(await p.ver()).toEqual([`${QUINTA} 21:00 320`]);
+    await visto(p.id, p.volta, `${QUINTA}T20:00`, 242, { provider: "travelpayouts" });
+    expect(await p.ver()).toEqual([]);
+    await visto(p.id, p.volta, `${QUINTA}T20:00`, 304);
+    await visto(p.id, p.volta, `${SEXTA}T08:00`, 250, { observed_at: HA_8_DIAS });
+    expect(await p.ver()).toEqual([`${QUINTA} 20:00 304`]);
   });
-});
 
-describe("a busca de feriadões ajuda a rotina", () => {
-  it("a sexta que só ela viu aparece, com o monitor (e o teto) da rotina", async () => {
+  it("vale o mais novo da data; no mesmo dia, o voo aberto vence o calendário", async () => {
     const p = await pessoa();
-    const feriadao = await monitor(p.id, FERIADAO);
-    await visto(p.id, p.volta, `${QUINTA}T20:00`, 1017);
-    // A quinta da rotina já tem preço de hoje: o do feriadão não entra.
-    await visto(p.id, feriadao, `${QUINTA}T19:00`, 900);
-    // Na sexta, o mais barato que cabe: horário, companhia e voo direto da rotina.
-    await visto(p.id, feriadao, `${SEXTA}T15:00`, 200);
-    await visto(p.id, feriadao, `${SEXTA}T08:00`, 210, { airline: "AD" });
-    await visto(p.id, feriadao, `${SEXTA}T09:00`, 220, { transfers: 1 });
-    await visto(p.id, feriadao, `${SEXTA}T10:00`, 278);
-    const esperado = [`${QUINTA} 20:00 1017`, `${SEXTA} 10:00 278`];
-    expect(await p.ver()).toEqual(esperado);
-    expect(await p.ver({ paraComprar: true })).toEqual(esperado);
-    expect(await p.ver({ soRecentes: true })).toEqual([`${QUINTA} 20:00 1017`]);
-    const precos = await precosVistos(
-      admin(),
-      p.id,
-      await rotinaDaPessoa(admin(), p.id),
-      AGORA,
-      "2027-04-30",
-    );
-    expect(precos.map((x) => x.monitorId)).toEqual([p.volta, p.volta]);
+    // Só o calendário: há preço, e ainda não há voo.
+    await daManha(p.id, SEXTA, 280, { filtro: "0,12|G3,LA|direto" });
+    // Voo aberto há dois dias, calendário de hoje.
+    await visto(p.id, p.volta, `${QUINTA}T20:00`, 304, { observed_at: "2027-02-27T10:00:00Z" });
+    await daManha(p.id, QUINTA, 290);
+    expect(await p.ver()).toEqual([`${QUINTA} null 290`, `${SEXTA} null 280`]);
+    expect(await p.ver({ paraComprar: true })).toHaveLength(2);
+    await visto(p.id, p.volta, `${QUINTA}T20:00`, 295);
+    expect(await p.ver()).toContain(`${QUINTA} 20:00 295`);
   });
 
-  it("não entram a de outra pessoa, a pausada nem a de outra rota", async () => {
-    const [p, outra] = [await pessoa(), await pessoa()];
-    const feriadoes: [string, string][] = [
-      [outra.id, await monitor(outra.id, FERIADAO)],
-      [p.id, await monitor(p.id, { ...FERIADAO, active: false })],
-      [p.id, await monitor(p.id, { ...FERIADAO, origin: "GRU", destination: "GIG" })],
-    ];
-    for (const [dono, m] of feriadoes) await visto(dono, m, `${SEXTA}T10:00`, 278);
+  it("não vale: pedido com outros horários, ou voos já abertos sem nenhum que sirva", async () => {
+    const p = await pessoa();
+    await daManha(p.id, QUINTA, 200, { filtro: "0,23||direto" });
+    await daManha(p.id, SEXTA, 200, { filtro: "0,12|G3,LA|direto", voos: [] as never });
+    await daManha(p.id, "2027-04-01", 200, { em: HA_8_DIAS });
     expect(await p.ver()).toEqual([]);
   });
 });

@@ -313,7 +313,7 @@ describe("exemplo 4: 7 dias antes, sem passagem", () => {
         airline: "G3",
         flight_number: "G31000",
         price_cents: 39200,
-        provider: "travelpayouts",
+        provider: "serpapi",
         transfers: 0,
         observed_at: "2027-03-07T10:10:00Z",
       }),
@@ -333,9 +333,7 @@ describe("exemplo 4: 7 dias antes, sem passagem", () => {
     expect(outros).toEqual([]);
     expect(aviso.title).toBe("Faltam a ida de 14 ou 15/03 e a volta de 18 ou 19/03");
     expect(aviso.body).toMatch(/^Faltam 7 dias\./);
-    expect(aviso.body).toMatch(
-      /Ida: R\$\s392, dom 14\/03 às 18:05, não confirmado no Google, acima do teto\./,
-    );
+    expect(aviso.body).toMatch(/Ida: R\$\s392, dom 14\/03 às 18:05, acima do teto\./);
     expect(aviso.botoes.map((b) => b.rotulo)).toEqual(["Ver o voo", "Não viajo"]);
     expect(aviso.botoes[0].href).toContain("/app/comprar?");
   });

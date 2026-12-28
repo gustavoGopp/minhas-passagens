@@ -24,7 +24,6 @@ function proximo(dia: keyof typeof DIA_DA_SEMANA, dias: number): string {
 }
 const depois = (iso: string, dias: number) =>
   new Date(Date.parse(`${iso}T12:00:00Z`) + dias * 86_400_000).toISOString().slice(0, 10);
-const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 async function monitor(p: Pessoa, origin: string, destination: string, dias: number[]) {
   const { data, error } = await admin()
@@ -68,7 +67,7 @@ async function preco(
       airline: "G3",
       flight_number: "G3 1001",
       price_cents: reais * 100,
-      provider: "travelpayouts",
+      provider: "serpapi",
       observed_at: new Date().toISOString(),
       ...over,
     });
@@ -176,6 +175,73 @@ test("Viagens: dentro do teto, acima dele e a busca que falhou", async ({
       .click();
     await page.getByRole("button", { name: "Retomar" }).click();
     await expect.poll(ligado).toBe(true);
+  } finally {
+    await apagarPessoa(ana);
+  }
+});
+
+// "Google toda manhã, grátis" (dono, 28/12/2026): o preço diz que é do Google e de quando, e
+// "Compre" só com voo visto hoje.
+test("Rotina: o preço do Google de hoje, o de ontem e o que ainda não tem voo", async ({
+  page,
+  context,
+  baseURL,
+}, info) => {
+  const ana = await novaPessoa("Ana");
+  try {
+    const perfil = await admin()
+      .from("profiles")
+      .update({ home_city: "Rio de Janeiro" })
+      .eq("id", ana.id);
+    expect(perfil.error).toBeNull();
+    await monitor(ana, "SDU", "CGH", [0, 1]);
+    const volta = await monitor(ana, "CGH", "SDU", [4, 5]);
+    const hoje = new Date().toISOString();
+    const ontem = new Date(Date.now() - 86_400_000).toISOString();
+    const quintas = [70, 77, 84, 91].map((d) => proximo("qui", d));
+    const linhas = [
+      { dia: quintas[0], reais: 304, em: hoje },
+      { dia: quintas[1], reais: 242, em: hoje },
+      { dia: quintas[2], reais: 241, em: ontem },
+    ];
+    const guardado = await admin()
+      .from("google_do_dia")
+      .insert(
+        linhas.map(({ dia, reais, em }) => ({
+          user_id: ana.id,
+          origin: "CGH",
+          destination: "SDU",
+          flight_date: dia,
+          visto_em: em.slice(0, 10),
+          no_horario: { centavos: reais * 100, em, filtro: "0,23||direto" },
+        })),
+      );
+    expect(guardado.error).toBeNull();
+    await preco(ana, volta, quintas[3], "19:05", 240);
+    // A fonte grátis, mais barata, não aparece na rotina.
+    await preco(ana, volta, quintas[0], "19:05", 150, { provider: "travelpayouts" });
+    await entrar(context, ana, baseURL!);
+
+    await page.goto("/app/viagens?semanas=todas");
+    const linha = (n: number) => page.locator(`a[href^="/app/trecho/volta-${quintas[n]}"]`);
+    await expect(linha(0)).toContainText(/Google, hoje às \d+h/);
+    await expect(linha(0)).toContainText(/R\$\s304/);
+    await expect(linha(0)).not.toContainText("Compre");
+    await expect(linha(1)).toContainText("Falta ver o voo");
+    await expect(linha(1)).not.toContainText("Compre");
+    await expect(linha(2)).toContainText("Google, ontem");
+    await expect(linha(2)).toContainText("Espere");
+    await expect(linha(3)).toContainText("Compre");
+    await expect(page.getByText(/confira o preço/i)).toHaveCount(0);
+    await conferirTela(page, info, "viagens-4-google");
+
+    await linha(1).click();
+    await expect(page.getByText("O preço é do Google, de hoje")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Procurar no Google Voos/ })).toBeVisible();
+    await conferirTela(page, info, "viagens-5-sem-voo");
+    await page.goto(`/app/trecho/volta-${quintas[3]}`);
+    await expect(page.getByRole("link", { name: "Comprar na Gol" })).toBeVisible();
+    await conferirTela(page, info, "viagens-6-compre");
   } finally {
     await apagarPessoa(ana);
   }

@@ -154,28 +154,6 @@ describe("tabela 1: painel Próximas semanas", () => {
     expect(de10([], { precos: [recente] }).volta).toMatchObject({ preco: recente });
   });
 
-  it("o preço que o Google viu fica 14 dias à vista, marcado como antigo (dono, 28/12/2026)", () => {
-    const doGoogle = (vistoEm: string, over: Partial<PrecoVisto> = {}) =>
-      preco({ vistoEm, confirmado: true, ...over });
-    const volta = (...precos: PrecoVisto[]) => de10([], { precos }).volta;
-    const de8Dias = doGoogle("2026-12-29T15:00:00Z");
-    expect(volta(de8Dias)).toMatchObject({ preco: { ...de8Dias, antigo: true } });
-    expect(volta(doGoogle("2026-12-23T16:00:00Z"))).toMatchObject({ preco: { antigo: true } });
-    expect(volta(doGoogle("2026-12-23T14:00:00Z"))).toMatchObject({ preco: null });
-    // O da fonte grátis continua valendo 3 dias; o recente não é marcado.
-    expect(volta({ ...de8Dias, confirmado: false })).toMatchObject({ preco: null });
-    const deOntem = doGoogle("2027-01-05T15:00:00Z", { date: "2027-01-15", time: "09:00" });
-    expect(volta(deOntem)).toMatchObject({ preco: deOntem });
-    expect(volta(deOntem)).not.toHaveProperty("preco.antigo");
-    // Quase o mesmo preço: vale o recente. Bem mais barato: aparece o antigo.
-    expect(volta(de8Dias, { ...deOntem, cents: 26000 })).toMatchObject({
-      preco: { date: "2027-01-15" },
-    });
-    expect(volta(de8Dias, { ...deOntem, cents: 40000 })).toMatchObject({
-      preco: { date: "2027-01-14", antigo: true },
-    });
-  });
-
   it("linha 5: ida na terça, fora do horário de sempre, conta como comprada", () => {
     expect(de10([voo("2027-01-12T10:00", "SDU>CGH")]).ida?.tipo).toBe("comprada");
   });

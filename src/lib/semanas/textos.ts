@@ -24,25 +24,20 @@ export function quandoFoiVisto(vistoEm: string, now: string, timeZone: string): 
   return dias === 1 ? "visto ontem" : `visto há ${dias} dias`;
 }
 
-/** O preço da fonte grátis pode já não existir (dono, 28/12/2026); null se o Google viu. */
-export const semConfirmar = (p: PrecoVisto) =>
-  p.confirmado === false ? "não confirmado no Google" : null;
+/** De quando é o preço na tela: "Google, hoje às 7h12", "Google, ontem", "Google, há 2 dias". */
+export function googleQuando(vistoEm: string, now: string, timeZone: string): string {
+  const antes = quandoFoiVisto(vistoEm, now, timeZone);
+  if (antes) return `Google, ${antes.replace("visto ", "")}`;
+  const local = utcToLocal(vistoEm, timeZone);
+  const minutos = local.slice(14, 16);
+  return `Google, hoje às ${Number(local.slice(11, 13))}h${minutos === "00" ? "" : minutos}`;
+}
+
+/** "R$ 240, qui 21/01 às 20:10"; sem a hora quando o app ainda não abriu o voo. */
+export const reaisEDia = (p: Pick<PrecoVisto, "cents" | "date" | "time">) =>
+  `${reaisCurtos(p.cents)}, ${diaEHora(p.date, p.time ?? undefined)}`;
 
 /** "R$ 240, qui 21/01 às 20:10, visto ontem". */
-export function precoEmPalavras(
-  p: PrecoVisto,
-  now: string,
-  timeZone: string,
-  /** `hoje`: o que dizer do preço visto hoje; sem isto, nada. */
-  { hoje = null, companhia = null }: { hoje?: string | null; companhia?: string | null } = {},
-): string {
-  return [
-    reaisCurtos(p.cents),
-    diaEHora(p.date, p.time),
-    quandoFoiVisto(p.vistoEm, now, timeZone) ?? hoje,
-    companhia,
-    semConfirmar(p),
-  ]
-    .filter(Boolean)
-    .join(", ");
+export function precoEmPalavras(p: PrecoVisto, now: string, timeZone: string): string {
+  return [reaisEDia(p), quandoFoiVisto(p.vistoEm, now, timeZone)].filter(Boolean).join(", ");
 }

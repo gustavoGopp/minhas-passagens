@@ -7,13 +7,8 @@ import { nearThreshold } from "@/lib/prices/alerts";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
 import { avisosDeFaltaPerto, estaNaHora } from "./falta-perto";
-import {
-  aindaNaoSairam,
-  dadosDaRotina,
-  perfisDaRotina,
-  precosVistos,
-  type PerfilDaRotina,
-} from "./repo";
+import { aindaNaoSairam, dadosDaRotina, perfisDaRotina, type PerfilDaRotina } from "./repo";
+import { precosVistos } from "./precos";
 import { proximasSemanas } from "./semanas";
 import { achadosDaPessoa } from "./tudo-certo-repo";
 

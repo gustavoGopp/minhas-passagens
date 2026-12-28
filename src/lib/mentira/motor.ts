@@ -13,7 +13,8 @@ import type { FetchLike } from "@/lib/prices/providers/types";
 import { holidaysFor } from "@/lib/prices/repo";
 import type { Offer } from "@/lib/prices/types";
 import type { Profile } from "@/lib/profiles/repo";
-import { precosVistos, voosDaRotina } from "@/lib/semanas/repo";
+import { precosVistos } from "@/lib/semanas/precos";
+import { voosDaRotina } from "@/lib/semanas/repo";
 import type { TrechoDaSemana } from "@/lib/semanas/sem-viagem";
 import { lerMarcas } from "@/lib/semanas/sem-viagem-repo";
 import { proximasSemanas, rotinaDe } from "@/lib/semanas/semanas";
@@ -113,7 +114,7 @@ async function trechosDeHoje(
   if (!rotina || !daPonte.size) return [];
   const [flights, precos, marcas, holidays, conferidas] = await Promise.all([
     voosDaRotina(admin, p.id, now),
-    precosVistos(admin, p.id, rotina, now, addDays(hoje, (SEMANAS + 1) * 7), { soRecentes: true }),
+    precosVistos(admin, p.id, rotina, now, addDays(hoje, (SEMANAS + 1) * 7)),
     lerMarcas(admin, p.id),
     holidaysFor(admin, p.id, p, hoje),
     ultimasConferencias(admin, p.id),
