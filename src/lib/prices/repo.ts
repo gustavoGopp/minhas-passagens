@@ -29,7 +29,8 @@ import { contextoDoMonitor } from "./contexto";
 import { guardarBuscasPorData } from "./google-do-dia";
 import { monthStart } from "./hybrid";
 import { getProvider, ProviderAuthError, serpapi, type PriceProvider } from "./providers";
-import { diasDaRotina } from "./rotina-no-google";
+import { nearThreshold } from "./alerts";
+import { cuidadoPelaRotina } from "./rotina-no-google";
 import { manhaDaRotina, monitoresDaRotina } from "./rotina-no-google-motor";
 import { lerLinhaDoMonitor, MONITOR_COLS } from "./linha";
 import {
@@ -407,14 +408,19 @@ export async function performCheck(
   const repartidas = await ofertasRepartidas(client, monitor, today, tz);
   const alvos = alvosBuscaveis(monitor, { today, holidays });
 
+  // Quem não tem a chave do Google só conta com a fonte grátis: aí ela segue avisando.
+  const soGoogle =
+    google.use && !daRotina && rotina
+      ? cuidadoPelaRotina(rotina, monitor, today, await tetosDaRotina(client, monitor, rotina))
+      : undefined;
+
   let result: CheckResult;
   try {
     result = await runCheck({
       ...conhecido,
       google: google.use && comRepartidas(google.use, repartidas, alvos),
       googleSkipped: google.skipped,
-      // Quem não tem a chave do Google só conta com a fonte grátis: aí ela segue avisando.
-      soGoogle: google.use ? diasDaRotina(rotina, monitor, today) : undefined,
+      soGoogle,
       calendario: google.precos,
       monitor,
       provider: daRotina ? SO_GOOGLE : getProvider(monitor.provider),
@@ -500,6 +506,20 @@ const SO_GOOGLE: PriceProvider = {
   ...serpapi(),
   search: async () => ({ offers: [], requests: 0, failedDates: [], datesWithData: [] }),
 };
+
+/** Até quanto cada monitor da rotina aceita pagar. */
+async function tetosDaRotina(client: SupabaseClient, m: MonitorRow, rotina: Rotina) {
+  const lidos = await client
+    .from("price_monitors")
+    .select(MONITOR_COLS)
+    .eq("user_id", m.user_id)
+    .in(
+      "id",
+      monitoresDaRotina(rotina).map((x) => x.id),
+    );
+  const linhas = exigir(lidos, "Falha ao ler o teto da rotina") ?? [];
+  return new Map(linhas.map(toRow).map((x) => [x.id, nearThreshold(x)]));
+}
 
 /**
  * O Google nesta checagem. Na rotina, a manhã dela (rotina-no-google-motor.ts). Fora dela,

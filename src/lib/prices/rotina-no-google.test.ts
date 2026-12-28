@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { sobraDoMes } from "@/lib/mentira/regras";
 import {
   datasParaVerOVoo,
-  diasDaRotina,
+  cuidadoPelaRotina,
   filtroDaBusca,
   horasDoGoogle,
   pedidosDaRotina,
@@ -117,31 +118,59 @@ describe("quais datas ganham a busca do voo", () => {
     ];
     const primeira = (buscadaEm: string) =>
       datasParaVerOVoo(datas, new Map([["2027-01-21", buscadaEm]]), 26000, 1, "2027-01-11")[0].date;
-    expect(primeira("2027-01-08")).toBe("2027-01-21");
+    expect(primeira("2027-01-04")).toBe("2027-01-21");
     expect(primeira("2027-01-10")).toBe("2027-03-18");
   });
 });
 
-describe("a fonte grátis não avisa os dias da rotina", () => {
-  const sentido = (origin: string, destination: string, dias: number[]) => ({
-    origin,
-    destination,
-    dias,
-    slots: dias.map((d) => ({ weekday: d, from: "00:00", to: "23:59" })),
-    monitores: [],
-  });
-  const rotina = { ida: sentido("SDU", "CGH", [0, 1]), volta: sentido("CGH", "SDU", [4, 5]) };
-  const volta = diasDaRotina(rotina, { origin: "CGH", destination: "SDU" }, "2027-01-11");
+describe("a fonte grátis não avisa o voo de que a rotina já cuida", () => {
+  const rota = { origin: "CGH", destination: "SDU" };
+  const slots = [
+    { weekday: 4, from: "18:00", to: "23:59" },
+    { weekday: 5, from: "00:00", to: "13:00" },
+  ];
+  const volta = {
+    ...rota,
+    dias: [4, 5],
+    slots,
+    monitores: [{ id: "volta", ...rota, slots, airlines: ["G3"], allow_connections: false }],
+  };
+  const tetos = new Map([["volta", 26000]]);
+  const cuida = (date: string, time: string, priceCents: number, para = "SDU") =>
+    cuidadoPelaRotina(
+      { ida: null, volta },
+      { origin: "CGH", destination: para },
+      "2027-01-11",
+      tetos,
+    )({ date, time, priceCents });
 
-  it("quinta e sexta da volta, até 5 meses; sábado e outra rota, não", () => {
-    expect(volta("2027-03-18")).toBe(true);
-    expect(volta("2027-03-19")).toBe(true);
-    expect(volta("2027-03-20")).toBe(false);
-    expect(volta("2027-08-19")).toBe(false);
-    const outra = diasDaRotina(rotina, { origin: "CGH", destination: "GIG" }, "2027-01-11");
-    expect(outra("2027-03-18")).toBe(false);
-    expect(
-      diasDaRotina(null, { origin: "CGH", destination: "SDU" }, "2027-01-11")("2027-03-18"),
-    ).toBe(false);
+  it("no dia, no horário e no teto da rotina: cala", () => {
+    expect(cuida("2027-03-18", "19:10", 24200)).toBe(true);
+    expect(cuida("2027-03-19", "09:00", 26000)).toBe(true);
+  });
+
+  it("outro dia, outro horário, acima do teto, longe demais ou outra rota: segue avisando", () => {
+    expect(cuida("2027-03-20", "09:00", 24200)).toBe(false);
+    expect(cuida("2027-03-18", "12:00", 24200)).toBe(false);
+    expect(cuida("2027-03-19", "09:00", 35000)).toBe(false);
+    expect(cuida("2027-08-19", "19:10", 24200)).toBe(false);
+    expect(cuida("2027-03-18", "19:10", 24200, "GIG")).toBe(false);
+  });
+
+  it("na conta do mês, sobra para as 14 comparações de quem vende", () => {
+    // 4 calendários e os voos de cada dia, mais uma comparação de quem vende por dia (14).
+    let cabem = 240;
+    let comparacoes = 0;
+    for (let d = 1; d <= 31; d++) {
+      const hoje = `2027-01-${String(d).padStart(2, "0")}`;
+      cabem -= 4;
+      cabem -= voosQueCabem(cabem, hoje);
+      if (comparacoes < 14 && sobraDoMes(cabem, `${hoje}T12:00:00Z`) >= 1) {
+        cabem--;
+        comparacoes++;
+      }
+    }
+    expect(comparacoes).toBe(14);
+    expect(cabem).toBeGreaterThanOrEqual(0);
   });
 });

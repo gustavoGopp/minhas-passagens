@@ -96,8 +96,8 @@ export interface Contexto {
   semViagem?: Set<string>;
   /** Dias a mais que um feriado colado abre na rotina: buscados junto com os da regra. */
   diasDeFeriado?: Target[];
-  /** Datas da rotina nesta rota: só o preço do Google vira aviso. */
-  soGoogle?: (date: string) => boolean;
+  /** Voo de que a rotina já cuida nesta rota: só o preço do Google vira aviso. */
+  soGoogle?: (oferta: Offer) => boolean;
 }
 
 /**
@@ -152,7 +152,7 @@ export function avaliarOfertas(
     now: ctx.now,
   })
     .filter((a) => dentroDoTeto(a.offer.priceCents, m))
-    .filter((a) => !ctx.soGoogle?.(a.date) || providerDe(a.date) === "serpapi");
+    .filter((a) => !ctx.soGoogle?.(a.offer) || providerDe(a.date) === "serpapi");
   return { observations, best, alerts, nearHoliday };
 }
 

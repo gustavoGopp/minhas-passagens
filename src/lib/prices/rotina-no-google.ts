@@ -8,7 +8,8 @@ import { z } from "zod";
 import { addDays, diffDays, weekday } from "@/lib/holidays/dates";
 import type { Rotina } from "@/lib/semanas/semanas";
 import { normalizeAirline } from "./filter";
-import type { MonitorConfig, Target, TimeWindow } from "./types";
+import { inWindows } from "./rule";
+import type { MonitorConfig, Offer, Target, TimeWindow } from "./types";
 
 /** Até onde o calendário vai: os 5 meses da rotina. */
 export const ROTINA_ATE_DIAS = 150;
@@ -23,7 +24,7 @@ const RESERVA_POR_DIA = 1;
 
 /** Viagem até aqui passa na frente na busca do voo, se ele não foi aberto há pouco. */
 const PERTO_DIAS = 28;
-const REABRIR_DIAS = 3;
+const REABRIR_DIAS = 7;
 
 type Filtros = Pick<MonitorConfig, "airlines" | "allow_connections">;
 
@@ -106,7 +107,7 @@ export interface DataDaRotina {
 
 /**
  * As datas que ganham a busca do voo: as que cabem no teto. Primeiro as das próximas semanas
- * que ninguém abriu há 3 dias; depois a nunca buscada e a buscada há mais tempo, a mais barata
+ * sem voo aberto há 7 dias; depois a nunca buscada e a buscada há mais tempo, a mais barata
  * e a mais próxima. No fim, as sem preço.
  */
 export function datasParaVerOVoo(
@@ -144,16 +145,29 @@ export const filtrosDosHorarios = (slots: TimeWindow[], m: Filtros): Set<string>
 
 export const fimDaRotina = (hoje: string) => addDays(hoje, ROTINA_ATE_DIAS);
 
-/** A data é da rotina nesta rota? Então o preço da fonte grátis não vira aviso. */
-export function diasDaRotina(
+/**
+ * A rotina já cuida deste voo, no dia, no horário e no teto dela? Então o preço da fonte
+ * grátis não vira aviso: quem avisa é o Google. Acima do teto dela, a outra busca (um
+ * feriadão com teto maior, por exemplo) segue avisando.
+ */
+export function cuidadoPelaRotina(
   rotina: Rotina | null | undefined,
   rota: { origin: string; destination: string },
   hoje: string,
-): (date: string) => boolean {
-  const dias = new Set(
-    [rotina?.ida, rotina?.volta]
-      .filter((s) => s?.origin === rota.origin && s.destination === rota.destination)
-      .flatMap((s) => s?.slots.map((x) => x.weekday) ?? []),
-  );
-  return (date) => dias.has(weekday(date)) && date <= fimDaRotina(hoje);
+  /** Até quanto cada monitor da rotina aceita. */
+  tetos: Map<string, number>,
+): (o: Pick<Offer, "date" | "time" | "priceCents">) => boolean {
+  const monitores = [rotina?.ida, rotina?.volta]
+    .flatMap((s) => s?.monitores ?? [])
+    .filter((m) => m.origin === rota.origin && m.destination === rota.destination);
+  return ({ date, time, priceCents }) =>
+    date <= fimDaRotina(hoje) &&
+    monitores.some(
+      (m) =>
+        priceCents <= (tetos.get(m.id) ?? 0) &&
+        inWindows(
+          time,
+          m.slots.filter((x) => x.weekday === weekday(date)),
+        ),
+    );
 }

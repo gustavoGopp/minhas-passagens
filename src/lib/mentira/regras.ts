@@ -14,8 +14,9 @@ const PRAZO_CHEGANDO_ATE = 21;
 const TETO_DO_PRAZO_CURTO = 40_000;
 
 /**
- * O que os monitores podem gastar por dia (2 de calendário, 3 de datas distantes e 2 da
- * viagem próxima): a compra de mentira só usa a sobra.
+ * O que os monitores podem gastar por dia (na rotina, 4 de calendário e, em geral, 2 ou 3 de
+ * voo; veja rotina-no-google.ts): a compra de mentira e a comparação de quem vende só usam a
+ * sobra.
  */
 const BUSCAS_DO_CALENDARIO_POR_DIA = 7;
 
