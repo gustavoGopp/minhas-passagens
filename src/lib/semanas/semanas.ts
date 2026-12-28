@@ -28,6 +28,8 @@ export interface MonitorDaRotina {
   origin: string;
   destination: string;
   rule: MonitorRule;
+  airlines?: string[];
+  allow_connections?: boolean;
 }
 
 /** Um dos dois sentidos da rotina: a rota e os dias da semana em que a pessoa costuma ir. */
@@ -36,7 +38,14 @@ export interface Sentido {
   destination: string;
   dias: number[];
   slots: WeeklySlot[];
-  monitores: { id: string; origin: string; destination: string; slots: WeeklySlot[] }[];
+  monitores: {
+    id: string;
+    origin: string;
+    destination: string;
+    slots: WeeklySlot[];
+    airlines: string[];
+    allow_connections: boolean;
+  }[];
 }
 
 export interface Rotina {
@@ -46,19 +55,18 @@ export interface Rotina {
   volta: Sentido | null;
 }
 
-/** O menor preço de uma data na última vez em que ela foi vista. */
+/** O preço que o Google deu para uma data, na última vez em que o app perguntou. */
 export interface PrecoVisto {
   monitorId: string;
   date: string;
-  time: string;
+  /** null: o Google disse o preço nos horários da pessoa, mas o app ainda não abriu o voo. */
+  time: string | null;
   cents: number;
   vistoEm: string;
   /** Como veio da fonte ("G3"). */
   airline?: string;
   /** O caminho que abre a compra deste voo; null ou ausente se a fonte não disse o número. */
   comprar?: string | null;
-  /** O preço veio do Google, e não da fonte grátis. */
-  confirmado?: boolean;
 }
 
 export type Perna =
@@ -115,11 +123,13 @@ function sentido(
     destination: rota.destination,
     dias: [...new Set(slots.map((s) => s.weekday))],
     slots,
-    monitores: doTrecho.map(({ id, origin, destination, rule }) => ({
+    monitores: doTrecho.map(({ id, origin, destination, rule, ...m }) => ({
       id,
       origin,
       destination,
       slots: rule.kind === "weekly" ? rule.slots : [],
+      airlines: m.airlines ?? [],
+      allow_connections: m.allow_connections ?? false,
     })),
   };
 }
@@ -164,6 +174,7 @@ interface Agora {
   iso: string;
   dia: string;
   hora: string;
+  timeZone: string;
 }
 
 function pernaFaltando(
@@ -181,15 +192,21 @@ function pernaFaltando(
   });
   if (!restam.length) return { tipo: "passou" };
   const ids = new Set(s.monitores.map((m) => m.id));
+  const deHoje = (p: PrecoVisto) =>
+    utcToLocal(p.vistoEm, agora.timeZone).slice(0, 10) === agora.dia;
   const [preco = null] = precos
     .filter(
       (p) =>
         ids.has(p.monitorId) &&
         restam.includes(p.date) &&
-        (p.date > agora.dia || p.time > agora.hora) &&
+        (p.date > agora.dia || (p.time !== null && p.time > agora.hora)) &&
         Date.parse(agora.iso) - Date.parse(p.vistoEm) <= PRECO_VALE_MS,
     )
-    .sort((a, b) => a.cents - b.cents || a.date.localeCompare(b.date));
+    // O preço de hoje vale mais do que o de ontem, mesmo mais caro (dono, 28/12/2026).
+    .sort(
+      (a, b) =>
+        Number(deHoje(b)) - Number(deHoje(a)) || a.cents - b.cents || a.date.localeCompare(b.date),
+    );
   const monitorId = preco?.monitorId ?? s.monitores[0].id;
   return { tipo: "falta", datas: restam, preco, monitorId, ...marcar };
 }
@@ -217,7 +234,12 @@ export function proximasSemanas(input: {
 }): Semana[] {
   const { rotina, precos, holidays, quantas } = input;
   const local = utcToLocal(input.now, input.timeZone);
-  const agora: Agora = { iso: input.now, dia: local.slice(0, 10), hora: local.slice(11, 16) };
+  const agora: Agora = {
+    iso: input.now,
+    dia: local.slice(0, 10),
+    hora: local.slice(11, 16),
+    timeZone: input.timeZone,
+  };
   const voos = semRepetirPassageiro(
     activeFlights(input.flights, new Map(input.bookings.map((b) => [b.id, b]))),
   );

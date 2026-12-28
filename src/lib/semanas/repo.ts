@@ -1,16 +1,14 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
-import { caminhoDaCompra } from "@/lib/comprar/link";
 import { registrarFalha } from "@/lib/falhas";
 import { holidaysAround, overridesFromRows, type HolidayEvent } from "@/lib/holidays";
-import { addDays, weekday } from "@/lib/holidays/dates";
+import { addDays } from "@/lib/holidays/dates";
 import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import { placarDoDomingo } from "@/lib/mentira/repo";
 import { MAX_ATTEMPTS } from "@/lib/notify/delivery";
 import type { NotifyEvent } from "@/lib/notify/events";
 import { lerLinhaDoMonitor, MONITOR_COLS } from "@/lib/prices/linha";
-import { inWindows } from "@/lib/prices/rule";
 import {
   COLUNAS_DOS_FERIADOS,
   holidayPreferences,
@@ -22,6 +20,7 @@ import {
   type ComprasDaSemana,
   type MonitorComTeto,
 } from "./compras";
+import { precosVistos } from "./precos";
 import { lerMarcas } from "./sem-viagem-repo";
 import { chaveDoResumo, diaDoResumo, resumoDeDomingo } from "./resumo";
 import { DEFAULT_TZ, type BookingRow, type FlightRow } from "@/lib/trips/draft";
@@ -34,33 +33,14 @@ import {
   proximasSemanas,
   rotinaDe,
   type MonitorDaRotina,
-  type PrecoVisto,
   type Rotina,
   type Semana,
-  type Sentido,
 } from "./semanas";
 import { voltaAtrasada, type VoltaAtrasada } from "./volta-atrasada";
 
 const DIA_MS = 86_400_000;
 /** Teto de linhas por leitura (o mesmo da API do Supabase). */
 const LIMITE = 1000;
-/** Mais páginas do que isto é sinal de defeito: vira falha, nunca preço cortado calado. */
-const PAGINAS = 20;
-
-const observacaoSchema = z.object({
-  monitor_id: z.string(),
-  flight_date: z.string(),
-  departs_local: z.string(),
-  airline: z.string(),
-  flight_number: z.string().nullable(),
-  transfers: z.number(),
-  price_cents: z.coerce.number(),
-  observed_at: z.string(),
-  origin: z.string().nullable(),
-  destination: z.string().nullable(),
-  provider: z.string(),
-});
-type Observacao = z.infer<typeof observacaoSchema>;
 
 const checagemSchema = z.object({
   monitor_id: z.string(),
@@ -84,116 +64,6 @@ const vooSchema = z.object({
   sem_uso: semUsoSchema.nullable(),
   bookings: z.object({ id: z.string(), status: z.enum(["active", "cancelled", "rebooked"]) }),
 });
-
-/**
- * O menor preço de cada data, na última vez em que cada monitor a viu (até 3 dias atrás).
- * Funciona com o cliente da pessoa ou com o do servidor (agendador). `paraComprar`: só
- * voo direto, na rota e no horário que o monitor tem hoje.
- */
-export async function precosVistos(
-  client: SupabaseClient,
-  userId: string,
-  rotina: Rotina | null,
-  now: string,
-  ate: string,
-  { paraComprar = false }: { paraComprar?: boolean } = {},
-): Promise<PrecoVisto[]> {
-  const monitores = new Map(
-    [rotina?.ida, rotina?.volta].flatMap((s) => s?.monitores.map((m) => [m.id, m] as const) ?? []),
-  );
-  if (!monitores.size) return [];
-  const linhas: Observacao[] = [];
-  for (let pagina = 0; ; pagina++) {
-    if (pagina === PAGINAS) throw new Error("Preços demais para as compras da semana.");
-    let busca = client
-      .from("price_observations")
-      .select(
-        "monitor_id, flight_date, departs_local, airline, flight_number, transfers, price_cents, observed_at, origin, destination, provider",
-      )
-      .eq("user_id", userId)
-      .in("monitor_id", [...monitores.keys()])
-      .gte("observed_at", new Date(Date.parse(now) - 3 * DIA_MS).toISOString())
-      .gte("flight_date", addDays(now.slice(0, 10), -1))
-      .lte("flight_date", ate);
-    if (paraComprar) busca = busca.eq("transfers", 0);
-    const { data, error } = await busca
-      .order("observed_at", { ascending: false })
-      .order("price_cents")
-      .order("id")
-      .range(pagina * LIMITE, (pagina + 1) * LIMITE - 1);
-    if (error) throw new Error(`Falha ao ler os preços das semanas: ${error.message}`);
-    linhas.push(...z.array(observacaoSchema).parse(data ?? []));
-    if ((data ?? []).length < LIMITE) break;
-  }
-  // A primeira linha de cada data é a da última checagem, com o menor preço.
-  const primeira = new Map<string, PrecoVisto>();
-  for (const o of linhas) {
-    const chave = `${o.monitor_id}|${o.flight_date}`;
-    if (primeira.has(chave)) continue;
-    const time = o.departs_local.slice(11, 16);
-    const rota = monitores.get(o.monitor_id);
-    if (paraComprar && !(rota && cabeNoMonitor(rota, o, time))) continue;
-    primeira.set(chave, {
-      monitorId: o.monitor_id,
-      date: o.flight_date,
-      time,
-      cents: o.price_cents,
-      vistoEm: o.observed_at,
-      airline: o.airline,
-      confirmado: o.provider === "serpapi",
-      // Com conexão, um número de voo só não diz a viagem inteira.
-      comprar:
-        rota && o.transfers === 0
-          ? caminhoDaCompra({
-              origin: rota.origin,
-              destination: rota.destination,
-              date: o.flight_date,
-              time,
-              airline: o.airline,
-              flightNumber: o.flight_number,
-              cents: o.price_cents,
-              monitorId: o.monitor_id,
-            })
-          : null,
-    });
-  }
-  return [...primeira.values()];
-}
-
-const DIAS_DO_HISTORICO = 30;
-
-/** Os preços já vistos para estes dias, nos últimos 30 dias, do mais novo para o mais antigo. */
-export async function precosDosDias(
-  client: SupabaseClient,
-  userId: string,
-  { monitores, datas, now }: { monitores: string[]; datas: string[]; now: string },
-): Promise<{ vistoEm: string; cents: number }[]> {
-  const { data, error } = await client
-    .from("price_observations")
-    .select("observed_at, price_cents")
-    .eq("user_id", userId)
-    .in("monitor_id", monitores)
-    .in("flight_date", datas)
-    .gte("observed_at", new Date(Date.parse(now) - DIAS_DO_HISTORICO * DIA_MS).toISOString())
-    .order("observed_at", { ascending: false })
-    .limit(LIMITE);
-  if (error) throw new Error(`Falha ao ler os preços do trecho: ${error.message}`);
-  return z
-    .array(z.object({ observed_at: z.string(), price_cents: z.coerce.number() }))
-    .parse(data ?? [])
-    .map((o) => ({ vistoEm: o.observed_at, cents: o.price_cents }));
-}
-
-/** O monitor pode ter mudado depois da busca. Linha antiga não diz a rota: vale a de hoje. */
-function cabeNoMonitor(m: Sentido["monitores"][number], o: Observacao, time: string): boolean {
-  if ((o.origin ?? m.origin) !== m.origin) return false;
-  if ((o.destination ?? m.destination) !== m.destination) return false;
-  const dia = weekday(o.flight_date);
-  return inWindows(
-    time,
-    m.slots.filter((s) => s.weekday === dia),
-  );
-}
 
 interface DaPessoa {
   userId: string;

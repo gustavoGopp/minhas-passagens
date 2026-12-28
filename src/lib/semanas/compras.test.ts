@@ -342,3 +342,15 @@ describe("onde e quando aparece", () => {
     expect(linhaDoInicio(c)).toBeNull();
   });
 });
+
+describe("preço do calendário, ainda sem o voo (dono, 28/12/2026)", () => {
+  it("entra no que cabe no teto, com o dia e sem a hora, e não compara horas em casa", () => {
+    const c = compras([
+      preco("volta", "2027-03-18T19:05", 241, { time: null, airline: undefined }),
+      preco("volta", "2027-03-19T10:00", 223),
+    ]);
+    expect(c.sugestoes).toHaveLength(1);
+    expect(c.sugestoes[0]).toMatchObject({ preco: { date: "2027-03-18" }, outroDia: null });
+    expect(resumo(c)[1]).toBe("Volta: R$ 241, qui 18/03, falta ver o voo.");
+  });
+});

@@ -13,6 +13,7 @@ import type { Contexto } from "./check";
 import type { MonitorRow } from "./repo";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import { diasDeFeriado, diasSemCobranca } from "@/lib/semanas/na-busca";
+import type { Rotina } from "@/lib/semanas/semanas";
 import { rotinaDaPessoa } from "@/lib/semanas/repo";
 import { lerMarcas } from "@/lib/semanas/sem-viagem-repo";
 import { semUsoSchema } from "@/lib/trips/sem-uso";
@@ -112,6 +113,7 @@ async function resolvidoNoTrecho(
     .map((t) => ({ ...t, status: t.bookings.status }));
   const base = { rotina, rota: m, trechos, marcas };
   return {
+    rotina,
     voosNoTrecho: voosNoTrecho(trechos, m),
     semViagem: diasSemCobranca(base),
     diasDeFeriado:
@@ -132,7 +134,7 @@ export async function contextoDoMonitor(
   Pick<
     Contexto,
     "history" | "lastAlerted" | "outros" | "voosNoTrecho" | "semViagem" | "diasDeFeriado"
-  >
+  > & { rotina?: Rotina | null }
 > {
   const since = new Date(Date.parse(now) - 90 * 86_400_000).toISOString();
   const [hist, alerted, outros, resolvido] = await Promise.all([

@@ -74,11 +74,15 @@ export interface ComprasDaSemana {
 export const semanasPerto = (semanas: Semana[], hoje: string) =>
   semanas.slice(0, SEMANAS_A_FRENTE + (semanas[0]?.fim < hoje ? 1 : 0));
 
-const partida = (p: PrecoVisto) => Date.parse(`${p.date}T${p.time}:00Z`);
+type ComHora = PrecoVisto & { time: string };
+const comHora = (p: PrecoVisto): p is ComHora => p.time !== null;
+const partida = (p: ComHora) => Date.parse(`${p.date}T${p.time}:00Z`);
 
 /** O outro dia do trecho, quando trocar preço por horas em casa é uma escolha de verdade. */
 function outroDia(escolhida: PrecoVisto, cabem: PrecoVisto[], qual: Qual): string | null {
+  if (!comHora(escolhida)) return null;
   const [outra] = cabem
+    .filter(comHora)
     .filter((p) => p.date !== escolhida.date)
     .map((p) => {
       const depois = Math.round((partida(p) - partida(escolhida)) / 3_600_000);
@@ -230,7 +234,7 @@ export function linhasDoResumo(c: ComprasDaSemana, now: string, timeZone: string
     ...(perto
       ? [
           `O mais perto do teto: ${[
-            `${perto.qual} ${diaEHora(perto.preco.date, perto.preco.time)}`,
+            `${perto.qual} ${diaEHora(perto.preco.date, perto.preco.time ?? undefined)}`,
             reaisCurtos(perto.preco.cents),
             quandoFoiVisto(perto.preco.vistoEm, now, timeZone),
             `${reaisCurtos(perto.acimaCents)} acima`,

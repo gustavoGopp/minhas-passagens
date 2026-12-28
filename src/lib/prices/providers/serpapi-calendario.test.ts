@@ -45,6 +45,9 @@ describe("endereço da busca de calendário", () => {
     const u = new URL(calendarioUrl({ ...pedido, directOnly: false, horarios: "6,9" }, "chave"));
     expect(u.searchParams.has("stops")).toBe(false);
     expect(u.searchParams.get("outbound_times")).toBe("6,9");
+    expect(u.searchParams.has("include_airlines")).toBe(false);
+    const so = new URL(calendarioUrl({ ...pedido, companhias: ["G3", "LA"] }, "k"));
+    expect(so.searchParams.get("include_airlines")).toBe("G3,LA");
   });
 });
 

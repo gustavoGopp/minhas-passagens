@@ -359,6 +359,7 @@ export type Database = {
           id: number;
           menor_cents: number | null;
           nivel: string | null;
+          no_horario: Json | null;
           origin: string;
           so_direto: boolean | null;
           user_id: string;
@@ -377,6 +378,7 @@ export type Database = {
           id?: never;
           menor_cents?: number | null;
           nivel?: string | null;
+          no_horario?: Json | null;
           origin: string;
           so_direto?: boolean | null;
           user_id: string;
@@ -394,6 +396,7 @@ export type Database = {
           id?: never;
           menor_cents?: number | null;
           nivel?: string | null;
+          no_horario?: Json | null;
           origin?: string;
           so_direto?: boolean | null;
           user_id?: string;

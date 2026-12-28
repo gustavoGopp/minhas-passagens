@@ -36,7 +36,7 @@ const AGORA = "2027-03-01T15:00:00Z";
 const JANELA = { from: "00:00", to: "23:59" };
 const CASA = "Rio de Janeiro";
 
-/** O preço de cada rota na fonte grátis; o padrão cabe no teto. */
+/** O preço de cada rota, nas duas fontes; o padrão cabe no teto. */
 const precoDe = new Map<string, number>();
 function tpFalso(url: URL) {
   const [origin, destination] = ["origin", "destination"].map((k) => url.searchParams.get(k));
@@ -54,13 +54,32 @@ function tpFalso(url: URL) {
   return json({ success: true, currency: "brl", data: [voo] });
 }
 function serpapiFalsa(url: URL) {
-  if (url.pathname === "/account.json") return json({ total_searches_left: 100 });
-  if (url.searchParams.get("engine") !== "google_flights_calendar")
-    return json({ best_flights: [] });
+  if (url.pathname === "/account.json") return json({ total_searches_left: 250 });
+  const q = (k: string) => url.searchParams.get(k) ?? "";
+  // Na rotina, só a semana que vem cabe no teto.
+  const preco = (d: string) =>
+    d < "2027-03-09" ? (precoDe.get(`${q("departure_id")}>${q("arrival_id")}`) ?? 199) : 900;
+  const data = q("outbound_date");
+  if (q("engine") !== "google_flights_calendar")
+    return json({
+      best_flights: [
+        {
+          flights: [
+            {
+              departure_airport: { id: q("departure_id"), time: `${data} 13:00` },
+              arrival_airport: { id: q("arrival_id"), time: `${data} 14:05` },
+              flight_number: "G3 1000",
+            },
+          ],
+          total_duration: 65,
+          price: preco(data),
+        },
+      ],
+    });
   const prices = [];
   const fim = url.searchParams.get("date_range_end") ?? "";
   for (let d = url.searchParams.get("date_range_start") ?? ""; d <= fim; d = addDays(d, 1))
-    prices.push({ outbound_date: d, price: 300 });
+    prices.push({ outbound_date: d, price: preco(d) });
   return json({ search_parameters: { currency: "BRL" }, prices });
 }
 
@@ -82,13 +101,13 @@ afterAll(async () => {
 
 const certo = async (r: PromiseLike<{ error: unknown }>) => expect((await r).error).toBeNull();
 
-/** Mora no Rio, com o celular ligado. */
-async function dono(opcoes: { google?: boolean } = {}) {
+/** Mora no Rio, com o celular ligado e a chave do Google, de onde vem o preço da rotina. */
+async function dono() {
   const p = await novaPessoa("pessoas");
   pessoas.push(p);
   entrarComo(p);
   await saveIntegration(p.id, "travelpayouts", "token-tp-ficticio", true);
-  if (opcoes.google) await saveIntegration(p.id, "serpapi", "chave-serpapi-ficticia", true);
+  await saveIntegration(p.id, "serpapi", "chave-serpapi-ficticia", true);
   const endpoint = `https://fcm.googleapis.com/fcm/send/${p.id}`;
   await certo(
     admin().from("profiles").update({ notify_push: true, home_city: CASA }).eq("id", p.id),
@@ -359,19 +378,23 @@ describe("a rotina de quem usa o app não muda", () => {
       rede
         .para("serpapi.com")
         .map((c) => new URL(c.url).searchParams)
-        .filter((q) => q.get("engine") === "google_flights")
-        .map((q) => q.get("arrival_id"));
+        .filter((q) => q.get("engine"))
+        .map((q) => `${q.get("engine")} ${q.get("arrival_id")} ${q.get("outbound_date")}`)
+        .sort();
     const rodada = async (comMae: boolean) => {
       rede.chamadas = [];
-      const d = await dono({ google: true });
+      const d = await dono();
       await semanal(d.id, "SDU>CGH", [0, 1]);
       if (comMae) await busca(d.id, "Mãe", "SDU>SSA", "2027-05-10");
       await ciclo();
       return buscadas();
     };
     const sozinho = await rodada(false);
-    expect(sozinho.length).toBeGreaterThanOrEqual(4);
-    expect(new Set(sozinho)).toEqual(new Set(["CGH"]));
+    expect(sozinho).toEqual([
+      "google_flights CGH 2027-03-07",
+      "google_flights CGH 2027-03-08",
+      "google_flights_calendar CGH null",
+    ]);
     expect(await rodada(true)).toEqual(sozinho);
   });
 

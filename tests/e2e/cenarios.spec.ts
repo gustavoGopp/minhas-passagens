@@ -667,7 +667,7 @@ test("Viagens: semanas da rotina e o trecho que falta", async ({
       departs_local: `${dia(4 + i)}T20:10`,
       airline: "G3",
       price_cents,
-      provider: "travelpayouts",
+      provider: "serpapi",
     })),
   );
   if (precos.error) throw precos.error;

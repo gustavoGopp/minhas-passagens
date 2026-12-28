@@ -12,7 +12,7 @@ import type { TrechoDaSemana } from "./sem-viagem";
 import { SEMANAS_A_FRENTE, type Perna, type PrecoVisto, type Semana } from "./semanas";
 import { enderecoDoTrecho } from "./trecho";
 import type { VoltaAtrasada } from "./volta-atrasada";
-import { datasOu, ddmm, precoEmPalavras, quandoFoiVisto } from "./textos";
+import { datasOu, ddmm, googleQuando, reaisEDia } from "./textos";
 
 /** O trecho que falta vira a frase principal a partir desta distância. */
 export const DIAS_DO_ALERTA = 14;
@@ -79,7 +79,7 @@ export interface FraseDoInicio {
   onibus: LinhaDoOnibus[];
   /** O que fazer com o trecho da frase "Falta...". */
   conselho?: Conselho;
-  falta?: { qual: "ida" | "volta"; dia: string; preco: PrecoVisto; visto: string | null };
+  falta?: { qual: "ida" | "volta"; dia: string; preco: PrecoVisto; visto: string };
 }
 
 export interface JaDisse {
@@ -146,8 +146,7 @@ function comoFalta({ passou, datas, preco }: Falta, now: string, timeZone: strin
       : `O dia ${dias[0]} passou e não vi a compra.`;
   }
   if (!preco) return "Sem preço ainda.";
-  const hoje = quandoFoiVisto(preco.vistoEm, now, timeZone) ? [] : ["visto hoje"];
-  return `${[precoEmPalavras(preco, now, timeZone), ...hoje].join(", ")}.`;
+  return `${reaisEDia(preco)}, ${googleQuando(preco.vistoEm, now, timeZone)}.`;
 }
 
 function quandoLeu(iso: string, now: string, timeZone: string) {
@@ -383,7 +382,7 @@ function montar(e: EntradaDaFrase): Montada {
           qual: falta.qual,
           dia: falta.trecho.dia,
           preco: falta.preco,
-          visto: quandoFoiVisto(falta.preco.vistoEm, now, timeZone),
+          visto: googleQuando(falta.preco.vistoEm, now, timeZone),
         },
       }),
       linhas: [

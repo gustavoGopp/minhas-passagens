@@ -82,7 +82,8 @@ export async function checkNowAction(
   if (monitor.last_checked_at && Date.now() - Date.parse(monitor.last_checked_at) < 10 * 60_000) {
     return { error: "Verificado há menos de 10 minutos. Tente daqui a pouco." };
   }
-  const r = await verificarAgora(user.id, monitor);
+  const datas = z.array(z.iso.date()).max(4).parse(fd.getAll("data"));
+  const r = await verificarAgora(user.id, monitor, datas.length ? datas : undefined);
   atualizarTelas();
   if (!r.ok) return { error: erroDaChecagem(r.error) ?? undefined };
   const s = r.result.summary;

@@ -118,6 +118,8 @@ export interface PriceAlertItem {
   date: string;
   offer: Offer;
   signals: Signal[];
+  /** false: só a fonte grátis viu, e o preço pode já não existir. */
+  confirmado?: boolean;
 }
 
 /** O último aviso de uma data que conta como avisado. */
@@ -295,7 +297,8 @@ export function alertMessage(
       .filter(Boolean)
       .join(" ");
     const troca = onibus.has(i.date) ? ` · ${avisoDeOnibus(i.signals.includes("at_target"))}` : "";
-    return `${formatFlightDate(i.date, o.time)} · ${flight} · ${formatBRL(o.priceCents)} · ${i.signals.map((s) => SIGNAL_LABEL[s]).join(", ")}${troca}`;
+    const fonte = i.confirmado === false ? " · não confirmado no Google" : "";
+    return `${formatFlightDate(i.date, o.time)} · ${flight} · ${formatBRL(o.priceCents)} · ${i.signals.map((s) => SIGNAL_LABEL[s]).join(", ")}${fonte}${troca}`;
   });
   if (items.length > 5) lines.push(`+${items.length - 5} datas`);
   // Link da melhor oferta: o da fonte ou, sem ele, a busca do Google Flights.

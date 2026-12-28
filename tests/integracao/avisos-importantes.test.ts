@@ -313,7 +313,7 @@ describe("exemplo 4: 7 dias antes, sem passagem", () => {
         airline: "G3",
         flight_number: "G31000",
         price_cents: 39200,
-        provider: "travelpayouts",
+        provider: "serpapi",
         transfers: 0,
         observed_at: "2027-03-07T10:10:00Z",
       }),

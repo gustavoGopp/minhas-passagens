@@ -20,6 +20,7 @@ import {
   type MonitorDoTrecho,
   type Trecho,
 } from "./historico-do-trecho";
+import { noHorarioSchema } from "./rotina-no-google";
 import {
   HISTORICO_DIAS,
   opinar,
@@ -47,6 +48,7 @@ const googleSchema = z.object({
   visto_em: z.string(),
   voos: voosSchema,
   voos_com_conexao: voosSchema,
+  no_horario: noHorarioSchema.nullable(),
 }) satisfies z.ZodType<LinhaDoGoogle>;
 const observadaSchema = z.object({
   origin: aeroporto.nullable(),
@@ -67,6 +69,7 @@ export interface Comparador {
     cents: number;
     tetoCents: number;
     confirmado: boolean;
+    podeComprar?: boolean;
   }): Opiniao;
   /** O histórico do trecho como estava no dia; sem o dia, hoje. */
   historico(trecho: Trecho, dia?: string): Historico;
@@ -109,10 +112,10 @@ export async function carregarComparador(
       lerAteOFim((de, ate) =>
         client
           .from("google_do_dia")
-          .select("origin, destination, flight_date, visto_em, voos, voos_com_conexao")
+          .select("origin, destination, flight_date, visto_em, voos, voos_com_conexao, no_horario")
           .eq("user_id", userId)
           .gte("visto_em", inicio)
-          .or("voos.not.is.null,voos_com_conexao.not.is.null")
+          .or("voos.not.is.null,voos_com_conexao.not.is.null,no_horario.not.is.null")
           .order("id")
           .range(de, ate),
       ),

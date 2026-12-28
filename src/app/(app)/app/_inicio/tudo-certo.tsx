@@ -131,7 +131,9 @@ function PrecoDoTrecho({
           </span>
         ) : null}{" "}
         <span className="text-apagado text-sm">
-          {[diaEHora(preco.date, preco.time), companhiaDo(preco), visto].filter(Boolean).join(", ")}
+          {[diaEHora(preco.date, preco.time ?? undefined), companhiaDo(preco), visto]
+            .filter(Boolean)
+            .join(", ")}
         </span>
       </span>{" "}
       <span className="flex shrink-0 items-center gap-2">

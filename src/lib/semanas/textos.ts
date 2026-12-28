@@ -24,9 +24,21 @@ export function quandoFoiVisto(vistoEm: string, now: string, timeZone: string): 
   return dias === 1 ? "visto ontem" : `visto há ${dias} dias`;
 }
 
-/** "R$ 240, qui 21/01 às 20:10, visto ontem". */
+/** De quando é o preço na tela: "Google, hoje às 7h12", "Google, ontem", "Google, há 2 dias". */
+export function googleQuando(vistoEm: string, now: string, timeZone: string): string {
+  const antes = quandoFoiVisto(vistoEm, now, timeZone);
+  if (antes) return `Google, ${antes.replace("visto ", "")}`;
+  const local = utcToLocal(vistoEm, timeZone);
+  const minutos = local.slice(14, 16);
+  return `Google, hoje às ${Number(local.slice(11, 13))}h${minutos === "00" ? "" : minutos}`;
+}
+
+/** "R$ 240, qui 21/01 às 20:10"; sem a hora quando o app ainda não abriu o voo. */
+export const reaisEDia = (p: Pick<PrecoVisto, "cents" | "date" | "time">) =>
+  `${reaisCurtos(p.cents)}, ${diaEHora(p.date, p.time ?? undefined)}`;
+
+/** "R$ 240, qui 21/01 às 20:10, visto ontem"; "R$ 240, qui 21/01, falta ver o voo". */
 export function precoEmPalavras(p: PrecoVisto, now: string, timeZone: string): string {
-  return [reaisCurtos(p.cents), diaEHora(p.date, p.time), quandoFoiVisto(p.vistoEm, now, timeZone)]
-    .filter(Boolean)
-    .join(", ");
+  const visto = quandoFoiVisto(p.vistoEm, now, timeZone);
+  return [reaisEDia(p), p.time === null && "falta ver o voo", visto].filter(Boolean).join(", ");
 }

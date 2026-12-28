@@ -131,6 +131,26 @@ describe("escolha das datas que ganham busca por data", () => {
     ]);
   });
 
+  it("no empate, primeiro a data nunca buscada, depois a buscada há mais tempo (dono, 28/12/2026)", () => {
+    const empate = [
+      c("2027-05-10", 27300),
+      c("2027-05-17", 27300),
+      c("2027-05-24", 27300),
+      c("2027-05-31", 27200),
+    ];
+    const antes = [
+      anterior("2027-05-10", "2027-02-20", 27300),
+      anterior("2027-05-17", "2027-02-10", 27300),
+      anterior("2027-05-31", "2027-02-20", 27200),
+    ];
+    expect(escolherDatas(empate, antes, HOJE, 4).map((x) => x.date)).toEqual([
+      "2027-05-31",
+      "2027-05-24",
+      "2027-05-17",
+      "2027-05-10",
+    ]);
+  });
+
   it("linha 4: o teto de 4 por pessoa por dia é dividido entre as rotas que ainda não buscaram hoje", () => {
     // Duas rotas, nada feito: 2 para cada.
     expect(vagasDaRota(0, 2)).toBe(2);

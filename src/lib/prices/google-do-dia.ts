@@ -57,6 +57,22 @@ export const guardarCalendario = (
     })),
   );
 
+/** O preço de cada data da rotina, já nos horários e companhias da pessoa. */
+export const guardarNoHorario = (
+  client: SupabaseClient,
+  t: Trecho,
+  precos: { date: string; cents: number; filtro: string }[],
+  em: string,
+) =>
+  gravar(
+    client,
+    t,
+    precos.map((p) => ({
+      flight_date: p.date,
+      no_horario: { centavos: p.cents, em, filtro: p.filtro },
+    })),
+  );
+
 /** Todos os voos das datas buscadas agora, e o que o Google diz do preço delas. */
 export async function guardarBuscasPorData(
   client: SupabaseClient,

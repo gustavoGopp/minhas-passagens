@@ -9,6 +9,7 @@ import { getDecryptedKeyWith } from "@/lib/integrations/repo";
 import { lugaresDaRotina } from "@/lib/holidays/lugares";
 import { holidayPreferences, type Profile } from "@/lib/profiles/repo";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { Rotina } from "@/lib/semanas/semanas";
 import { utcToLocal } from "@/lib/trips/time";
 import {
   alvosBuscaveis,
@@ -17,11 +18,20 @@ import {
   rodarGoogleDoDia,
   type DataEscolhida,
 } from "./calendario-piloto";
-import { erroDaChecagemInteira, runCheck, type BuscasDoGoogle, type CheckResult } from "./check";
+import {
+  erroDaChecagemInteira,
+  runCheck,
+  type BuscasDoGoogle,
+  type CheckResult,
+  type Contexto,
+} from "./check";
 import { contextoDoMonitor } from "./contexto";
 import { guardarBuscasPorData } from "./google-do-dia";
 import { monthStart } from "./hybrid";
-import { getProvider, ProviderAuthError } from "./providers";
+import { getProvider, ProviderAuthError, serpapi, type PriceProvider } from "./providers";
+import { nearThreshold } from "./alerts";
+import { cuidadoPelaRotina } from "./rotina-no-google";
+import { manhaDaRotina, monitoresDaRotina } from "./rotina-no-google-motor";
 import { lerLinhaDoMonitor, MONITOR_COLS } from "./linha";
 import {
   apagarRepartidas,
@@ -151,7 +161,7 @@ export async function precosDasChecagens(
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("price_observations")
-    .select("check_id, flight_date, departs_local, airline, price_cents, provider")
+    .select("check_id, flight_date, departs_local, airline, price_cents, provider, observed_at")
     .eq("user_id", userId)
     .in("check_id", checkIds)
     .order("price_cents")
@@ -296,7 +306,8 @@ export async function checkMonitorsSoon(userId: string, provider: string) {
       .from("price_monitors")
       .update({ next_check_at: new Date().toISOString(), last_error: null })
       .eq("user_id", userId)
-      .eq("provider", provider)
+      // A rotina pergunta ao Google com a chave dele, mas o monitor diz "travelpayouts".
+      .in("provider", provider === "serpapi" ? ["serpapi", "travelpayouts"] : [provider])
       .eq("active", true),
     "Falha ao antecipar a checagem dos monitores",
   );
@@ -351,6 +362,8 @@ export async function performCheck(
   monitor: MonitorRow,
   profile: Profile | null,
   now = new Date().toISOString(),
+  /** "Verificar agora" num trecho da rotina: estas datas são buscadas já. */
+  pedidas?: string[],
 ): Promise<PerformResult> {
   const tz = profile?.timezone ?? "America/Sao_Paulo";
   const today = utcToLocal(now, tz).slice(0, 10);
@@ -367,21 +380,39 @@ export async function performCheck(
     );
   };
 
-  const apiKey = await getDecryptedKeyWith(client, monitor.user_id, monitor.provider);
+  const holidays = await holidaysFor(client, monitor.user_id, profile, today);
+  const { rotina, ...conhecido } = await contextoDoMonitor(client, monitor, now, today, holidays);
+  const daRotina =
+    monitor.provider === "travelpayouts" &&
+    monitoresDaRotina(rotina).some((m) => m.id === monitor.id);
+
+  // O preço da rotina vem só do Google: a fonte grátis fica de fora (dono, 28/12/2026).
+  const fonte = daRotina ? "serpapi" : monitor.provider;
+  const apiKey = await getDecryptedKeyWith(client, monitor.user_id, fonte);
   if (!apiKey) {
-    const error = "Configure a chave do provedor em Ajustes → Chaves.";
+    const error = daRotina
+      ? "Configure a chave do Google (SerpApi) em Ajustes → Chaves."
+      : "Configure a chave do provedor em Ajustes → Chaves.";
     await finish(error);
     return { ok: false, error, needsKey: true };
   }
 
-  const holidays = await holidaysFor(client, monitor.user_id, profile, today);
-  const conhecido = await contextoDoMonitor(client, monitor, now, today, holidays);
-
-  const google = await googleDoDia(client, monitor, now, holidays);
+  const google = await googleDoDia(client, monitor, now, holidays, {
+    ...conhecido,
+    rotina,
+    daRotina,
+    pedidas,
+  });
 
   // Datas que o Google já respondeu hoje a este monitor ou a outro: entram sem gastar busca.
   const repartidas = await ofertasRepartidas(client, monitor, today, tz);
   const alvos = alvosBuscaveis(monitor, { today, holidays });
+
+  // Quem não tem a chave do Google só conta com a fonte grátis: aí ela segue avisando.
+  const soGoogle =
+    google.use && !daRotina && rotina
+      ? cuidadoPelaRotina(rotina, monitor, today, await tetosDaRotina(client, monitor, rotina))
+      : undefined;
 
   let result: CheckResult;
   try {
@@ -389,8 +420,10 @@ export async function performCheck(
       ...conhecido,
       google: google.use && comRepartidas(google.use, repartidas, alvos),
       googleSkipped: google.skipped,
+      soGoogle,
+      calendario: google.precos,
       monitor,
-      provider: getProvider(monitor.provider),
+      provider: daRotina ? SO_GOOGLE : getProvider(monitor.provider),
       apiKey,
       originTimeZone: airportTimeZone(monitor.origin) ?? "America/Sao_Paulo",
       today,
@@ -421,7 +454,7 @@ export async function performCheck(
   await anotarBuscasPorData(client, monitor.user_id, google.datas, result.google, s.near_skipped);
   if (s.failed)
     await registrarFalha("precos:fonte", `${s.failed} de ${s.requests} consultas falharam`);
-  const erro = erroDaChecagemInteira(result);
+  const erro = google.erro ?? erroDaChecagemInteira(result);
   const base = {
     monitor_id: monitor.id,
     user_id: monitor.user_id,
@@ -468,8 +501,29 @@ export async function performCheck(
   return { ok: true, result, checkId };
 }
 
+/** Na rotina, a busca normal não traz nada: só vale o que o Google mostrou hoje. */
+const SO_GOOGLE: PriceProvider = {
+  ...serpapi(),
+  search: async () => ({ offers: [], requests: 0, failedDates: [], datesWithData: [] }),
+};
+
+/** Até quanto cada monitor da rotina aceita pagar. */
+async function tetosDaRotina(client: SupabaseClient, m: MonitorRow, rotina: Rotina) {
+  const lidos = await client
+    .from("price_monitors")
+    .select(MONITOR_COLS)
+    .eq("user_id", m.user_id)
+    .in(
+      "id",
+      monitoresDaRotina(rotina).map((x) => x.id),
+    );
+  const linhas = exigir(lidos, "Falha ao ler o teto da rotina") ?? [];
+  return new Map(linhas.map(toRow).map((x) => [x.id, nearThreshold(x)]));
+}
+
 /**
- * Busca do Google de 2 a 5 meses à frente (regra de 04/12) e de uma viagem próxima por dia
+ * O Google nesta checagem. Na rotina, a manhã dela (rotina-no-google-motor.ts). Fora dela,
+ * busca do Google de 2 a 5 meses à frente (regra de 04/12) e de uma viagem próxima por dia
  * (regra de 25/12): o calendário da rota, uma vez
  * por dia, e as datas que este monitor busca agora. Só com chave da SerpApi do próprio
  * usuário, monitor no Travelpayouts e cota grátis do mês sobrando. Na dúvida (erro ao
@@ -480,13 +534,51 @@ async function googleDoDia(
   monitor: MonitorRow,
   now: string,
   holidays: HolidayEvent[],
-): Promise<{ use: BuscasDoGoogle | null; skipped: string | null; datas: DataEscolhida[] }> {
+  p: Pick<Contexto, "voosNoTrecho" | "semViagem" | "diasDeFeriado"> & {
+    rotina?: Rotina | null;
+    daRotina: boolean;
+    pedidas?: string[];
+  },
+): Promise<{
+  use: BuscasDoGoogle | null;
+  skipped: string | null;
+  datas: DataEscolhida[];
+  precos?: Map<string, number>;
+  erro?: string | null;
+}> {
   const nada = { use: null, skipped: null, datas: [] };
   if (monitor.provider !== "travelpayouts") return nada;
   // As buscas do Google são todas de quem usa o app (aba Pessoas, exemplo 13).
   if (monitor.para !== null) return nada;
   const key = await getDecryptedKeyWith(client, monitor.user_id, "serpapi").catch(() => null);
   if (!key) return nada;
+  const usar = (datas: DataEscolhida[]): BuscasDoGoogle => ({
+    provider: getProvider("serpapi"),
+    apiKey: key,
+    targets: datas.map((d) => d.target),
+    // Espera curta por busca: o agendador tem 60 s para tudo.
+    fetchImpl: (url, init) =>
+      fetch(url, { ...init, signal: AbortSignal.timeout(ESPERA_DA_BUSCA_POR_DATA_MS) }),
+  });
+  const { rotina, daRotina, ...resolvido } = p;
+  if (rotina && daRotina) {
+    const today = utcToLocal(now, airportTimeZone(monitor.origin) ?? "America/Sao_Paulo");
+    const { datas, motivo, precos, erro } = await manhaDaRotina({
+      ...resolvido,
+      client,
+      monitor,
+      rotina,
+      key,
+      now,
+      today: today.slice(0, 10),
+      holidays,
+    });
+    return { use: usar(datas), skipped: motivo, datas, precos, erro };
+  }
+  // Outra busca na mesma rota aproveita o que a da rotina trouxe, sem gastar.
+  const daMesmaRota = (m: { origin: string; destination: string }) =>
+    m.origin === monitor.origin && m.destination === monitor.destination;
+  if (monitoresDaRotina(rotina).some(daMesmaRota)) return { ...nada, use: usar([]) };
   // Buscas por data do piloto antigo (até 04/12) ficaram em price_checks e contam no teto.
   const { data, error } = await client
     .from("price_checks")
@@ -496,17 +588,16 @@ async function googleDoDia(
     .gte("checked_at", monthStart(now));
   if (error) return { ...nada, skipped: "não deu para contar a cota" };
   const used = (data ?? []).reduce((n, r) => n + Number(r.near_requests ?? 0), 0);
-  const { datas, motivo } = await rodarGoogleDoDia(client, monitor, key, now, used, holidays);
-  return {
-    use: {
-      provider: getProvider("serpapi"),
-      apiKey: key,
-      targets: datas.map((d) => d.target),
-      // Espera curta por busca: o agendador tem 60 s para tudo.
-      fetchImpl: (url, init) =>
-        fetch(url, { ...init, signal: AbortSignal.timeout(ESPERA_DA_BUSCA_POR_DATA_MS) }),
-    },
-    skipped: motivo,
-    datas,
-  };
+  const { datas, motivo } = await rodarGoogleDoDia(
+    client,
+    monitor,
+    key,
+    now,
+    used,
+    holidays,
+    undefined,
+    undefined,
+    monitoresDaRotina(rotina),
+  );
+  return { use: usar(datas), skipped: motivo, datas };
 }

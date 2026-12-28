@@ -9,6 +9,7 @@ import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { utcToLocal } from "@/lib/trips/time";
 import { nearHolidayDates, nearThreshold } from "./alerts";
 import type { PrecoGuardado, TipoDePergunta } from "./opiniao";
+import { filtrosDosHorarios } from "./rotina-no-google";
 import { inWindows } from "./rule";
 import type { MonitorConfig, MonitorKind } from "./types";
 
@@ -22,7 +23,7 @@ export type MonitorDoTrecho = Pick<
   | "margin_cents"
   | "margin_pct"
   | "allow_connections"
-> & { kind: MonitorKind; active: boolean };
+> & { kind: MonitorKind; active: boolean; airlines?: string[] };
 
 export interface VooDoGoogle {
   hora: string;
@@ -37,6 +38,8 @@ export interface LinhaDoGoogle {
   visto_em: string;
   voos: VooDoGoogle[] | null;
   voos_com_conexao: VooDoGoogle[] | null;
+  /** O preço da manhã, já nos horários da rotina. */
+  no_horario?: { centavos: number; filtro: string } | null;
 }
 
 /** Preço que uma checagem guardou, já confirmado no Google. */
@@ -97,7 +100,20 @@ export function precosDoTrecho(
     e.holidays,
   );
   const fuso = airportTimeZone(t.origin) ?? DEFAULT_TZ;
-  return [
+  const filtros = new Set(
+    monitores.flatMap((m) =>
+      m.active && m.rule.kind === "weekly"
+        ? [...filtrosDosHorarios(m.rule.slots, { ...m, airlines: m.airlines ?? [] })]
+        : [],
+    ),
+  );
+  // A data em que os voos foram abertos já conta por eles.
+  const daManha = google.flatMap((l) =>
+    l.no_horario && !l.voos && !l.voos_com_conexao && filtros.has(l.no_horario.filtro)
+      ? [{ data: l.flight_date, vistoEm: l.visto_em, cents: l.no_horario.centavos }]
+      : [],
+  );
+  const dosVoos = [
     ...google.flatMap((l) =>
       [...(l.voos ?? []), ...(comConexao ? (l.voos_com_conexao ?? []) : [])].map((v) => ({
         data: l.flight_date,
@@ -124,6 +140,7 @@ export function precosDoTrecho(
         nosHorarios(monitores, p.data, p.hora),
     )
     .map(({ data, vistoEm, cents }) => ({ data, vistoEm, cents }));
+  return [...dosVoos, ...daManha.filter((p) => !feriados.has(p.data))];
 }
 
 /** Os monitores que dão teto a um trecho: ligados e que não são de feriadão. */

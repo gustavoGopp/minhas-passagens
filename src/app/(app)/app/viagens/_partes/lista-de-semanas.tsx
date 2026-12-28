@@ -6,7 +6,7 @@ import { diaEHora } from "@/lib/prices/detalhe";
 import { reaisCurtos } from "@/lib/prices/lista";
 import type { Conselheiro } from "@/lib/semanas/conselho";
 import { companhiaDo } from "@/lib/semanas/compras";
-import { datasOu, quandoFoiVisto } from "@/lib/semanas/textos";
+import { datasOu, googleQuando } from "@/lib/semanas/textos";
 import { enderecoDoTrecho, tetoEmPalavras, type Teto } from "@/lib/semanas/trecho";
 import { isBus } from "@/lib/trips/airlines";
 import { partesDoVoo } from "@/lib/viagens/partes-do-voo";
@@ -191,9 +191,9 @@ function Preco({
         <span className="text-apagado text-sm">
           {preco
             ? [
-                diaEHora(preco.date, preco.time),
+                diaEHora(preco.date, preco.time ?? undefined),
                 companhiaDo(preco),
-                quandoFoiVisto(preco.vistoEm, now, timeZone),
+                googleQuando(preco.vistoEm, now, timeZone),
               ]
                 .filter(Boolean)
                 .join(", ")

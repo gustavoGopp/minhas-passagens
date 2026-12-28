@@ -8,6 +8,7 @@ import type { HolidayEvent } from "@/lib/holidays";
 import { nearHolidayDates, nearThreshold } from "@/lib/prices/alerts";
 import { longWeekends } from "@/lib/prices/rule";
 import type { Comparador } from "@/lib/prices/historico";
+import { utcToLocal } from "@/lib/trips/time";
 import type { Perna, Rotina, Semana } from "./semanas";
 import { datasOu, ddmm } from "./textos";
 import type { TrechoDaSemana } from "./sem-viagem";
@@ -54,6 +55,7 @@ export function aconselhar({
   hoje,
   pertoDeFeriado,
   daParaEsperar = false,
+  vistoHoje = true,
 }: Pick<Falta, "datas" | "preco"> & {
   /** Até quanto a pessoa aceita pagar neste trecho. */
   tetoCents: number;
@@ -61,6 +63,8 @@ export function aconselhar({
   pertoDeFeriado: (dia: string) => boolean;
   /** O histórico já teve várias datas mais baratas, e há tempo (`opinar`). */
   daParaEsperar?: boolean;
+  /** O Google deu este preço hoje, no fuso da pessoa. */
+  vistoHoje?: boolean;
 }): Conselho {
   if (preco && preco.cents <= tetoCents) {
     if (daParaEsperar)
@@ -69,11 +73,21 @@ export function aconselhar({
         titulo: "Espere",
         detalhe: "Cabe no teto, mas costuma aparecer por menos.",
       };
-    return {
-      tipo: "comprar",
-      titulo: "Compre",
-      detalhe: preco.confirmado ? null : "O Google ainda não confirmou: confira o preço ao abrir.",
-    };
+    // "Compre" só com voo visto hoje no Google, dentro do teto (dono, 28/12/2026).
+    if (!vistoHoje)
+      return {
+        tipo: "esperar",
+        titulo: "Espere",
+        detalhe: "Cabia no teto, mas o preço não é de hoje. O app pergunta de novo de manhã.",
+      };
+    if (preco.time === null)
+      return {
+        tipo: "esperar",
+        titulo: "Falta ver o voo",
+        detalhe:
+          "O preço é do Google, de hoje, nos seus horários. O app abre o voo numa das próximas manhãs, ou já, em “Ver o preço agora”.",
+      };
+    return { tipo: "comprar", titulo: "Compre", detalhe: null };
   }
 
   const feriado = preco ? pertoDeFeriado(preco.date) : datas.some(pertoDeFeriado);
@@ -117,12 +131,14 @@ export function conselheiro({
   monitores,
   holidays,
   hoje,
+  timeZone,
   comparador,
 }: {
   rotina: Rotina | null;
   monitores: (Teto & { id: string })[];
   holidays: HolidayEvent[];
   hoje: string;
+  timeZone: string;
   /** Sem ele, o preço que cabe no teto é sempre "Compre". */
   comparador?: Pick<Comparador, "opiniao"> | null;
 }): Conselheiro {
@@ -139,7 +155,7 @@ export function conselheiro({
             data: preco.date,
             cents: preco.cents,
             tetoCents,
-            confirmado: preco.confirmado ?? false,
+            confirmado: true,
           })
         : null;
     return aconselhar({
@@ -149,6 +165,7 @@ export function conselheiro({
       hoje,
       pertoDeFeriado,
       daParaEsperar: opiniao?.daParaEsperar,
+      vistoHoje: preco ? utcToLocal(preco.vistoEm, timeZone).slice(0, 10) === hoje : undefined,
     });
   };
 }

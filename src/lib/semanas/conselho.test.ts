@@ -9,24 +9,23 @@ import type { Perna, PrecoVisto, Semana } from "./semanas";
 const HOJE = "2026-12-27";
 const FERIADOS = new Set(["2027-02-04", "2027-02-05", "2027-02-10"]);
 
-const preco = (date: string, reais: number, confirmado = true): PrecoVisto => ({
+const preco = (date: string, reais: number, time: string | null = "19:00"): PrecoVisto => ({
   monitorId: "m",
   date,
-  time: "19:00",
+  time,
   cents: reais * 100,
   vistoEm: "2026-12-27T10:10:00Z",
-  confirmado,
 });
 const conselho = (
   datas: string | string[],
   reais: number | null,
-  over: { hoje?: string; daParaEsperar?: boolean; confirmado?: boolean } = {},
+  over: { hoje?: string; daParaEsperar?: boolean; semVoo?: true; vistoHoje?: boolean } = {},
 ) => {
   const dias = [datas].flat();
-  const { confirmado = true, ...resto } = over;
+  const { semVoo, ...resto } = over;
   return aconselhar({
     datas: dias,
-    preco: reais === null ? null : preco(dias[dias.length - 1], reais, confirmado),
+    preco: reais === null ? null : preco(dias[dias.length - 1], reais, semVoo ? null : undefined),
     tetoCents: 24000,
     hoje: HOJE,
     pertoDeFeriado: (d) => FERIADOS.has(d),
@@ -126,12 +125,24 @@ describe("o conselho de cada trecho que falta", () => {
     expect(conselho(HOJE, null).detalhe).toMatch(/^É hoje e/);
   });
 
-  it("exemplo 9: no teto, mas sem o Google confirmar: compre, conferindo", () => {
-    expect(conselho("2027-01-21", 235, { confirmado: false })).toEqual({
-      tipo: "comprar",
-      titulo: "Compre",
-      detalhe: "O Google ainda não confirmou: confira o preço ao abrir.",
+  // O exemplo 9 mandava comprar um preço não confirmado, "conferindo". Em 28/12/2026 o dono
+  // trocou a regra: "Compre" só com voo que o Google mostrou hoje, dentro do teto.
+  it("no teto, mas o preço é de ontem: espere", () => {
+    expect(conselho("2027-01-21", 235, { vistoHoje: false })).toEqual({
+      tipo: "esperar",
+      titulo: "Espere",
+      detalhe: "Cabia no teto, mas o preço não é de hoje. O app pergunta de novo de manhã.",
     });
+  });
+
+  it("no teto hoje, mas o app ainda não viu qual é o voo: diz que cabe, sem mandar comprar", () => {
+    expect(conselho("2027-01-21", 235, { semVoo: true })).toEqual({
+      tipo: "esperar",
+      titulo: "Falta ver o voo",
+      detalhe:
+        "O preço é do Google, de hoje, nos seus horários. O app abre o voo numa das próximas manhãs, ou já, em “Ver o preço agora”.",
+    });
+    expect(conselho("2027-01-21", 260, { semVoo: true }).titulo).toBe("Espere até 07/01");
   });
 
   it("sem preço, basta um dos dias ser de feriado", () => {
@@ -168,6 +179,7 @@ describe("exemplo 13: a linha do ônibus que não pode esperar", () => {
     monitores: [{ id: "m", target_cents: 23000, margin_cents: 1000, margin_pct: null }],
     holidays: getHolidays(2027, { uf: "RJ" }),
     hoje: HOJE,
+    timeZone: "America/Sao_Paulo",
   });
   const linhas = (volta: Perna) => linhasDoOnibus([semana(volta)], conselhoDe, () => false);
 
@@ -196,11 +208,15 @@ describe("exemplo 13: a linha do ônibus que não pode esperar", () => {
       monitores: [{ id: "m", target_cents: 24000, margin_cents: 0, margin_pct: null }],
       holidays: [],
       hoje: HOJE,
+      timeZone: "America/Sao_Paulo",
       comparador: {
         opiniao: () => ({ nivel: "normal", frase: "", precos: 9, datas: 9, daParaEsperar: true }),
       },
     });
     expect(comHistorico("volta", p)?.titulo).toBe("Espere");
     expect(conselhoDe("volta", p)?.titulo).toBe("Compre");
+    // 23h de sábado em São Paulo já é domingo em UTC: o preço é de ontem.
+    const deOntem = { ...p, preco: p.preco && { ...p.preco, vistoEm: "2026-12-27T02:00:00Z" } };
+    expect(conselhoDe("volta", deOntem)?.titulo).toBe("Espere");
   });
 });

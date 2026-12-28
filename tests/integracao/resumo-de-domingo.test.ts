@@ -102,7 +102,7 @@ async function preco(
     departs_local: "2027-03-11T20:10",
     airline: "G3",
     price_cents: cents,
-    provider: "travelpayouts",
+    provider: "serpapi",
     transfers,
     observed_at,
   });
@@ -174,7 +174,7 @@ describe("resumo de domingo", () => {
     departs_local: "2027-03-11T20:10",
     airline: "G3",
     price_cents: 24000,
-    provider: "travelpayouts",
+    provider: "serpapi",
     observed_at: AS_8H55,
     ...over,
   });

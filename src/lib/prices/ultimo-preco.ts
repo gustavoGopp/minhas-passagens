@@ -15,6 +15,7 @@ export interface PrecoVisto {
   price_cents: number;
   /** A fonte que viu o preço; só o Google (`serpapi`) confirma. */
   provider?: string | null;
+  observed_at?: string;
 }
 
 export function aindaVaiSair(departsLocal: string, origin: string, now: string): boolean {

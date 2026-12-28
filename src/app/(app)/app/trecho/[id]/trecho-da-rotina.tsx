@@ -18,18 +18,21 @@ import { listMonitors } from "@/lib/prices/repo";
 import { WEEKDAYS_PT } from "@/lib/prices/rule";
 import { conselheiro, type Conselho } from "@/lib/semanas/conselho";
 import { companhiaDo } from "@/lib/semanas/compras";
-import { precosDosDias, precosVistos, semanasDaPessoa } from "@/lib/semanas/repo";
+import { precosDosDias, precosVistos } from "@/lib/semanas/precos";
+import { semanasDaPessoa } from "@/lib/semanas/repo";
 import { rotinaDe, type PrecoVisto } from "@/lib/semanas/semanas";
-import { ddmm, datasOu, quandoFoiVisto } from "@/lib/semanas/textos";
+import { ddmm, datasOu, googleQuando } from "@/lib/semanas/textos";
 import { historicoDoTrecho, menorDeCadaDia, tetoEmPalavras, type Teto } from "@/lib/semanas/trecho";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
+import { utcToLocal } from "@/lib/trips/time";
 import { CheckNowButton } from "../../monitor/_detalhe/check-now-button";
 import { erroDaChecagem } from "../../monitor/erro-da-checagem";
 import { Marcar } from "../../semanas/nao-viajo";
 
-const porExtenso = (dia: string) => `${WEEKDAYS_PT[weekday(dia)]} ${ddmm(dia)}`;
+const porExtenso = (dia: string, hora: string | null = null) =>
+  `${WEEKDAYS_PT[weekday(dia)]} ${ddmm(dia)}${hora ? ` às ${hora}` : ""}`;
 
 /** O trecho que falta numa semana: o melhor preço de agora, o que mais serve e como andou. */
 export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia: string }) {
@@ -64,7 +67,7 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
   const ids = sentido.monitores.map((m) => m.id);
   const [vistos, historico, comparador] = await Promise.all([
     precosVistos(supabase, user.id, rotina, now, addDays(perna.datas.at(-1) ?? dia, 1)),
-    precosDosDias(supabase, user.id, { monitores: ids, datas: perna.datas, now }),
+    precosDosDias(supabase, user.id, { sentido, datas: perna.datas, now }),
     carregarComparador(supabase, user.id, { monitores, ctx }),
   ]);
   const melhor = perna.preco;
@@ -79,7 +82,9 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
           data: melhor.date,
           cents: melhor.cents,
           tetoCents: nearThreshold(monitor),
-          confirmado: melhor.confirmado ?? false,
+          confirmado: true,
+          podeComprar:
+            melhor.time !== null && utcToLocal(melhor.vistoEm, timeZone).slice(0, 10) === ctx.today,
         })
       : null;
   const conselho = conselheiro({
@@ -87,10 +92,11 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
     monitores,
     holidays: ctx.holidays,
     hoje: ctx.today,
+    timeZone,
     comparador,
   })(qual, perna);
   const erro = erroDaChecagem(monitor?.last_error);
-  const visto = (p: PrecoVisto) => quandoFoiVisto(p.vistoEm, now, timeZone);
+  const visto = (p: PrecoVisto) => googleQuando(p.vistoEm, now, timeZone);
   const origem = sentido.origin;
   const nova = `/app/nova?${new URLSearchParams({
     de: origem,
@@ -112,7 +118,7 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
         <div className="flex flex-col gap-3 p-4 sm:p-5">
           <p className="text-texto-forte text-lg font-semibold">
             {melhor
-              ? [`${porExtenso(melhor.date)} às ${melhor.time}`, companhiaDo(melhor), visto(melhor)]
+              ? [porExtenso(melhor.date, melhor.time), companhiaDo(melhor), visto(melhor)]
                   .filter(Boolean)
                   .join(", ")
               : datasOu(perna.datas)}
@@ -165,9 +171,9 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
         <Abridor>Ver o preço agora</Abridor>
         <div className={`${bloco} flex flex-col items-start gap-2`}>
           <p className="text-texto-medio text-sm">
-            O app já olha sozinho, todo dia. Aqui você pede uma conferência na hora.
+            O app pergunta ao Google toda manhã. Aqui ele pergunta de novo, na hora.
           </p>
-          <CheckNowButton id={perna.monitorId} />
+          <CheckNowButton id={perna.monitorId} datas={perna.datas.filter((d) => d > ctx.today)} />
           <Link href={`/app/trecho/${perna.monitorId}`} className={acaoDeLinha}>
             Ver tudo desta busca, ou pausar <span aria-hidden>›</span>
           </Link>
@@ -214,11 +220,12 @@ function OQueFazer({
   // A opinião já diz quanto passou do teto e, dentro dele, o motivo do conselho.
   // Com o ônibus aconselhado, comparar o preço do avião (e dizer "dá para esperar") confunde.
   const opina = Boolean(opiniao?.nivel) && conselho?.tipo !== "onibus";
+  const jaExplica = opina && noTeto && Boolean(opiniao?.daParaEsperar);
   return (
     <>
       {preco && teto && (noTeto || !opina) ? <DoTeto cents={preco.cents} teto={teto} /> : null}
       {conselho ? (
-        <ConselhoDoTrecho conselho={opina && noTeto ? { ...conselho, detalhe: null } : conselho} />
+        <ConselhoDoTrecho conselho={jaExplica ? { ...conselho, detalhe: null } : conselho} />
       ) : null}
       {opiniao && opina ? <OpiniaoDoPreco opiniao={opiniao} comBase /> : null}
       <Comprar principal={!conselho || conselho.tipo === "comprar"} preco={preco} busca={busca} />
@@ -264,7 +271,7 @@ function Comprar({
   );
 }
 
-function OutroDia({ preco, visto }: { preco: PrecoVisto; visto: string | null }) {
+function OutroDia({ preco, visto }: { preco: PrecoVisto; visto: string }) {
   const conteudo = (
     <>
       <span className="flex flex-col">

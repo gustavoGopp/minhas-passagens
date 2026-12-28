@@ -117,7 +117,7 @@ export function mostrar(
             preco: {
               valor: reaisCurtos(p.preco.cents),
               quando: [
-                diaEHora(p.preco.date, p.preco.time),
+                diaEHora(p.preco.date, p.preco.time ?? undefined),
                 quandoFoiVisto(p.preco.vistoEm, c.now, c.timeZone) ?? "visto hoje",
               ].join(", "),
             },

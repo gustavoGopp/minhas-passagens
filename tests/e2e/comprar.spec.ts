@@ -44,7 +44,7 @@ test("Comprar: de Viagens à página da companhia, com o preço de agora", async
       airline: "G3",
       flight_number: "G3 1001",
       price_cents: 24000,
-      provider: "travelpayouts",
+      provider: "serpapi",
     });
     expect(preco.error).toBeNull();
     await semearVoo(ana, {

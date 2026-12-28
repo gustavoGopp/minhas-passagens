@@ -112,7 +112,7 @@ async function preco(user_id: string, monitor_id: string, flight_date: string, c
       departs_local: `${flight_date}T07:10`,
       airline: "G3",
       price_cents: cents,
-      provider: "travelpayouts",
+      provider: "serpapi",
       observed_at: AGORA,
     });
   expect(error).toBeNull();
@@ -281,7 +281,7 @@ describe("compra de mentira", () => {
       departs_local: "2027-05-10T07:10",
       airline: "G3",
       price_cents: 24000,
-      provider: "travelpayouts",
+      provider: "serpapi",
       observed_at: "2027-03-29T11:00:00Z",
     });
     expect(error).toBeNull();

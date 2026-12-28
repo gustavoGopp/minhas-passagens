@@ -1,20 +1,21 @@
 -- Busca do Google de 2 a 5 meses à frente (SerpApi), sem dados pessoais: só rotas, datas
 -- de voo pesquisadas, contagens e mensagens de erro, nos últimos 14 dias. Responde:
 --   (a) por_dia: quantas buscas de calendário e quantas buscas por data saíram em cada
---       dia (o esperado é até 2 de calendário + 4 por data; rota sem resultado gasta 2
---       de calendário), e quantas buscas por data acharam voo nos filtros do monitor;
+--       dia (o esperado, na rotina, é 4 de calendário + umas 2 por data; se o Google falhou,
+--       a segunda chance do dia dobra os calendários), e quantas buscas por data acharam voo nos filtros do monitor;
 --   (b) calendarios: o que cada busca de calendário pediu e devolveu, o erro (se houve),
 --       se precisou da tentativa sem o filtro de voo direto e quanto o saldo da SerpApi
 --       caiu (gasto_pelo_saldo: o custo real da busca);
 --   (c) buscas_por_data: cada data pesquisada, o preço do calendário na hora e a
---       diferença do menor voo achado para ele. ATENÇÃO: o calendário é o menor preço
---       do dia inteiro; a busca por data usa a janela de horário do monitor;
+--       diferença do menor voo achado para ele. Na rotina, desde 28/12/2026, o calendário já
+--       é o dos horários da pessoa, e a diferença deve ficar perto de zero; antes, e nas
+--       outras rotas, é o menor preço do dia inteiro;
 --   (d) motivos: erros e motivos de não buscar ("cota do mês", "saldo desconhecido");
 --   (e) buscas_no_mes: o que conta no teto de 240 do app.
 -- Linha de calendário: intervalo de vários dias. Linha de busca por data: um dia só
 -- (range_start = range_end), com fields começando por "busca por data".
 select case when to_regclass('public.price_calendar_pilot') is null then '[]'::json else json_build_object(
-  'como_ler', 'Esperado por dia: ate 2 buscas de calendario (rota sem resultado gasta 2) + ate 4 buscas por data. diferenca_reais = menor voo na janela do monitor menos o menor preco do dia inteiro no calendario.',
+  'como_ler', 'Esperado por dia na rotina: 4 buscas de calendario + umas 2 por data. diferenca_reais = menor voo na janela do monitor menos o preco do calendario; na rotina deve ficar perto de zero.',
   'por_dia', (
     select coalesce(json_agg(r order by r.dia desc), '[]'::json) from (
       select

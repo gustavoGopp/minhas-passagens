@@ -18,6 +18,8 @@ export interface PedidoDeCalendario {
   directOnly: boolean;
   /** Filtro de horário de partida (`outbound_times`), ou null para qualquer horário. */
   horarios: string | null;
+  /** Só estas companhias (IATA); vazio ou ausente, qualquer uma. */
+  companhias?: string[];
 }
 
 export type LeituraDoCalendario =
@@ -58,6 +60,7 @@ export function calendarioUrl(q: PedidoDeCalendario, key: string): string {
   });
   if (q.directOnly) p.set("stops", "1");
   if (q.horarios) p.set("outbound_times", q.horarios);
+  if (q.companhias?.length) p.set("include_airlines", q.companhias.join(","));
   return `https://serpapi.com/search.json?${p}`;
 }
 

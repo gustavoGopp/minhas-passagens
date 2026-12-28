@@ -6,7 +6,7 @@ import { diaDoResumo, resumoDeDomingo } from "./resumo";
 import type { SemViagem } from "./sem-viagem";
 import type { Achado } from "./tudo-certo";
 import { rotinaDe, type PrecoVisto } from "./semanas";
-import { datasOu, precoEmPalavras } from "./textos";
+import { datasOu, googleQuando, precoEmPalavras } from "./textos";
 
 // Tabela 3 da segunda entrega (resumo de domingo). Cada "linha N" é uma linha dela:
 // https://claude.ai/artifact/8JpEQ9XFrDbfo8ito1tdGT
@@ -248,5 +248,20 @@ describe("palavras", () => {
     // 01:00 UTC de domingo ainda é sábado em Brasília.
     expect(de("2027-01-10T01:00:00Z")).toBe("R$\u00a0240, qui 21/01 às 20:10, visto ontem");
     expect(de("2027-01-08T12:00:00Z")).toBe("R$\u00a0240, qui 21/01 às 20:10, visto há 2 dias");
+  });
+
+  it("sem o voo, o preço sai com o dia e sem a hora", () => {
+    const vistoEm = "2027-01-10T10:00:00Z";
+    expect(precoEmPalavras(preco({ time: null, vistoEm }), DOMINGO_9H, SP)).toBe(
+      "R$\u00a0240, qui 21/01, falta ver o voo",
+    );
+  });
+
+  it("nas telas, o preço diz que é do Google e de quando", () => {
+    const de = (vistoEm: string) => googleQuando(vistoEm, DOMINGO_9H, SP);
+    expect(de("2027-01-10T10:12:00Z")).toBe("Google, hoje às 7h12");
+    expect(de("2027-01-10T10:00:00Z")).toBe("Google, hoje às 7h");
+    expect(de("2027-01-10T01:00:00Z")).toBe("Google, ontem");
+    expect(de("2027-01-08T12:00:00Z")).toBe("Google, há 2 dias");
   });
 });

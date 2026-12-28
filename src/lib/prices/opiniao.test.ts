@@ -183,6 +183,15 @@ describe("as bordas das regras", () => {
     expect(de(199, 90).frase).toBe("Barato. O menor que já vi. Compre.");
   });
 
+  test("sem voo aberto hoje, nenhuma frase diz para comprar (dono, 28/12/2026)", () => {
+    const semVoo = (cents: number, dias: number, h = spRio) =>
+      de(cents, dias, h, { podeComprar: false }).frase;
+    expect(semVoo(199, 90)).toBe("Barato. O menor que já vi.");
+    expect(semVoo(226, 114)).toBe("Barato. Igual ao menor que já vi.");
+    expect(semVoo(259, 82)).toBe("Barato e dentro do teto.");
+    expect(semVoo(245, 12, imaginado(14))).toBe("Cabe no teto e falta pouco.");
+  });
+
   test("caro é a partir de 20% acima do meio", () => {
     expect(de(338, 90).nivel).toBe("normal"); // 282 x 1,2 = 338,40
     expect(de(339, 90).nivel).toBe("caro");

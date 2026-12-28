@@ -341,6 +341,7 @@ async function blocos(
     monitores,
     holidays,
     hoje: utcToLocal(now, timeZone).slice(0, 10),
+    timeZone,
   });
   const frase =
     rotina && leuMudancas

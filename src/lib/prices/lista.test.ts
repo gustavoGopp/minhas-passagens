@@ -52,6 +52,19 @@ describe("linhaDoMonitor", () => {
     expect(acima.apoio).toBe("seg 07/12 às 06:10, Gol.");
   });
 
+  it("diz quando só a fonte grátis viu o preço (dono, 28/12/2026)", () => {
+    const apoio = (confirmado: boolean) =>
+      linhaDoMonitor(
+        entrada({
+          maisBarato: { data: "2026-12-07", hora: "06:10", companhia: "G3", confirmado },
+        }),
+      ).apoio;
+    expect(apoio(false)).toBe(
+      "seg 07/12 às 06:10, Gol. Caiu de R$\u00a0264. Não confirmado no Google.",
+    );
+    expect(apoio(true)).not.toContain("Google");
+  });
+
   it("sem checagem: sem preço, com a rota e o alvo embaixo", () => {
     const l = linhaDoMonitor(entrada({ ultima: null, maisBarato: null }));
     expect(l.estado).toEqual({ tipo: "sem-checagem", palavra: "Sem checagem ainda", resto: "" });

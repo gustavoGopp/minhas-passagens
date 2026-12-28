@@ -2,11 +2,12 @@
 
 Teto de uma tela (60 linhas, conferido por teste). Aqui fica só o que está em aberto. O que cada parte faz e onde ela para está em `LIMITES.md`; decisões, em `DECISOES.md`; pendências, nas issues do GitHub; histórico, no Git.
 
-Atualizado em 27/12/2026.
+Atualizado em 28/12/2026.
 
 ## Onde estamos
 
-- **Última entrega e pausa (27/12):** cada trecho que falta diz compre, espere ou vá de ônibus; o Início olha 12 semanas e não se contradiz; o app compara agência e companhia por duas semanas; o Vigia mantém o backup ligado. Pede a liberação do banco. **Nada de função nova até 01/03/2027**, só conserto.
+- **Última entrega e pausa (27/12):** cada trecho que falta diz compre, espere ou vá de ônibus; o Início olha 12 semanas e não se contradiz; o app compara agência e companhia por duas semanas; o Vigia mantém o backup ligado. **Nada de função nova até 01/03/2027**, só conserto.
+- **Preço do Google na rotina inteira (28/12):** toda manhã o app pergunta ao Google o preço de todas as idas e voltas dos próximos 5 meses, nos horários do dono. A fonte grátis saiu da rotina, e "Compre" só aparece com um voo que o Google mostrou no dia, dentro do teto. Pede a liberação do banco. **Conferir na primeira manhã:** o diagnóstico `piloto-calendario.sql` (`diferenca_reais` perto de zero prova que o filtro de horário funciona) e três datas no Google Voos.
 - **Em 01/03/2027, perguntar ao dono:** comprou por aviso do app? Ficou viagem sem passagem sem aviso? Abriu por vontade própria? E conferir: `vendas-do-voo.sql` (vale olhar agência nos avisos?), se o Vigia e o backup seguem rodando, e `telas_abertas`.
 - **Aba Pessoas (27/12):** o dono acompanha preços para a família e os amigos sem mexer na própria rotina (14 regras aprovadas). Falta ver com que frequência a fonte grátis tem preço nessas rotas.
 - **App mais simples (27/12):** Início, Viagens e Dinheiro (e, agora, Pessoas), com Ajustes num botão; de 26 telas para 10. A rotina passa a ser escrita uma vez, em Ajustes › "Sua rotina" (o dono salvou em 27/12). Decidir o próximo corte com `telas_abertas` depois de umas semanas de uso.

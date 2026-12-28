@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { PriceChart } from "@/components/price-chart";
 import { Abridor, bloco, Estado, SectionTitle } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth/current-user";
+import { utcToLocal } from "@/lib/trips/time";
 import { loadHolidayContext } from "@/lib/holidays/context";
 import { listIntegrationsPublic } from "@/lib/integrations/repo";
 import type { Signal } from "@/lib/prices/alerts";
@@ -87,6 +88,7 @@ export async function DetalheDoMonitor({ id }: { id: string }) {
           cents: barato.o.price_cents,
           tetoCents: nearThreshold(m),
           confirmado: barato.o.provider === "serpapi",
+          podeComprar: utcToLocal(barato.o.observed_at, tz).slice(0, 10) === ctx.today,
         })
       : null;
   const datas = datasParaChecar({
@@ -109,6 +111,7 @@ export async function DetalheDoMonitor({ id }: { id: string }) {
           data: maisBarato.flight_date,
           hora: maisBarato.departs_local.slice(11, 16),
           companhia: maisBarato.airline,
+          confirmado: maisBarato.provider === "serpapi",
         }
       : null,
   });

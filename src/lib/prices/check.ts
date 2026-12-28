@@ -37,6 +37,8 @@ export interface ObservationRow {
   booking_url: string | null;
   /** De onde veio o preço desta data: o provedor do monitor ou o Google (serpapi). */
   provider: string;
+  /** Quando o Google mostrou, se foi numa busca de antes; sem isto, agora. */
+  observed_at?: string;
 }
 
 export interface CheckSummary {
@@ -94,6 +96,8 @@ export interface Contexto {
   semViagem?: Set<string>;
   /** Dias a mais que um feriado colado abre na rotina: buscados junto com os da regra. */
   diasDeFeriado?: Target[];
+  /** Voo de que a rotina já cuida nesta rota: só o preço do Google vira aviso. */
+  soGoogle?: (oferta: Offer) => boolean;
 }
 
 /**
@@ -130,6 +134,7 @@ export function avaliarOfertas(
     near_holiday: nearHoliday.has(o.date),
     booking_url: o.bookingUrl ?? null,
     provider: providerDe(o.date),
+    ...(o.vistoEm && { observed_at: o.vistoEm }),
   }));
   const best = new Map<string, Offer>([...perDate].map(([d, list]) => [d, list[0]]));
   const compradas = datasResolvidas(
@@ -145,7 +150,9 @@ export function avaliarOfertas(
     lastAlerted: ctx.lastAlerted,
     outros: ctx.outros,
     now: ctx.now,
-  }).filter((a) => dentroDoTeto(a.offer.priceCents, m));
+  })
+    .filter((a) => dentroDoTeto(a.offer.priceCents, m))
+    .filter((a) => !ctx.soGoogle?.(a.offer) || providerDe(a.date) === "serpapi");
   return { observations, best, alerts, nearHoliday };
 }
 
@@ -234,6 +241,8 @@ export async function runCheck(
     /** Datas que ganham busca por data no Google nesta checagem (podem passar do horizonte). */
     google?: BuscasDoGoogle | null;
     googleSkipped?: string | null;
+    /** Na rotina: o preço do calendário do Google em cada data, já nos horários da pessoa. */
+    calendario?: Map<string, number>;
   },
 ): Promise<CheckResult> {
   const m = input.monitor;
@@ -303,7 +312,17 @@ export async function runCheck(
       )
       .map((o) => o.date),
   );
-  const cheapest = [...best.values()].sort((a, b) => a.priceCents - b.priceCents)[0];
+  // A busca por data, que diz o voo, vale mais do que o calendário.
+  const vistos = new Map(
+    targets.flatMap(({ date }) => {
+      const cents =
+        best.get(date)?.priceCents ??
+        (doGoogle.has(date) ? undefined : input.calendario?.get(date));
+      return cents === undefined ? [] : [[date, cents] as const];
+    }),
+  );
+  const [cheapest] = [...vistos].sort((a, b) => a[1] - b[1]);
+  const comPreco = (datas: Iterable<string>) => new Set([...datas, ...vistos.keys()]).size;
 
   const falhas = new Set(extra ? extra.failedDates : escolhidas.map((t) => t.date));
   const google = input.google
@@ -325,13 +344,13 @@ export async function runCheck(
     summary: {
       provider: input.provider.id,
       target_dates: targets.length,
-      dates_with_data: new Set(result.datesWithData).size,
-      dates_in_window: inWindowDates.size,
-      dates_matched: best.size,
+      dates_with_data: comPreco(result.datesWithData),
+      dates_in_window: comPreco(inWindowDates),
+      dates_matched: vistos.size,
       requests: result.requests,
       failed: result.failedDates.length,
-      min_price_cents: cheapest?.priceCents ?? null,
-      min_near_holiday: cheapest ? nearHoliday.has(cheapest.date) : false,
+      min_price_cents: cheapest?.[1] ?? null,
+      min_near_holiday: cheapest ? nearHoliday.has(cheapest[0]) : false,
       near_skipped: nearSkipped,
     },
   };

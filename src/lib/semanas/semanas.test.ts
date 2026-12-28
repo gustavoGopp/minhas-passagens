@@ -147,6 +147,12 @@ describe("tabela 1: painel Próximas semanas", () => {
     });
   });
 
+  it("o preço de hoje vale mais do que o de ontem, mesmo mais caro (dono, 28/12/2026)", () => {
+    const ontem = preco({ cents: 23000, vistoEm: "2027-01-05T15:00:00Z" });
+    const hoje = preco({ date: "2027-01-15", time: "09:00", cents: 24000 });
+    expect(de10([], { precos: [ontem, hoje] }).volta).toMatchObject({ preco: hoje });
+  });
+
   it("linha 4: sem preço nos últimos 3 dias, falta sem preço", () => {
     const velho = preco({ vistoEm: "2027-01-03T14:00:00Z" });
     expect(de10([], { precos: [velho] }).volta).toMatchObject({ tipo: "falta", preco: null });

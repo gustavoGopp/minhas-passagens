@@ -130,13 +130,21 @@ describe("quando falta algo", () => {
     expect(frase({ semanas: [ATUAL, s10(IDA_11, FALTA_14), S17, FALTA_24] })).toMatchObject({
       tipo: "falta",
       titulo: "Falta a volta de 14 ou 15/01.",
-      linhas: ["R$\u00a0310, qui 14/01 às 19:00, visto hoje.", "O resto está certo até 23/01."],
+      linhas: [
+        "R$\u00a0310, qui 14/01 às 19:00, Google, hoje às 9h.",
+        "O resto está certo até 23/01.",
+      ],
       prova: "E-mails lidos hoje às 6h10.",
       acoes: [
         { tipo: "ver-trecho", href: "/app/trecho/volta-2027-01-14" },
         { tipo: "nao-viajo", trecho: { dia: "2027-01-14" } },
       ],
-      falta: { qual: "volta", dia: "2027-01-14", preco: { cents: 31000 }, visto: null },
+      falta: {
+        qual: "volta",
+        dia: "2027-01-14",
+        preco: { cents: 31000 },
+        visto: "Google, hoje às 9h",
+      },
     });
   });
 

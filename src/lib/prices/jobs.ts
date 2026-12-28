@@ -153,12 +153,62 @@ function agrupar(linhas: LinhaDeAlerta[], chaveDe: (l: LinhaDeAlerta) => string)
   return grupos;
 }
 
+const observacaoDoAvisoSchema = z.object({
+  monitor_id: z.string(),
+  departs_local: z.string(),
+  price_cents: z.coerce.number(),
+  observed_at: z.string(),
+  provider: z.string(),
+});
+const chaveDoPreco = (l: LinhaDeAlerta, visto: unknown) =>
+  [
+    l.monitor_id,
+    String(l.departs_local).slice(0, 16).replace(" ", "T"),
+    Number(l.price_cents),
+    Date.parse(String(visto)),
+  ].join("|");
+
+/**
+ * O Google viu o preço de cada aviso? O aviso não guarda a fonte: ela está no preço gravado
+ * junto, na mesma hora. Sem achar esse preço, undefined, e o aviso não diz nada. Nunca lança:
+ * sem saber a fonte, o aviso sai do mesmo jeito.
+ */
+async function quemViu(
+  admin: SupabaseClient,
+  alertas: LinhaDeAlerta[],
+): Promise<(l: LinhaDeAlerta) => boolean | undefined> {
+  if (!alertas.length) return () => undefined;
+  const unicos = (campo: string) => [...new Set(alertas.map((l) => String(l[campo])))];
+  try {
+    const { data, error } = await admin
+      .from("price_observations")
+      .select("monitor_id, departs_local, price_cents, observed_at, provider")
+      .in("monitor_id", unicos("monitor_id"))
+      .in("flight_date", unicos("flight_date"))
+      .in("price_cents", unicos("price_cents"))
+      .in("observed_at", unicos("created_at"))
+      .limit(1000);
+    if (error) throw new Error(error.message);
+    const fontes = new Map(
+      z
+        .array(observacaoDoAvisoSchema)
+        .parse(data ?? [])
+        .map((o) => [chaveDoPreco(o, o.observed_at), o.provider === "serpapi"]),
+    );
+    return (l) => fontes.get(chaveDoPreco(l, l.created_at));
+  } catch (e) {
+    await registrarFalha("precos:fonte-do-aviso", e);
+    return () => undefined;
+  }
+}
+
 /** O que ainda vale do monitor: o aviso mais recente de cada data que não passou. */
 function doMonitor(
   monitorId: string,
   rows: LinhaDeAlerta[],
   today: string,
   daRotina: boolean,
+  confirmado: (l: LinhaDeAlerta) => boolean | undefined,
 ): (PrecosDoMonitor & { para: string | null }) | null {
   // Monitor apagado ou fora do formato: o aviso é encerrado sem envio.
   const lido = trechoDoMonitorSchema.safeParse(rows[0].price_monitors);
@@ -181,6 +231,7 @@ function doMonitor(
     .map((r): PriceAlertItem => ({
       date: r.flight_date as string,
       signals: r.signals as Signal[],
+      confirmado: confirmado(r),
       offer: {
         date: r.flight_date as string,
         time: String(r.departs_local).slice(11, 16),
@@ -239,7 +290,10 @@ export async function pendingPriceEvents(
   if (error) throw new Error(error.message);
   const filas = agrupar(data ?? [], (l) => filaDe(String(l.user_id), paraDoAlerta(l)));
   const donos = [...new Set((data ?? []).map((l) => String(l.user_id)))];
-  const checaLogo = await comChecagemLogo(admin, donos, now);
+  const [checaLogo, confirmado] = await Promise.all([
+    comChecagemLogo(admin, donos, now),
+    quemViu(admin, data ?? []),
+  ]);
 
   const out: PendingPriceEvent[] = [];
   for (const [fila, daFila] of filas) {
@@ -259,7 +313,7 @@ export async function pendingPriceEvents(
     const precos: PrecosDoMonitor[] = [];
     const dosOutros: PrecosDaPessoa[] = [];
     for (const [monitorId, rows] of agrupar(daFila, (l) => String(l.monitor_id))) {
-      const vale = doMonitor(monitorId, rows, today, daRotina.has(monitorId));
+      const vale = doMonitor(monitorId, rows, today, daRotina.has(monitorId), confirmado);
       if (vale) {
         vivas.push(...rows);
         const { para, ...preco } = vale;

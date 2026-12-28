@@ -119,6 +119,8 @@ export function opinar(input: {
   /** O preço veio do Google (a fonte grátis pode mostrar preço que já não existe). */
   confirmado: boolean;
   historico: Historico;
+  /** Dá para comprar agora? Sem voo aberto hoje, a frase não diz "Compre" (dono, 28/12/2026). */
+  podeComprar?: boolean;
 }): Opiniao {
   const { cents, tetoCents } = input;
   const semOpiniao = (frase: string): Opiniao => ({ nivel: null, frase, precos: 0, datas: 0 });
@@ -150,7 +152,7 @@ export function opinar(input: {
   const noTeto = cents <= tetoCents && nivel !== "barato" && esperar;
   return {
     nivel,
-    frase: frase(),
+    frase: input.podeComprar === false ? frase().replace(" Compre.", "") : frase(),
     precos: h.precos,
     datas: h.datas,
     ...(noTeto && { daParaEsperar: true as const }),

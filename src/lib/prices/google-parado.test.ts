@@ -27,7 +27,7 @@ describe("tabela 1: limite do Google", () => {
     for (const eventos of [[ev(20, 240)], [ev(19, 239), ev(20, 0, COTA_DO_MES)]]) {
       const g = situacao(eventos);
       expect(g && fraseDoGoogleParado(g)).toBe(
-        "Google Flights parado até 01/01: acabaram as buscas do mês. A fonte grátis continua.",
+        "Google Flights parado até 01/01: acabaram as buscas do mês. Na sua rotina, vale o último preço, com a data.",
       );
     }
   });

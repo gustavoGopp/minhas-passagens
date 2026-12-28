@@ -42,7 +42,13 @@ export interface EntradaDaLinha {
   /** O que `ultimoPreco` devolve: o menor preço e o da mesma data na checagem anterior. */
   ultima: { preco: number | null; anterior: number | null; jaPartiram?: true } | null;
   /** O voo mais barato da última checagem, se houver. */
-  maisBarato: { data: string; hora: string; companhia: string } | null;
+  maisBarato: {
+    data: string;
+    hora: string;
+    companhia: string;
+    /** false: só a fonte grátis viu, e o preço pode já não existir. */
+    confirmado?: boolean;
+  } | null;
   /** Para monitor de feriadão: "Próximos: Natal (25 a 27/12)…". */
   proximos?: string;
 }
@@ -100,6 +106,7 @@ function apoioComPreco(e: EntradaDaLinha, preco: number): string {
   if (antes != null && antes !== preco) {
     partes.push(`${antes > preco ? "Caiu" : "Subiu"} de ${reaisCurtos(antes)}.`);
   }
+  if (b?.confirmado === false) partes.push("Não confirmado no Google.");
   return partes.join(" ");
 }
 
