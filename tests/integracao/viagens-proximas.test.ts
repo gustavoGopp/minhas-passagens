@@ -98,7 +98,10 @@ afterAll(async () => {
   for (const p of pessoas) await admin().auth.admin.deleteUser(p.id);
 });
 
-/** Mora no Rio, com os monitores semanais dos dois sentidos (dom/seg e qui/sex). */
+/**
+ * Monitores semanais nos dois sentidos (dom/seg e qui/sex), sem cidade de casa: não há rotina.
+ * Na rotina, desde 28/12/2026, o Google olha todas as datas (rotina-no-google.test.ts).
+ */
 async function pessoa() {
   // O agendador roda todo mundo: as pessoas dos testes anteriores saem da conta.
   for (const p of pessoas)
@@ -106,13 +109,6 @@ async function pessoa() {
   const p = await novaPessoa("viagem-proxima");
   pessoas.push(p);
   entrarComo(p);
-  const perfil = await admin()
-    .from("profiles")
-    .update({ home_city: "Rio de Janeiro" })
-    .eq("id", p.id)
-    .select("id");
-  expect(perfil.error).toBeNull();
-  expect(perfil.data).toHaveLength(1);
   await saveIntegration(p.id, "travelpayouts", "token-tp-ficticio", true);
   await saveIntegration(p.id, "serpapi", "chave-serpapi-ficticia", true);
   await monitor(p.id, "SDU", "CGH", [0, 1]);
@@ -194,19 +190,19 @@ function buscadas(n: number) {
   return { perto: datas.filter((d) => d < limite), longe: datas.filter((d) => d > limite) };
 }
 
-// Ida de 21/03 de ônibus; volta de 08/04 sem compra.
+// Ida de 21/03 e volta de 08/04, as duas de ônibus.
 const ONIBUS = "2027-03-21";
-const FALTA = "2027-04-08";
+const VOLTA = "2027-04-08";
 
 it("linhas 1, 2, 3 e 4: uma viagem por dia, dois dias de voo; a comprada de avião nunca", async () => {
   const id = await pessoa();
-  await comprouTudoMenos(id, [FALTA], [ONIBUS]);
+  await comprouTudoMenos(id, [], [ONIBUS, VOLTA]);
   google.set("2027-03-22", 345);
 
   // Nenhuma foi vista: a mais próxima primeiro, o dia do ônibus e o seguinte.
   await ciclo(id, 1);
   expect(buscadas(1).perto).toEqual(["2027-03-21", "2027-03-22"]);
-  // No dia seguinte, a que ainda não foi vista: a quinta e a sexta da volta que falta.
+  // No dia seguinte, a que ainda não foi vista: a quinta e a sexta da volta de ônibus.
   await ciclo(id, 2);
   expect(buscadas(2).perto).toEqual(["2027-04-08", "2027-04-09"]);
   // A do ônibus saiu por R$ 345 há 2 dias: ainda não volta. A vez livre é da cara.
@@ -242,7 +238,7 @@ it("linhas 1, 2, 3 e 4: uma viagem por dia, dois dias de voo; a comprada de avi�
 
 it("no mesmo dia, outra checagem não busca outra viagem, e o preço do Google continua valendo", async () => {
   const id = await pessoa();
-  await comprouTudoMenos(id, [FALTA], [ONIBUS]);
+  await comprouTudoMenos(id, [], [ONIBUS, VOLTA]);
   await ciclo(id, 1);
   expect(buscadas(1).perto).toHaveLength(2);
   await ciclo(id, 1, 5);
@@ -288,7 +284,7 @@ it("sem voo nos horários dele no Google, a fonte grátis também não volta no 
 
 it("monitor que só roda na segunda não prende a vez nos outros dias", async () => {
   const id = await pessoa();
-  await comprouTudoMenos(id, [FALTA], [ONIBUS]);
+  await comprouTudoMenos(id, [], [ONIBUS, VOLTA]);
   const semanal = await admin()
     .from("price_monitors")
     .update({ frequency: "weekly" })
@@ -306,12 +302,12 @@ it("com as 4 distantes já feitas, ônibus cadastrado depois espera o dia seguin
   await ciclo(id, 1);
   expect(buscadas(1)).toMatchObject({ perto: [] });
   expect(buscadas(1).longe).toHaveLength(4);
-  const apagado = await admin()
+  const trocado = await admin()
     .from("flights")
-    .delete()
+    .update({ airline: "BUS" })
     .eq("user_id", id)
     .eq("departs_at", "2027-04-09T01:50:00Z");
-  expect(apagado.error).toBeNull();
+  expect(trocado.error).toBeNull();
   await ciclo(id, 1, 5);
   expect(buscadas(1).perto).toEqual([]);
   await ciclo(id, 2);
@@ -320,22 +316,12 @@ it("com as 4 distantes já feitas, ônibus cadastrado depois espera o dia seguin
 
 it("o dia inteiro cabe em 7 buscas: 2 de calendário, 2 da viagem próxima e 3 distantes", async () => {
   const id = await pessoa();
+  await comprouTudoMenos(id, [], [ONIBUS]);
   await ciclo(id, 1);
   const buscas = rede.para("serpapi.com").filter((c) => new URL(c.url).pathname === "/search.json");
   expect(buscadas(1).perto).toHaveLength(2);
   expect(buscadas(1).longe).toHaveLength(3);
   expect(buscas).toHaveLength(7);
-});
-
-it("linha 5: semana marcada com Não viajo não é olhada", async () => {
-  const id = await pessoa();
-  await comprouTudoMenos(id, [FALTA]);
-  const marca = await admin()
-    .from("trechos_sem_viagem")
-    .insert({ user_id: id, de: "São Paulo", para: "Rio de Janeiro", dia: FALTA });
-  expect(marca.error).toBeNull();
-  await ciclo(id, 1);
-  expect(buscadas(1).perto).toEqual([]);
 });
 
 it("linhas 6 e 7: vale o preço do Google; no alvo no dia seguinte ao ônibus, avisa que vale trocar", async () => {
@@ -382,7 +368,7 @@ it("linhas 6 e 7: vale o preço do Google; no alvo no dia seguinte ao ônibus, a
 
 it("linha 8: com as 240 buscas do mês gastas, o Google para", async () => {
   const id = await pessoa();
-  await comprouTudoMenos(id, [FALTA], [ONIBUS]);
+  await comprouTudoMenos(id, [], [ONIBUS, VOLTA]);
   const { data: m } = await admin()
     .from("price_monitors")
     .select("id")

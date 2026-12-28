@@ -160,16 +160,18 @@ const observacaoDoAvisoSchema = z.object({
   observed_at: z.string(),
   provider: z.string(),
 });
-const chaveDoPreco = (l: LinhaDeAlerta) =>
+const chaveDoPreco = (l: LinhaDeAlerta, visto: unknown) =>
   [
     l.monitor_id,
     String(l.departs_local).slice(0, 16).replace(" ", "T"),
     Number(l.price_cents),
+    Date.parse(String(visto)),
   ].join("|");
 
 /**
  * O Google viu o preço de cada aviso? O aviso não guarda a fonte: ela está no preço gravado
- * junto, na mesma hora. Sem achar esse preço, undefined, e o aviso não diz nada.
+ * junto, na mesma hora. Sem achar esse preço, undefined, e o aviso não diz nada. Nunca lança:
+ * sem saber a fonte, o aviso sai do mesmo jeito.
  */
 async function quemViu(
   admin: SupabaseClient,
@@ -177,22 +179,27 @@ async function quemViu(
 ): Promise<(l: LinhaDeAlerta) => boolean | undefined> {
   if (!alertas.length) return () => undefined;
   const unicos = (campo: string) => [...new Set(alertas.map((l) => String(l[campo])))];
-  const { data, error } = await admin
-    .from("price_observations")
-    .select("monitor_id, departs_local, price_cents, observed_at, provider")
-    .in("monitor_id", unicos("monitor_id"))
-    .in("flight_date", unicos("flight_date"))
-    .in("price_cents", unicos("price_cents"))
-    .gte("observed_at", unicos("created_at").sort()[0])
-    .order("observed_at", { ascending: false })
-    .limit(1000);
-  if (error) throw new Error(error.message);
-  const fontes = new Map<string, boolean>();
-  for (const o of z.array(observacaoDoAvisoSchema).parse(data ?? [])) {
-    const k = chaveDoPreco(o);
-    fontes.set(k, fontes.get(k) === true || o.provider === "serpapi");
+  try {
+    const { data, error } = await admin
+      .from("price_observations")
+      .select("monitor_id, departs_local, price_cents, observed_at, provider")
+      .in("monitor_id", unicos("monitor_id"))
+      .in("flight_date", unicos("flight_date"))
+      .in("price_cents", unicos("price_cents"))
+      .in("observed_at", unicos("created_at"))
+      .limit(1000);
+    if (error) throw new Error(error.message);
+    const fontes = new Map(
+      z
+        .array(observacaoDoAvisoSchema)
+        .parse(data ?? [])
+        .map((o) => [chaveDoPreco(o, o.observed_at), o.provider === "serpapi"]),
+    );
+    return (l) => fontes.get(chaveDoPreco(l, l.created_at));
+  } catch (e) {
+    await registrarFalha("precos:fonte-do-aviso", e);
+    return () => undefined;
   }
-  return (l) => fontes.get(chaveDoPreco(l));
 }
 
 /** O que ainda vale do monitor: o aviso mais recente de cada data que não passou. */

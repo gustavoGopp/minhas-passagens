@@ -109,6 +109,7 @@ export async function DetalheDoMonitor({ id }: { id: string }) {
           data: maisBarato.flight_date,
           hora: maisBarato.departs_local.slice(11, 16),
           companhia: maisBarato.airline,
+          confirmado: maisBarato.provider === "serpapi",
         }
       : null,
   });

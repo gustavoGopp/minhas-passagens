@@ -5,12 +5,8 @@ import { registrarFalha } from "@/lib/falhas";
 import { weekday } from "@/lib/holidays/dates";
 import type { HolidayEvent } from "@/lib/holidays/types";
 import { voosDaRotina } from "@/lib/semanas/repo";
-import { datasSemViagem } from "@/lib/semanas/sem-aviso";
-import { lerMarcas } from "@/lib/semanas/sem-viagem-repo";
-import { proximasSemanas, rotinaDe } from "@/lib/semanas/semanas";
 import { exigir } from "@/lib/supabase/exigir";
 import { A_ESPERA, CAL_DE_DIAS, TABELA_DO_GOOGLE } from "./calendario";
-import { emUso } from "@/lib/trips/sem-uso";
 import { expandRule } from "./rule";
 import type { MonitorRule } from "./types";
 import {
@@ -29,7 +25,6 @@ import {
 // escolhe a de hoje e deixa as datas "à espera" do monitor que vai buscar. A busca e a
 // conta das 240 do mês são as mesmas das datas distantes (calendario-piloto.ts).
 
-const FUSO = "America/Sao_Paulo";
 /** Semanas que cobrem os 60 dias, com a que já começou. */
 const SEMANAS = Math.ceil(CAL_DE_DIAS / 7) + 1;
 
@@ -54,44 +49,10 @@ interface Entrada {
   today: string;
 }
 
-/** As viagens com ônibus e as da rotina que faltam comprar. */
-async function viagensDaPessoa(e: Entrada, ativos: MonitorDaViagem[]): Promise<ViagemProxima[]> {
-  const { client, userId, now, holidays } = e;
-  const [flights, marcas, perfil] = await Promise.all([
-    voosDaRotina(client, userId, now),
-    lerMarcas(client, userId),
-    client.from("profiles").select("home_city, timezone").eq("id", userId).maybeSingle(),
-  ]);
-  exigir(perfil, "Falha ao ler o perfil");
-  const trechos = flights.map((f) => ({ ...f, status: f.bookings.status }));
-  const onibus = viagensDeOnibus(trechos);
-  const rotina = rotinaDe(ativos, (perfil.data?.home_city as string | null | undefined) ?? null);
-  const semanas = rotina
-    ? proximasSemanas({
-        rotina,
-        bookings: flights.map((f) => f.bookings),
-        flights,
-        precos: [],
-        holidays,
-        marcas,
-        now,
-        timeZone: (perfil.data?.timezone as string | null | undefined) || FUSO,
-        quantas: SEMANAS,
-      })
-    : [];
-  const faltam = semanas.flatMap((s) =>
-    (["ida", "volta"] as const).flatMap((qual) => {
-      const [perna, sentido] = [s[qual], rotina?.[qual]];
-      if (perna?.tipo !== "falta" || !sentido) return [];
-      const { origin, destination } = sentido;
-      return [{ origin, destination, datas: perna.datas }];
-    }),
-  );
-  // Semana marcada "Não viajo" não é olhada, nem com ônibus comprado.
-  return [...onibus, ...faltam].filter((v) => {
-    const fora = datasSemViagem({ rotina, voos: flights.filter(emUso), marcas, rota: v });
-    return !v.datas.some((d) => fora.has(d));
-  });
+/** As viagens com ônibus. As da rotina, o calendário da manhã já olha todas. */
+async function viagensDaPessoa(e: Entrada): Promise<ViagemProxima[]> {
+  const flights = await voosDaRotina(e.client, e.userId, e.now);
+  return viagensDeOnibus(flights.map((f) => ({ ...f, status: f.bookings.status })));
 }
 
 const linhasSchema = z.array(
@@ -170,7 +131,7 @@ function quemBusca(e: Entrada, ativos: MonitorDaViagem[]): Map<string, string> {
 export async function escolherViagemDoDia(e: Entrada): Promise<number> {
   try {
     const ativos = e.monitores.filter((m) => m.active);
-    const [viagens, vistas] = await Promise.all([viagensDaPessoa(e, ativos), vistasAntes(e)]);
+    const [viagens, vistas] = await Promise.all([viagensDaPessoa(e), vistasAntes(e)]);
     const dono = quemBusca(e, ativos);
     const possiveis = comAlvo(naFaixaProxima(viagens, e.today), new Set(dono.keys()));
     const viagem = escolherViagem(possiveis, vistas, e.today);

@@ -37,6 +37,7 @@ import { semUsoSchema } from "@/lib/trips/sem-uso";
 import { datasResolvidas, voosNoTrecho, type VooNoTrecho } from "./resolvidas";
 import { expandRule } from "./rule";
 import type { MonitorConfig, Target } from "./types";
+import { reservaDaRotina } from "./rotina-no-google";
 import { escolherViagemDoDia } from "./viagem-do-dia";
 import { lerMarcaPerto, marcaPerto } from "./viagens-proximas";
 
@@ -134,6 +135,8 @@ interface Contexto {
   f: FetchLike;
   relogio: () => number;
   inicio: number;
+  /** Rotas da rotina: a manhã delas está em rotina-no-google-motor.ts. */
+  daRotina: { origin: string; destination: string }[];
   /** Saldo da SerpApi já consultado nesta checagem (uma consulta só). */
   conta?: Awaited<ReturnType<typeof consultarSaldo>>;
 }
@@ -190,9 +193,12 @@ async function cota(ctx: Contexto) {
   }
   const { saldo, chaveRecusada } = ctx.conta;
   const usedThisMonth = ctx.usadasAntes + noMes + deCompra;
-  const cabem = serpapiAllowance({ usedThisMonth, searchesLeft: saldo });
+  const livres = serpapiAllowance({ usedThisMonth, searchesLeft: saldo });
+  // Os calendários da rotina até o fim do mês vêm antes de qualquer outra rota.
+  const cabem = ctx.daRotina.length ? livres - reservaDaRotina(ctx.today) : livres;
   const semSaldo = chaveRecusada ? CHAVE_RECUSADA : "saldo desconhecido";
-  const motivo = saldo === null ? semSaldo : cabem < 1 ? COTA_DO_MES : null;
+  const semCota = livres < 1 ? COTA_DO_MES : "buscas guardadas para a rotina";
+  const motivo = saldo === null ? semSaldo : cabem < 1 ? semCota : null;
   return { saldo, cabem: motivo ? 0 : cabem, motivo };
 }
 
@@ -582,7 +588,8 @@ async function rodada(ctx: Contexto): Promise<GoogleDoDia> {
     .eq("round_date", ctx.today);
   falhou(error);
   const hoje = z.array(linhaSchema).parse(data ?? []);
-  const cadastrados = await monitoresDaPessoa(ctx);
+  const rotina = new Set(ctx.daRotina.map(rotaDe));
+  const cadastrados = (await monitoresDaPessoa(ctx)).filter((m) => !rotina.has(rotaDe(m)));
   // A primeira checagem do dia escolhe a viagem próxima, antes de dividir as vagas das
   // datas distantes: as dela saem primeiro se o mês estiver no fim das buscas.
   const jaEscolhida = hoje.some((l) => lerMarcaPerto(l.fields).perto);
@@ -611,6 +618,7 @@ export async function rodarGoogleDoDia(
   holidays: HolidayEvent[],
   f: FetchLike = fetch,
   relogio: () => number = Date.now,
+  daRotina: { origin: string; destination: string }[] = [],
 ): Promise<GoogleDoDia> {
   try {
     const today = utcToLocal(now, airportTimeZone(monitor.origin) ?? "America/Sao_Paulo").slice(
@@ -625,6 +633,7 @@ export async function rodarGoogleDoDia(
       today,
       usadasAntes,
       holidays,
+      daRotina,
       f,
       relogio,
       inicio: relogio(),

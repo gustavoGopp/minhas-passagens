@@ -87,6 +87,17 @@ describe("os preços que valem para comparar", () => {
     ]);
   });
 
+  test("o preço da manhã da rotina conta, se foi pedido nos horários de hoje e sem os voos", () => {
+    const manha = (filtro: string, l: Partial<LinhaDoGoogle> = {}) =>
+      google({ voos: null, no_horario: { centavos: 30400, filtro }, ...l });
+    expect(precos({ google: [manha("5,7||direto")] })).toEqual([
+      { data: "2027-04-05", vistoEm: "2026-12-26", cents: 30400 },
+    ]);
+    expect(precos({ google: [manha("12,23||direto")] })).toEqual([]);
+    const aberta = manha("5,7||direto", { voos: [voo("06:00", 32000)] });
+    expect(precos({ google: [aberta] }).map((p) => p.cents)).toEqual([32000]);
+  });
+
   test("do que as checagens guardaram: horário, conexão e feriado", () => {
     const o = [
       observada(),

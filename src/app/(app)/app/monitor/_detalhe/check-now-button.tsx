@@ -3,11 +3,15 @@ import { useActionState } from "react";
 import { button } from "@/components/ui";
 import { checkNowAction, type MonitorFormState } from "../actions";
 
-export function CheckNowButton({ id }: { id: string }) {
+/** `datas`: na rotina, os dias do trecho, que o Google olha na hora. */
+export function CheckNowButton({ id, datas = [] }: { id: string; datas?: string[] }) {
   const [state, action, pending] = useActionState<MonitorFormState, FormData>(checkNowAction, {});
   return (
     <form action={action} className="flex flex-col gap-1">
       <input type="hidden" name="id" value={id} />
+      {datas.map((d) => (
+        <input key={d} type="hidden" name="data" value={d} />
+      ))}
       <button disabled={pending} className={`${button.secondary} disabled:opacity-60`}>
         {pending ? "Verificando…" : "Verificar agora"}
       </button>

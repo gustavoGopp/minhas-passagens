@@ -43,14 +43,32 @@ function tpFalso(url: URL) {
   };
   return json({ success: true, currency: "brl", data: [voo] });
 }
+let precoLonge = 100;
+const vooDoGoogle = (url: URL, data: string) => ({
+  flights: [
+    {
+      departure_airport: { id: url.searchParams.get("departure_id"), time: `${data} 13:00` },
+      arrival_airport: { id: url.searchParams.get("arrival_id"), time: `${data} 14:05` },
+      flight_number: "G3 1000",
+    },
+  ],
+  total_duration: 65,
+  price: 199,
+});
 function serpapiFalsa(url: URL) {
-  if (url.pathname === "/account.json") return json({ total_searches_left: 100 });
+  if (url.pathname === "/account.json") return json({ total_searches_left: 250 });
+  // Na semana que vem, os dois cabem no teto; nas outras datas, a busca por data não acha voo.
+  const perto = (d: string) => d < "2027-03-09";
+  const data = url.searchParams.get("outbound_date") ?? "";
   if (url.searchParams.get("engine") !== "google_flights_calendar")
-    return json({ best_flights: [] });
+    return json({ best_flights: perto(data) ? [vooDoGoogle(url, data)] : [] });
   const prices = [];
   const fim = url.searchParams.get("date_range_end") ?? "";
   for (let d = url.searchParams.get("date_range_start") ?? ""; d <= fim; d = addDays(d, 1))
-    prices.push({ outbound_date: d, price: Object.values(LONGE).includes(d) ? 100 : 300 });
+    prices.push({
+      outbound_date: d,
+      price: Object.values(LONGE).includes(d) ? precoLonge : perto(d) ? 199 : 300,
+    });
   return json({ search_parameters: { currency: "BRL" }, prices });
 }
 
@@ -198,17 +216,20 @@ describe("sétima entrega, linhas 9 e 10: 'Não viajo' cala o preço do trecho",
   }
 
   it("a ida marcada não avisa; a volta, e a mesma ida de outra pessoa, continuam", async () => {
-    const [ana, bruno] = [await pessoa(), await pessoa()];
+    const [ana, bruno] = [await pessoa({ google: true }), await pessoa({ google: true })];
     const ida = await monitor(ana, "SDU", "CGH", [0, 1]);
     const volta = await monitor(ana, "CGH", "SDU", [4, 5]);
     const doBruno = await monitor(bruno, "SDU", "CGH", [0, 1]);
     await monitor(bruno, "CGH", "SDU", [4, 5]);
     await moraNoRio(bruno);
     await naoViajo(ana);
+    precoLonge = 900;
     await ciclo();
+    precoLonge = 100;
     expect(await datasAvisadas(ida)).toEqual([]);
-    expect(await datasAvisadas(volta)).toEqual(["2027-03-04", "2027-03-05"]);
-    expect(await datasAvisadas(doBruno)).toEqual(["2027-03-07", "2027-03-08"]);
+    // Na rotina, cada sentido abre um ou dois voos por dia: no empate, a data mais próxima antes.
+    expect((await datasAvisadas(volta))[0]).toBe("2027-03-04");
+    expect((await datasAvisadas(doBruno))[0]).toBe("2027-03-07");
   });
 
   // Até 26/12 o monitor de datas continuava avisando (sétima entrega, linha 9). Os exemplos 2 e 4

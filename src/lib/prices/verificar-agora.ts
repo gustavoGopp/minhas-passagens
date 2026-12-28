@@ -9,7 +9,13 @@ import { performCheck, type MonitorRow, type PerformResult } from "./repo";
  * só é lida aqui. Quem chama já confirmou que o monitor é da pessoa da sessão;
  * a conferência abaixo repete isso antes de usar a chave de serviço.
  */
-export async function verificarAgora(userId: string, monitor: MonitorRow): Promise<PerformResult> {
+export async function verificarAgora(
+  userId: string,
+  monitor: MonitorRow,
+  /** As datas do trecho da rotina que a pessoa está olhando. */
+  pedidas?: string[],
+): Promise<PerformResult> {
   if (monitor.user_id !== userId) return { ok: false, error: "Monitor não encontrado." };
-  return performCheck(createSupabaseAdminClient(), monitor, await getProfile(userId));
+  const perfil = await getProfile(userId);
+  return performCheck(createSupabaseAdminClient(), monitor, perfil, undefined, pedidas);
 }

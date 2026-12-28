@@ -50,6 +50,6 @@ export function googleParado(input: {
 /** A frase da tela Preços. É só ela: a parada não vira aviso (exemplo 16 de 26/12/2026). */
 export function fraseDoGoogleParado(g: NonNullable<GoogleParado>): string {
   return g.tipo === "cota"
-    ? `Google Flights parado até ${g.volta}: acabaram as buscas do mês. A fonte grátis continua.`
+    ? `Google Flights parado até ${g.volta}: acabaram as buscas do mês. Na sua rotina, vale o último preço, com a data.`
     : "O Google Flights recusou a chave. Confira em Ajustes → Chaves.";
 }
