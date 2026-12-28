@@ -23,7 +23,7 @@ import {
   type Semana,
 } from "./semanas";
 import { escolherODia } from "./tempo-em-casa";
-import { datasOu, precoEmPalavras, quandoFoiVisto } from "./textos";
+import { datasOu, precoEmPalavras, quandoFoiVisto, semConfirmar } from "./textos";
 
 /** Até onde os monitores olham: 5 meses. */
 export const DIAS_A_FRENTE = 150;
@@ -222,7 +222,7 @@ export function linhasDoResumo(c: ComprasDaSemana, now: string, timeZone: string
   return [
     "Compras da semana",
     ...c.sugestoes.map(({ qual, preco, outroDia: outro }) => {
-      const linha = [doPreco(preco), companhiaDo(preco)].filter(Boolean).join(", ");
+      const linha = precoEmPalavras(preco, now, timeZone, { companhia: companhiaDo(preco) });
       return [`${NOME[qual]}: ${linha}.`, outro].filter(Boolean).join(" ");
     }),
     ...(mais ? [`${mais}.`] : []),
@@ -233,6 +233,7 @@ export function linhasDoResumo(c: ComprasDaSemana, now: string, timeZone: string
             `${perto.qual} ${diaEHora(perto.preco.date, perto.preco.time)}`,
             reaisCurtos(perto.preco.cents),
             quandoFoiVisto(perto.preco.vistoEm, now, timeZone),
+            semConfirmar(perto.preco),
             `${reaisCurtos(perto.acimaCents)} acima`,
           ]
             .filter(Boolean)

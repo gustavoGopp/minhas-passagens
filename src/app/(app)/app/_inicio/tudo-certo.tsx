@@ -5,6 +5,7 @@ import { acaoDeLinha, button } from "@/components/ui";
 import { diaEHora } from "@/lib/prices/detalhe";
 import { reaisCurtos } from "@/lib/prices/lista";
 import { companhiaDo } from "@/lib/semanas/compras";
+import { semConfirmar } from "@/lib/semanas/textos";
 import { enderecoDoTrecho, tetoEmPalavras, type Teto } from "@/lib/semanas/trecho";
 import type { AcaoDaFrase, FraseDoInicio } from "@/lib/semanas/tudo-certo";
 import type { LinhaPendencia } from "@/lib/trips/pendencias";
@@ -131,7 +132,9 @@ function PrecoDoTrecho({
           </span>
         ) : null}{" "}
         <span className="text-apagado text-sm">
-          {[diaEHora(preco.date, preco.time), companhiaDo(preco), visto].filter(Boolean).join(", ")}
+          {[diaEHora(preco.date, preco.time), companhiaDo(preco), visto, semConfirmar(preco)]
+            .filter(Boolean)
+            .join(", ")}
         </span>
       </span>{" "}
       <span className="flex shrink-0 items-center gap-2">

@@ -249,4 +249,12 @@ describe("palavras", () => {
     expect(de("2027-01-10T01:00:00Z")).toBe("R$\u00a0240, qui 21/01 às 20:10, visto ontem");
     expect(de("2027-01-08T12:00:00Z")).toBe("R$\u00a0240, qui 21/01 às 20:10, visto há 2 dias");
   });
+
+  it("o preço que só a fonte grátis viu diz que o Google não confirmou (dono, 28/12/2026)", () => {
+    const de = (confirmado: boolean, hoje?: string) =>
+      precoEmPalavras(preco({ vistoEm: DOMINGO_9H, confirmado }), DOMINGO_9H, SP, { hoje });
+    expect(de(false)).toBe("R$\u00a0240, qui 21/01 às 20:10, não confirmado no Google");
+    expect(de(false, "visto hoje")).toMatch(/, visto hoje, não confirmado no Google$/);
+    expect(de(true)).not.toContain("Google");
+  });
 });

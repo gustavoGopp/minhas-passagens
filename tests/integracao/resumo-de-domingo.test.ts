@@ -129,7 +129,9 @@ describe("resumo de domingo", () => {
     const [texto] = p.resumos();
     expect(texto).toContain("Sua semana: 1 viagem, faltam 7 trechos");
     expect(texto).toContain("Ida: seg 08/03 às 07:00, SDU → CGH, Gol. Check-in aberto.");
-    expect(texto).toMatch(/Compras da semana\nVolta: R\$\s240, qui 11\/03 às 20:10, Gol\./);
+    expect(texto).toMatch(
+      /Compras da semana\nVolta: R\$\s240, qui 11\/03 às 20:10, Gol, não confirmado no Google\./,
+    );
     expect(texto).toContain("/app/viagens");
   });
 

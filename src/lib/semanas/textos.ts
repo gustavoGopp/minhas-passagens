@@ -24,9 +24,25 @@ export function quandoFoiVisto(vistoEm: string, now: string, timeZone: string): 
   return dias === 1 ? "visto ontem" : `visto há ${dias} dias`;
 }
 
+/** O preço da fonte grátis pode já não existir (dono, 28/12/2026); null se o Google viu. */
+export const semConfirmar = (p: PrecoVisto) =>
+  p.confirmado === false ? "não confirmado no Google" : null;
+
 /** "R$ 240, qui 21/01 às 20:10, visto ontem". */
-export function precoEmPalavras(p: PrecoVisto, now: string, timeZone: string): string {
-  return [reaisCurtos(p.cents), diaEHora(p.date, p.time), quandoFoiVisto(p.vistoEm, now, timeZone)]
+export function precoEmPalavras(
+  p: PrecoVisto,
+  now: string,
+  timeZone: string,
+  /** `hoje`: o que dizer do preço visto hoje; sem isto, nada. */
+  { hoje = null, companhia = null }: { hoje?: string | null; companhia?: string | null } = {},
+): string {
+  return [
+    reaisCurtos(p.cents),
+    diaEHora(p.date, p.time),
+    quandoFoiVisto(p.vistoEm, now, timeZone) ?? hoje,
+    companhia,
+    semConfirmar(p),
+  ]
     .filter(Boolean)
     .join(", ");
 }

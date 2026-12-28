@@ -52,6 +52,7 @@ export async function monitoresNaTela(input: {
               data: maisBarato.flight_date,
               hora: maisBarato.departs_local.slice(11, 16),
               companhia: maisBarato.airline,
+              confirmado: maisBarato.provider === "serpapi",
             }
           : null,
         proximos,
