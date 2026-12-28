@@ -33,11 +33,12 @@ import type { MonitorConfig, Target } from "./types";
 // As buscas são contadas em price_calendar_pilot antes de sair; na dúvida sobre a cota, nada
 // é buscado e fica o preço de antes, com a data dele.
 
+const SEM_PRECO = "nenhuma data com preço";
 const SEM_RESPOSTA = "sem resposta";
 /** Uma checagem começada há menos do que isto ainda pode estar buscando. */
 const AINDA_BUSCANDO_MS = 5 * 60_000;
 /** O agendador tem 60 s para tudo: passou disto, as buscas por data ficam para amanhã. */
-const PRAZO_DOS_VOOS_MS = 15_000;
+const PRAZO_DOS_VOOS_MS = 9_000;
 const ORIGEM_DA_FALHA = "precos:google";
 
 export interface ManhaDaRotina extends GoogleDoDia {
@@ -79,6 +80,8 @@ const linhaSchema = z.object({
 type Linha = z.output<typeof linhaSchema>;
 
 const ehCalendario = (l: Linha) => l.range_end > l.range_start;
+/** O calendário antigo, do mesmo dia, começa semanas à frente: não conta como o da rotina. */
+const daManha = (e: Entrada) => (l: Linha) => ehCalendario(l) && l.range_start === e.today;
 
 async function linhasDeHoje(e: Entrada): Promise<Linha[]> {
   const lidas = await e.client
@@ -132,7 +135,7 @@ const erroDaLeitura = (l: LeituraDoCalendario): string | null =>
       ? "formato inesperado"
       : l.precos.length
         ? null
-        : "nenhuma data com preço";
+        : SEM_PRECO;
 
 /** O menor preço de cada data entre os horários dela, com o filtro que o trouxe. */
 function juntar(
@@ -177,7 +180,11 @@ async function buscarCalendarios(
       ),
     ),
   );
-  const erros = lidos.map(erroDaLeitura).filter((x) => x !== null);
+  // Um horário sem voo nenhum não é falha, se o outro trouxe preço.
+  const algumPreco = lidos.some((l) => l.tipo === "ok" && l.precos.length > 0);
+  const erros = lidos
+    .map(erroDaLeitura)
+    .filter((x) => x !== null && !(algumPreco && x === SEM_PRECO));
   const erro = erros.includes(CHAVE_RECUSADA) ? CHAVE_RECUSADA : (erros[0] ?? null);
   const achados = juntar(e, pedidos, lidos);
   const interesse = new Set(pedidos.flatMap((p) => [...p.datas]));
@@ -261,7 +268,7 @@ function vagasDeAgora(e: Entrada, hoje: Linha[], cabem: number): number {
   const feitas = hoje.filter(
     (l) => daRotina.has(l.monitor_id) && !ehCalendario(l) && lerMarca(l.fields).porData,
   ).length;
-  const rodaram = new Set(hoje.filter(ehCalendario).map((l) => l.monitor_id));
+  const rodaram = new Set(hoje.filter(daManha(e)).map((l) => l.monitor_id));
   const esperam = [...daRotina].filter((id) => id !== e.monitor.id && !rodaram.has(id)).length;
   // Quem ainda não rodou hoje gasta até dois calendários.
   const doDia = voosQueCabem(cabem + feitas - 2 * esperam, e.today);
@@ -334,7 +341,7 @@ async function manha(e: Entrada, f: FetchLike, relogio: () => number): Promise<M
   const aMais = e.diasDeFeriado ?? [];
   const pedidos = pedidosDaRotina(daRegra, aMais);
   const hoje = await linhasDeHoje(e);
-  const antes = hoje.find((l) => l.monitor_id === m.id && ehCalendario(l));
+  const antes = hoje.find((l) => l.monitor_id === m.id && daManha(e)(l));
   // Deu certo, está em andamento ou já teve a segunda chance: o calendário de hoje é esse.
   const feito =
     antes &&
@@ -396,6 +403,7 @@ async function manha(e: Entrada, f: FetchLike, relogio: () => number): Promise<M
           await buscadasEm(e),
           nearThreshold(m),
           vagasDeAgora(e, hoje, sobram),
+          e.today,
         );
   const datas = await reservarDatas(
     e,

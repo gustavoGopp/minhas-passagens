@@ -37,7 +37,8 @@ export function googleQuando(vistoEm: string, now: string, timeZone: string): st
 export const reaisEDia = (p: Pick<PrecoVisto, "cents" | "date" | "time">) =>
   `${reaisCurtos(p.cents)}, ${diaEHora(p.date, p.time ?? undefined)}`;
 
-/** "R$ 240, qui 21/01 às 20:10, visto ontem". */
+/** "R$ 240, qui 21/01 às 20:10, visto ontem"; "R$ 240, qui 21/01, falta ver o voo". */
 export function precoEmPalavras(p: PrecoVisto, now: string, timeZone: string): string {
-  return [reaisEDia(p), quandoFoiVisto(p.vistoEm, now, timeZone)].filter(Boolean).join(", ");
+  const visto = quandoFoiVisto(p.vistoEm, now, timeZone);
+  return [reaisEDia(p), p.time === null && "falta ver o voo", visto].filter(Boolean).join(", ");
 }

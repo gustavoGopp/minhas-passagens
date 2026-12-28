@@ -9,6 +9,8 @@ import { precosDasChecagens, type CheckRow, type MonitorRow } from "@/lib/prices
 import { expandRule } from "@/lib/prices/rule";
 import { ultimoPreco } from "@/lib/prices/ultimo-preco";
 import { jaPassou } from "@/lib/prices/vencidos";
+import { DEFAULT_TZ } from "@/lib/trips/draft";
+import { utcToLocal } from "@/lib/trips/time";
 import { erroDaChecagem } from "../erro-da-checagem";
 
 /** Um monitor com a linha dele na tela. */
@@ -65,6 +67,9 @@ export async function monitoresNaTela(input: {
               cents: maisBarato.price_cents,
               tetoCents: nearThreshold(m),
               confirmado: maisBarato.provider === "serpapi",
+              podeComprar:
+                maisBarato.observed_at !== undefined &&
+                utcToLocal(maisBarato.observed_at, DEFAULT_TZ).slice(0, 10) === today,
             })
           : null;
       // Na lista só entra quem tem opinião; o motivo de não ter fica na tela da busca.

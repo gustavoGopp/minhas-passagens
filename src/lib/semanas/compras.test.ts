@@ -351,6 +351,6 @@ describe("preço do calendário, ainda sem o voo (dono, 28/12/2026)", () => {
     ]);
     expect(c.sugestoes).toHaveLength(1);
     expect(c.sugestoes[0]).toMatchObject({ preco: { date: "2027-03-18" }, outroDia: null });
-    expect(resumo(c)[1]).toBe("Volta: R$ 241, qui 18/03.");
+    expect(resumo(c)[1]).toBe("Volta: R$ 241, qui 18/03, falta ver o voo.");
   });
 });

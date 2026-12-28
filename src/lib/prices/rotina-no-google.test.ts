@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   datasParaVerOVoo,
+  diasDaRotina,
   filtroDaBusca,
   horasDoGoogle,
   pedidosDaRotina,
@@ -97,7 +98,7 @@ describe("quais datas ganham a busca do voo", () => {
       ["2027-02-11", "2027-01-08"],
     ]);
     const escolher = (vagas: number) =>
-      datasParaVerOVoo(datas, buscadas, 26000, vagas).map((d) => d.date);
+      datasParaVerOVoo(datas, buscadas, 26000, vagas, "2027-01-11").map((d) => d.date);
     expect(escolher(9)).toEqual([
       "2027-02-18",
       "2027-03-04",
@@ -107,5 +108,40 @@ describe("quais datas ganham a busca do voo", () => {
     ]);
     expect(escolher(1)).toEqual(["2027-02-18"]);
     expect(escolher(0)).toEqual([]);
+  });
+
+  it("a viagem das próximas semanas passa na frente, a não ser que o voo já foi aberto há pouco", () => {
+    const datas = [
+      { date: "2027-03-18", cents: 20000 },
+      { date: "2027-01-21", cents: 26000 },
+    ];
+    const primeira = (buscadaEm: string) =>
+      datasParaVerOVoo(datas, new Map([["2027-01-21", buscadaEm]]), 26000, 1, "2027-01-11")[0].date;
+    expect(primeira("2027-01-08")).toBe("2027-01-21");
+    expect(primeira("2027-01-10")).toBe("2027-03-18");
+  });
+});
+
+describe("a fonte grátis não avisa os dias da rotina", () => {
+  const sentido = (origin: string, destination: string, dias: number[]) => ({
+    origin,
+    destination,
+    dias,
+    slots: dias.map((d) => ({ weekday: d, from: "00:00", to: "23:59" })),
+    monitores: [],
+  });
+  const rotina = { ida: sentido("SDU", "CGH", [0, 1]), volta: sentido("CGH", "SDU", [4, 5]) };
+  const volta = diasDaRotina(rotina, { origin: "CGH", destination: "SDU" }, "2027-01-11");
+
+  it("quinta e sexta da volta, até 5 meses; sábado e outra rota, não", () => {
+    expect(volta("2027-03-18")).toBe(true);
+    expect(volta("2027-03-19")).toBe(true);
+    expect(volta("2027-03-20")).toBe(false);
+    expect(volta("2027-08-19")).toBe(false);
+    const outra = diasDaRotina(rotina, { origin: "CGH", destination: "GIG" }, "2027-01-11");
+    expect(outra("2027-03-18")).toBe(false);
+    expect(
+      diasDaRotina(null, { origin: "CGH", destination: "SDU" }, "2027-01-11")("2027-03-18"),
+    ).toBe(false);
   });
 });

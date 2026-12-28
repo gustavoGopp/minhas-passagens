@@ -5,7 +5,8 @@
  * o banco e a rede estão em `rotina-no-google-motor.ts`.
  */
 import { z } from "zod";
-import { addDays, diffDays } from "@/lib/holidays/dates";
+import { addDays, diffDays, weekday } from "@/lib/holidays/dates";
+import type { Rotina } from "@/lib/semanas/semanas";
 import { normalizeAirline } from "./filter";
 import type { MonitorConfig, Target, TimeWindow } from "./types";
 
@@ -19,6 +20,10 @@ export const MAX_VOOS_POR_DIA = 4;
 const CALENDARIOS_POR_DIA = 4;
 /** O que fica guardado, por dia que falta no mês, para a tela Comprar e as outras buscas. */
 const RESERVA_POR_DIA = 1;
+
+/** Viagem até aqui passa na frente na busca do voo, se ele não foi aberto há pouco. */
+const PERTO_DIAS = 28;
+const REABRIR_DIAS = 3;
 
 type Filtros = Pick<MonitorConfig, "airlines" | "allow_connections">;
 
@@ -100,8 +105,9 @@ export interface DataDaRotina {
 }
 
 /**
- * As datas que ganham a busca do voo: as que cabem no teto, primeiro a nunca buscada e a
- * buscada há mais tempo, depois a mais barata e a mais próxima. No fim, as sem preço.
+ * As datas que ganham a busca do voo: as que cabem no teto. Primeiro as das próximas semanas
+ * que ninguém abriu há 3 dias; depois a nunca buscada e a buscada há mais tempo, a mais barata
+ * e a mais próxima. No fim, as sem preço.
  */
 export function datasParaVerOVoo(
   datas: DataDaRotina[],
@@ -109,13 +115,17 @@ export function datasParaVerOVoo(
   buscadaEm: Map<string, string>,
   tetoCents: number,
   vagas: number,
+  hoje: string,
 ): DataDaRotina[] {
   const quando = (d: DataDaRotina) => buscadaEm.get(d.date) ?? "";
+  const urgente = (d: DataDaRotina) =>
+    diffDays(hoje, d.date) <= PERTO_DIAS && quando(d) <= addDays(hoje, -REABRIR_DIAS);
   return datas
     .filter((d) => d.cents === null || d.cents <= tetoCents)
     .sort(
       (a, b) =>
         Number(a.cents === null) - Number(b.cents === null) ||
+        Number(urgente(b)) - Number(urgente(a)) ||
         quando(a).localeCompare(quando(b)) ||
         (a.cents ?? 0) - (b.cents ?? 0) ||
         a.date.localeCompare(b.date),
@@ -133,3 +143,17 @@ export const filtrosDosHorarios = (slots: TimeWindow[], m: Filtros): Set<string>
   );
 
 export const fimDaRotina = (hoje: string) => addDays(hoje, ROTINA_ATE_DIAS);
+
+/** A data é da rotina nesta rota? Então o preço da fonte grátis não vira aviso. */
+export function diasDaRotina(
+  rotina: Rotina | null | undefined,
+  rota: { origin: string; destination: string },
+  hoje: string,
+): (date: string) => boolean {
+  const dias = new Set(
+    [rotina?.ida, rotina?.volta]
+      .filter((s) => s?.origin === rota.origin && s.destination === rota.destination)
+      .flatMap((s) => s?.slots.map((x) => x.weekday) ?? []),
+  );
+  return (date) => dias.has(weekday(date)) && date <= fimDaRotina(hoje);
+}

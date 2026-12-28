@@ -45,7 +45,7 @@ export async function gravarPrecos(
           // A rota de agora: a pessoa pode trocar a do monitor depois.
           origin: monitor.origin,
           destination: monitor.destination,
-          observed_at: now,
+          observed_at: o.observed_at ?? now,
         })),
       ),
       "Falha ao gravar os preços vistos",
@@ -216,8 +216,11 @@ export async function ofertasRepartidas(
     const quando = Date.parse(o.observed_at as string);
     ultima.set(o.flight_date, Math.max(quando, ultima.get(o.flight_date) ?? 0));
   }
-  const valem = deHoje.filter(
-    (o) => Date.parse(o.observed_at as string) === ultima.get(o.flight_date),
+  const valem = new Map(
+    deHoje
+      .filter((o) => Date.parse(o.observed_at as string) === ultima.get(o.flight_date))
+      // A cópia guarda a hora da busca: o mesmo voo pode estar gravado mais de uma vez.
+      .map((o) => [`${o.departs_local}|${o.airline}|${o.flight_number}|${o.price_cents}`, o]),
   );
   // Falha do Google nunca derruba a checagem normal.
   if (buscas.error) await registrarFalha("precos:repartir-busca", buscas.error);
@@ -227,7 +230,7 @@ export async function ofertasRepartidas(
       .filter((o) => o.check_id === null)
       .map((o) => ({ id: o.id as string, date: o.flight_date as string })),
     datas: [...new Set([...ultima.keys(), ...porData.map((b) => b.range_start as string)])],
-    ofertas: valem.map((o) => ({
+    ofertas: [...valem.values()].map((o) => ({
       date: o.flight_date as string,
       time: String(o.departs_local).slice(11, 16),
       origin: monitor.origin,
@@ -240,6 +243,7 @@ export async function ofertasRepartidas(
       durationMin: (o.duration_min as number | null) ?? null,
       foundAt: (o.found_at as string | null) ?? null,
       bookingUrl: (o.booking_url as string | null) ?? null,
+      vistoEm: o.observed_at as string,
     })),
   };
 }

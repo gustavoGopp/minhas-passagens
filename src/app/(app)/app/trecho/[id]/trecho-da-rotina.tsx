@@ -26,6 +26,7 @@ import { historicoDoTrecho, menorDeCadaDia, tetoEmPalavras, type Teto } from "@/
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { DEFAULT_TZ } from "@/lib/trips/draft";
 import { listTrips } from "@/lib/trips/repo";
+import { utcToLocal } from "@/lib/trips/time";
 import { CheckNowButton } from "../../monitor/_detalhe/check-now-button";
 import { erroDaChecagem } from "../../monitor/erro-da-checagem";
 import { Marcar } from "../../semanas/nao-viajo";
@@ -82,6 +83,8 @@ export async function TrechoDaRotina({ qual, dia }: { qual: "ida" | "volta"; dia
           cents: melhor.cents,
           tetoCents: nearThreshold(monitor),
           confirmado: true,
+          podeComprar:
+            melhor.time !== null && utcToLocal(melhor.vistoEm, timeZone).slice(0, 10) === ctx.today,
         })
       : null;
   const conselho = conselheiro({
@@ -217,11 +220,12 @@ function OQueFazer({
   // A opinião já diz quanto passou do teto e, dentro dele, o motivo do conselho.
   // Com o ônibus aconselhado, comparar o preço do avião (e dizer "dá para esperar") confunde.
   const opina = Boolean(opiniao?.nivel) && conselho?.tipo !== "onibus";
+  const jaExplica = opina && noTeto && Boolean(opiniao?.daParaEsperar);
   return (
     <>
       {preco && teto && (noTeto || !opina) ? <DoTeto cents={preco.cents} teto={teto} /> : null}
       {conselho ? (
-        <ConselhoDoTrecho conselho={opina && noTeto ? { ...conselho, detalhe: null } : conselho} />
+        <ConselhoDoTrecho conselho={jaExplica ? { ...conselho, detalhe: null } : conselho} />
       ) : null}
       {opiniao && opina ? <OpiniaoDoPreco opiniao={opiniao} comBase /> : null}
       <Comprar principal={!conselho || conselho.tipo === "comprar"} preco={preco} busca={busca} />

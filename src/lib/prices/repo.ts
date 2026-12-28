@@ -29,6 +29,7 @@ import { contextoDoMonitor } from "./contexto";
 import { guardarBuscasPorData } from "./google-do-dia";
 import { monthStart } from "./hybrid";
 import { getProvider, ProviderAuthError, serpapi, type PriceProvider } from "./providers";
+import { diasDaRotina } from "./rotina-no-google";
 import { manhaDaRotina, monitoresDaRotina } from "./rotina-no-google-motor";
 import { lerLinhaDoMonitor, MONITOR_COLS } from "./linha";
 import {
@@ -159,7 +160,7 @@ export async function precosDasChecagens(
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("price_observations")
-    .select("check_id, flight_date, departs_local, airline, price_cents, provider")
+    .select("check_id, flight_date, departs_local, airline, price_cents, provider, observed_at")
     .eq("user_id", userId)
     .in("check_id", checkIds)
     .order("price_cents")
@@ -304,7 +305,8 @@ export async function checkMonitorsSoon(userId: string, provider: string) {
       .from("price_monitors")
       .update({ next_check_at: new Date().toISOString(), last_error: null })
       .eq("user_id", userId)
-      .eq("provider", provider)
+      // A rotina pergunta ao Google com a chave dele, mas o monitor diz "travelpayouts".
+      .in("provider", provider === "serpapi" ? ["serpapi", "travelpayouts"] : [provider])
       .eq("active", true),
     "Falha ao antecipar a checagem dos monitores",
   );
@@ -411,6 +413,8 @@ export async function performCheck(
       ...conhecido,
       google: google.use && comRepartidas(google.use, repartidas, alvos),
       googleSkipped: google.skipped,
+      // Quem não tem a chave do Google só conta com a fonte grátis: aí ela segue avisando.
+      soGoogle: google.use ? diasDaRotina(rotina, monitor, today) : undefined,
       calendario: google.precos,
       monitor,
       provider: daRotina ? SO_GOOGLE : getProvider(monitor.provider),

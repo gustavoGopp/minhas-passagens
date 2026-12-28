@@ -83,4 +83,6 @@ export interface Offer {
   foundAt: string | null;
   /** Link da oferta devolvido pela fonte (já validado por safeBuyUrl), se houver. */
   bookingUrl?: string | null;
+  /** Preço reaproveitado de uma busca de hoje: quando ela foi feita. */
+  vistoEm?: string;
 }

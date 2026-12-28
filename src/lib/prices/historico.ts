@@ -69,6 +69,7 @@ export interface Comparador {
     cents: number;
     tetoCents: number;
     confirmado: boolean;
+    podeComprar?: boolean;
   }): Opiniao;
   /** O histórico do trecho como estava no dia; sem o dia, hoje. */
   historico(trecho: Trecho, dia?: string): Historico;

@@ -174,6 +174,7 @@ interface Agora {
   iso: string;
   dia: string;
   hora: string;
+  timeZone: string;
 }
 
 function pernaFaltando(
@@ -191,6 +192,8 @@ function pernaFaltando(
   });
   if (!restam.length) return { tipo: "passou" };
   const ids = new Set(s.monitores.map((m) => m.id));
+  const deHoje = (p: PrecoVisto) =>
+    utcToLocal(p.vistoEm, agora.timeZone).slice(0, 10) === agora.dia;
   const [preco = null] = precos
     .filter(
       (p) =>
@@ -199,7 +202,11 @@ function pernaFaltando(
         (p.date > agora.dia || (p.time !== null && p.time > agora.hora)) &&
         Date.parse(agora.iso) - Date.parse(p.vistoEm) <= PRECO_VALE_MS,
     )
-    .sort((a, b) => a.cents - b.cents || a.date.localeCompare(b.date));
+    // O preço de hoje vale mais do que o de ontem, mesmo mais caro (dono, 28/12/2026).
+    .sort(
+      (a, b) =>
+        Number(deHoje(b)) - Number(deHoje(a)) || a.cents - b.cents || a.date.localeCompare(b.date),
+    );
   const monitorId = preco?.monitorId ?? s.monitores[0].id;
   return { tipo: "falta", datas: restam, preco, monitorId, ...marcar };
 }
@@ -227,7 +234,12 @@ export function proximasSemanas(input: {
 }): Semana[] {
   const { rotina, precos, holidays, quantas } = input;
   const local = utcToLocal(input.now, input.timeZone);
-  const agora: Agora = { iso: input.now, dia: local.slice(0, 10), hora: local.slice(11, 16) };
+  const agora: Agora = {
+    iso: input.now,
+    dia: local.slice(0, 10),
+    hora: local.slice(11, 16),
+    timeZone: input.timeZone,
+  };
   const voos = semRepetirPassageiro(
     activeFlights(input.flights, new Map(input.bookings.map((b) => [b.id, b]))),
   );

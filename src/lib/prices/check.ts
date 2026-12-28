@@ -37,6 +37,8 @@ export interface ObservationRow {
   booking_url: string | null;
   /** De onde veio o preço desta data: o provedor do monitor ou o Google (serpapi). */
   provider: string;
+  /** Quando o Google mostrou, se foi numa busca de antes; sem isto, agora. */
+  observed_at?: string;
 }
 
 export interface CheckSummary {
@@ -94,6 +96,8 @@ export interface Contexto {
   semViagem?: Set<string>;
   /** Dias a mais que um feriado colado abre na rotina: buscados junto com os da regra. */
   diasDeFeriado?: Target[];
+  /** Datas da rotina nesta rota: só o preço do Google vira aviso. */
+  soGoogle?: (date: string) => boolean;
 }
 
 /**
@@ -130,6 +134,7 @@ export function avaliarOfertas(
     near_holiday: nearHoliday.has(o.date),
     booking_url: o.bookingUrl ?? null,
     provider: providerDe(o.date),
+    ...(o.vistoEm && { observed_at: o.vistoEm }),
   }));
   const best = new Map<string, Offer>([...perDate].map(([d, list]) => [d, list[0]]));
   const compradas = datasResolvidas(
@@ -145,7 +150,9 @@ export function avaliarOfertas(
     lastAlerted: ctx.lastAlerted,
     outros: ctx.outros,
     now: ctx.now,
-  }).filter((a) => dentroDoTeto(a.offer.priceCents, m));
+  })
+    .filter((a) => dentroDoTeto(a.offer.priceCents, m))
+    .filter((a) => !ctx.soGoogle?.(a.date) || providerDe(a.date) === "serpapi");
   return { observations, best, alerts, nearHoliday };
 }
 

@@ -142,6 +142,13 @@ async function ciclo(now: string, userId: string) {
     .update({ next_check_at: now })
     .eq("user_id", userId);
   expect(vence.error).toBeNull();
+  // A volta checa por último: sem isto, a ordem (e quem fica com as buscas) varia.
+  const antes = await admin()
+    .from("price_monitors")
+    .update({ next_check_at: new Date(Date.parse(now) - 60_000).toISOString() })
+    .eq("user_id", userId)
+    .eq("origin", "SDU");
+  expect(antes.error).toBeNull();
   await runTick({ now, recordTick: false });
 }
 function buscas() {
@@ -215,10 +222,28 @@ describe("a manhã da rotina", () => {
     await ciclo(MANHA, p.id);
     await ciclo(depois(0, 60), p.id);
     expect(buscas()).toEqual({ calendarios: [], voos: [] });
-    expect(await daData(p.id, depois(0, 90), "2027-03-25")).toMatchObject([
-      { cents: 25000, time: "19:10" },
-    ]);
+    const [aberto] = await daData(p.id, depois(0, 90), "2027-03-25");
+    expect(aberto).toMatchObject({ cents: 25000, time: "19:10" });
+    // A hora é a da busca de verdade, e não a da checagem que a reaproveitou.
+    expect(Date.parse(aberto.vistoEm)).toBe(Date.parse(MANHA));
     expect(await daData(p.id, depois(0, 90), "2027-04-01")).toMatchObject([{ cents: 30400 }]);
+  });
+
+  it("no dia em que o app novo entra no ar, o calendário antigo do dia não conta", async () => {
+    const p = await pessoa();
+    const antigo = await admin().from("price_calendar_pilot").insert({
+      user_id: p.id,
+      monitor_id: p.volta,
+      round_date: "2027-03-01",
+      checked_at: MANHA,
+      range_start: "2027-05-01",
+      range_end: "2027-07-29",
+      requests: 1,
+    });
+    expect(antigo.error).toBeNull();
+    await ciclo(depois(0, 240), p.id);
+    expect(buscas().calendarios).toHaveLength(4);
+    expect(await daData(p.id, depois(0, 270), "2027-04-01")).toMatchObject([{ cents: 30400 }]);
   });
 
   it("o Google falhou: fica o de ontem, com a data; a checagem seguinte tenta mais uma vez", async () => {

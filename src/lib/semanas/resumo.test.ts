@@ -253,7 +253,7 @@ describe("palavras", () => {
   it("sem o voo, o preço sai com o dia e sem a hora", () => {
     const vistoEm = "2027-01-10T10:00:00Z";
     expect(precoEmPalavras(preco({ time: null, vistoEm }), DOMINGO_9H, SP)).toBe(
-      "R$\u00a0240, qui 21/01",
+      "R$\u00a0240, qui 21/01, falta ver o voo",
     );
   });
 
