@@ -50,7 +50,7 @@ O diagnóstico não grava nada e não mostra dado pessoal. Em **Actions → Supa
 
 Tudo está em planos gratuitos. O que pode esbarrar em limite:
 
-- **SerpApi (Google Flights):** 250 buscas grátis por mês; o app para em 240. A regra atual gasta até 217. Se acabar, o Google pausa, a fonte grátis segue, e a tela Preços avisa.
+- **SerpApi (Google Flights):** 250 buscas grátis por mês; o app para em 240. A rotina gasta uns 190. Se acabar, a rotina fica com o último preço por até 3 dias e depois sem preço, até o dia 1º; a tela avisa.
 - **Anthropic (leitura de e-mails):** teto de 30 leituras por dia no app; o gasto aparece em Mais → Integrações.
 - **Supabase e Vercel grátis:** projeto do Supabase sem uso por 7 dias pode ser pausado; o agendador evita isso enquanto rodar.
 
